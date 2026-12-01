@@ -223,11 +223,19 @@ export class LanefoldApp implements vscode.Disposable {
         const repo = await this.activeRepo();
         if (repo) await this.run(repo, { kind: 'push' });
       }),
+      command('lanefold.rebase', async () => {
+        const repo = await this.activeRepo();
+        if (!repo) return;
+        // Always reviewed: the review is where a rebase is set up (its commits, its options).
+        const onto = await pickRebaseTarget(repo, await this.backend.rebaseTargets(repo.id));
+        if (onto) await this.run(repo, { kind: 'rebase', onto }, true);
+      }),
       command('lanefold.rebaseInteractive', async () => {
         const repo = await this.activeRepo();
         if (!repo) return;
         // The history editor opens on the commits the target lacks, to arrange before they move.
-        const onto = await pickRebaseTarget(repo);
+        const targets = await this.backend.rebaseTargets(repo.id);
+        const onto = await pickRebaseTarget(repo, targets, 'interactively onto…');
         if (onto) await this.runInView(repo, 'startRebaseOnto', { repoId: repo.id, onto });
       }),
       command('lanefold.stash', async () => {

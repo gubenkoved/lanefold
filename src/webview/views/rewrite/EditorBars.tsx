@@ -25,6 +25,7 @@ import {
 } from '../../state/rewrite';
 import { ACTIONS, ACTION_ORDER } from './actions';
 import styles from './HistoryEditor.module.css';
+import { useExecHistory } from '../../state/rebaseMemory';
 
 /** Why the arrangement cannot be applied, the commit it is about, and ways out of it. */
 export interface Problem {
@@ -303,6 +304,8 @@ export function Footer({
   onFixed: () => void;
 }) {
   const [expanded, setExpanded] = useState(false);
+  // Commands run after each commit of earlier rebases here, for the command field to offer.
+  const commands = useExecHistory(session.repoId);
   const plan = session.plan;
   const notices = (plan?.notices ?? []).filter((notice) => notice.level !== 'danger');
   const warnings = notices.filter((notice) => notice.level === 'warning');
@@ -437,8 +440,16 @@ export function Footer({
           disabled={session.applying}
           spellCheck={false}
           autoFocus
+          list={commands.length > 0 ? 'lanefold-exec-commands' : undefined}
           onChange={(event) => setExec(event.target.value)}
         />
+      ) : null}
+      {session.exec !== undefined && commands.length > 0 ? (
+        <datalist id="lanefold-exec-commands">
+          {commands.map((command) => (
+            <option key={command} value={command} />
+          ))}
+        </datalist>
       ) : null}
     </footer>
   );

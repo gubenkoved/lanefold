@@ -1,5 +1,10 @@
 import * as vscode from 'vscode';
-import { branchChoices, rebaseTargets, recentBranches, type BranchChoice } from '../core/repo/branchChoices';
+import {
+  branchChoices,
+  recentBranches,
+  type BranchChoice,
+  type RebaseTargets,
+} from '../core/repo/branchChoices';
 import type { Repository } from '../core/repo/repository';
 
 interface BranchItem extends vscode.QuickPickItem {
@@ -72,23 +77,34 @@ export async function pickBranchToSwitch(repo: Repository): Promise<string | 'cr
 }
 
 /**
- * Picks what to rebase the checked-out branch onto: branches used recently first, then the other
- * local branches by latest commit, then the remote branches. Any other revision (a tag, a commit
- * hash) can be typed. Resolves the revision, or undefined if dismissed.
+ * Picks what to rebase the checked-out branch onto: the branches something speaks for first
+ * (where it was rebased onto last time, its upstream, its base), then those used recently, the
+ * other local branches by latest commit, and the remote branches. Any other revision (a tag, a
+ * commit hash) can be typed. Resolves the revision, or undefined if dismissed. `how`: "onto…"
+ * for a plain rebase, "interactively onto…" for one arranged first.
  */
-export async function pickRebaseTarget(repo: Repository): Promise<string | undefined> {
-  const [choices, recent, head] = await Promise.all([branchChoices(repo), recentBranches(repo), repo.head()]);
-  const targets = rebaseTargets(choices, recent);
+export async function pickRebaseTarget(
+  repo: Repository,
+  targets: RebaseTargets,
+  how = 'onto…',
+): Promise<string | undefined> {
   const items: BranchItem[] = [];
-  const section = (label: string, list: readonly BranchChoice[]) => {
+  const section = (label: string, list: readonly BranchItem[]) => {
     if (list.length === 0) return;
-    items.push({ label, kind: vscode.QuickPickItemKind.Separator }, ...list.map(item));
+    items.push({ label, kind: vscode.QuickPickItemKind.Separator }, ...list);
   };
-  section('Recent', targets.recent);
-  section('Branches', targets.branches);
-  section('Remote branches', targets.remotes);
+  section(
+    'Suggested',
+    targets.suggested.map(({ choice, reason }) => {
+      const shown = item(choice);
+      return { ...shown, description: [reason, shown.description].filter(Boolean).join(' · ') };
+    }),
+  );
+  section('Recent', targets.recent.map(item));
+  section('Branches', targets.branches.map(item));
+  section('Remote branches', targets.remotes.map(item));
   const quickPick = vscode.window.createQuickPick<BranchItem>();
-  quickPick.title = `Rebase ${head.branch ?? 'HEAD'} interactively onto… — ${repo.name}`;
+  quickPick.title = `Rebase ${targets.current ?? 'HEAD'} ${how} — ${repo.name}`;
   quickPick.placeholder = 'A branch, or type any revision (a tag, a commit hash) and press Enter';
   quickPick.matchOnDetail = true;
   quickPick.items = items;

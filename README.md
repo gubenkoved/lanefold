@@ -68,6 +68,11 @@ shows the git commands it will use, and every change it makes to the repository 
 - The rarer choices of a rebase sit under More options: whose lines to keep where both sides
   changed the same ones, named by their branches rather than as "ours" and "theirs"; how the
   commits are dated; and a sign-off on each of them.
+- A rebase starts from the last one: the options chosen then are set again, and the review says
+  which and forgets them when asked. The target can be changed in the review, where the
+  branches something speaks for come first: the one rebased onto last time, the branch's
+  upstream, the base VS Code or the GitHub CLI recorded for it, the branch it was created from,
+  the main branch. Earlier commands are offered when one is typed, never run unasked.
 - Amend any recent commit with the staged changes by dragging them onto it.
 - Split a commit by committing its changes in parts.
 
@@ -96,9 +101,10 @@ shows the git commands it will use, and every change it makes to the repository 
   behind it is. While a merge, rebase, cherry-pick, revert, patch or bisect is stopped, it says
   so, with the number of conflicts.
 - Switch Branch, Create Branch, Delete Branch, Delete Branches Whose Upstream Is Gone, Fetch,
-  Pull, Push, Rebase Interactively onto, Stash Changes and Compare Branches from the Command
-  Palette, reviewed and undoable like Lanefold's own buttons. The rebase picker lists recently
-  used branches first too.
+  Pull, Push, Rebase, Rebase Interactively, Stash Changes and Compare Branches from the Command
+  Palette, reviewed and undoable like Lanefold's own buttons. Rebase opens the review, where the
+  rebase is set up; Rebase Interactively opens the history editor. Their picker lists the
+  suggested targets first, then recently used branches.
 
 ![The Switch Branch picker over the Lanefold graph, with recent branches first, and the branch in the status bar](https://gist.githubusercontent.com/gubenkoved/66fff765499dc9a41fddfc132bbf5861/raw/switch-branch.png)
 

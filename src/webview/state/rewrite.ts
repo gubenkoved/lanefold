@@ -26,6 +26,7 @@ import { errorText } from '../bridge/errorText';
 import { toast } from '../components/Toast';
 import { noteRenames } from '../graph/renames';
 import { refreshOpState, report, runOperation, useOperations } from './operations';
+import { noteRebase } from './rebaseMemory';
 import { hostRpc, showLogTab, useApp } from './store';
 
 /** One step of the editor's own undo history. */
@@ -798,6 +799,13 @@ async function execute(id: number): Promise<void> {
       return;
     }
     if (result.rewritten) noteRenames(session.repoId, result.rewritten);
+    // Where the branch was rebased onto, and the command run, are what the next rebase starts from.
+    if (session.range.onto && result.status !== 'failed')
+      noteRebase(session.repoId, {
+        onto: session.range.onto.rev,
+        branch: session.range.branch,
+        exec: session.exec,
+      });
     cancelRewrite();
     report(result);
     void refreshOpState(session.repoId);

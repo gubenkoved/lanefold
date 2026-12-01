@@ -9,11 +9,17 @@ import type {
   ResetMode,
 } from '../../../shared/operations';
 import { displayRev } from '../../../shared/oid';
+import type { RebaseTargetList } from '../../../shared/protocol';
 import { formatCommand } from '../../../shared/shell';
 import { CommandLine } from '../../components/CommandLine';
 import { Icon } from '../../components/Icon';
 import { Segmented } from '../../components/Segmented';
+import { errorText } from '../../bridge/errorText';
+import { openPicker, type PickerItem } from '../../components/Picker';
+import { toast } from '../../components/Toast';
 import { closeSheet, confirmSheet, editSheet, runOperation, useOperations } from '../../state/operations';
+import { forgetRebases, useExecHistory, useRememberedOptions } from '../../state/rebaseMemory';
+import { hostRpc } from '../../state/store';
 import { copyText } from '../../state/queries';
 import { addRemote } from '../../state/remotes';
 import { rebaseInteractively } from '../../state/rewrite';
@@ -185,6 +191,7 @@ function TextField({
   autoFocus,
   hint,
   error,
+  suggestions,
 }: {
   label: string;
   value: string;
@@ -194,6 +201,8 @@ function TextField({
   autoFocus?: boolean;
   hint?: string;
   error?: FieldError;
+  /** Earlier values, offered as the field is typed in. */
+  suggestions?: readonly string[];
 }) {
   const id = useId();
   const hintId = hint ? `${id}-hint` : undefined;
@@ -228,9 +237,17 @@ function TextField({
           aria-describedby={describedBy}
           spellCheck={false}
           autoFocus={autoFocus}
+          list={suggestions?.length ? `${id}-list` : undefined}
           data-submit
         />
       )}
+      {suggestions?.length ? (
+        <datalist id={`${id}-list`}>
+          {suggestions.map((suggestion) => (
+            <option key={suggestion} value={suggestion} />
+          ))}
+        </datalist>
+      ) : null}
       {error ? (
         <span id={error.id} className={styles.fieldError} data-soft={error.soft || undefined}>
           <Icon name={error.soft ? 'info' : 'error'} />
@@ -281,6 +298,107 @@ function CarryOver({
       onChange={(carry) => editSheet({ ...operation, carry })}
     />
   ) : null;
+}
+
+type RebaseOperation = Extract<Operation, { kind: 'rebase' }>;
+
+/**
+ * What the branch is rebased onto, to change in place: the branches something speaks for first
+ * (where it was rebased onto last time, its upstream, its base), then the others; any revision
+ * can be typed. Where it starts is worked out again for the new target.
+ */
+function RebaseTarget({ operation }: { operation: RebaseOperation }) {
+  const repoId = useOperations((state) => state.sheet?.repoId);
+  const pick = async (anchor: HTMLElement) => {
+    if (!repoId) return;
+    let targets: RebaseTargetList;
+    try {
+      targets = await hostRpc().call('rebase.targets', { repoId });
+    } catch (error) {
+      toast('Could not list the branches', { kind: 'error', detail: errorText(error) });
+      return;
+    }
+    const group = (names: readonly string[], label: string, icon: string): PickerItem[] =>
+      names.map((name) => ({ value: name, label: name, icon, group: label }));
+    openPicker(anchor, {
+      title: 'Rebase onto',
+      placeholder: 'A branch, or any revision (a tag, a commit hash)',
+      items: [
+        ...targets.suggested.map(({ name, reason }) => ({
+          value: name,
+          label: name,
+          description: reason,
+          icon: 'target',
+          group: 'Suggested',
+        })),
+        ...group(targets.recent, 'Recent', 'git-branch'),
+        ...group(targets.branches, 'Branches', 'git-branch'),
+        ...group(targets.remotes, 'Remote branches', 'cloud'),
+      ],
+      custom: (text) => {
+        const rev = text.trim();
+        return rev && !rev.startsWith('-')
+          ? { value: rev, label: rev, description: 'this revision' }
+          : undefined;
+      },
+      onPick: ([onto]) => {
+        if (!onto || onto === operation.onto) return;
+        const { start: _start, ...rest } = operation;
+        editSheet({ ...rest, onto });
+      },
+    });
+  };
+  return (
+    <div className={styles.field}>
+      <span className={styles.fieldLabel}>Onto</span>
+      <button
+        type="button"
+        className={styles.target}
+        title="Rebase onto another branch or revision"
+        onClick={(event) => void pick(event.currentTarget)}
+      >
+        <Icon name="target" />
+        <span>{displayRev(operation.onto)}</span>
+        <Icon name="chevron-down" />
+      </button>
+    </div>
+  );
+}
+
+const REMEMBERED: Record<string, string> = {
+  updateRefs: 'moving other branches along',
+  merges: 'what becomes of merge commits',
+  dates: 'how the commits are dated',
+  signoff: 'signing off',
+};
+
+/**
+ * Says which options this rebase starts with because they were chosen last time, with the way
+ * to forget them: nothing is as it is for a reason that cannot be seen.
+ */
+function RebaseRemembered({ operation }: { operation: RebaseOperation }) {
+  const repoId = useOperations((state) => state.sheet?.repoId);
+  const remembered = useRememberedOptions(repoId);
+  if (!repoId || remembered.length === 0) return null;
+  return (
+    <span className={styles.hint}>
+      As last time: {remembered.map((option) => REMEMBERED[option]).join(', ')}.{' '}
+      <button
+        type="button"
+        className={styles.link}
+        title="Forget what is remembered of this repository’s rebases: options, targets and commands"
+        onClick={() => {
+          // The rebase without them: as git is set to, as if nothing had been remembered.
+          const names: readonly string[] = remembered;
+          const rest = Object.fromEntries(Object.entries(operation).filter(([key]) => !names.includes(key)));
+          forgetRebases(repoId);
+          editSheet(rest as unknown as RebaseOperation);
+        }}
+      >
+        Forget
+      </button>
+    </span>
+  );
 }
 
 /**
@@ -372,14 +490,18 @@ function Fields({
   plan: OperationPlan | undefined;
   errors: FieldErrors;
 }) {
+  // Commands run after each commit of earlier rebases here, for the command field to offer.
+  const commands = useExecHistory(useOperations((state) => state.sheet?.repoId));
   switch (operation.kind) {
     case 'rebase': {
       const preview = plan?.rebase;
-      if (!preview) return null;
+      // What it is rebased onto can always be changed, also when that is what stops it.
+      if (!preview) return <RebaseTarget operation={operation} />;
       const { movable } = preview;
       const runs = operation.exec !== undefined;
       return (
         <>
+          <RebaseTarget operation={operation} />
           {/* Something to choose from: more than one commit, or a start that leaves some out. */}
           {preview.total > 1 || preview.start ? (
             <RebaseStartField
@@ -422,9 +544,11 @@ function Fields({
               hint="Run in the repository’s folder after each commit is replayed (git rebase --exec). The rebase stops where it fails."
               onChange={(exec) => editSheet({ ...operation, exec })}
               error={errors.exec}
+              suggestions={commands}
             />
           ) : null}
           <RebaseMore operation={operation} branch={preview.branch} />
+          <RebaseRemembered operation={operation} />
         </>
       );
     }

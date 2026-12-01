@@ -1,3 +1,5 @@
+import { parseRebaseMemory, rebaseMemoryKey } from '../../shared/rebaseMemory';
+import { readRebaseTargets, type RebaseTargets } from '../repo/branchChoices';
 import { readFile } from 'node:fs/promises';
 import { viewShowsWorkingTree, type GitInfo, type RepoChangeKind } from '../../shared/models';
 import { isObjectId } from '../../shared/oid';
@@ -260,6 +262,21 @@ export class Backend implements Disposable {
     };
   }
 
+  /**
+   * What a repository's checked-out branch can be rebased onto, the likeliest first: where it
+   * was rebased onto last time (as remembered for the workspace), its upstream, its recorded
+   * base, the main branch.
+   */
+  async rebaseTargets(repoId: string): Promise<RebaseTargets> {
+    const repo = this.repo(repoId);
+    const [head, refs] = await Promise.all([repo.head(), this.data(repoId).refs()]);
+    const memory = parseRebaseMemory(this.options.platform.storageGet(`ui:${rebaseMemoryKey(repoId)}`));
+    return readRebaseTargets(repo, {
+      lastUsed: head.branch ? memory.targets[head.branch] : undefined,
+      trunk: refs.trunk,
+    });
+  }
+
   private repo(repoId: string): Repository {
     const repo = this.options.registry.get(repoId);
     if (!repo) throw Object.assign(new Error(`Unknown repository: ${repoId}`), { code: 'unknownRepo' });
@@ -497,6 +514,16 @@ export class Backend implements Disposable {
           onto === undefined ? undefined : checkRev(onto),
           start?.kind === 'after' ? { kind: 'after', rev: checkRev(start.rev) } : start,
         ),
+      'rebase.targets': async ({ repoId }) => {
+        const targets = await this.rebaseTargets(repoId);
+        const names = (choices: readonly { readonly name: string }[]) => choices.map((choice) => choice.name);
+        return {
+          suggested: targets.suggested.map(({ choice, reason }) => ({ name: choice.name, reason })),
+          recent: names(targets.recent),
+          branches: names(targets.branches),
+          remotes: names(targets.remotes),
+        };
+      },
       'rewrite.simulate': ({ repoId, base, onto, entries, prefer }, { signal }) =>
         this.ops(repoId).simulate(
           base,

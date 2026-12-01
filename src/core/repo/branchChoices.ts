@@ -1,3 +1,4 @@
+import { revisions } from '../git/args';
 import { parseStatus } from '../parsers/status';
 import type { Repository } from './repository';
 
@@ -78,8 +79,19 @@ export async function recentBranches(repo: Repository, limit = 6): Promise<strin
   return recent.filter((name) => name !== branch).slice(0, limit);
 }
 
+/** A branch that is likely what the checked-out one should be rebased onto, and why. */
+export interface TargetHint {
+  /** Short name: "main", "origin/main". */
+  readonly name: string;
+  readonly reason: string;
+}
+
 /** Branches to rebase the checked-out one onto, in the order a picker lists them. */
 export interface RebaseTargets {
+  /** The branch checked out, when there is one. */
+  readonly current?: string;
+  /** Those something speaks for, the likeliest first, each with its reason. */
+  readonly suggested: readonly { readonly choice: BranchChoice; readonly reason: string }[];
   /** Local branches checked out lately, the latest first. */
   readonly recent: readonly BranchChoice[];
   /** The other local branches, most recently committed first. */
@@ -90,17 +102,91 @@ export interface RebaseTargets {
 
 /**
  * Orders `choices` (see {@link branchChoices}) as targets of a rebase: the checked-out branch is
- * left out, and the branches named in `recent` (see {@link recentBranches}) come first.
+ * left out, the branches `hints` speak for come first (once each, with the first reason given),
+ * then those named in `recent` (see {@link recentBranches}).
  */
-export function rebaseTargets(choices: readonly BranchChoice[], recent: readonly string[]): RebaseTargets {
-  const local = choices.filter((choice) => choice.kind === 'branch' && !choice.current);
+export function rebaseTargets(
+  choices: readonly BranchChoice[],
+  recent: readonly string[],
+  hints: readonly TargetHint[] = [],
+): RebaseTargets {
+  const current = choices.find((choice) => choice.current);
+  const offered = choices.filter((choice) => !choice.current);
+  const suggested: { choice: BranchChoice; reason: string }[] = [];
+  for (const hint of hints) {
+    const choice = offered.find((candidate) => candidate.name === hint.name);
+    if (choice && !suggested.some((other) => other.choice === choice))
+      suggested.push({ choice, reason: hint.reason });
+  }
+  const rest = offered.filter((choice) => !suggested.some((other) => other.choice === choice));
+  const local = rest.filter((choice) => choice.kind === 'branch');
   return {
+    current: current?.name,
+    suggested,
     recent: recent
       .map((name) => local.find((choice) => choice.name === name))
       .filter((choice): choice is BranchChoice => !!choice),
     branches: local.filter((choice) => !recent.includes(choice.name)),
-    remotes: choices.filter((choice) => choice.kind === 'remote'),
+    remotes: rest.filter((choice) => choice.kind === 'remote'),
   };
+}
+
+/** A branch as git names it in full, by its short name. */
+const shortBranch = (name: string) => name.replace(/^refs\/(?:heads|remotes)\//, '');
+
+/**
+ * What speaks for a target of a rebase of the checked-out branch, the likeliest first:
+ * - the one it was rebased onto last time (`lastUsed`);
+ * - its upstream, when that is another branch than its own copy on a remote;
+ * - the base other tools recorded for it (VS Code's `branch.<name>.vscode-merge-base`, the
+ *   GitHub CLI's `gh-merge-base`), or the branch git says it was created from (its reflog);
+ * - the repository's main branch (`trunk`).
+ * Names only: {@link rebaseTargets} keeps those that are branches here.
+ */
+export async function rebaseTargetHints(
+  repo: Repository,
+  known: { readonly lastUsed?: string; readonly trunk?: string } = {},
+): Promise<TargetHint[]> {
+  const hints: TargetHint[] = [];
+  if (known.lastUsed) hints.push({ name: known.lastUsed, reason: 'rebased onto last time' });
+  const { branch, upstream } = await headStatus(repo);
+  if (branch) {
+    // "origin/topic" for "topic" is the branch itself, published: not something to rebase onto.
+    if (upstream && upstream.slice(upstream.indexOf('/') + 1) !== branch)
+      hints.push({ name: upstream, reason: 'its upstream' });
+    const options = { readOnly: true, background: true, label: 'Base of the branch' } as const;
+    const [vscode, gh, created] = await Promise.all([
+      repo.git(['config', '--get', `branch.${branch}.vscode-merge-base`], {
+        ...options,
+        okExitCodes: [0, 1],
+      }),
+      repo.git(['config', '--get', `branch.${branch}.gh-merge-base`], { ...options, okExitCodes: [0, 1] }),
+      repo.git(['reflog', 'show', '--format=%gs', ...revisions(`refs/heads/${branch}`), '--'], {
+        ...options,
+        okExitCodes: [0, 128],
+      }),
+    ]);
+    for (const recorded of [vscode.stdout.trim(), gh.stdout.trim()])
+      if (recorded) hints.push({ name: shortBranch(recorded), reason: 'recorded as its base' });
+    // The oldest entry of its reflog: "branch: Created from main" (or from HEAD, which names none).
+    const from = /^branch: Created from (\S+)$/.exec(created.stdout.trim().split('\n').at(-1) ?? '')?.[1];
+    if (from && from !== 'HEAD') hints.push({ name: shortBranch(from), reason: 'created from it' });
+  }
+  if (known.trunk) hints.push({ name: known.trunk, reason: 'the main branch' });
+  return hints;
+}
+
+/** The targets of a rebase of the checked-out branch, as a picker lists them. */
+export async function readRebaseTargets(
+  repo: Repository,
+  known: { readonly lastUsed?: string; readonly trunk?: string } = {},
+): Promise<RebaseTargets> {
+  const [choices, recent, hints] = await Promise.all([
+    branchChoices(repo),
+    recentBranches(repo),
+    rebaseTargetHints(repo, known),
+  ]);
+  return rebaseTargets(choices, recent, hints);
 }
 
 /** The checked-out branch and how it stands against its upstream (as of the last fetch). */

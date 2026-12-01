@@ -3,6 +3,7 @@ import type { Operation, OperationPlan, OperationResult, OpState, UndoInfo } fro
 import { errorText } from '../bridge/errorText';
 import { toast } from '../components/Toast';
 import { hostRpc, useApp } from './store';
+import { noteRebase, withRebaseMemory } from './rebaseMemory';
 
 /** An operation being reviewed in the preview sheet. */
 export interface SheetState {
@@ -276,11 +277,23 @@ export interface RunOptions {
  * Starts an operation: plans it, shows the preview sheet when it needs input or review, and
  * otherwise runs it right away (with Undo in the confirmation toast).
  */
-export async function runOperation(operation: Operation, options: RunOptions = {}): Promise<void> {
+export async function runOperation(asked: Operation, options: RunOptions = {}): Promise<void> {
   const repoId = activeRepo();
   if (!repoId) return;
   // A second click while the first is still planning or running: that one is already on it.
   if (inFlight.has(repoId) || useOperations.getState().sheet?.running) return;
+  // A rebase starts with the options chosen last time, where it sets none itself. (Reading them
+  // takes a moment the first time: a second click meanwhile is the same request.)
+  let operation = asked;
+  if (asked.kind === 'rebase') {
+    if (starting.has(repoId)) return;
+    starting.add(repoId);
+    try {
+      operation = await withRebaseMemory(repoId, asked);
+    } finally {
+      starting.delete(repoId);
+    }
+  }
   const form = FORM_KINDS.has(operation.kind);
   if (form || options.review) {
     openSheet(repoId, operation, form);
@@ -297,6 +310,7 @@ export async function runOperation(operation: Operation, options: RunOptions = {
       return;
     }
     result = await execute(repoId, planned.id, operation.kind);
+    rememberRebaseRan(repoId, operation, planned, result);
     report(result, () => openSheet(repoId, operation, false), repoId, operation);
     void refreshOpState(repoId);
   } catch (error) {
@@ -307,6 +321,27 @@ export async function runOperation(operation: Operation, options: RunOptions = {
   // After the guard is lifted: what comes next may start another operation (Commit & Push).
   if (result) options.onDone?.(result, operation);
 }
+
+/** A rebase that started (done, or stopped on the way) is what the next one starts from. */
+function rememberRebaseRan(
+  repoId: string,
+  operation: Operation,
+  planned: OperationPlan,
+  result: OperationResult,
+): void {
+  if (operation.kind !== 'rebase' || result.status === 'refused' || result.status === 'failed') return;
+  const { onto, exec, updateRefs, merges, dates, signoff } = operation;
+  const branch = planned.rebase?.branch;
+  noteRebase(repoId, {
+    onto,
+    branch: branch && branch !== 'HEAD' ? branch : undefined,
+    exec,
+    options: { updateRefs, merges, dates, signoff },
+  });
+}
+
+/** Repositories whose rebase is being set up from what was remembered. */
+const starting = new Set<string>();
 
 let planToken = 0;
 
@@ -424,6 +459,7 @@ export async function confirmSheet(): Promise<void> {
       return;
     }
     const done = sheetDone;
+    rememberRebaseRan(sheet.repoId, sheet.operation, sheet.plan, result);
     useOperations.setState({ sheet: { ...sheet, running: false } });
     closeSheet();
     report(result, () => openSheet(sheet.repoId, sheet.operation, sheet.form), sheet.repoId, sheet.operation);

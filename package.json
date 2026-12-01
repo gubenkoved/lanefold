@@ -164,8 +164,14 @@
         "icon": "$(arrow-up)"
       },
       {
+        "command": "lanefold.rebase",
+        "title": "Rebase…",
+        "category": "Lanefold",
+        "icon": "$(git-pull-request)"
+      },
+      {
         "command": "lanefold.rebaseInteractive",
-        "title": "Rebase Interactively onto…",
+        "title": "Rebase Interactively…",
         "category": "Lanefold",
         "icon": "$(list-ordered)"
       },

@@ -139,6 +139,16 @@ export interface RepoState {
   readonly head: HeadInfo;
 }
 
+/** Branches to rebase the checked-out one onto, by short name, as a picker groups them. */
+export interface RebaseTargetList {
+  /** Those something speaks for, with what does ("its upstream", "rebased onto last time"). */
+  readonly suggested: readonly { readonly name: string; readonly reason: string }[];
+  /** Local branches checked out lately. */
+  readonly recent: readonly string[];
+  readonly branches: readonly string[];
+  readonly remotes: readonly string[];
+}
+
 /** Methods the backend (extension host or harness) implements for the webview. */
 export interface HostApi {
   'app.init'(): InitState;
@@ -264,6 +274,8 @@ export interface HostApi {
     onto?: string;
     start?: RebaseStart;
   }): RewriteRange | undefined;
+  /** What the checked-out branch can be rebased onto, the likeliest first (for a picker). */
+  'rebase.targets'(params: { repoId: string }): RebaseTargetList;
   /** Dry-runs a history edit with `git merge-tree`: which steps would conflict or become empty. */
   'rewrite.simulate'(params: {
     repoId: string;

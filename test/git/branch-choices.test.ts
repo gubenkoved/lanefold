@@ -3,6 +3,8 @@ import {
   branchChoices,
   hasUntrackedFiles,
   headStatus,
+  readRebaseTargets,
+  rebaseTargetHints,
   rebaseTargets,
   recentBranches,
 } from '../../src/core/repo/branchChoices';
@@ -101,6 +103,59 @@ describe('branch choices (real git)', () => {
     expect(targets.remotes.map((choice) => choice.name).sort()).toEqual([
       'origin/main',
       'origin/remote-only',
+    ]);
+  });
+
+  it('suggests targets something speaks for, once each, with the first reason, and lists them nowhere else', async () => {
+    await local.branch('a');
+    await local.branch('old');
+    const targets = rebaseTargets(
+      await branchChoices(repo),
+      ['a'],
+      [
+        { name: 'origin/main', reason: 'its upstream' },
+        { name: 'a', reason: 'rebased onto last time' },
+        { name: 'origin/main', reason: 'the main branch' },
+        // Not a branch here, and the branch itself: neither is a target.
+        { name: 'gone', reason: 'recorded as its base' },
+        { name: 'main', reason: 'the main branch' },
+      ],
+    );
+    expect(targets.current).toBe('main');
+    expect(targets.suggested.map(({ choice, reason }) => `${choice.name}: ${reason}`)).toEqual([
+      'origin/main: its upstream',
+      'a: rebased onto last time',
+    ]);
+    expect(targets.recent).toEqual([]);
+    expect(targets.branches.map((choice) => choice.name)).toEqual(['old']);
+    expect(targets.remotes.map((choice) => choice.name)).toEqual(['origin/remote-only']);
+  });
+
+  it('finds what speaks for a target: the last one, the upstream, a recorded base, where it was created', async () => {
+    // main tracks its own copy on the remote: that is the branch itself, not a target.
+    expect(await rebaseTargetHints(repo, { trunk: 'main' })).toEqual([
+      { name: 'main', reason: 'the main branch' },
+    ]);
+    // A branch created from another, tracking the remote's main, with a base VS Code recorded.
+    await local.branch('develop');
+    await local.git('checkout', '-q', '-b', 'topic', 'develop');
+    await local.git('branch', '-q', '--set-upstream-to=origin/main');
+    await local.git('config', 'branch.topic.vscode-merge-base', 'origin/remote-only');
+    expect(await rebaseTargetHints(repo, { lastUsed: 'old', trunk: 'main' })).toEqual([
+      { name: 'old', reason: 'rebased onto last time' },
+      { name: 'origin/main', reason: 'its upstream' },
+      { name: 'origin/remote-only', reason: 'recorded as its base' },
+      { name: 'develop', reason: 'created from it' },
+      { name: 'main', reason: 'the main branch' },
+    ]);
+    // Put together: only branches that exist, the likeliest first.
+    const targets = await readRebaseTargets(repo, { lastUsed: 'old', trunk: 'main' });
+    expect(targets.current).toBe('topic');
+    expect(targets.suggested.map(({ choice }) => choice.name)).toEqual([
+      'origin/main',
+      'origin/remote-only',
+      'develop',
+      'main',
     ]);
   });
 
