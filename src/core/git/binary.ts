@@ -31,6 +31,8 @@ export interface GitFeatures {
   readonly forEachRefAheadBehind: boolean;
   /** `git stash push --staged`. */
   readonly stashStaged: boolean;
+  /** `git reflog list`: the refs that have a reflog. */
+  readonly reflogList: boolean;
   /** `git cat-file --use-mailmap` (applies .mailmap to raw commit identities). */
   readonly catFileMailmap: boolean;
   /** `git status --show-stash` in porcelain v2 output. */
@@ -80,6 +82,7 @@ export function featuresFor(version: GitVersion): GitFeatures {
     fixupWithMessage: versionAtLeast(version, 2, 32),
     forEachRefAheadBehind: versionAtLeast(version, 2, 41),
     stashStaged: versionAtLeast(version, 2, 35),
+    reflogList: versionAtLeast(version, 2, 45),
     catFileMailmap: versionAtLeast(version, 2, 38),
     statusShowStash: versionAtLeast(version, 2, 35),
   };

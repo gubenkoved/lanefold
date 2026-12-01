@@ -1,9 +1,12 @@
 /*
- * Plans that take a stash somewhere else than back into the working tree: a branch from it.
+ * Plans that take a stash somewhere else than back into the working tree: a branch from it, and
+ * back onto the list it left.
  */
 
+import { isObjectId } from '../../../shared/oid';
 import type { Operation } from '../../../shared/operations';
-import { readStashPaths } from '../../repo/stash';
+import { readStashCommit } from '../../repo/lostCommits';
+import { readStashList, readStashPaths } from '../../repo/stash';
 import type { PlanBuilder, PlanContext } from '../planner';
 import { changesInTheWay, nameProblem } from './branches';
 import { findStash, stashLabel } from './changes';
@@ -82,4 +85,36 @@ export async function planStashBranch(
   b.exactUndo = true;
   b.stash = { target: { index: entry.index, sha: entry.sha, subject: entry.subject }, removes: true };
   return `Create ${named ? `branch ${name}` : 'a branch'} from ${stashLabel(entry)}`;
+}
+
+/**
+ * A stash that left the list, put back on it (`git stash store`): found again among the lost
+ * commits, it goes on top under the name it had. Undo takes it off the list again.
+ */
+export async function planStashStore(
+  ctx: PlanContext,
+  op: Extract<Operation, { kind: 'stashStore' }>,
+  b: PlanBuilder,
+) {
+  const commit = isObjectId(op.commit) ? await readStashCommit(ctx.repo, op.commit) : undefined;
+  if (!commit) {
+    b.block('That commit is not a stash: only a commit git made as one can go on the stash list.', {
+      final: true,
+    });
+    return 'Put a stash back on the stash list';
+  }
+  const { stash } = commit;
+  const name = stash.generated
+    ? `the stash (WIP on ${stash.branch ?? 'a detached HEAD'})`
+    : `the stash “${stash.message.length > 48 ? `${stash.message.slice(0, 47)}…` : stash.message}”`;
+  const listed = (await readStashList(ctx.repo)).find((entry) => entry.sha === commit.sha);
+  if (listed) b.block(`It is on the stash list already, as stash@{${listed.index}}.`, { final: true });
+  b.command(
+    ['stash', 'store', '-m', commit.subject, commit.sha],
+    `Put ${short(commit.sha)} back on the stash list, on top (as stash@{0}).`,
+    [['-m', 'what the list calls it: the name it had there']],
+  );
+  b.notice('info', 'Nothing in the working tree changes. Undo takes it off the list again.');
+  b.stash = { creates: true };
+  return `Put ${name} back on the stash list`;
 }

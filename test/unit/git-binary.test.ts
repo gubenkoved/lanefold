@@ -49,6 +49,8 @@ describe('versionAtLeast / features', () => {
       forEachRefAheadBehind: false,
     });
     expect(featuresFor(parseGitVersion('git version 2.31.0')).fixupWithMessage).toBe(false);
+    expect(featuresFor(parseGitVersion('git version 2.44.2')).reflogList).toBe(false);
+    expect(featuresFor(parseGitVersion('git version 2.45.0')).reflogList).toBe(true);
   });
 
   it('knows the supported floor', () => {

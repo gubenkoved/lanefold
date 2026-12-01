@@ -149,7 +149,8 @@ function describe(entry: ReflogEntry, on: HeadBranch, rebasing: string | undefin
     const fast = detail === 'Fast-forward' ? ' (fast-forward)' : '';
     return `Merged ${sources}${on ? ` into ${on}` : ''}${fast}`;
   }
-  if (verb === 'pull') {
+  // A pull that names where it pulls from ("pull origin main") is a pull all the same.
+  if (/^pull\b/.test(verb)) {
     const how =
       detail === 'Fast-forward' ? ' (fast-forward)' : /^Merge made by/.test(detail) ? ' (merge)' : '';
     return `Pulled${on ? ` into ${on}` : ''}${how}`;
@@ -243,4 +244,84 @@ export function reflogBranches(entries: readonly ReflogEntry[], head: HeadBranch
     ({ on, rebasing } = before(entry, on, rebasing));
   }
   return branches;
+}
+
+/** A branch whose own reflog is put in words: a local branch, or a remote one as it was fetched. */
+export interface ReflogBranch {
+  /** Its short name ("main", "origin/main"). */
+  readonly name: string;
+  readonly remote?: boolean;
+}
+
+/**
+ * What a reflog is the reflog of, from a branch's full name ("refs/heads/main",
+ * "refs/remotes/origin/main"): how it is named, and the branch it is (none: HEAD, also for a
+ * name that is no branch's).
+ */
+export function reflogSource(ref: string | undefined): {
+  readonly name: string;
+  readonly branch?: ReflogBranch;
+} {
+  const match = /^refs\/(heads|remotes)\/(.+)$/s.exec(ref ?? '');
+  if (!match) return { name: 'HEAD' };
+  const name = match[2]!;
+  return { name, branch: match[1] === 'remotes' ? { name, remote: true } : { name } };
+}
+
+/**
+ * How a fetch (or the fetch of a pull) left a branch, by the word git notes for it: said of the
+ * commit it came to, and in a few words after the title of the operation Lanefold fetched with.
+ */
+const FETCHED: Readonly<
+  Record<string, { readonly words: (commit: string) => string; readonly note: string }>
+> = {
+  'fast-forward': { words: (commit) => `Fetched ${commit} (fast-forward)`, note: 'fast-forward' },
+  'forced-update': {
+    words: (commit) => `Fetched ${commit}: rewritten on the remote (forced update)`,
+    note: 'rewritten on the remote',
+  },
+  'storing head': { words: (commit) => `Fetched for the first time: ${commit}`, note: 'for the first time' },
+};
+
+/** A commit a branch was put on: "4b533950 “Fix the build”". */
+function commitWords(entry: ReflogEntry): string {
+  return entry.subject ? `${short(entry.sha)} ${quote(entry.subject)}` : short(entry.sha);
+}
+
+function describeBranchEntry(entry: ReflogEntry, branch: ReflogBranch): string {
+  const { verb, step } = splitAction(entry.action);
+  const detail = entry.detail;
+  if (entry.action === 'lanefold') {
+    // A fetch or pull Lanefold ran: its title, then how git says the branch got here.
+    const fetched = /^(.*): (fast-forward|forced-update|storing head)$/s.exec(detail);
+    return fetched ? `Lanefold: ${fetched[1]} (${FETCHED[fetched[2]!]!.note})` : describeLanefold(entry);
+  }
+  // The same words whatever fetched it: "fetch origin", "pull --rebase origin main"…
+  const fetched = /^(?:fetch|pull)\b/.test(verb) && step === undefined ? FETCHED[detail] : undefined;
+  if (fetched) return fetched.words(commitWords(entry));
+  if (entry.action === 'update by push') return `Pushed ${commitWords(entry)}`;
+  if (verb === 'branch') {
+    const from = /^Created from (.+)$/s.exec(detail)?.[1];
+    // "HEAD" says little once HEAD has moved on: the commit it was then.
+    if (from !== undefined)
+      return from === 'HEAD' ? `Created at ${commitWords(entry)}` : `Created from ${revision(from, entry)}`;
+    if (/^Reset to /.test(detail)) return `Moved to ${commitWords(entry)}`;
+  }
+  if (isRebase(verb) && step === 'finish') {
+    // In a branch's own reflog a rebase is one move: onto what, git notes as a hash.
+    const onto = / onto ([0-9a-f]{7,64})$/.exec(detail)?.[1];
+    if (onto)
+      return verb.startsWith('pull')
+        ? `Pulled into ${branch.name} (rebase)`
+        : `Rebased ${branch.name} onto ${short(onto)}`;
+  }
+  return describe(entry, branch.remote ? undefined : branch.name, undefined);
+}
+
+/**
+ * Each entry of a branch's own reflog in words, newest first. Every entry is a move of that
+ * branch: there are no checkouts to follow, as in HEAD's (see {@link describeReflog}).
+ */
+export function describeBranchReflog(entries: readonly ReflogEntry[], branch: ReflogBranch): string[] {
+  return entries.map((entry) => describeBranchEntry(entry, branch));
 }

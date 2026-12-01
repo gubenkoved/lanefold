@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { checkCount, checkFilePaths, checkOneOf, checkRev } from '../../src/core/backend/params';
+import {
+  checkCount,
+  checkFilePaths,
+  checkOneOf,
+  checkReflogRef,
+  checkRev,
+} from '../../src/core/backend/params';
 import { validJournal } from '../../src/core/ops/journal';
 
 const SHA = 'a'.repeat(40);
@@ -21,6 +27,26 @@ describe('request checks', () => {
     expect(() => checkRev(42)).toThrow('Not a revision');
     expect(() => checkRev('')).toThrow('Empty revision');
     expect(() => checkRev('main\nHEAD')).toThrow('control characters');
+  });
+
+  it('takes HEAD or a branch’s full name as the ref of a reflog', () => {
+    expect(checkReflogRef(undefined)).toBe('HEAD');
+    expect(checkReflogRef('HEAD')).toBe('HEAD');
+    expect(checkReflogRef('refs/heads/feature/login')).toBe('refs/heads/feature/login');
+    expect(checkReflogRef('refs/remotes/origin/main')).toBe('refs/remotes/origin/main');
+    for (const ref of [
+      'main',
+      'refs/tags/v1',
+      'refs/stash',
+      'refs/heads/',
+      'refs/heads/-x',
+      'refs/heads/a..b',
+      'refs/heads/a b',
+      'refs/heads/main\n--all',
+      '--all',
+      7,
+    ])
+      expect(() => checkReflogRef(ref)).toThrow('Not a branch');
   });
 
   it('takes one of the allowed values', () => {

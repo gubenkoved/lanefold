@@ -1,7 +1,7 @@
 import { motion, Reorder } from 'motion/react';
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import type { RefScope } from '../../shared/models';
-import { hostRpc, showStashes, useApp } from '../state/store';
+import { hostRpc, showReflog, showStashes, useApp } from '../state/store';
 import { CONSOLE_TAB_ID, HEAD_TITLE, plainLogTab, scopeTitle, tabTitles, type TabModel } from '../state/tabs';
 import { focusWhenShown } from '../state/viewFocus';
 import { customRefOrPattern, customRevision, refPickerItems } from '../views/refItems';
@@ -38,15 +38,6 @@ function showScope(title: string, scope: RefScope): void {
   const existing = plainLogTab(tabs.tabs, scope);
   if (existing) activateTab(existing.id);
   else addTab({ kind: 'log', title, view: { scope } });
-}
-
-/** Activates the Reflog tab, opening one if there is none; its list takes keyboard focus. */
-function showReflog(): void {
-  focusWhenShown('reflog');
-  const { tabs, activateTab, addTab } = useApp.getState();
-  const existing = tabs.tabs.find((tab) => tab.kind === 'reflog');
-  if (existing) activateTab(existing.id);
-  else addTab({ kind: 'reflog', title: 'Reflog' });
 }
 
 const INDICATOR_SPRING = { type: 'spring', stiffness: 520, damping: 40, mass: 0.6 } as const;
@@ -272,7 +263,7 @@ export function TabStrip() {
         label: 'Reflog (recover lost commits)',
         icon: 'history',
         hint: 'git reflog',
-        onSelect: showReflog,
+        onSelect: () => showReflog(),
       },
       {
         id: 'stats',

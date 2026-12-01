@@ -459,7 +459,7 @@ export interface SubmoduleInfo {
   readonly nested: boolean;
 }
 
-/** One entry of HEAD's reflog: where HEAD pointed, and what moved it there. */
+/** One entry of a reflog (HEAD's, or a branch's): where it pointed, and what moved it there. */
 export interface ReflogEntry {
   /** 0 is the newest (HEAD@{0}). */
   readonly index: number;
@@ -468,12 +468,33 @@ export interface ReflogEntry {
   readonly action: string;
   /** The rest of the entry ("moving from main to feature", the commit subject…). */
   readonly detail: string;
-  /** When HEAD moved (seconds since the epoch). */
+  /** When it moved (seconds since the epoch). */
   readonly time: number;
   /** The commit's subject. */
   readonly subject: string;
   /** No branch, tag or remote branch contains the commit any more (only the reflog keeps it). */
   readonly lost: boolean;
+}
+
+/** A commit nothing points at any more: no branch, tag or stash, and no reflog either. */
+export interface LostCommit {
+  readonly sha: string;
+  readonly subject: string;
+  readonly author: string;
+  /** When it was committed (seconds since the epoch); for a stash, when it was stashed. */
+  readonly time: number;
+  /**
+   * It is a stash that left the stash list (dropped, or popped): its message there, whether git
+   * wrote it, and the branch it was made on (undefined: a detached HEAD).
+   */
+  readonly stash?: { readonly message: string; readonly generated: boolean; readonly branch?: string };
+}
+
+/** The lost commits of a repository, newest first. */
+export interface LostCommits {
+  readonly commits: readonly LostCommit[];
+  /** How many there are in all: more than `commits` lists, in a repository that lost very many. */
+  readonly total: number;
 }
 
 /** What a stash holds. Diffs: `base` → `sha` (tracked files), empty → `untrackedCommit`. */

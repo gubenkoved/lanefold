@@ -31,7 +31,8 @@ import {
   toFileHunks,
 } from '../repo/lineStaging';
 import { formatPatches, patchFileName } from '../repo/patches';
-import { readReflog } from '../repo/reflog';
+import { readLostCommits } from '../repo/lostCommits';
+import { readReflog, readReflogRefs } from '../repo/reflog';
 import type { RepositoryRegistry } from '../repo/registry';
 import { RepoData } from '../repo/repoData';
 import type { Repository } from '../repo/repository';
@@ -51,6 +52,7 @@ import {
   checkObjectIds,
   checkOneOf,
   checkRefName,
+  checkReflogRef,
   checkRev,
   checkRewriteTarget,
   checkText,
@@ -589,7 +591,10 @@ export class Backend implements Disposable {
           checkCount(limit, 5000, TREE_MATCH_LIMIT),
           signal,
         ),
-      'reflog.list': ({ repoId, limit }) => readReflog(this.repo(repoId), checkCount(limit, 5000)),
+      'reflog.list': ({ repoId, limit, ref }) =>
+        readReflog(this.repo(repoId), checkCount(limit, 5000), checkReflogRef(ref)),
+      'reflog.refs': ({ repoId }) => readReflogRefs(this.repo(repoId)),
+      'reflog.lost': ({ repoId }, { signal }) => readLostCommits(this.repo(repoId), signal),
       'worktree.list': ({ repoId }) => readWorktrees(this.repo(repoId)),
       'repo.remotes': ({ repoId }) => this.data(repoId).remotes({ shared: true }),
       'repo.codeHosts': ({ repoId }) => readCodeHosts(this.repo(repoId), platform.getSettings().links),

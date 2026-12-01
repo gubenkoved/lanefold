@@ -516,6 +516,41 @@ for (const theme of THEMES) {
       await audit(page, 'rewrite comparison, an unchanged pair selected in the unfocused list');
     });
 
+    test('a branch’s reflog, the list of reflogs, and lost commits', async ({ page }) => {
+      const repo = copyDemo();
+      git(repo, 'stash', 'push', '-q', '-m', 'Dashboard experiment');
+      git(repo, 'stash', 'drop', '-q');
+      const tip = git(repo, 'commit-tree', '-p', 'main', '-m', 'Sketch the hourly view', 'main^{tree}');
+      git(repo, 'branch', 'experiment/hourly', tip);
+      git(repo, 'branch', '-q', '-D', 'experiment/hourly');
+      await page.goto(harnessUrl({ repo, theme }));
+      const tree = page.getByRole('complementary', { name: 'Branches' }).getByRole('tree');
+      await tree.getByRole('treeitem', { name: 'login', exact: true }).click({ button: 'right' });
+      await page.getByRole('menuitem', { name: 'Reflog of this branch' }).click();
+      const panel = page.getByRole('tabpanel', { name: 'Reflog' });
+      await expect(panel.getByRole('listbox', { name: 'Reflog' })).toContainText('feature/login@{0}');
+      await audit(page, 'a branch’s reflog');
+      await panel.getByRole('button', { name: 'Reflog of feature/login' }).click();
+      await expect(page.getByRole('dialog', { name: 'Reflog of' })).toBeVisible();
+      await audit(page, 'the list of reflogs');
+      await page.keyboard.press('Escape');
+      await panel.getByRole('button', { name: 'Find lost commits…' }).click();
+      await expect(panel.getByRole('button', { name: 'Search', exact: true })).toBeVisible();
+      await audit(page, 'lost commits, before the search');
+      await panel.getByRole('button', { name: 'Search', exact: true }).click();
+      const lost = panel.getByRole('listbox', { name: 'Lost commits' });
+      await expect(lost.getByRole('option')).toHaveCount(2);
+      // The stash's badge on a plain row, then on the selected one.
+      await lost.getByRole('option', { name: /Sketch the hourly view/ }).click();
+      await expect(panel.getByRole('complementary', { name: 'Lost commit' })).toContainText(
+        'This commit changes no files.',
+      );
+      await audit(page, 'lost commits, a commit selected');
+      await lost.getByRole('option', { name: /Dashboard experiment/ }).click();
+      await expect(panel.getByRole('complementary', { name: 'Lost commit' })).toContainText('dashboard.css');
+      await audit(page, 'lost commits, a dropped stash selected');
+    });
+
     test('statistics, overall and for one author', async ({ page }) => {
       await page.goto(harnessUrl({ repo: DEMO_REPO, theme }));
       await page.getByRole('button', { name: 'New view' }).click();

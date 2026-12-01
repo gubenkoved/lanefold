@@ -88,6 +88,8 @@ export function stashMessage(operation: Operation, change: StashChange | undefin
       return change?.removed
         ? 'Its changes are back there, uncommitted; the stash is off the list.'
         : 'The stash stays on the list.';
+    case 'stashStore':
+      return change?.created ? 'It is stash@{0} now.' : 'The stash list did not change.';
     default:
       return undefined;
   }

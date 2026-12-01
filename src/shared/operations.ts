@@ -219,6 +219,11 @@ export type Operation =
    */
   | { readonly kind: 'stashBranch'; readonly stash: string; readonly name: string }
   /**
+   * Put a stash that left the list back on it (`commit` is the stash's commit, found again
+   * among the lost commits): on top, under the name it had (`git stash store`).
+   */
+  | { readonly kind: 'stashStore'; readonly commit: string }
+  /**
    * Throw away uncommitted changes to files (unstaged edits; untracked files are deleted). A
    * snapshot is taken first, so Undo brings them back.
    */

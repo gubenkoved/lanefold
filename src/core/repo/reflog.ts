@@ -1,3 +1,5 @@
+import { readdir, stat } from 'node:fs/promises';
+import { join } from 'node:path';
 import type { ReflogEntry } from '../../shared/models';
 import type { GitResult } from '../git/runner';
 import type { Repository } from './repository';
@@ -56,15 +58,18 @@ export function parseReflogTimes(stdout: string): { sha: string; time: number }[
   return entries;
 }
 
-/** HEAD's reflog (newest first), with the commits no ref holds any more marked as lost. */
-export async function readReflog(repo: Repository, limit: number): Promise<ReflogEntry[]> {
+/**
+ * A reflog (newest first), with the commits no ref holds any more marked as lost: HEAD's, or
+ * that of `ref`, a branch by its full name ("refs/heads/main", "refs/remotes/origin/main").
+ */
+export async function readReflog(repo: Repository, limit: number, ref = 'HEAD'): Promise<ReflogEntry[]> {
   const count = `--max-count=${Math.max(1, Math.floor(limit))}`;
   const options = { readOnly: true, background: true, label: 'Reflog', okExitCodes: [0, 128] } as const;
   // git shows an entry's number or its time, never both: a read for each.
   const read = () =>
     Promise.all([
-      repo.git(['log', '-g', '-z', `--format=${FORMAT}`, count, 'HEAD'], options),
-      repo.git(['log', '-g', '-z', '--date=unix', `--format=${TIME_FORMAT}`, count, 'HEAD'], options),
+      repo.git(['log', '-g', '-z', `--format=${FORMAT}`, count, ref], options),
+      repo.git(['log', '-g', '-z', '--date=unix', `--format=${TIME_FORMAT}`, count, ref], options),
     ]);
   const parse = ([listed, timed]: readonly GitResult[]) => {
     const times = parseReflogTimes(timed!.stdout);
@@ -77,10 +82,10 @@ export async function readReflog(repo: Repository, limit: number): Promise<Reflo
     return { entries, aligned };
   };
   const reads = await read();
-  // No reflog yet (a fresh repository): nothing to show.
+  // No reflog yet (a fresh repository, a branch git keeps none for): nothing to show.
   if (reads.some((result) => result.exitCode !== 0)) return [];
   const first = parse(reads);
-  // HEAD moved between the two reads: once more (the next change reads them again anyway).
+  // The ref moved between the two reads: once more (the next change reads them again anyway).
   const { entries } = first.aligned ? first : parse(await read());
   const tips = [...new Set(entries.map((entry) => entry.sha))];
   let lost = new Set<string>();
@@ -95,4 +100,51 @@ export async function readReflog(repo: Repository, limit: number): Promise<Reflo
     lost = new Set(stdout.split('\n').filter(Boolean));
   }
   return entries.map((entry) => ({ ...entry, lost: lost.has(entry.sha) }));
+}
+
+/**
+ * The local and remote branches among refs, sorted: not HEAD, tags or the stash, nor a remote's
+ * own HEAD ("origin/HEAD" names the remote's main branch; it is no branch itself).
+ */
+function branchesAmong(refs: readonly string[]): string[] {
+  return refs
+    .filter((ref) => /^refs\/(?:heads|remotes)\/./.test(ref) && !/^refs\/remotes\/.+\/HEAD$/.test(ref))
+    .sort();
+}
+
+/** Parses `git reflog list`: the local and remote branches among the refs that have a reflog. */
+export function parseReflogList(stdout: string): string[] {
+  return branchesAmong(stdout.split(/\r?\n/).map((line) => line.trim()));
+}
+
+/**
+ * The local and remote branches that have a reflog, by their full names: git keeps one for a
+ * branch from when it is created here (unless `core.logAllRefUpdates` says otherwise).
+ */
+export async function readReflogRefs(repo: Repository): Promise<string[]> {
+  if (repo.runner.features.reflogList) {
+    const result = await repo.git(['reflog', 'list'], {
+      readOnly: true,
+      background: true,
+      label: 'Reflogs',
+      okExitCodes: [0, 128, 129],
+    });
+    if (result.exitCode === 0) return parseReflogList(result.stdout);
+  }
+  // Older git has no command for it: its reflogs are files, one per ref, where the refs are kept.
+  const logs = join(repo.commonDir, 'logs');
+  const found: string[] = [];
+  const walk = async (ref: string): Promise<void> => {
+    const entries = await readdir(join(logs, ref), { withFileTypes: true }).catch(() => []);
+    for (const entry of entries) {
+      const name = `${ref}/${entry.name}`;
+      if (entry.isDirectory()) await walk(name);
+      // An empty file is a reflog git has not written to (or has emptied).
+      else if (entry.isFile() && (await stat(join(logs, name)).catch(() => undefined))?.size)
+        found.push(name);
+    }
+  };
+  await walk('refs/heads');
+  await walk('refs/remotes');
+  return branchesAmong(found);
 }

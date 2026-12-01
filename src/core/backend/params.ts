@@ -53,6 +53,18 @@ export function checkRewriteTarget(value: unknown): { sha: string; tip: string }
   return { sha: checkObjectId(sha), tip: checkObjectId(tip) };
 }
 
+/**
+ * The ref whose reflog is asked for: HEAD when none was given, else a local or remote branch by
+ * its full name (never anything git would read as an option, or as another kind of ref).
+ */
+export function checkReflogRef(value: unknown): string {
+  if (value === undefined || value === null || value === 'HEAD') return 'HEAD';
+  const name = typeof value === 'string' ? /^refs\/(?:heads|remotes)\/(.+)$/s.exec(value)?.[1] : undefined;
+  if (name === undefined || validateRefName(name) !== undefined)
+    throw new Error(`Not a branch: ${String(value)}.`);
+  return value as string;
+}
+
 /** One of `allowed`; `fallback` when none was given. */
 export function checkOneOf<T extends string>(value: unknown, allowed: readonly T[], fallback: T): T {
   if (value === undefined || value === null) return fallback;

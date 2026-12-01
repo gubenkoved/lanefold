@@ -11,7 +11,7 @@ import { changeIndex } from '../../state/indexChanges';
 import { runOperation, useOperations } from '../../state/operations';
 import { rebaseInteractively } from '../../state/rewrite';
 import { fetchCommitDetails } from '../../state/queries';
-import { hostRpc, showStashes, useApp } from '../../state/store';
+import { hostRpc, showReflog, showStashes, useApp } from '../../state/store';
 import { compareAsRewrite } from '../../state/rewriteCompare';
 import { compareTitle, type CompareMode } from '../../state/tabs';
 import { customRevision, refPickerItems } from '../refItems';
@@ -1085,6 +1085,18 @@ export function showRefMenu(
       hint: `git log ${ref.short}`,
       onSelect: () => openHistoryTab(ref.short),
     },
+    // Where the branch has pointed: the way back to what a reset, a rebase or a forced fetch left.
+    ...(ref.kind === 'tag'
+      ? []
+      : ([
+          {
+            id: 'reflog',
+            label: 'Reflog of this branch',
+            icon: 'history',
+            hint: `git reflog ${ref.short}`,
+            onSelect: () => showReflog(ref.name),
+          },
+        ] satisfies MenuEntry[])),
     // With itself, for the branch checked out: nothing to compare.
     ...(ref.isHead
       ? []

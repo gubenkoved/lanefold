@@ -17,7 +17,7 @@ shows the git commands it will use, and every change it makes to the repository 
   only for the commits in view.
 - Views as tabs: all branches, the current branch, local branches or the branches you choose;
   file, folder and line history; comparisons between two refs (their difference, or commit by
-  commit as a rewrite); stashes, the reflog and statistics.
+  commit as a rewrite); stashes, the reflog of HEAD or of any branch, and statistics.
 - A file's history follows the file across renames: it goes on under the names the file had
   before, in one connected graph, and its label says how many there were. Follow renames in View
   options keeps a tab to the one name.
@@ -188,7 +188,11 @@ shows the git commands it will use, and every change it makes to the repository 
 - Statistics for a branch or the whole repository: activity over time, a weekday by hour punch
   card, contributors, the most changed files and folders, languages and line counts (for the
   latest 20,000 commits, or for every commit).
-- Worktrees, submodules, visual bisect, patches, reflog recovery, clone and init.
+- Worktrees, submodules, visual bisect, patches, clone and init.
+- Recovery: the reflog of HEAD or of any local or remote branch, in plain words, with the commits
+  no branch holds any more marked as lost. Find lost commits… looks for what no reflog remembers
+  either (dropped stashes, branches deleted long ago): a branch keeps a commit, and a dropped
+  stash goes back on the stash list.
 - The Git Console lists every git command Lanefold runs, with its output and timing.
 
 Lanefold follows the VS Code theme, including high contrast, and works entirely from the

@@ -12,6 +12,7 @@ import type {
   DiffSide,
   GitInfo,
   HeadInfo,
+  LostCommits,
   ReflogEntry,
   RefInfo,
   RefsSnapshot,
@@ -278,8 +279,19 @@ export interface HostApi {
    * found it. Anything else is refused.
    */
   'repo.openLinked'(params: { repoId: string; path: string }): { repoId: string };
-  /** HEAD's reflog, newest first (at most `limit` entries). */
-  'reflog.list'(params: { repoId: string; limit: number }): readonly ReflogEntry[];
+  /**
+   * A reflog, newest first (at most `limit` entries): HEAD's, or with `ref` (a branch's full
+   * name, "refs/heads/main" or "refs/remotes/origin/main") that branch's.
+   */
+  'reflog.list'(params: { repoId: string; limit: number; ref?: string }): readonly ReflogEntry[];
+  /** The local and remote branches that have a reflog, by their full names. */
+  'reflog.refs'(params: { repoId: string }): readonly string[];
+  /**
+   * The commits nothing points at any more, a reflog neither: dropped stashes, the commits of
+   * branches deleted long ago. git reads the whole object store for it (`git fsck`): on a large
+   * repository it takes a while, and cancelling stops it.
+   */
+  'reflog.lost'(params: { repoId: string }): LostCommits;
   /** The stash list, newest first. */
   'stash.list'(params: { repoId: string }): readonly StashEntry[];
   /** The files a stash holds. */

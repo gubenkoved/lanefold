@@ -1,7 +1,19 @@
 import { describe, expect, it } from 'vitest';
-import { parseReflog, parseReflogSubject, parseReflogTimes } from '../../src/core/repo/reflog';
+import {
+  parseReflog,
+  parseReflogList,
+  parseReflogSubject,
+  parseReflogTimes,
+} from '../../src/core/repo/reflog';
 import type { ReflogEntry } from '../../src/shared/models';
-import { describeReflog, reflogMessage, type HeadBranch } from '../../src/webview/views/reflog/reflogText';
+import {
+  describeBranchReflog,
+  describeReflog,
+  reflogMessage,
+  reflogSource,
+  type HeadBranch,
+  type ReflogBranch,
+} from '../../src/webview/views/reflog/reflogText';
 
 describe('reflog parsing', () => {
   it('splits what moved HEAD from the details', () => {
@@ -258,5 +270,141 @@ describe('reflog entries in words', () => {
     expect(words('main', odd)).toEqual(['filter-branch: rewrite']);
     expect(reflogMessage(odd)).toBe('filter-branch: rewrite');
     expect(reflogMessage(entry('weird'))).toBe('weird');
+  });
+
+  it('tells a pull that names where it pulls from like any pull', () => {
+    expect(
+      words(
+        'main',
+        entry('pull origin main: Fast-forward'),
+        entry("pull upstream main: Merge made by the 'ort' strategy."),
+        entry('pull --rebase origin main (finish): returning to refs/heads/main'),
+      ),
+    ).toEqual(['Pulled into main (fast-forward)', 'Pulled into main (merge)', 'Pulled into main (rebase)']);
+  });
+});
+
+describe('a branch’s own reflog in words', () => {
+  const sha = (start: string) => start.padEnd(40, '0');
+  const branchWords = (branch: ReflogBranch, ...entries: ReflogEntry[]) =>
+    describeBranchReflog(entries, branch);
+
+  it('says what moved a local branch: every entry is a move of that branch', () => {
+    expect(
+      branchWords(
+        { name: 'topic' },
+        entry('cherry-pick: Topic two', 'Topic two'),
+        entry('reset: moving to HEAD~1', 'Topic one', sha('4b533950')),
+        entry(`rebase (finish): refs/heads/topic onto ${sha('0d819ed7')}`, 'Topic two'),
+        entry(`pull --rebase origin main (finish): refs/heads/topic onto ${sha('32f1d112')}`, 'Topic two'),
+        entry("merge side: Merge made by the 'ort' strategy.", "Merge branch 'side'"),
+        entry('merge side: Fast-forward', 'Side work'),
+        entry('pull origin topic: Fast-forward', 'Theirs'),
+        entry('commit (amend): Topic one, amended', 'Topic one, amended'),
+        entry('commit: Topic one', 'Topic one'),
+        entry('Branch: renamed refs/heads/side to refs/heads/topic', 'Base'),
+        entry('branch: Reset to HEAD', 'Base', sha('aaaaaaaa')),
+        entry('branch: Created from origin/topic', 'Base'),
+      ),
+    ).toEqual([
+      'Cherry-picked “Topic two”',
+      'Reset topic to 4b533950 “Topic one”',
+      'Rebased topic onto 0d819ed7',
+      'Pulled into topic (rebase)',
+      'Merged side into topic',
+      'Merged side into topic (fast-forward)',
+      'Pulled into topic (fast-forward)',
+      'Amended “Topic one, amended”',
+      'Committed “Topic one”',
+      'Renamed side to topic',
+      'Moved to aaaaaaaa “Base”',
+      'Created from origin/topic',
+    ]);
+    // "HEAD" says little once HEAD has moved on: the commit it was then.
+    expect(
+      branchWords({ name: 'topic' }, entry('branch: Created from HEAD', 'Base', sha('bbbbbbbb'))),
+    ).toEqual(['Created at bbbbbbbb “Base”']);
+    expect(branchWords({ name: 'topic' }, entry('branch: Created from HEAD~2', 'Older', sha('cc')))).toEqual([
+      'Created from cc000000 “Older”',
+    ]);
+  });
+
+  it('says what each fetch and push made of a remote branch', () => {
+    const origin: ReflogBranch = { name: 'origin/main', remote: true };
+    expect(
+      branchWords(
+        origin,
+        entry('fetch origin: fast-forward', 'From the clone', sha('11111111')),
+        entry('fetch -q --all: forced-update', 'Rewritten elsewhere', sha('22222222')),
+        entry('pull --rebase origin main: fast-forward', 'Theirs', sha('33333333')),
+        entry('update by push', 'Mine', sha('44444444')),
+        entry('fetch origin: storing head', 'Base', sha('55555555')),
+        entry('lanefold: Fetch origin: forced-update', 'Rewritten', sha('66666666')),
+        entry('lanefold: Fetch origin: fast-forward', 'Newer', sha('77777777')),
+        entry('lanefold: Fetch: storing head', 'First', sha('88888888')),
+        entry('remote: renamed refs/remotes/old/main to refs/remotes/origin/main', 'Base'),
+      ),
+    ).toEqual([
+      'Fetched 11111111 “From the clone” (fast-forward)',
+      'Fetched 22222222 “Rewritten elsewhere”: rewritten on the remote (forced update)',
+      'Fetched 33333333 “Theirs” (fast-forward)',
+      'Pushed 44444444 “Mine”',
+      'Fetched for the first time: 55555555 “Base”',
+      'Lanefold: Fetch origin (rewritten on the remote)',
+      'Lanefold: Fetch origin (fast-forward)',
+      'Lanefold: Fetch (for the first time)',
+      // What it does not know stays as git wrote it.
+      'remote: renamed refs/remotes/old/main to refs/remotes/origin/main',
+    ]);
+  });
+
+  it('names Lanefold’s operations by their titles, as in HEAD’s', () => {
+    expect(
+      branchWords(
+        { name: 'main' },
+        entry('lanefold: Move branch main', 'Base'),
+        entry('lanefold: Commit to main: Add notes', 'Add notes'),
+        entry(`lanefold: Rebase main onto topic (finish): refs/heads/main onto ${sha('9')}`, 'Mine'),
+      ),
+    ).toEqual([
+      'Lanefold: Move branch main',
+      'Lanefold: Commit to main “Add notes”',
+      'Lanefold: Rebase main onto topic',
+    ]);
+  });
+
+  it('names the reflog a tab shows from the branch’s full name', () => {
+    expect(reflogSource(undefined)).toEqual({ name: 'HEAD' });
+    expect(reflogSource('refs/heads/feature/login')).toEqual({
+      name: 'feature/login',
+      branch: { name: 'feature/login' },
+    });
+    expect(reflogSource('refs/remotes/origin/main')).toEqual({
+      name: 'origin/main',
+      branch: { name: 'origin/main', remote: true },
+    });
+    // Anything else is HEAD's: a tag has no reflog of interest, a short name names nothing.
+    expect(reflogSource('refs/tags/v1')).toEqual({ name: 'HEAD' });
+    expect(reflogSource('main')).toEqual({ name: 'HEAD' });
+  });
+
+  it('lists the branches among the refs that have a reflog', () => {
+    const stdout = [
+      'HEAD',
+      'refs/heads/main',
+      'refs/heads/feature/login',
+      'refs/lanefold/backup',
+      'refs/remotes/origin/HEAD',
+      'refs/remotes/origin/main',
+      'refs/stash',
+      'refs/tags/v1',
+      '',
+    ].join('\n');
+    expect(parseReflogList(stdout)).toEqual([
+      'refs/heads/feature/login',
+      'refs/heads/main',
+      'refs/remotes/origin/main',
+    ]);
+    expect(parseReflogList('')).toEqual([]);
   });
 });

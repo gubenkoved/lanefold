@@ -1,6 +1,8 @@
+import { writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { expect, test } from '@playwright/test';
 import { harnessUrl } from './paths';
-import { copyDemo, git } from './support';
+import { copyDemo, git, subjects } from './support';
 
 test('the reflog says what happened in words, and takes focus when it opens', async ({ page }) => {
   const repo = copyDemo({ stash: true });
@@ -61,4 +63,160 @@ test('the reflog finds a commit a hard reset lost, and a branch brings it back',
   await expect(list.getByRole('option').first()).toContainText(/rescued/);
   await expect(details.getByRole('heading', { level: 2 })).toHaveText('Work I am about to lose');
   await expect(list.getByRole('option', { selected: true })).toContainText('Work I am about to lose');
+});
+
+test('a branch’s menu opens its own reflog, and the view switches to any branch that has one', async ({
+  page,
+}) => {
+  const repo = copyDemo({ stash: true });
+  git(repo, 'checkout', '-q', 'feature/login');
+  writeFileSync(join(repo, 'README.md'), 'Remember me.\n');
+  git(repo, '-c', 'commit.gpgsign=false', 'commit', '-qam', 'Login: remember me');
+  const first = git(repo, 'rev-parse', 'HEAD');
+  git(repo, '-c', 'commit.gpgsign=false', 'commit', '-q', '--amend', '-m', 'Login: remember me for a week');
+  git(repo, 'checkout', '-q', 'main');
+
+  await page.goto(harnessUrl({ repo }));
+  const tree = page.getByRole('complementary', { name: 'Branches' }).getByRole('tree');
+  await tree.getByRole('treeitem', { name: 'login', exact: true }).click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'Reflog of this branch' }).click();
+
+  // The branch's own moves, in words, numbered as git numbers them; none of HEAD's checkouts.
+  const list = page.getByRole('listbox', { name: 'Reflog' });
+  await expect(list).toBeFocused();
+  const source = page.getByRole('button', { name: /^Reflog of / });
+  await expect(source).toHaveText('feature/login');
+  const entries = list.getByRole('option');
+  await expect(entries.nth(0)).toContainText('Amended “Login: remember me for a week”');
+  await expect(entries.nth(0)).toHaveAttribute(
+    'title',
+    'feature/login@{0}: commit (amend): Login: remember me for a week',
+  );
+  await expect(entries.nth(1)).toContainText('Committed “Login: remember me”');
+  await expect(list.getByRole('option', { name: /Checked out/ })).toHaveCount(0);
+  // The commit the amend replaced is lost, and recovered the same way as from HEAD's reflog.
+  await expect(entries.nth(1)).toContainText('lost');
+  await expect(entries.nth(0)).not.toContainText('lost');
+  await entries.nth(1).click();
+  const details = page.getByRole('complementary', { name: 'Reflog entry' });
+  await expect(details).toContainText('feature/login@{1}');
+  await expect(details).toContainText('No branch or tag holds this commit');
+  await details.getByRole('button', { name: 'New branch here…' }).click();
+  const sheet = page.getByRole('dialog');
+  await sheet.getByRole('textbox', { name: /Branch name/ }).fill('rescued');
+  await sheet.getByRole('checkbox', { name: 'Switch to the new branch' }).uncheck();
+  await sheet.getByRole('button', { name: 'Create branch' }).click();
+  await expect.poll(() => git(repo, 'branch', '--list', 'rescued', '--format=%(objectname)')).toBe(first);
+  await expect(entries.nth(1)).not.toContainText('lost');
+
+  // Another branch's, from the list of those that have a reflog: a remote branch says what
+  // each fetch and push made of it.
+  await source.click();
+  const picker = page.getByRole('dialog', { name: 'Reflog of' });
+  await expect(picker.getByRole('option', { name: /^HEAD/ })).toBeVisible();
+  await expect(picker.getByRole('option', { name: /^main/ })).toContainText('checked out');
+  await picker.getByRole('option', { name: 'origin/main' }).click();
+  await expect(source).toHaveText('origin/main');
+  await expect(entries.first()).toContainText(/^Pushed [0-9a-f]{8} “Improve README”/);
+  await expect(entries.first()).toHaveAttribute('title', 'origin/main@{0}: update by push');
+
+  // The tab keeps the branch it shows; HEAD's reflog is one choice among them.
+  await page.reload();
+  await expect(page.getByRole('button', { name: 'Reflog of origin/main' })).toBeVisible();
+  await page.getByRole('button', { name: 'Reflog of origin/main' }).click();
+  await page.getByRole('dialog', { name: 'Reflog of' }).getByRole('option', { name: /^HEAD/ }).click();
+  await expect(page.getByRole('button', { name: 'Reflog of HEAD' })).toBeVisible();
+  await expect(page.getByRole('listbox', { name: 'Reflog' }).getByRole('option').first()).toContainText(
+    'Checked out main',
+  );
+});
+
+test('finds a dropped stash no reflog remembers, and puts it back on the stash list', async ({ page }) => {
+  const repo = copyDemo();
+  git(repo, 'stash', 'push', '-q', '-m', 'Dashboard experiment');
+  const dropped = git(repo, 'rev-parse', 'refs/stash');
+  git(repo, 'stash', 'drop', '-q');
+  const stashes = () => git(repo, 'stash', 'list', '--format=%H %gs');
+
+  await page.goto(harnessUrl({ repo }));
+  await page.getByRole('button', { name: 'New view' }).click();
+  await page.getByRole('menuitem', { name: /Reflog/ }).click();
+  // The reflog itself has nothing of it.
+  await expect(page.getByRole('listbox', { name: 'Reflog' })).not.toContainText('Dashboard experiment');
+  await page.getByRole('button', { name: 'Find lost commits…' }).click();
+
+  // On demand: nothing is read before it is asked for, and the cost is said first.
+  const panel = page.getByRole('tabpanel', { name: 'Reflog' });
+  await expect(panel).toContainText('Finding them reads the whole object store (git fsck)');
+  await expect(panel.getByRole('listbox')).toHaveCount(0);
+  const search = panel.getByRole('button', { name: 'Search', exact: true });
+  await expect(search).toBeFocused();
+  await page.keyboard.press('Enter');
+
+  const list = panel.getByRole('listbox', { name: 'Lost commits' });
+  await expect(list).toBeFocused();
+  const stash = list.getByRole('option', { name: /Dashboard experiment/ });
+  await expect(stash).toContainText('dropped stash');
+  await expect(stash).toContainText(dropped.slice(0, 8));
+  await expect(stash).toHaveAttribute('aria-selected', 'true');
+  // Its changes are there to look at, file by file.
+  const details = panel.getByRole('complementary', { name: 'Lost commit' });
+  await expect(details).toContainText('A stash that left the stash list');
+  await expect(details).toContainText('stashed on main');
+  await expect(details.getByText('dashboard.css')).toBeVisible();
+  await expect(details.getByText('NOTES.md')).toBeVisible();
+
+  await details.getByRole('button', { name: 'Put back on the stash list' }).click();
+  await expect.poll(stashes).toBe(`${dropped} On main: Dashboard experiment`);
+  await expect(page.getByRole('status')).toContainText('It is stash@{0} now.');
+  // Listed again, it is lost no more.
+  await expect(panel.getByRole('heading', { name: 'No lost commits' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Stashes (1)' })).toBeVisible();
+
+  // Undo takes it off the list again, and a new search finds it.
+  await page.getByRole('status').getByRole('button', { name: 'Undo' }).click();
+  await expect.poll(stashes).toBe('');
+  await panel.getByRole('button', { name: 'Back to the reflog' }).first().click();
+  await expect(page.getByRole('listbox', { name: 'Reflog' })).toBeVisible();
+  await page.getByRole('button', { name: 'Find lost commits…' }).click();
+  await panel.getByRole('button', { name: 'Search again' }).click();
+  await expect(list.getByRole('option', { name: /Dashboard experiment/ })).toBeVisible();
+});
+
+test('finds the commits of a deleted branch no reflog remembers, and a branch brings them back', async ({
+  page,
+}) => {
+  const repo = copyDemo({ stash: true });
+  // A branch that was never checked out here, and is gone: only its tip is listed.
+  const tree = git(repo, 'rev-parse', 'main^{tree}');
+  const one = git(repo, 'commit-tree', '-p', 'main', '-m', 'Sketch the hourly view', tree);
+  const tip = git(repo, 'commit-tree', '-p', one, '-m', 'Hourly view: wind and rain', tree);
+  git(repo, 'branch', 'experiment/hourly', tip);
+  git(repo, 'branch', '-q', '-D', 'experiment/hourly');
+
+  await page.goto(harnessUrl({ repo }));
+  await page.getByRole('button', { name: 'New view' }).click();
+  await page.getByRole('menuitem', { name: /Reflog/ }).click();
+  await page.getByRole('button', { name: 'Find lost commits…' }).click();
+  const panel = page.getByRole('tabpanel', { name: 'Reflog' });
+  await panel.getByRole('button', { name: 'Search', exact: true }).click();
+
+  const list = panel.getByRole('listbox', { name: 'Lost commits' });
+  await expect(list.getByRole('option')).toHaveCount(1);
+  const commit = list.getByRole('option', { name: /Hourly view: wind and rain/ });
+  await expect(commit).not.toContainText('dropped stash');
+  const details = panel.getByRole('complementary', { name: 'Lost commit' });
+  await expect(details).toContainText('A commit nothing points at');
+  await expect(details.getByRole('button', { name: 'Put back on the stash list' })).toHaveCount(0);
+
+  // From the keyboard: its menu, then a branch there.
+  await page.keyboard.press('Shift+F10');
+  await page.getByRole('menuitem', { name: 'New branch here…' }).click();
+  const sheet = page.getByRole('dialog');
+  await sheet.getByRole('textbox', { name: /Branch name/ }).fill('experiment/hourly');
+  await sheet.getByRole('button', { name: 'Create branch' }).click();
+  await expect.poll(() => git(repo, 'branch', '--show-current')).toBe('experiment/hourly');
+  expect(git(repo, 'rev-parse', 'HEAD')).toBe(tip);
+  expect(subjects(repo, 2)).toEqual(['Hourly view: wind and rain', 'Sketch the hourly view']);
+  await expect(panel.getByRole('heading', { name: 'No lost commits' })).toBeVisible();
 });

@@ -1,36 +1,50 @@
 import { useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import type { CommitDetails, HeadInfo, ReflogEntry } from '../../../shared/models';
 import { absoluteTime, relativeLong, relativeTime } from '../../../shared/time';
+import { errorText } from '../../bridge/errorText';
 import { EmptyState } from '../../components/EmptyState';
 import { Icon } from '../../components/Icon';
 import { openMenu, type MenuEntry } from '../../components/Menu';
+import { openPicker, type PickerItem } from '../../components/Picker';
 import { Splitter, usePersistentSize } from '../../components/Splitter';
+import { toast } from '../../components/Toast';
 import { shortSha } from '../../graph/format';
 import { useHost } from '../../hostContext';
 import { runOperation } from '../../state/operations';
 import { fetchCommitDetails, useQuery, useRepoVersion } from '../../state/queries';
 import { compareAsRewrite } from '../../state/rewriteCompare';
 import { showInLog, useApp } from '../../state/store';
+import type { TabModel } from '../../state/tabs';
 import { useFocusWhenShown } from '../../state/viewFocus';
 import { openAllDiffs, openFileDiff } from '../log/diffActions';
 import { FileList, totals, TreeToggle } from '../log/FileList';
 import { commitFileEntries, fileMenu } from '../log/fileMenus';
 import { STACK_BELOW, useElementWidth } from '../log/LogView';
 import { ActionButton, copyWithToast, ErrorLine, LoadingLine, Section, ShaChip } from '../log/parts';
+import { LostCommitsView, useLostCommits } from './LostCommits';
 import styles from './ReflogView.module.css';
-import { describeReflog, reflogBranches, reflogMessage, type HeadBranch } from './reflogText';
+import {
+  describeBranchReflog,
+  describeReflog,
+  reflogBranches,
+  reflogMessage,
+  reflogSource,
+  type HeadBranch,
+} from './reflogText';
 
 const PAGE = 200;
 const MAX = 5000;
 
-/** An icon for what moved HEAD. */
+/** An icon for what moved HEAD (or the branch). */
 function actionIcon(action: string): string {
   if (action.startsWith('commit')) return 'git-commit';
   if (action.startsWith('checkout') || action.startsWith('switch')) return 'arrow-swap';
   if (action.startsWith('reset')) return 'history';
   if (action.startsWith('rebase')) return 'git-pull-request';
   if (action.startsWith('merge')) return 'git-merge';
-  if (action.startsWith('pull')) return 'arrow-down';
+  if (action.startsWith('pull') || action.startsWith('fetch')) return 'arrow-down';
+  if (action === 'update by push') return 'arrow-up';
+  if (action === 'branch') return 'git-branch';
   if (action.startsWith('cherry-pick') || action.startsWith('revert'))
     return 'git-pull-request-go-to-changes';
   if (action.startsWith('lanefold')) return 'sparkle';
@@ -59,8 +73,9 @@ function findSelected(
 }
 
 /**
- * `on`: the branch HEAD was on at the entry. That branch as it is now can be compared with what
- * it was there; where HEAD was on none (or it is not known), what is checked out now (`head`) is.
+ * `on`: the branch the entry is about (in HEAD's reflog, the one HEAD was on then). That branch
+ * as it is now can be compared with what it was there; where HEAD was on none (or it is not
+ * known), what is checked out now (`head`) is.
  */
 function entryActions(
   repoId: string,
@@ -123,7 +138,7 @@ function entryActions(
   ];
 }
 
-function EntryDetails({ repoId, entry }: { repoId: string; entry: ReflogEntry }) {
+function EntryDetails({ repoId, entry, of }: { repoId: string; entry: ReflogEntry; of: string }) {
   const host = useHost();
   const details = useQuery<CommitDetails>(`${repoId}:${entry.sha}`, () =>
     fetchCommitDetails(host.rpc, repoId, entry.sha),
@@ -134,8 +149,10 @@ function EntryDetails({ repoId, entry }: { repoId: string; entry: ReflogEntry })
     <div className={styles.details}>
       <header className={styles.header}>
         <div className={styles.eyebrow}>
-          <code>HEAD@{`{${entry.index}}`}</code> ·{' '}
-          <span title={absoluteTime(entry.time)}>{relativeLong(entry.time)}</span>
+          <code>
+            {of}@{`{${entry.index}}`}
+          </code>{' '}
+          · <span title={absoluteTime(entry.time)}>{relativeLong(entry.time)}</span>
           {/* What git noted, word for word. */}
           <code className={styles.raw} title="What git noted in the reflog">
             {reflogMessage(entry)}
@@ -251,21 +268,45 @@ function EntryDetails({ repoId, entry }: { repoId: string; entry: ReflogEntry })
 }
 
 export interface ReflogViewProps {
+  readonly tab: TabModel;
   readonly repoId: string;
   readonly active: boolean;
 }
 
-/** Everywhere HEAD has been, newest first: the way back to work a reset or rebase left behind. */
-export function ReflogView({ repoId, active }: ReflogViewProps) {
+/**
+ * Everywhere HEAD has been, newest first: the way back to work a reset or rebase left behind. A
+ * branch's own reflog shows the same for that branch, and what no reflog remembers is searched
+ * for on demand (see LostCommitsView).
+ */
+export function ReflogView({ tab, repoId, active }: ReflogViewProps) {
   const host = useHost();
   const version = useRepoVersion(host.rpc, repoId);
   const [limit, setLimit] = useState(PAGE);
-  const list = useQuery(active ? `${repoId}:${version}:${limit}` : undefined, () =>
-    host.rpc.call('reflog.list', { repoId, limit }),
-  );
+  // HEAD's reflog, or the reflog of the branch the tab was opened on (or switched to).
+  const ref = tab.reflog;
+  const source = useMemo(() => reflogSource(ref), [ref]);
+  const read = useQuery(active ? `${repoId}:${ref ?? 'HEAD'}:${version}:${limit}` : undefined, async () => ({
+    ref,
+    entries: await host.rpc.call('reflog.list', { repoId, limit, ref }),
+  }));
+  // Another reflog's entries are not shown under this one's name while its own are read.
+  const list = {
+    error: read.error,
+    data: read.data && read.data.ref === ref ? read.data.entries : undefined,
+  };
+  const lost = useLostCommits(repoId);
+  const [finding, setFinding] = useState(false);
   // The selected entry, and where it was (for when it is gone from the list).
   const [selection, setSelection] = useState<{ key?: string; index: number }>({ index: 0 });
   const [lostOnly, setLostOnly] = useState(false);
+  // Another reflog (chosen here, or asked for from a branch's menu) starts at its top.
+  const [shown, setShown] = useState(ref);
+  if (shown !== ref) {
+    setShown(ref);
+    setLimit(PAGE);
+    setSelection({ index: 0 });
+    setLostOnly(false);
+  }
   const [width, setWidth] = usePersistentSize('reflog.details', 460);
   const [height, setHeight] = usePersistentSize('reflog.details.height', 280);
   const listRef = useRef<HTMLDivElement>(null);
@@ -276,25 +317,32 @@ export function ReflogView({ repoId, active }: ReflogViewProps) {
   // The entries in words, which take where HEAD is now into account.
   const head = useApp((state) => state.heads[repoId]);
   const branch: HeadBranch = head ? (head.detached ? null : head.branch) : undefined;
+  const sourceBranch = source.branch;
   const titles = useMemo(() => {
     const data = list.data ?? [];
-    const words = describeReflog(data, branch);
+    const words = sourceBranch ? describeBranchReflog(data, sourceBranch) : describeReflog(data, branch);
     return new Map(data.map((entry, index) => [entry.index, words[index]!]));
-  }, [list.data, branch]);
-  // The branch HEAD was on at each entry: what a comparison with the entry is about.
+  }, [list.data, branch, sourceBranch]);
+  // The branch each entry is about, which a comparison with the entry is about too: in a branch's
+  // own reflog that branch, in HEAD's the one HEAD was on then.
   const branches = useMemo(() => {
     const data = list.data ?? [];
-    const on = reflogBranches(data, branch);
+    const on = sourceBranch ? data.map((): HeadBranch => sourceBranch.name) : reflogBranches(data, branch);
     return new Map(data.map((entry, index) => [entry.index, on[index]]));
-  }, [list.data, branch]);
+  }, [list.data, branch, sourceBranch]);
 
   const all = list.data ?? [];
   const entries = lostOnly ? all.filter((entry) => entry.lost) : all;
   const selected = findSelected(entries, selection);
   const lostCount = all.filter((entry) => entry.lost).length;
 
-  // Opened from a menu: the list takes focus, so the arrow keys work right away.
+  // Opened from a menu: the list takes focus, so the arrow keys work right away. A reflog was
+  // asked for: the search for lost commits steps aside first (what it found is kept).
   useFocusWhenShown('reflog', active && !!list.data, () => {
+    if (finding) {
+      setFinding(false);
+      return false;
+    }
     listRef.current?.focus();
     return true;
   });
@@ -322,6 +370,45 @@ export function ReflogView({ repoId, active }: ReflogViewProps) {
     event.preventDefault();
   };
 
+  /** Shows another reflog in this tab: HEAD's (no name), or a branch's. */
+  const show = (next: string | undefined) => useApp.getState().updateTab(tab.id, { reflog: next });
+  /** Offers HEAD and the branches that have a reflog (read as the list opens). */
+  const pick = async (anchor: HTMLElement) => {
+    let refs: readonly string[];
+    try {
+      refs = await host.rpc.call('reflog.refs', { repoId });
+    } catch (error) {
+      toast('Could not list the reflogs', { kind: 'error', detail: errorText(error) });
+      return;
+    }
+    const items: PickerItem[] = [
+      { value: 'HEAD', label: 'HEAD', description: 'whatever was checked out', icon: 'target' },
+      ...refs.map((name): PickerItem => {
+        const { name: label, branch: listed } = reflogSource(name);
+        return {
+          value: name,
+          label,
+          description: label === head?.branch && !listed?.remote ? 'checked out' : undefined,
+          icon: listed?.remote ? 'cloud' : 'git-branch',
+          group: listed?.remote ? 'Remote branches' : 'Branches',
+        };
+      }),
+    ];
+    openPicker(anchor, {
+      title: 'Reflog of',
+      placeholder: 'HEAD, or a branch that has a reflog',
+      items,
+      onPick: ([value]) => value && show(value === 'HEAD' ? undefined : value),
+    });
+  };
+
+  if (finding) {
+    return (
+      <div ref={rootRef} className={styles.root}>
+        <LostCommitsView repoId={repoId} lost={lost} stacked={stacked} onBack={() => setFinding(false)} />
+      </div>
+    );
+  }
   if (list.error) return <ErrorLine error={list.error} />;
   if (!list.data) return <LoadingLine text="Reading the reflog…" />;
 
@@ -329,7 +416,25 @@ export function ReflogView({ repoId, active }: ReflogViewProps) {
     <div className={styles.toolbar}>
       <Icon name="history" className={styles.toolbarIcon} />
       <span className={styles.toolbarTitle}>Reflog</span>
-      <span className={styles.toolbarNote}>where HEAD has been, newest first</span>
+      <button
+        type="button"
+        className={styles.source}
+        title="Show the reflog of HEAD, or of a branch"
+        aria-label={`Reflog of ${source.name}`}
+        aria-haspopup="dialog"
+        onClick={(event) => void pick(event.currentTarget)}
+      >
+        <Icon name={sourceBranch ? (sourceBranch.remote ? 'cloud' : 'git-branch') : 'target'} />
+        <span className={styles.sourceName}>{source.name}</span>
+        <Icon name="chevron-down" />
+      </button>
+      <span className={styles.toolbarNote}>
+        {sourceBranch
+          ? sourceBranch.remote
+            ? 'where it was after each fetch and push, newest first'
+            : 'where the branch has pointed, newest first'
+          : 'where HEAD has been, newest first'}
+      </span>
       <span className={styles.spacer} />
       {lostCount > 0 || lostOnly ? (
         <label className={styles.option} title="Only commits no branch or tag holds any more">
@@ -337,6 +442,12 @@ export function ReflogView({ repoId, active }: ReflogViewProps) {
           Lost commits only ({lostCount})
         </label>
       ) : null}
+      <ActionButton
+        icon="search"
+        label="Find lost commits…"
+        title="Commits no reflog remembers: dropped stashes, branches deleted long ago"
+        onClick={() => setFinding(true)}
+      />
     </div>
   );
 
@@ -344,11 +455,27 @@ export function ReflogView({ repoId, active }: ReflogViewProps) {
     return (
       <div ref={rootRef} className={styles.root}>
         {toolbar}
-        <EmptyState
-          icon="history"
-          title="The reflog is empty"
-          description="Git records here every commit HEAD points to: after commits, checkouts, resets and rebases you can always find your way back."
-        />
+        {sourceBranch ? (
+          <EmptyState
+            icon="history"
+            title={`${source.name} has no reflog`}
+            description="Git keeps a reflog for a branch from when it is created or first fetched here, and forgets entries after a few months."
+            actions={
+              <ActionButton
+                icon="target"
+                label="Show HEAD’s reflog"
+                primary
+                onClick={() => show(undefined)}
+              />
+            }
+          />
+        ) : (
+          <EmptyState
+            icon="history"
+            title="The reflog is empty"
+            description="Git records here every commit HEAD points to: after commits, checkouts, resets and rebases you can always find your way back."
+          />
+        )}
       </div>
     );
   }
@@ -389,13 +516,15 @@ export function ReflogView({ repoId, active }: ReflogViewProps) {
                     entryActions(repoId, entry, head, branches.get(entry.index)),
                   );
                 }}
-                title={`HEAD@{${entry.index}}: ${reflogMessage(entry)}`}
+                title={`${source.name}@{${entry.index}}: ${reflogMessage(entry)}`}
               >
                 <Icon name={actionIcon(entry.action)} className={styles.rowIcon} />
                 <span className={styles.rowText}>
                   <span className={styles.rowTitle}>{titles.get(entry.index) ?? reflogMessage(entry)}</span>
                   <span className={styles.rowMeta}>
-                    <code>HEAD@{`{${entry.index}}`}</code>
+                    <code>
+                      {source.name}@{`{${entry.index}}`}
+                    </code>
                     <code>{shortSha(entry.sha)}</code>
                     {entry.lost ? <span className={styles.lostBadge}>lost</span> : null}
                   </span>
@@ -427,7 +556,9 @@ export function ReflogView({ repoId, active }: ReflogViewProps) {
           label="Resize reflog details"
         />
         <aside className={styles.side} style={stacked ? { height } : { width }} aria-label="Reflog entry">
-          {selected ? <EntryDetails key={entryKey(selected)} repoId={repoId} entry={selected} /> : null}
+          {selected ? (
+            <EntryDetails key={entryKey(selected)} repoId={repoId} entry={selected} of={source.name} />
+          ) : null}
         </aside>
       </div>
     </div>

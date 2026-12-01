@@ -47,6 +47,11 @@ export interface TabModel {
   readonly search?: string;
   /** Log and "All repositories" tabs: their search box takes regular expressions (its switch). */
   readonly searchRegex?: boolean;
+  /**
+   * Reflog tabs only: the branch whose reflog it shows, by its full name ("refs/heads/main",
+   * "refs/remotes/origin/main"); HEAD's when none.
+   */
+  readonly reflog?: string;
 }
 
 export interface TabsState {
@@ -200,6 +205,11 @@ function validFlag(flag: unknown): boolean {
   return flag === undefined || typeof flag === 'boolean';
 }
 
+/** A reflog tab's branch: none (HEAD's reflog), or a local or remote branch's full name. */
+function validReflog(ref: unknown): boolean {
+  return ref === undefined || (typeof ref === 'string' && /^refs\/(?:heads|remotes)\/./.test(ref));
+}
+
 function validCompare(compare: unknown): compare is CompareConfig {
   if (!compare || typeof compare !== 'object') return false;
   const { a, b, mode, onto } = compare as Partial<CompareConfig>;
@@ -229,7 +239,7 @@ export function restoreTabs(value: unknown): TabsState | undefined {
           (tab.hiddenRepos === undefined || isStringArray(tab.hiddenRepos))) ||
         tab.kind === 'console' ||
         tab.kind === 'stashes' ||
-        tab.kind === 'reflog' ||
+        (tab.kind === 'reflog' && validReflog(tab.reflog)) ||
         (tab.kind === 'stats' && (tab.stats === undefined || isStatsConfig(tab.stats)))),
   );
   if (valid.length === 0) return undefined;

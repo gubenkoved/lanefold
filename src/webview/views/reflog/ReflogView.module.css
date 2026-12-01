@@ -34,8 +34,51 @@
   font-size: var(--lf-text-xs);
 }
 
+/* Whose reflog it is (HEAD's, a branch's): a button that opens the list of them. */
+.source {
+  display: inline-flex;
+  flex: 0 1 auto;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  height: 24px;
+  padding: 0 6px;
+  border: 1px solid var(--lf-button-border);
+  border-radius: var(--lf-radius-sm);
+  background: var(--lf-secondary-bg);
+  color: var(--lf-secondary-fg);
+  font: inherit;
+  font-size: var(--lf-text-sm);
+  cursor: pointer;
+}
+
+.source:hover {
+  background: var(--lf-secondary-hover);
+}
+
+.source:focus-visible {
+  outline: 1px solid var(--lf-focus);
+  outline-offset: 1px;
+}
+
+.sourceName {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .spacer {
   flex: 1 1 auto;
+}
+
+/* Before a search for lost commits, during it, and when it found none. */
+.finder {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+  overflow-y: auto;
 }
 
 .option {
@@ -165,6 +208,27 @@
   line-height: 16px;
   text-transform: uppercase;
   letter-spacing: 0.04em;
+}
+
+/*
+ * A lost commit that is a stash: tinted in the colour of uncommitted changes, as its pill in the
+ * graph is. Its words are in the text's own colour (small coloured text on a tint reads badly,
+ * on a selected row most of all).
+ */
+.stashBadge {
+  padding: 0 6px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--lf-modified) 24%, transparent);
+  color: var(--lf-fg);
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 16px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.row[aria-selected='true'] .stashBadge {
+  color: inherit;
 }
 
 .more {

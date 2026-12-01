@@ -111,7 +111,7 @@ function Views() {
           else if (tab.kind === 'log' && tab.view)
             content = <LogView tab={tab} repoId={repoId} active={active} />;
           else if (tab.kind === 'stashes') content = <StashesView repoId={repoId} active={active} />;
-          else if (tab.kind === 'reflog') content = <ReflogView repoId={repoId} active={active} />;
+          else if (tab.kind === 'reflog') content = <ReflogView tab={tab} repoId={repoId} active={active} />;
           else if (tab.kind === 'repos' && tab.view) content = <ReposLogView tab={tab} active={active} />;
           else if (tab.kind === 'stats') content = <StatsView tab={tab} repoId={repoId} active={active} />;
           return (

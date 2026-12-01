@@ -3,6 +3,7 @@ import {
   compareTitle,
   HEAD_TITLE,
   plainLogTab,
+  restoreTabs,
   tabTitle,
   tabTitles,
   type TabModel,
@@ -67,5 +68,20 @@ describe('finding a view', () => {
   it('titles a comparison once both sides are chosen', () => {
     expect(compareTitle({ a: 'main', b: '', mode: 'three-dot' })).toBe('Compare');
     expect(compareTitle({ a: 'main', b: 'a'.repeat(40), mode: 'two-dot' })).toBe('main ↔ aaaaaaaa');
+  });
+});
+
+describe('restoring tabs', () => {
+  it('keeps the branch a reflog tab shows, when it is a branch', () => {
+    const reflog = (ref: unknown) => ({ id: 'r', kind: 'reflog', title: 'Reflog', reflog: ref });
+    const restored = (ref: unknown) =>
+      restoreTabs({ tabs: [consoleView, reflog(ref)], activeTabId: 'r' })?.tabs.map((tab) => tab.id);
+    // HEAD's reflog (no name), a local branch's and a remote branch's.
+    expect(restored(undefined)).toEqual(['console', 'r']);
+    expect(restored('refs/heads/feature/login')).toEqual(['console', 'r']);
+    expect(restored('refs/remotes/origin/main')).toEqual(['console', 'r']);
+    // Anything else is no reflog tab: it is left out, and the tabs that check out stay.
+    for (const ref of ['main', 'refs/tags/v1', 'refs/heads/', '--all', 7, null])
+      expect(restored(ref)).toEqual(['console']);
   });
 });

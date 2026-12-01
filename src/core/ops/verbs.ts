@@ -58,6 +58,8 @@ export function actionLabel(operation: Operation): string {
       return 'Drop';
     case 'stashBranch':
       return 'Create branch';
+    case 'stashStore':
+      return 'Put back';
     case 'discard':
     case 'discardLines':
       return 'Discard';
@@ -151,6 +153,7 @@ const PAST: readonly (readonly [string, string])[] = [
   ['Prune', 'Pruned'],
   ['Pull', 'Pulled'],
   ['Push', 'Pushed'],
+  ['Put', 'Put'],
   ['Rebase', 'Rebased'],
   ['Remove', 'Removed'],
   ['Rename', 'Renamed'],

@@ -90,6 +90,21 @@ export function showStashes(): void {
   else addTab({ kind: 'stashes', title: 'Stashes' });
 }
 
+/**
+ * Activates the Reflog tab, opening one if there is none; its list takes keyboard focus. With
+ * `ref` (a branch's full name), the tab shows that branch's reflog; without, what it showed.
+ */
+export function showReflog(ref?: string): void {
+  focusWhenShown('reflog');
+  const { tabs, activateTab, addTab, updateTab } = useApp.getState();
+  const existing = tabs.tabs.find((tab) => tab.kind === 'reflog');
+  if (!existing) addTab({ kind: 'reflog', title: 'Reflog', reflog: ref });
+  else {
+    if (ref !== undefined) updateTab(existing.id, { reflog: ref });
+    activateTab(existing.id);
+  }
+}
+
 /** The host connection, for components outside the React tree (graph engine, menus). */
 export function hostRpc(): HostConnection['rpc'] {
   if (!host) throw new Error('Not connected');
