@@ -6,6 +6,7 @@ import {
   editBlocker,
   headContains,
   lastMerge,
+  mergeSince,
   type HistoryGraph,
 } from '../../src/webview/views/log/reach';
 import { buildTopology, fakeOid, type CommitSpec } from './graph-helpers';
@@ -141,6 +142,34 @@ describe('headContains and lastMerge', () => {
   });
 });
 
+describe('mergeSince', () => {
+  const g = graph();
+
+  it('tells whether a merge lies between HEAD and a commit it holds, on its own line', () => {
+    // Up to the merge the line is straight: a rebase onto these has nothing to do.
+    expect(mergeSince(g, sha('m3'))).toBe(false);
+    expect(mergeSince(g, sha('m1'))).toBe(false);
+    // The merge itself is where the line stops being straight, not what comes after it.
+    expect(mergeSince(g, sha('mg'))).toBe(false);
+    // Below it, either side: a rebase lays the commits after it out in a straight line.
+    expect(mergeSince(g, sha('t1'))).toBe(true);
+    expect(mergeSince(g, sha('s1'))).toBe(true);
+    expect(mergeSince(g, sha('root'))).toBe(true);
+  });
+
+  it('has none on a line without merges, or without commits', () => {
+    const line = graph({
+      head: { sha: sha('m3') },
+      history: [
+        ['m3', ['m2']],
+        ['m2', []],
+      ],
+    });
+    expect(mergeSince(line, sha('m2'))).toBe(false);
+    expect(mergeSince(graph({ head: { sha: undefined, unborn: true } }), sha('m1'))).toBeUndefined();
+  });
+});
+
 describe('editBlocker', () => {
   const g = graph();
 
@@ -150,7 +179,7 @@ describe('editBlocker', () => {
 
   it('says where editing stops on the current branch', () => {
     expect(editBlocker(g, sha('t1'), EDITABLE)).toBe(
-      `Editing reaches back to the last merge, ${sha('mg').slice(0, 8)}`,
+      `Editing reaches back to the last merge, ${sha('mg').slice(0, 8)}; a rebase goes past it`,
     );
     expect(editBlocker(g, sha('s1'), EDITABLE, 'amend')).toBe(
       `Amending reaches back to the last merge, ${sha('mg').slice(0, 8)}`,

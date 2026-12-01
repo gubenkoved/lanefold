@@ -111,6 +111,24 @@ export function lastMerge(graph: HistoryGraph): string | undefined {
 }
 
 /**
+ * Whether a merge lies between HEAD and `sha`, a commit HEAD holds, on HEAD's own line. A rebase
+ * onto `sha` then has something to do: it lays the commits after it out in a straight line
+ * (git's own test for "up to date"). Undefined when the loaded rows cannot tell.
+ */
+export function mergeSince(graph: HistoryGraph, sha: string): boolean | undefined {
+  const { topology, refs } = unfiltered(graph);
+  let row = refs.head.sha ? topology.rowOfHex(refs.head.sha) : -1;
+  for (let steps = 0; row >= 0 && steps <= CHAIN_LIMIT; steps++) {
+    if (topology.oidHex(row) === sha) return false;
+    const parents = topology.parentCount(row);
+    if (parents > 1) return true;
+    if (parents === 0) return false;
+    row = topology.parentRow(row, 0);
+  }
+  return undefined;
+}
+
+/**
  * A branch whose recent line of history (back to its last merge) has `sha`: where the history
  * editor would reach it. Local branches first, then the nearest tip.
  */
@@ -165,7 +183,7 @@ export function editBlocker(
   if (contained) {
     const merge = lastMerge(source);
     return merge
-      ? `${words.doing} reaches back to the last merge, ${shortSha(merge)}`
+      ? `${words.doing} reaches back to the last merge, ${shortSha(merge)}${what === 'edit' ? '; a rebase goes past it' : ''}`
       : `${words.doing} reaches back ${editable.size.toLocaleString()} commits`;
   }
   const branch = contained === false ? branchWith(source, sha) : undefined;

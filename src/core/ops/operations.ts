@@ -276,7 +276,8 @@ export class RepoOperations {
     onto?: string,
   ): Promise<RewriteSimulation> {
     const range = await readRange(this.repo, base, onto);
-    if (!range || range.tooMany || range.merges > 0) return { supported: false, steps: [] };
+    // Only a rebase lays merges out in a straight line; an edit in place stops at them.
+    if (!range || range.tooMany || (range.merges > 0 && !range.onto)) return { supported: false, steps: [] };
     return simulateRewrite(this.repo, range, entries, this.simulations, signal);
   }
 

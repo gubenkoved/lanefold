@@ -48,6 +48,9 @@ shows the git commands it will use, and every change it makes to the repository 
 - Rebase onto another branch in the same editor: the commits that branch lacks are listed to
   drop, squash or reorder before they are replayed. Those it already has as other commits start
   out dropped, which helps after an upstream was rewritten.
+- Merge commits do not stop a rebase. As git does, it replays the commits they brought in one
+  after another, in a straight line, and the review says so before anything runs. A branch that
+  merged its target is rebased onto it the same way.
 - Amend any recent commit with the staged changes by dragging them onto it.
 - Split a commit by committing its changes in parts.
 

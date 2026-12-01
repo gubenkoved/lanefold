@@ -23,7 +23,7 @@ import {
 import { commitLinkEntries, refLinkEntries } from './codeLinks';
 import { openAllDiffs } from './diffActions';
 import { copyWithToast } from './parts';
-import { editBlocker, headContains } from './reach';
+import { editBlocker, headContains, mergeSince } from './reach';
 import { deleteGoneEntries } from './remoteMenu';
 import { goneBranches } from './upstreams';
 
@@ -499,6 +499,9 @@ export function showRowMenu(context: MenuContext, row: number, x: number, y: num
   // commit checked out is that history itself: those are not offered for it at all.
   const contained = !isHead && headContains(model, sha) === true;
   const already = contained ? `${current} already contains it` : undefined;
+  // With a merge after it, a rebase onto it is not nothing: it lays the commits after it out in
+  // a straight line.
+  const settled = already && mergeSince(model, sha) !== true ? already : undefined;
   const pick: MenuEntry[] = isHead
     ? []
     : [
@@ -529,12 +532,12 @@ export function showRowMenu(context: MenuContext, row: number, x: number, y: num
           label: `Rebase ${current} onto here`,
           icon: 'git-pull-request',
           hint: `git rebase ${shortSha(sha)}`,
-          disabled: !!(unborn ?? already),
-          reason: unborn ?? already,
+          disabled: !!(unborn ?? settled),
+          reason: unborn ?? settled,
           onSelect: () => void runOperation({ kind: 'rebase', onto: sha }),
         },
-        // Within the branch's own history, "Edit history" arranges the commits after it.
-        interactiveRebaseEntry(sha, shortSha(sha), unborn ?? already),
+        // Within the branch's own line of history, "Edit history" arranges the commits after it.
+        interactiveRebaseEntry(sha, shortSha(sha), unborn ?? settled),
       ];
   const operations: MenuEntry[] = [
     { kind: 'separator' },
@@ -778,6 +781,8 @@ function intoHeadEntries(model: LogModel, ref: RefInfo): MenuEntry[] {
   const reason =
     unbornReason(model) ??
     (headContains(model, ref.target) ? `${into} already contains ${ref.short}` : undefined);
+  // A rebase has something to do when a merge lies after the branch: a straight line.
+  const settled = reason && mergeSince(model, ref.target) === true ? unbornReason(model) : reason;
   return [
     {
       id: 'merge',
@@ -793,8 +798,8 @@ function intoHeadEntries(model: LogModel, ref: RefInfo): MenuEntry[] {
       label: `Rebase ${into} onto ${ref.short}`,
       icon: 'git-pull-request',
       hint: `git rebase ${ref.short}`,
-      disabled: !!reason,
-      reason,
+      disabled: !!settled,
+      reason: settled,
       onSelect: () => void runOperation({ kind: 'rebase', onto: ref.short }),
     },
     // Possible where a plain rebase has nothing to do: the commits after the branch are edited.
@@ -1166,17 +1171,19 @@ export function showDropMenu(
   if (ref.kind === 'branch' && ref.isHead) {
     // Onto a commit the branch already has: rebasing or merging does nothing.
     const has = headContains(model, targetSha) ? `${ref.short} already contains ${targetLabel}` : undefined;
+    // With a merge after it, the rebase lays the commits after it out in a straight line.
+    const settled = has && mergeSince(model, targetSha) !== true ? has : undefined;
     entries.push(
       {
         id: 'rebase',
         label: `Rebase ${ref.short} onto ${targetLabel}`,
         icon: 'git-pull-request',
         hint: `git rebase ${target === targetSha ? shortSha(targetSha) : target}`,
-        disabled: !!has,
-        reason: has,
+        disabled: !!settled,
+        reason: settled,
         onSelect: () => void runOperation({ kind: 'rebase', onto: target }),
       },
-      interactiveRebaseEntry(target, target === targetSha ? shortSha(targetSha) : target, has),
+      interactiveRebaseEntry(target, target === targetSha ? shortSha(targetSha) : target, settled),
       {
         id: 'merge',
         label: `Merge ${targetLabel} into ${ref.short}`,
@@ -1212,8 +1219,8 @@ export function showDropMenu(
           label: `Rebase ${current} onto ${ref.short}`,
           icon: 'git-pull-request',
           hint: `git rebase ${ref.short}`,
-          disabled: !!has,
-          reason: has,
+          disabled: !!has && mergeSince(model, ref.target) !== true,
+          reason: has && mergeSince(model, ref.target) !== true ? has : undefined,
           onSelect: () => void runOperation({ kind: 'rebase', onto: ref.short }),
         },
         interactiveRebaseEntry(ref.short, ref.short),

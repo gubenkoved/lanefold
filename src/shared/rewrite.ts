@@ -40,6 +40,11 @@ export interface RewriteCommit {
   readonly subject: string;
   /** The full message (subject, blank line, body). */
   readonly message: string;
+  /**
+   * It came in through a merge: not on the branch's own line, it is replayed in a straight line
+   * with the others, where git's rebase puts it.
+   */
+  readonly side?: true;
 }
 
 /** The commit a history edit replays its commits onto, when that is not where they are now. */
@@ -56,13 +61,17 @@ export interface RewriteRange {
   readonly branch?: string;
   /**
    * A rebase: the commits are replayed onto this commit instead of `base` (which is then where
-   * the branch left its history, the merge base). Every commit is rewritten.
+   * the branch left its history, the merge base). They are the same commit when the branch
+   * holds the target and merges after it are laid out in a straight line.
    */
   readonly onto?: RewriteOnto;
   /** Rebasing: commits whose changes `onto` already has (same patch), as git's own rebase leaves out. */
   readonly alreadyThere?: readonly string[];
   readonly commits: readonly RewriteCommit[];
-  /** Merge commits in the range (history with merges cannot be edited this way). */
+  /**
+   * Merge commits in the range, which `commits` leaves out. A rebase replays the others in a
+   * straight line; an edit in place does not reach past a merge.
+   */
   readonly merges: number;
   /** More commits than the editor accepts (`commits` is empty then). */
   readonly tooMany?: number;
@@ -376,18 +385,32 @@ export function initialArrangement(range: {
 }
 
 /**
- * {@link firstChange} for a range: replayed onto another commit, every commit changes, whatever
- * the arrangement.
+ * {@link firstChange} for a range: a commit also changes when it is not replayed onto its own
+ * parent. So every commit of a rebase onto another commit does, whatever the arrangement, and
+ * laid out in a straight line, those from the first merge on.
  */
 export function firstRewritten(
   entries: readonly RewriteEntry[],
-  range: { readonly commits: readonly { readonly sha: string }[]; readonly onto?: RewriteOnto },
+  range: {
+    readonly base?: string | null;
+    readonly commits: readonly { readonly sha: string; readonly parents?: readonly string[] }[];
+    readonly onto?: RewriteOnto;
+  },
 ): number {
-  if (range.onto) return 0;
-  return firstChange(
+  const changed = firstChange(
     entries,
     range.commits.map((commit) => commit.sha),
   );
+  // What each commit is replayed onto: the target (or where the edit starts), then the commit
+  // before it in the list.
+  let onto = range.onto?.sha ?? range.base ?? undefined;
+  for (let i = 0; i < changed; i++) {
+    const commit = range.commits[i]!;
+    // Without its parents, only a rebase is known to move it.
+    if (commit.parents ? commit.parents[0] !== onto : !!range.onto) return i;
+    onto = commit.sha;
+  }
+  return changed;
 }
 
 /**

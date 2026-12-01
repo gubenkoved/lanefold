@@ -165,6 +165,30 @@ describe('rewrite model', () => {
     expect(firstRewritten(picks(), { commits, onto: { rev: 'main', sha: 'f' } })).toBe(0);
   });
 
+  it('keeps a commit as it is only while it is replayed onto its own parent', () => {
+    // a b c d e, each on the one before it, after "base".
+    const chain = shas.map((sha, i) => ({ sha, parents: [i === 0 ? 'base' : shas[i - 1]!] }));
+    expect(firstRewritten(picks(), { base: 'base', commits: chain })).toBe(5);
+    expect(firstRewritten(picks(), { base: 'base', commits: chain, onto: { rev: 'main', sha: 'f' } })).toBe(
+      0,
+    );
+    // The branch holds its target, and "c" came in through a merge: laid out in a straight
+    // line, it and what follows change, what comes before stays.
+    const merged = chain.map((commit) =>
+      commit.sha === 'c' ? { ...commit, parents: ['elsewhere'] } : commit,
+    );
+    const onto = { rev: 'main', sha: 'base' };
+    expect(firstRewritten(picks(), { base: 'base', commits: merged, onto })).toBe(2);
+    // An arrangement that changes an earlier commit still counts from there.
+    const dropped = picks().map((entry) =>
+      entry.sha === 'b' ? { ...entry, action: 'drop' as const } : entry,
+    );
+    expect(firstRewritten(dropped, { base: 'base', commits: merged, onto })).toBe(1);
+    // From the very first commit: it has no parent, and nothing to be replayed onto.
+    const root = chain.map((commit, i) => (i === 0 ? { ...commit, parents: [] } : commit));
+    expect(firstRewritten(picks(), { base: null, commits: root })).toBe(5);
+  });
+
   it('starts a rebase without the commits its target already has', () => {
     const commits = shas.map((sha) => ({ sha }));
     expect(initialArrangement({ commits })).toEqual(picks());

@@ -207,17 +207,14 @@ export async function startRewrite(options: StartOptions): Promise<void> {
     });
     return;
   }
-  if (range.merges > 0) {
-    toast(
-      range.onto ? `${branch} has merge commits to replay` : 'This part of the history has merge commits',
-      {
-        kind: 'error',
-        detail: range.onto
-          ? 'Arranging them here would flatten the merges.'
-          : 'Editing it here would flatten the merges. Start after the most recent merge.',
-        action: range.onto ? plain : undefined,
-      },
-    );
+  // A rebase lays the commits of merged branches out in a straight line, as git does; an edit in
+  // place does not reach past a merge.
+  if (range.merges > 0 && !range.onto) {
+    toast('This part of the history has merge commits', {
+      kind: 'error',
+      detail:
+        'Editing it here would flatten the merges. Start after the most recent merge, or rebase onto an older commit.',
+    });
     return;
   }
   const originals = new Map(range.commits.map((commit) => [commit.sha, commit.message]));

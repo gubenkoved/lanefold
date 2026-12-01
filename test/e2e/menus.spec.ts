@@ -27,8 +27,9 @@ test('a disabled item says why when pointed at, and stays put when chosen', asyn
   const menu = page.getByRole('menu');
   const merge = menu.getByRole('menuitem', { name: 'Merge into main' });
   await expect(merge).toBeDisabled();
-  await expect(menu.getByRole('menuitem', { name: 'Rebase main onto here' })).toBeDisabled();
   await expect(menu.getByRole('menuitem', { name: 'Cherry-pick onto main' })).toBeDisabled();
+  // Merges lie between it and main's tip: a rebase onto it lays them out in a straight line.
+  await expect(menu.getByRole('menuitem', { name: 'Rebase main onto here' })).toBeEnabled();
   // Idle, the footer invites pointing; on a disabled item it gives the reason.
   await expect(page.getByText('Point at an action for details')).toBeVisible();
   await merge.hover();
@@ -54,12 +55,23 @@ test('commit menus: what HEAD already has is disabled, HEAD itself is not offere
   page,
 }) => {
   await open(page);
-  // On main below its last merge: everything onto main does nothing; the editor cannot reach it.
+  // On main after its last merge: a rebase onto what main holds in a straight line does nothing.
+  await graphRow(page, 'Update dependencies').click({ button: 'right' });
+  const rebase = page.getByRole('menuitem', { name: 'Rebase main onto here' });
+  await expect(rebase).toBeDisabled();
+  await expect(page.getByRole('menuitem', { name: 'Rebase interactively…' })).toBeDisabled();
+  await rebase.hover();
+  await expect(page.getByText('main already contains it')).toBeVisible();
+  await page.keyboard.press('Escape');
+
+  // On main below its last merge: merging and picking do nothing; the editor cannot reach it.
   await graphRow(page, 'Initial commit').click({ button: 'right' });
   const reword = page.getByRole('menuitem', { name: 'Reword…' });
   await expect(reword).toBeDisabled();
   await reword.hover();
-  await expect(page.getByText(/^Editing reaches back to the last merge, 6f7248cf$/)).toBeVisible();
+  await expect(
+    page.getByText(/^Editing reaches back to the last merge, 6f7248cf; a rebase goes past it$/),
+  ).toBeVisible();
   await expect(page.getByRole('menuitem', { name: 'Edit history' })).toBeDisabled();
   await page.keyboard.press('Escape');
 

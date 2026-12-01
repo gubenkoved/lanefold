@@ -4,8 +4,12 @@
  */
 
 import { isObjectId } from '../../../shared/oid';
-import type { Operation } from '../../../shared/operations';
+import type { Operation, OperationPlan } from '../../../shared/operations';
+import { initialArrangement } from '../../../shared/rewrite';
 import { revisions } from '../../git/args';
+import { readRebaseRange, SimulationCache, simulateRewrite } from '../../rebase/rewrite';
+import { rebaseConfig } from '../../rebase/setup';
+import type { Repository } from '../../repo/repository';
 import type { PlanBuilder, PlanContext } from '../planner';
 import {
   carryAround,
@@ -14,6 +18,7 @@ import {
   count,
   describePaths,
   dirtyCount,
+  flattenedMerges,
   isAncestor,
   oldestFirst,
   parentsOf,
@@ -303,12 +308,17 @@ export async function planRebase(
     return `Rebase ${name} onto ${label}`;
   }
   if (!ctx.head.branch) b.notice('info', 'HEAD is detached: the rebased commits will belong to no branch.');
-  if (head && (await isAncestor(ctx.repo, onto, head))) {
+  const contained = !!head && (await isAncestor(ctx.repo, onto, head));
+  const merges = head ? await count(ctx.repo, ['--merges', ...revisions(head, `^${onto}`)]) : 0;
+  // Git lays the commits of merged branches out in a straight line, unless told to keep merges.
+  const flattens = merges > 0 && !(await rebaseConfig(ctx.repo)).rebaseMerges;
+  // A branch that holds the target stays as it is, unless merges after it are to be laid out.
+  if (contained && !flattens) {
     b.block(`${name} already contains ${label}: there is nothing to rebase.`, { final: true });
     return `Rebase ${name} onto ${label}`;
   }
   b.pinned.push({ rev: op.onto, sha: onto });
-  const replay = head ? await count(ctx.repo, revisions(head, `^${onto}`)) : 0;
+  const replay = head ? await count(ctx.repo, ['--no-merges', ...revisions(head, `^${onto}`)]) : 0;
   const args = ['rebase'];
   const flags: [string, string][] = [];
   if (ctx.repo.runner.features.rebaseUpdateRefs) {
@@ -326,19 +336,28 @@ export async function planRebase(
   }
   b.command(
     [...args, op.onto],
-    `Replay the ${replay} commit${replay === 1 ? '' : 's'} of ${name} on top of ${label}, one by one.`,
+    contained
+      ? `Replay the ${plural(replay, 'commit')} of ${name} after ${label} in a straight line, one by one.`
+      : `Replay the ${replay} commit${replay === 1 ? '' : 's'} of ${name} on top of ${label}, one by one.`,
     flags,
   );
   if (replay > 0) {
     b.risk('Rewrites commits');
     b.notice(
       'info',
-      `${replay === 1 ? 'The commit gets a new hash' : `The ${replay} commits get new hashes`}. Undo moves ${name} back to ${short(head)}.`,
+      contained
+        ? `The commits from the first merge on get new hashes. Undo moves ${name} back to ${short(head)}.`
+        : `${replay === 1 ? 'The commit gets a new hash' : `The ${replay} commits get new hashes`}. Undo moves ${name} back to ${short(head)}.`,
     );
     if (head) await warnIfPublished(ctx, b, head, onto);
   }
+  if (flattens) b.notice('warning', flattenedMerges(merges));
   if (head) {
-    const prediction = await predictConflicts(ctx.repo, head, onto);
+    // Replayed one by one, a conflict that a merge resolved comes back: merging the two tips
+    // would not show it.
+    const prediction = flattens
+      ? await predictReplay(ctx.repo, op.onto)
+      : await predictConflicts(ctx.repo, head, onto);
     if (prediction?.predicted) b.conflicts = prediction;
   }
   b.changes.push({
@@ -347,4 +366,22 @@ export async function planRebase(
     ...(replay === 0 ? { to: onto } : { toNew: `${replay} rebased commit${replay === 1 ? '' : 's'}` }),
   });
   return `Rebase ${name} onto ${label}`;
+}
+
+/**
+ * The conflicts of a rebase that lays merges out in a straight line: its commits replayed one by
+ * one, as the history editor's dry run does, without those git leaves out on its own.
+ */
+async function predictReplay(repo: Repository, onto: string): Promise<OperationPlan['conflicts']> {
+  try {
+    const range = await readRebaseRange(repo, onto);
+    if (!range?.onto || range.tooMany) return undefined;
+    const simulation = await simulateRewrite(repo, range, initialArrangement(range), new SimulationCache());
+    if (!simulation.supported) return undefined;
+    const conflict = simulation.steps.find((step) => step.status === 'conflict');
+    return { predicted: !!conflict, files: [...(conflict?.files ?? [])] };
+  } catch {
+    // Only a prediction: without it the rebase runs all the same.
+    return undefined;
+  }
 }

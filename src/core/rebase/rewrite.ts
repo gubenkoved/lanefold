@@ -31,6 +31,8 @@ export interface RangeCommit extends RewriteCommit {
 
 export interface Range extends RewriteRange {
   readonly commits: readonly RangeCommit[];
+  /** The merge commits of the range: a rebase replays none of them. */
+  readonly mergeCommits?: readonly string[];
 }
 
 const rangeRevs = (base: string | null) => (base ? revisions('HEAD', `^${base}`) : revisions('HEAD'));
@@ -39,22 +41,37 @@ const rangeRevs = (base: string | null) => (base ? revisions('HEAD', `^${base}`)
  * The commits after `base` up to HEAD, oldest first, with full messages. `base` must be an
  * ancestor of HEAD (or `null` for the whole history). Counts merges instead of listing them.
  */
-export async function readRewriteRange(
+export function readRewriteRange(
   repo: Repository,
   base: string | null,
   limit = MAX_REWRITE_COMMITS,
 ): Promise<Range | undefined> {
+  return readCommits(repo, base, base, limit);
+}
+
+/**
+ * The commits of HEAD that `exclude` lacks (every commit, without one), as git's rebase lists
+ * them: oldest first, and without the merge commits, whose commits follow one another instead.
+ * It is the walk git's own todo comes from, so the order is the order git replays them in.
+ * `base` is what the range says it starts after.
+ */
+async function readCommits(
+  repo: Repository,
+  base: string | null,
+  exclude: string | null,
+  limit: number,
+): Promise<Range | undefined> {
   const head = await repo.head();
   if (!head.sha) return undefined;
-  const count = async (extra: string[]) => {
-    const { stdout } = await repo.git(['rev-list', '--count', ...extra, ...rangeRevs(base)], {
+  const revs = rangeRevs(exclude);
+  const list = (extra: string[]) =>
+    repo.git(['rev-list', ...extra, ...revs], {
       readOnly: true,
       background: true,
       label: 'Commits to edit',
     });
-    return Number(stdout.trim()) || 0;
-  };
-  const [total, merges] = await Promise.all([count([]), count(['--merges'])]);
+  const count = async (extra: string[]) => Number((await list(['--count', ...extra])).stdout.trim()) || 0;
+  const [total, merges] = await Promise.all([count(['--no-merges']), count(['--merges'])]);
   if (total > limit)
     return { base, head: head.sha, branch: head.branch, commits: [], merges, tooMany: total };
   const { stdout } = await repo.git(
@@ -62,9 +79,10 @@ export async function readRewriteRange(
       'log',
       '--reverse',
       '--topo-order',
+      '--no-merges',
       '-z',
       '--format=%H%x00%P%x00%T%x00%aN%x00%aE%x00%at%x00%B',
-      ...rangeRevs(base),
+      ...revs,
     ],
     { readOnly: true, background: true, label: 'Commits to edit' },
   );
@@ -83,17 +101,31 @@ export async function readRewriteRange(
       message,
     });
   }
-  return { base, head: head.sha, branch: head.branch, commits, merges };
+  const range = { base, head: head.sha, branch: head.branch, merges };
+  if (merges === 0) return { ...range, commits };
+  // Which commits came in through a merge, and the merges themselves. The branch's own line
+  // has no more commits in the range than the range has.
+  const shas = (output: string) => output.split('\n').filter(Boolean);
+  const [mainline, mergeCommits] = await Promise.all([
+    list(['--first-parent', `--max-count=${total + merges}`]).then((result) => new Set(shas(result.stdout))),
+    list(['--merges']).then((result) => shas(result.stdout)),
+  ]);
+  return {
+    ...range,
+    commits: commits.map((commit) => (mainline.has(commit.sha) ? commit : { ...commit, side: true })),
+    mergeCommits,
+  };
 }
 
 /** Beyond this many commits on the target's side, they are not compared patch by patch. */
 const MAX_COMPARED_COMMITS = 2000;
 
 /**
- * The commits a rebase of HEAD onto `onto` replays: those after their merge base (every commit,
- * when they share no history), with the ones `onto` already has marked. When HEAD already
- * contains `onto` there is nothing to move: the range is an ordinary edit of the commits after
- * it (no `onto`). Throws when `onto` names no commit.
+ * The commits a rebase of HEAD onto `onto` replays: those `onto` lacks (every commit, when they
+ * share no history), with the ones it already has as other commits marked. When HEAD already
+ * contains `onto` and its commits after it are a straight line, there is nothing to move: the
+ * range is an ordinary edit of those commits (no `onto`). With a merge among them the rebase
+ * lays them out in a straight line, as git does. Throws when `onto` names no commit.
  */
 export async function readRebaseRange(
   repo: Repository,
@@ -111,10 +143,12 @@ export async function readRebaseRange(
     okExitCodes: [0, 1],
   });
   const base = merged.stdout.trim() || null;
-  const range = await readRewriteRange(repo, base, limit);
-  if (!range || base === sha) return range;
+  // Read from the target, as git does: with several merge bases, one of them does not bound it.
+  const range = await readCommits(repo, base, sha, limit);
+  if (!range || (base === sha && range.merges === 0)) return range;
   const target = { rev: onto, sha };
-  if (range.commits.length === 0) return { ...range, onto: target };
+  // What HEAD holds already has none of its commits as another commit.
+  if (range.commits.length === 0 || base === sha) return { ...range, onto: target };
   return { ...range, onto: target, alreadyThere: await alreadyThere(repo, sha, head.sha) };
 }
 

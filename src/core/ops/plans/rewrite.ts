@@ -24,6 +24,7 @@ import {
   describeDirty,
   dirtyCount,
   findRef,
+  flattenedMerges,
   isAncestor,
   parentsOf,
   plural,
@@ -235,11 +236,11 @@ export async function planRewrite(
     );
     return title;
   }
-  if (range.merges > 0) {
+  // A rebase lays the commits of merged branches out in a straight line, as git does; an edit in
+  // place leaves the shape of the history alone.
+  if (range.merges > 0 && !target) {
     b.block(
-      target
-        ? `The commits of ${name} that ${label} lacks include ${plural(range.merges, 'merge commit')}; arranging them would flatten the merges. Rebase without arranging them instead.`
-        : `The commits after ${base ? short(base) : 'the root'} include ${plural(range.merges, 'merge commit')}; editing them here would flatten the merges. Start after the last merge.`,
+      `The commits after ${base ? short(base) : 'the root'} include ${plural(range.merges, 'merge commit')}; editing them here would flatten the merges. Start after the last merge${base ? `, or rebase onto ${short(base)} to lay them out in a straight line` : ''}.`,
     );
     return title;
   }
@@ -260,8 +261,10 @@ export async function planRewrite(
   if (from === entries.length) b.block('Nothing changes yet: reorder commits or choose an action.');
   const groups = groupRewrite(entries);
   const keep = from > 0 ? original[from - 1]! : base;
-  const rewrittenRevs = keep ? [head, `^${keep}`] : [head];
-  const rewritten = await count(ctx.repo, revisions(...rewrittenRevs));
+  // The commits that change: what the last commit that stays (or the target) does not hold.
+  const since = from > 0 ? keep : (target?.sha ?? base);
+  const rewrittenRevs = since ? [head, `^${since}`] : [head];
+  const rewritten = original.length - from;
   const rewrittenSet = new Set(original.slice(from));
 
   // --- the commands -------------------------------------------------------------------
@@ -344,7 +347,13 @@ export async function planRewrite(
           : `${name} ${keep ? `goes back to ${short(keep)}` : 'is left with no commits'}: ${rewritten === 1 ? 'the commit after it leaves' : `the ${rewritten} commits after it leave`} the branch. Undo puts ${name} back.`
         : `${plural(rewritten, 'commit')} ${rewritten === 1 ? 'becomes' : 'become'} ${plural(results, 'new commit')}${target ? ` on top of ${label}` : ''}${splits.length > 0 ? ', plus the parts split off' : ''}; authors and author dates are kept. Undo puts ${name} back.`,
     );
-    const notPushed = await count(ctx.repo, ['--not', '--remotes', '--not', ...revisions(...rewrittenRevs)]);
+    const notPushed = await count(ctx.repo, [
+      '--no-merges',
+      '--not',
+      '--remotes',
+      '--not',
+      ...revisions(...rewrittenRevs),
+    ]);
     const published = rewritten - notPushed;
     if (published > 0) {
       const branch = ctx.head.branch ? findRef(ctx, ctx.head.branch, 'branch') : undefined;
@@ -354,6 +363,7 @@ export async function planRewrite(
       );
     }
   }
+  if (target && range.merges > 0) b.notice('warning', flattenedMerges(range.merges));
   const edits = groups.filter((group) => group.head.action === 'edit').length;
   if (edits > 0) {
     b.notice(
@@ -374,9 +384,12 @@ export async function planRewrite(
     );
   }
   const updated = updateRefs ? otherBranches.map((ref) => ref.short) : [];
+  // Nothing replays a merge commit: what points at one stays where it is.
+  const merged = new Set(range.mergeCommits);
   const stranded = [
     ...(updateRefs ? [] : otherBranches),
     ...ctx.refs.refs.filter((ref) => ref.kind === 'tag' && rewrittenSet.has(ref.target)),
+    ...ctx.refs.refs.filter((ref) => ref.kind !== 'remote' && !ref.isHead && merged.has(ref.target)),
   ].map((ref) => ref.short);
   if (stranded.length > 0) {
     b.notice(

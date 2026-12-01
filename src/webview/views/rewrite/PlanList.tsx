@@ -109,6 +109,7 @@ export const PlanRowItem = memo(function PlanRowItem({
     `${ACTIONS[entry.action].label}: ${subject}${reworded ? ` (was “${commit.subject}”)` : ''}`,
     intoSubject !== undefined ? `folds into “${intoSubject}”` : '',
     alreadyIn !== undefined ? `already in ${alreadyIn}` : '',
+    commit.side ? 'merged in' : '',
     `${commit.authorName}, ${relativeTime(commit.authorTime)}`,
     problem ? `can’t apply: ${problem}` : '',
     step?.status === 'conflict' ? 'conflict expected' : '',
@@ -175,6 +176,15 @@ export const PlanRowItem = memo(function PlanRowItem({
           >
             <Icon name="pass" />
             already in {alreadyIn}
+          </span>
+        ) : null}
+        {commit.side ? (
+          <span
+            className={styles.there}
+            title="It came in through a merge. A rebase leaves the merge out and replays this commit in a straight line with the others."
+          >
+            <Icon name="git-merge" />
+            merged in
           </span>
         ) : null}
         {refs.length > 0 ? <Pills refs={refs} color={color} /> : null}
