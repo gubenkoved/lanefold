@@ -307,22 +307,17 @@ export async function planRewrite(
     args.push('--no-autostash');
   }
   if (target) {
-    args.push('--reapply-cherry-picks', '--onto', op.onto!);
-    flags.push(
-      [
-        '--reapply-cherry-picks',
-        'take the commits exactly as arranged: git leaves none out on its own for being there already',
-      ],
-      [
-        '--onto',
-        `replay onto ${label}${base ? ` the commits after ${short(base)}, where ${name} left its history` : ''}`,
-      ],
-    );
-  }
-  if (base) args.push('--end-of-options', base);
+    // Naming the target is enough: git replays what the target lacks, the commits arranged here
+    // (the sequence editor refuses anything else), and every commit when they share no history.
+    args.push('--reapply-cherry-picks', '--end-of-options', op.onto!);
+    flags.push([
+      '--reapply-cherry-picks',
+      'take the commits exactly as arranged: git leaves none out on its own for being there already',
+    ]);
+  } else if (base) args.push('--end-of-options', base);
   else {
     args.push('--root');
-    flags.push(['--root', target ? 'every commit of the branch' : 'edit from the very first commit']);
+    flags.push(['--root', 'edit from the very first commit']);
   }
   const splits = groups.filter((group) => group.head.action === 'split').map((group) => group.head.sha);
   const outcome = `${plural(original.length, 'commit')} become ${plural(groups.length, 'commit')}${splits.length > 0 ? ', plus the parts split off' : ''}`;

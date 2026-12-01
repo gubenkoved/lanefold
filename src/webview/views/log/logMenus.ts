@@ -811,7 +811,7 @@ function interactiveRebaseEntry(onto: string, label: string, reason?: string): M
     id: 'rebase-interactive',
     label: 'Rebase interactively…',
     icon: 'list-ordered',
-    hint: `git rebase -i --onto ${label}`,
+    hint: `git rebase -i ${label}`,
     disabled: !!reason,
     reason,
     onSelect: () => void rebaseInteractively(onto),

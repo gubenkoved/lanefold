@@ -43,7 +43,8 @@ test('a branch’s menu rebases onto it with the commits arranged first, and Und
   await expect(editor.getByRole('option', { name: /^Drop: Improve README/ })).toBeVisible();
   // The exact command is there to read before anything runs.
   await editor.getByRole('tab', { name: 'Git commands' }).click();
-  await expect(editor).toContainText('--onto feature/search');
+  await expect(editor).toContainText('--reapply-cherry-picks feature/search');
+  await expect(editor).not.toContainText('--onto');
   await editor.getByRole('button', { name: /^Rebase/ }).click();
 
   await expect(editor).toBeHidden();

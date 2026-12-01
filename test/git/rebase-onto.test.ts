@@ -75,11 +75,11 @@ describe('rebasing onto a branch with the commits arranged (real git)', () => {
     const planned = await plan(pickAll(range.commits));
     expect(planned.blocked).toBeFalsy();
     expect(planned.action).toBe('Rebase');
+    // The target alone says what to replay: no `--onto`, no commit to start after.
     const args = planned.commands.at(-1)!.args;
-    expect(args).toEqual(
-      expect.arrayContaining(['rebase', '-i', '--reapply-cherry-picks', '--onto', 'main']),
-    );
-    expect(args.at(-1)).toBe(c.base);
+    expect(args).toEqual(expect.arrayContaining(['rebase', '-i', '--reapply-cherry-picks']));
+    expect(args).not.toContain('--onto');
+    expect(args.at(-1)).toBe('main');
     const result = await ops.execute(planned.id);
     expect(result, result.message).toMatchObject({ status: 'done' });
     // "shared" is replayed although the target has it (kept, as an empty commit).
@@ -93,6 +93,42 @@ describe('rebasing onto a branch with the commits arranged (real git)', () => {
       'base',
     ]);
     expect(Object.keys(result.rewritten ?? {})).toHaveLength(4);
+  });
+
+  it('replays what was arranged whatever rebase.forkPoint says', async () => {
+    // main's reflog still has "old": with a fork point, git would leave "shared" and "old" out
+    // on its own. A target that is named is taken as it is.
+    await test.git('config', 'rebase.forkPoint', 'true');
+    const range = (await ops.rewriteRange(null, 'main'))!;
+    const result = await rebase(pickAll(range.commits));
+    expect(result, result.message).toMatchObject({ status: 'done' });
+    expect(await test.log('HEAD')).toEqual([
+      'two',
+      'one',
+      'old',
+      'shared',
+      'new',
+      'shared, reworded',
+      'base',
+    ]);
+  });
+
+  it('replays every commit onto a target it shares no history with', async () => {
+    await test.git('checkout', '-q', '--orphan', 'island');
+    await test.git('rm', '-rfq', '.');
+    await test.commit('island one', { files: { 'island.txt': 'one\n' } });
+    await test.commit('island two', { files: { 'island.txt': 'two\n' } });
+    const range = (await ops.rewriteRange(null, 'main'))!;
+    expect(range.base).toBeNull();
+    expect(range.commits.map((commit) => commit.subject)).toEqual(['island one', 'island two']);
+    const planned = await plan(pickAll(range.commits));
+    expect(planned.blocked).toBeFalsy();
+    const args = planned.commands.at(-1)!.args;
+    expect(args).not.toContain('--root');
+    expect(args.at(-1)).toBe('main');
+    const result = await ops.execute(planned.id);
+    expect(result, result.message).toMatchObject({ status: 'done' });
+    expect(await test.log('HEAD')).toEqual(['island two', 'island one', 'new', 'shared, reworded', 'base']);
   });
 
   it('reorders while rebasing', async () => {
