@@ -195,6 +195,8 @@ shows the git commands it will use, and every change it makes to the repository 
   card, contributors, the most changed files and folders, languages and line counts (for the
   latest 20,000 commits, or for every commit).
 - Worktrees, submodules, visual bisect, patches, clone and init.
+- Clone Repository asks what to bring along: the submodules too, only the latest commit (the
+  history can be fetched later), or only one branch, picked from the branches the remote has.
 - Recovery: the reflog of HEAD or of any local or remote branch, in plain words, with the commits
   no branch holds any more marked as lost. Find lost commits… looks for what no reflog remembers
   either (dropped stashes, branches deleted long ago): a branch keeps a commit, and a dropped
