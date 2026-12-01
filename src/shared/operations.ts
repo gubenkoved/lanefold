@@ -143,6 +143,16 @@ export type Operation =
       readonly amend?: boolean;
       /** Add a "Signed-off-by" trailer. */
       readonly signoff?: boolean;
+      /** Do not run the pre-commit and commit-msg hooks (--no-verify). */
+      readonly noVerify?: boolean;
+      /** Someone else as the author, as “Name <email>” (--author); you stay the committer. */
+      readonly author?: string;
+      /** People to credit, each as “Name <email>”: “Co-authored-by” trailers end the message. */
+      readonly coAuthors?: readonly string[];
+      /** Commit even with nothing staged (--allow-empty). */
+      readonly allowEmpty?: boolean;
+      /** With `amend`: make the commit yours, as of now (--reset-author). */
+      readonly resetAuthor?: boolean;
     }
   /**
    * Set uncommitted changes aside on the stash list; the working tree goes back to HEAD (or to
@@ -488,6 +498,8 @@ export interface OperationResult {
   /** Typed git error kind (e.g. 'dirtyWorkTree') and the files involved. */
   readonly errorKind?: string;
   readonly files?: readonly string[];
+  /** What a hook printed when it refused the commit (`errorKind` is 'hookRejected'). */
+  readonly hookOutput?: string;
   /** History editing: old commit → the commit it became (squashed commits map to their group's). */
   readonly rewritten?: Readonly<Record<string, string>>;
   /** What was done, for the toast of a finished operation (“Deleted branch x”); `title` names it. */

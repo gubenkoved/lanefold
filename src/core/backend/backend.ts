@@ -16,6 +16,7 @@ import { validJournal } from '../ops/journal';
 import { RepoOperations } from '../ops/operations';
 import { conflictStages } from '../ops/opState';
 import { takeSnapshot } from '../ops/snapshot';
+import { readRecentAuthors } from '../repo/authors';
 import { readCodeHosts } from '../repo/codeHosts';
 import { addIgnorePatterns, ignoreFile } from '../repo/ignore';
 import {
@@ -467,6 +468,7 @@ export class Backend implements Disposable {
       'commit.details': ({ repoId, sha }) => this.data(repoId).commitDetails(sha),
       'commit.containedIn': ({ repoId, sha }, { signal }) =>
         this.data(repoId).refsContaining(checkObjectId(sha), signal),
+      'commit.authors': ({ repoId }, { signal }) => readRecentAuthors(this.repo(repoId), signal),
       'reflog.list': ({ repoId, limit }) => readReflog(this.repo(repoId), checkCount(limit, 5000)),
       'worktree.list': ({ repoId }) => readWorktrees(this.repo(repoId)),
       'repo.remotes': ({ repoId }) => this.data(repoId).remotes({ shared: true }),

@@ -1,10 +1,10 @@
-import type { MouseEvent } from 'react';
 import type { ChangedFile } from '../../../shared/models';
 import { openMenu, type MenuEntry } from '../../components/Menu';
 import { shortSha } from '../../graph/format';
 import { runOperation } from '../../state/operations';
 import { hostRpc } from '../../state/store';
 import type { LinkEntries } from './codeLinks';
+import type { MenuPoint } from './FileList';
 import { openFileHistoryTab } from './logMenus';
 import { copyWithToast } from './parts';
 import { submoduleName } from './submodules';
@@ -30,7 +30,7 @@ const READ_ONLY_ENTRIES = new Set(['open-at', 'compare-worktree']);
  */
 export function fileMenu(
   file: ChangedFile,
-  event: MouseEvent,
+  event: MenuPoint,
   open: () => void,
   extra: readonly MenuEntry[] = [],
   scope?: FileMenuScope,
@@ -76,7 +76,7 @@ export function fileMenu(
  * A submodule among changes: its commits (opened in its own repository), its history here and
  * the commit it records. Contents-based actions (restore, revert a change) do not apply.
  */
-function submoduleFileMenu(file: ChangedFile, event: MouseEvent, open: () => void): void {
+function submoduleFileMenu(file: ChangedFile, event: MenuPoint, open: () => void): void {
   const { from, to } = file.submodule!;
   const name = submoduleName(file.path);
   const moved = !!from && !!to && from !== to;

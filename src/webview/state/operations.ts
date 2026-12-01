@@ -251,7 +251,13 @@ export function report(
       ].filter((action) => action !== undefined);
       toast(`Failed: ${result.title}`, {
         kind: 'error',
-        detail: describeFailure(result) ?? result.message,
+        detail:
+          describeFailure(result) ??
+          // What a hook printed shows in full where the commit was asked for, in the commit box;
+          // for a commit some other operation makes, here is the only place.
+          (result.hookOutput && operation?.kind !== 'commit'
+            ? `${result.message} It printed: ${result.hookOutput.replace(/\s*\n\s*/g, ' ')}`
+            : result.message),
         action: actions[0],
         secondary: actions[1],
         durationMs: actions.length > 0 ? 15000 : undefined,

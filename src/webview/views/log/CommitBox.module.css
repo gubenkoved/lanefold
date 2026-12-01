@@ -58,6 +58,115 @@
   cursor: pointer;
 }
 
+/* Opens the rarer choices of a commit, under the usual ones. */
+.more {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  height: 20px;
+  margin-left: -2px;
+  padding: 0 5px 0 1px;
+  border: none;
+  border-radius: var(--lf-radius-xs);
+  background: none;
+  color: var(--lf-fg-muted);
+  font: inherit;
+  font-size: var(--lf-text-xs);
+  cursor: pointer;
+}
+
+.more:hover {
+  background: var(--lf-hover);
+  color: var(--lf-fg);
+}
+
+.more:focus-visible {
+  outline: 1px solid var(--lf-focus);
+  outline-offset: 1px;
+}
+
+.more :global(.codicon) {
+  font-size: 12px;
+}
+
+/* Choices made in the folded form: said, so that none is in effect unseen. */
+.chosen {
+  margin-left: 3px;
+  color: var(--lf-fg);
+  font-weight: 600;
+}
+
+/* A hook refused the commit: what happened, and what the hook printed, until it is tried again. */
+.refusal {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 6px 8px;
+  border: 1px solid color-mix(in srgb, var(--lf-error) 35%, transparent);
+  border-radius: var(--lf-radius-sm);
+  background: color-mix(in srgb, var(--lf-error) 9%, transparent);
+  font-size: var(--lf-text-xs);
+  line-height: 1.4;
+}
+
+.refusalHead {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+.refusalHead > :global(.codicon) {
+  flex: 0 0 auto;
+  margin-top: 1px;
+  color: var(--lf-error);
+}
+
+.refusalHead > span {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.dismiss {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: none;
+  border-radius: var(--lf-radius-xs);
+  background: none;
+  color: var(--lf-fg-muted);
+  cursor: pointer;
+}
+
+.dismiss:hover {
+  background: var(--lf-hover);
+  color: var(--lf-fg);
+}
+
+.dismiss:focus-visible,
+.printed:focus-visible {
+  outline: 1px solid var(--lf-focus);
+  outline-offset: 1px;
+}
+
+.printed {
+  max-height: 112px;
+  margin: 0;
+  padding: 5px 7px;
+  overflow: auto;
+  border-radius: var(--lf-radius-xs);
+  background: var(--lf-bg);
+  color: var(--lf-fg);
+  font-family: var(--lf-mono);
+  font-size: var(--lf-text-xs);
+  line-height: 1.45;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
 .buttons {
   display: flex;
   gap: 6px;

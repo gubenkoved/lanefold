@@ -1,9 +1,10 @@
 import AxeBuilder from '@axe-core/playwright';
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
+import { lowContrast } from './contrast';
 import { DEMO_REPO, harnessUrl } from './paths';
 import { copyDemo, git, graphRow } from './support';
 
@@ -173,6 +174,46 @@ for (const theme of THEMES) {
       await sheet.getByRole('radio', { name: 'Ignored files too' }).click();
       await expect(sheet).toContainText('Deletes ignored files for good');
       await audit(page, 'clean sheet, ignored files too');
+    });
+
+    test('the commit options, a hook’s refusal and the menu of an uncommitted file', async ({ page }) => {
+      const repo = copyDemo();
+      const hook = join(repo, '.git', 'hooks', 'pre-commit');
+      writeFileSync(hook, '#!/bin/sh\necho "src/dashboard.css" >&2\necho "  12:3  error" >&2\nexit 1\n');
+      chmodSync(hook, 0o755);
+      await page.goto(harnessUrl({ repo, theme }));
+      await graphRow(page, 'Uncommitted changes').click();
+      const details = page.getByRole('complementary', { name: 'Commit details' });
+      await details
+        .getByRole('listitem')
+        .filter({ hasText: 'dashboard.css' })
+        .first()
+        .locator('[data-main]')
+        .click({ button: 'right' });
+      await page.getByRole('menuitem', { name: 'Discard changes…' }).hover();
+      await audit(page, 'menu of an uncommitted file');
+      await page.keyboard.press('Escape');
+
+      const box = details.getByRole('form', { name: 'Commit' });
+      await box.getByRole('textbox', { name: 'Commit message' }).fill('Write the notes');
+      await box.getByRole('button', { name: 'More options' }).click();
+      const author = box.getByLabel('Author', { exact: true });
+      await author.fill('Ada');
+      await expect(author).toHaveAttribute('aria-invalid', 'true');
+      await audit(page, 'commit options, an author that will not do');
+      expect.soft(await lowContrast(box), 'commit options: text contrast').toEqual([]);
+      await author.fill('');
+      await box.getByRole('button', { name: 'Add…' }).click();
+      const picker = page.getByRole('dialog', { name: 'Co-authors' });
+      await picker.getByRole('option', { name: /Bob Builder/ }).click();
+      await audit(page, 'co-author picker');
+      await picker.getByRole('button', { name: 'Credit' }).click();
+      await expect(box.getByRole('group', { name: 'Co-authors' })).toContainText('Bob Builder');
+      await audit(page, 'commit options with a co-author');
+      await box.getByRole('button', { name: 'Commit 1 file' }).click();
+      await expect(box.getByRole('group', { name: 'The hook’s refusal' })).toBeVisible();
+      await audit(page, 'a hook’s refusal');
+      expect.soft(await lowContrast(box), 'a hook’s refusal: text contrast').toEqual([]);
     });
 
     test('links to the code host: the hash card, and links in a message', async ({ page }) => {

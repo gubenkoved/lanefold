@@ -201,6 +201,11 @@ export interface HostApi {
    * cancelling stops it.
    */
   'commit.containedIn'(params: { repoId: string; sha: string }): readonly RefInfo[];
+  /**
+   * The authors of the repository's recent commits, each as “Name <email>”, those with the most
+   * commits first and without oneself: who a commit's author or co-authors are likely to be.
+   */
+  'commit.authors'(params: { repoId: string }): readonly string[];
   /** The commits as a patch (git format-patch, oldest first), for the clipboard. */
   'patch.text'(params: { repoId: string; shas: readonly string[] }): string;
   /** Saves the commits as a patch file where the person chooses; the path, or null if cancelled. */

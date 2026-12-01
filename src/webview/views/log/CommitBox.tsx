@@ -1,4 +1,5 @@
-import { useRef, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { parseIdentity } from '../../../shared/commitMessage';
 import type { OpState, SplitState } from '../../../shared/operations';
 import { create } from 'zustand';
 import { Icon } from '../../components/Icon';
@@ -9,16 +10,23 @@ import { runOperation, useOperations } from '../../state/operations';
 import { fetchCommitDetails } from '../../state/queries';
 import { describeOperation, patchNotApplied } from '../ops/OpBanner';
 import styles from './CommitBox.module.css';
+import { authorOf, chosenCount, CommitOptions, NO_CHOICES, type CommitChoices } from './CommitOptions';
 
 interface Draft {
   readonly message: string;
   readonly amend: boolean;
   readonly signoff: boolean;
+  /** The rarer choices, for the next commit only. */
+  readonly options: CommitChoices;
+  /** “More options” is unfolded. */
+  readonly more: boolean;
+  /** A hook refused the last commit asked for: what happened, and what the hook printed. */
+  readonly refusal?: { readonly message: string; readonly output?: string };
 }
 
 /** The commit message being written, per repository (survives switching commits and tabs). */
 const useDrafts = create<{ drafts: Readonly<Record<string, Draft>> }>(() => ({ drafts: {} }));
-const EMPTY: Draft = { message: '', amend: false, signoff: false };
+const EMPTY: Draft = { message: '', amend: false, signoff: false, options: NO_CHOICES, more: false };
 
 function updateDraft(repoId: string, patch: Partial<Draft>): void {
   useDrafts.setState((state) => ({
@@ -172,19 +180,42 @@ function NewCommitBox({
   // refused on their word (git is asked when it runs).
   const staging = useIndexChanges((state) => (state.pending[repoId] ?? 0) > 0);
   const settled = !staging && !refreshing;
+  const { options } = draft;
+  const author = authorOf(options, draft.amend);
+  const badAuthor = author !== '' && !parseIdentity(author);
+  // An empty commit, when allowed, needs nothing staged.
+  const nothing = staged === 0 && !options.allowEmpty;
   const canCommit =
     !busy &&
     conflicted === 0 &&
-    (draft.amend ? !!head : (staged > 0 || !settled) && draft.message.trim().length > 0);
+    !badAuthor &&
+    (draft.amend ? !!head : (!nothing || !settled) && draft.message.trim().length > 0);
   const part = split ? split.parts.length + 1 : 0;
   const reason =
     conflicted > 0
       ? 'Resolve the conflicts first'
-      : !draft.amend && staged === 0 && settled
-        ? 'Stage the changes to commit first'
-        : !draft.amend && !draft.message.trim()
-          ? 'Write a commit message'
-          : undefined;
+      : badAuthor
+        ? 'Write the author as “Name <email>”'
+        : !draft.amend && nothing && settled
+          ? 'Stage the changes to commit first'
+          : !draft.amend && !draft.message.trim()
+            ? 'Write a commit message'
+            : undefined;
+  const chosen = chosenCount(options, draft.amend);
+  const setOptions = (change: Partial<CommitChoices>) =>
+    updateDraft(repoId, { options: { ...options, ...change } });
+  // What unfolds under the message comes into view as it does (in a short pane the box scrolls
+  // with the lists): the options with the box, and a hook's refusal, which is there to be read.
+  const formRef = useRef<HTMLFormElement>(null);
+  const refusalRef = useRef<HTMLDivElement>(null);
+  const { more, refusal, amend } = draft;
+  useEffect(() => {
+    // Amending adds an option to them.
+    if (more) formRef.current?.scrollIntoView({ block: 'nearest' });
+  }, [more, amend]);
+  useEffect(() => {
+    if (refusal) refusalRef.current?.scrollIntoView({ block: 'nearest' });
+  }, [refusal]);
 
   const toggleAmend = async (amend: boolean) => {
     updateDraft(repoId, { amend });
@@ -207,7 +238,7 @@ function NewCommitBox({
       return;
     }
     const message = draft.message;
-    if (!draft.amend && staged === 0) {
+    if (!draft.amend && nothing) {
       // The counts have not caught up yet: wait for git to finish staging, then ask it.
       await indexSettled(repoId);
       const tree = await host.rpc.call('repo.workingTree', { repoId }).catch(() => undefined);
@@ -216,12 +247,34 @@ function NewCommitBox({
         return;
       }
     }
+    // What an earlier try was refused for is said anew if this one is refused too.
+    if (draft.refusal) updateDraft(repoId, { refusal: undefined });
     void runOperation(
-      { kind: 'commit', message, amend: draft.amend, signoff: draft.signoff },
+      {
+        kind: 'commit',
+        message,
+        amend: draft.amend,
+        signoff: draft.signoff,
+        // Only what is chosen: a commit without options is the commit it always was.
+        ...(options.noVerify ? { noVerify: true } : {}),
+        ...(author ? { author } : {}),
+        ...(options.coAuthors.length > 0 ? { coAuthors: options.coAuthors } : {}),
+        ...(options.allowEmpty ? { allowEmpty: true } : {}),
+        ...(draft.amend && options.resetAuthor ? { resetAuthor: true } : {}),
+      },
       {
         onDone: (result) => {
+          if (result.errorKind === 'hookRejected') {
+            // What the hook printed stays in view, next to the option that gets past it.
+            updateDraft(repoId, {
+              refusal: { message: result.message, output: result.hookOutput },
+              more: true,
+            });
+            return;
+          }
           if (result.status !== 'done') return;
-          updateDraft(repoId, { message: '', amend: false });
+          // The options were for that commit: the next one starts without them.
+          updateDraft(repoId, { message: '', amend: false, options: NO_CHOICES, more: false });
           if (andPush && !split) void runOperation({ kind: 'push' });
         },
       },
@@ -230,16 +283,25 @@ function NewCommitBox({
 
   const onSubmit = (event: FormEvent) => {
     event.preventDefault();
+    // Enter in a field (the author's) takes what was typed or suggested: it does not commit.
+    // The Commit button does, and Ctrl+Enter in the message.
+    const active = document.activeElement;
+    if (active instanceof HTMLInputElement && active.type === 'text') return;
     void commit(false);
   };
 
   return (
     <form
+      ref={formRef}
       className={styles.box}
       onSubmit={onSubmit}
       aria-label="Commit"
-      // In a short pane it scrolls with the lists: once in use, all of it comes into view.
+      // In a short pane it scrolls with the lists: once in use, all of it comes into view. Not
+      // under the pointer, though: a box or button that is clicked takes focus on the way down,
+      // and moved away before the button comes up, it would not be clicked at all. (What is
+      // typed in, or reached with Tab, shows its focus: that is what tells them apart.)
       onFocus={(event) => {
+        if (!event.target.matches(':focus-visible')) return;
         const form = event.currentTarget;
         requestAnimationFrame(() => form.scrollIntoView({ block: 'nearest' }));
       }}
@@ -308,7 +370,51 @@ function NewCommitBox({
           />
           Sign off
         </label>
+        <button
+          type="button"
+          className={styles.more}
+          aria-expanded={draft.more}
+          title="Skip hooks, another author, co-authors, an empty commit"
+          onClick={() => updateDraft(repoId, { more: !draft.more })}
+        >
+          <Icon name={draft.more ? 'chevron-down' : 'chevron-right'} />
+          More options
+          {/* Folded, it says that some are chosen: none is in effect unseen. */}
+          {chosen > 0 && !draft.more ? <span className={styles.chosen}>{chosen} chosen</span> : null}
+        </button>
       </div>
+      {draft.more ? (
+        <CommitOptions
+          key={repoId}
+          repoId={repoId}
+          choices={options}
+          amend={draft.amend}
+          onChange={setOptions}
+        />
+      ) : null}
+      {draft.refusal ? (
+        <div ref={refusalRef} className={styles.refusal} role="group" aria-label="The hook’s refusal">
+          <div className={styles.refusalHead}>
+            <Icon name="error" />
+            <span>{draft.refusal.message}</span>
+            <button
+              type="button"
+              className={styles.dismiss}
+              aria-label="Dismiss"
+              title="Dismiss"
+              onClick={() => updateDraft(repoId, { refusal: undefined })}
+            >
+              <Icon name="close" />
+            </button>
+          </div>
+          {draft.refusal.output ? (
+            // It scrolls: focusable, so the keyboard can scroll it too.
+            <pre className={styles.printed} tabIndex={0} aria-label="What the hook printed">
+              {draft.refusal.output}
+            </pre>
+          ) : null}
+        </div>
+      ) : null}
       {!branch && head && !split ? (
         // Detached HEAD: a commit made here is kept only by HEAD until a branch points at it.
         <div className={styles.detached} role="note">

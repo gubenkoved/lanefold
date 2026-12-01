@@ -8,7 +8,6 @@ import {
   useState,
   type FocusEvent,
   type KeyboardEvent,
-  type MouseEvent,
   type ReactNode,
 } from 'react';
 import { create } from 'zustand';
@@ -235,10 +234,17 @@ class RowLayout {
   }
 }
 
+/** Where a file's menu opens: at the pointer, or, from the keyboard, at the file's row. */
+export interface MenuPoint {
+  readonly clientX: number;
+  readonly clientY: number;
+}
+
 export interface FileListProps {
   readonly files: readonly ChangedFile[];
   readonly onOpen: (file: ChangedFile) => void;
-  readonly onContextMenu?: (file: ChangedFile, event: MouseEvent) => void;
+  /** Opens the file's menu (a right click, or the menu key and Shift+F10 on its row). */
+  readonly onContextMenu?: (file: ChangedFile, at: MenuPoint) => void;
   /** Extra content at the end of a row (e.g. how many selected commits touch the file). */
   readonly badge?: (file: ChangedFile) => ReactNode;
   /** Buttons shown over the end of a row on hover or focus (stage, discard…). */
@@ -588,6 +594,14 @@ export function FileList(props: FileListProps) {
         (listRef.current ? (scrollParent(listRef.current)?.clientHeight ?? 480) : 480) / ROW_HEIGHT,
       ) - 1,
     );
+    // The menu key (and Shift+F10) opens the file's menu at its row, as a right click does.
+    if (event.key === 'ContextMenu' || (event.key === 'F10' && event.shiftKey)) {
+      if (row.kind !== 'file' || !props.onContextMenu) return;
+      event.preventDefault();
+      const rect = target.getBoundingClientRect();
+      props.onContextMenu(row.file, { clientX: rect.left + 24, clientY: rect.bottom });
+      return;
+    }
     let next: number | undefined;
     switch (event.key) {
       case 'ArrowDown':

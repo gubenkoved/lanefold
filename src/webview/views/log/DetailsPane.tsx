@@ -1,4 +1,4 @@
-import { useMemo, useState, type MouseEvent } from 'react';
+import { useMemo, useState } from 'react';
 import type { Autolink, CodeHost } from '../../../shared/codeHosts';
 import type { ChangedFile, CommitDetails, CommitMeta, CompareSummary } from '../../../shared/models';
 import { errorText } from '../../bridge/errorText';
@@ -21,10 +21,9 @@ import { fileLinkEntries } from './codeLinks';
 import { CommitBox } from './CommitBox';
 import { ContainedIn, useContainedIn } from './ContainedIn';
 import { openAllDiffs, openFileDiff, sideLabel } from './diffActions';
-import { FileAction, FileList, totals, TreeToggle } from './FileList';
+import { FileAction, FileList, totals, TreeToggle, type MenuPoint } from './FileList';
 import { commitFileEntries, fileMenu, type FileMenuScope } from './fileMenus';
 import { HashCard } from './HashCard';
-import { ignoreEntry, stopTrackingEntry } from './ignoreMenu';
 import { useInlineDiffs } from './InlineDiff';
 import {
   ActionButton,
@@ -40,6 +39,7 @@ import {
   useModelVersion,
 } from './parts';
 import { SubmoduleFileActions } from './submodules';
+import { worktreeFileEntries } from './worktreeFileMenu';
 import styles from './DetailsPane.module.css';
 
 export interface DetailsPaneProps {
@@ -642,26 +642,12 @@ function WorkingTreeDetails({ repoId, model }: DetailsPaneProps) {
                       file,
                       event,
                       () => openFileDiff(host.rpc, repoId, file, group.base, group.target),
-                      group.kind === 'conflicts'
-                        ? []
-                        : [
-                            {
-                              id: 'stash-file',
-                              label: 'Stash this file…',
-                              icon: 'git-stash',
-                              hint: `git stash push -- ${file.path}`,
-                              onSelect: () =>
-                                void runOperation({
-                                  kind: 'stashPush',
-                                  paths: [file.path],
-                                  includeUntracked: group.kind === 'untracked',
-                                }),
-                            },
-                            // No ignore rule hides a file git tracks: that one is taken out of the index.
-                            group.kind === 'untracked'
-                              ? ignoreEntry(repoId, file)
-                              : stopTrackingEntry(file, group.kind === 'staged'),
-                          ],
+                      worktreeFileEntries(repoId, file, group.kind, {
+                        stage,
+                        unstage,
+                        discard,
+                        markResolved: (paths) => call('conflict.markResolved', paths),
+                      }),
                     )
                   }
                   actions={fileActions(group.kind)}
@@ -966,7 +952,7 @@ function CumulativeDetails({ repoId, model, selection, onReveal, scope }: Detail
         })()
       : undefined;
 
-  const openScatteredFile = (file: ChangedFile, event?: MouseEvent) => {
+  const openScatteredFile = (file: ChangedFile, event?: MenuPoint) => {
     const shas = data?.touchedBy?.get(file.path) ?? [];
     const openIn = (sha: string) => {
       void fetchCommitDetails(host.rpc, repoId, sha).then((details) => {

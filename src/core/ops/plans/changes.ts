@@ -6,6 +6,7 @@
 import { statSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { isAbsolute } from 'node:path';
+import { formatIdentity, parseIdentity, withCoAuthors } from '../../../shared/commitMessage';
 import { isLineSelection, linesLabel } from '../../../shared/hunks';
 import type { StashEntry } from '../../../shared/models';
 import type { Operation } from '../../../shared/operations';
@@ -14,6 +15,7 @@ import { filePaths, revisions } from '../../git/args';
 import type { LinePatch } from '../../repo/linePatch';
 import { isFilePath, linePatchFor, patchBytes, readFileDiff, staleDiff } from '../../repo/lineStaging';
 import { emptyTree } from '../../repo/repoData';
+import type { Repository } from '../../repo/repository';
 import { readStashList } from '../../repo/stash';
 import type { PlanBuilder, PlanContext } from '../planner';
 import {
@@ -58,6 +60,16 @@ export function planSetIdentity(op: Extract<Operation, { kind: 'setIdentity' }>,
   return 'Set your name and email';
 }
 
+/** A commit's whole message, as it would be typed (see {@link cleanMessage}). */
+async function messageOf(repo: Repository, commit: string): Promise<string> {
+  const { stdout } = await repo.git(['log', '-1', '--format=%B', ...revisions(commit)], {
+    readOnly: true,
+    background: true,
+    label: 'Commit message',
+  });
+  return cleanMessage(stdout);
+}
+
 export async function planCommit(
   ctx: PlanContext,
   op: Extract<Operation, { kind: 'commit' }>,
@@ -65,13 +77,29 @@ export async function planCommit(
 ) {
   const name = ctx.head.branch ?? 'HEAD';
   const head = ctx.head.sha;
-  const message = cleanMessage(op.message);
+  const written = cleanMessage(op.message);
   const tree = ctx.workingTree;
   if (tree.conflicted > 0) b.block('Resolve the conflicts first.');
   if (op.amend && !head) b.block('There is no commit to amend yet.');
-  if (!op.amend && tree.staged === 0)
+  if (!op.amend && tree.staged === 0 && !op.allowEmpty)
     b.block('Nothing is staged: stage the changes you want to commit first.');
-  if (!op.amend && !message) b.block('Write a commit message.');
+  if (!op.amend && !written) b.block('Write a commit message.');
+  // People are written as git writes them, so that nothing typed is read as something else
+  // (a bare name is a search through the history's authors, to git).
+  const author = typeof op.author === 'string' && op.author.trim() ? parseIdentity(op.author) : undefined;
+  if (typeof op.author === 'string' && op.author.trim() && !author)
+    b.block('Write the author as “Name <email>”.');
+  const resetAuthor = !!op.resetAuthor && !!op.amend;
+  if (author && resetAuthor) b.block('Name another author, or make yourself the author: not both.');
+  const coAuthors: readonly string[] = Array.isArray(op.coAuthors) ? op.coAuthors : [];
+  const unread = coAuthors.find((coAuthor) => typeof coAuthor !== 'string' || !parseIdentity(coAuthor));
+  if (unread !== undefined) b.block(`Write each co-author as “Name <email>”: “${String(unread)}” is not.`);
+  // Co-authors are credited in the message itself, which Lanefold writes (an amend without a
+  // new message: in the last commit's).
+  const credited = coAuthors.length > 0 && unread === undefined;
+  const message = credited
+    ? withCoAuthors(written || (op.amend && head ? await messageOf(ctx.repo, head) : ''), coAuthors)
+    : written;
   const args = ['commit'];
   const flags: [string, string][] = [];
   if (op.amend) {
@@ -80,7 +108,12 @@ export async function planCommit(
   }
   if (message) {
     args.push('-m', message);
-    flags.push(['-m', 'the message']);
+    flags.push([
+      '-m',
+      credited && message !== written
+        ? `the message, ending in a “Co-authored-by” line for ${coAuthors.length === 1 ? 'the co-author' : 'each co-author'}`
+        : 'the message',
+    ]);
   } else {
     args.push('--no-edit');
     flags.push(['--no-edit', 'keep the last commit’s message']);
@@ -89,12 +122,43 @@ export async function planCommit(
     args.push('--signoff');
     flags.push(['--signoff', 'add a “Signed-off-by” line with your name']);
   }
+  if (author) {
+    // One argument: whatever the name holds, git reads it as the author.
+    args.push(`--author=${formatIdentity(author)}`);
+    flags.push([
+      '--author',
+      `${author.name} wrote the changes; you are recorded as the one who committed them`,
+    ]);
+  }
+  if (resetAuthor) {
+    args.push('--reset-author');
+    flags.push(['--reset-author', 'make you the author, as of now']);
+  }
+  if (op.allowEmpty) {
+    args.push('--allow-empty');
+    flags.push(['--allow-empty', 'make the commit even if it changes no file']);
+  }
+  if (op.noVerify) {
+    args.push('--no-verify');
+    flags.push(['--no-verify', 'do not run the pre-commit and commit-msg hooks']);
+  }
   const staged = plural(tree.staged, 'staged file');
+  /** What an amended commit differs in: the first of these that applies. */
+  const amended = (): string => {
+    if (tree.staged > 0) return `also has the ${staged}`;
+    if (written) return 'has the new message';
+    if (resetAuthor) return 'has you as its author';
+    if (author) return `has ${author.name} as its author`;
+    if (credited) return `credits ${coAuthors.length === 1 ? 'the co-author' : 'the co-authors'}`;
+    return 'has the new message';
+  };
   b.command(
     args,
     op.amend
-      ? `Replace ${short(head)} with a commit that ${tree.staged > 0 ? `also has the ${staged}` : 'has the new message'}.`
-      : `Record the ${staged} as a new commit on ${name}.`,
+      ? `Replace ${short(head)} with a commit that ${amended()}.`
+      : tree.staged === 0
+        ? `Record a commit that changes no file on ${name}.`
+        : `Record the ${staged} as a new commit on ${name}.`,
     flags,
   );
   if (op.amend && head) {

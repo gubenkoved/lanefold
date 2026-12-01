@@ -1,0 +1,162 @@
+/* The rarer choices of a commit, under “More options” in the commit box. */
+.options {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.checks {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+}
+
+.check {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--lf-fg-muted);
+  font-size: var(--lf-text-xs);
+  cursor: pointer;
+}
+
+.field {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.label {
+  flex: 0 0 64px;
+  color: var(--lf-fg-muted);
+  font-size: var(--lf-text-xs);
+}
+
+.input {
+  flex: 1 1 auto;
+  box-sizing: border-box;
+  min-width: 0;
+  height: 24px;
+  padding: 0 6px;
+  border: 1px solid var(--lf-input-border);
+  border-radius: var(--lf-radius-sm);
+  background: var(--lf-input-bg);
+  color: var(--lf-input-fg);
+  font: inherit;
+  font-size: var(--lf-text-sm);
+  outline: none;
+}
+
+.input::placeholder {
+  color: var(--lf-input-placeholder);
+}
+
+.input:focus {
+  border-color: var(--lf-focus);
+}
+
+.input[aria-invalid='true'] {
+  border-color: var(--vscode-inputValidation-errorBorder, var(--lf-error));
+}
+
+.input:disabled {
+  background: var(--lf-disabled-bg);
+  cursor: not-allowed;
+}
+
+.error {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin-left: 72px;
+  /* Towards the text colour: on the commit box's tint, the error colour alone reads under 4.5:1. */
+  color: color-mix(in srgb, var(--lf-error) 70%, var(--lf-fg));
+  font-size: var(--lf-text-xs);
+}
+
+.error :global(.codicon) {
+  font-size: 12px;
+}
+
+.people {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+  min-width: 0;
+}
+
+/* A person credited: their name, and the way to take them off. */
+.person {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  height: 22px;
+  padding-left: 7px;
+  border-radius: var(--lf-radius-sm);
+  background: var(--lf-bg-muted);
+  box-shadow: inset 0 0 0 1px var(--lf-hairline);
+  font-size: var(--lf-text-xs);
+}
+
+.personName {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.remove {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  width: 20px;
+  height: 22px;
+  padding: 0;
+  border: none;
+  border-radius: var(--lf-radius-sm);
+  background: none;
+  color: var(--lf-fg-muted);
+  cursor: pointer;
+}
+
+.remove :global(.codicon) {
+  font-size: 12px;
+}
+
+.remove:hover {
+  color: var(--lf-fg);
+}
+
+.add {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 22px;
+  padding: 0 8px 0 5px;
+  border: none;
+  border-radius: var(--lf-radius-sm);
+  background: var(--lf-secondary-bg);
+  color: var(--lf-secondary-fg);
+  font: inherit;
+  font-size: var(--lf-text-xs);
+  box-shadow: inset 0 0 0 1px var(--lf-button-border);
+  cursor: pointer;
+}
+
+.add:hover {
+  background: var(--lf-secondary-hover);
+}
+
+.add :global(.codicon) {
+  font-size: 12px;
+}
+
+.remove:focus-visible,
+.add:focus-visible {
+  outline: 1px solid var(--lf-focus);
+  outline-offset: 1px;
+}

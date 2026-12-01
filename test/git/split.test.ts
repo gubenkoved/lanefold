@@ -243,7 +243,13 @@ describe('splitting a commit in a history edit (real git)', () => {
     await test.write('.git/hooks/pre-commit', '#!/bin/sh\necho "no commits today" >&2\nexit 1\n');
     await chmod(join(test.path, '.git/hooks/pre-commit'), 0o755);
     const refused = await run({ kind: 'continue' });
-    expect(refused).toMatchObject({ status: 'failed', message: 'no commits today' });
+    // It says that a hook did it, and keeps what the hook printed.
+    expect(refused).toMatchObject({
+      status: 'failed',
+      errorKind: 'hookRejected',
+      message: 'The pre-commit hook refused the commit.',
+      hookOutput: 'no commits today',
+    });
     // Still splitting, with what is left staged.
     expect((await ops.opState()).split).toMatchObject({ commit: c.two, opened: true });
     expect(await test.git('diff', '--cached', '--name-only')).toBe('view.txt');

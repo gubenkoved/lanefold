@@ -52,6 +52,7 @@ import {
   rewriteInfo,
 } from './journal';
 import { putBackHalfDone, staleFiles, writtenVersions, type HalfDone } from './halfDone';
+import { describeHookRefusal, hookRefusal } from './hooks';
 import { conflictedPaths, operationOrigin, readOpState, workSinceStop, type StopRecord } from './opState';
 import { HISTORY_EDIT_MARKER } from './opState';
 import { planOperation, type PlanRecord } from './planner';
@@ -611,10 +612,13 @@ export class RepoOperations {
       // operation the user started.
       else if (this.pending && this.pending.origin !== origin) this.setPending({ ...this.pending, origin });
       else this.persist();
-      // A part committed while splitting (the history edit goes on), or a split step git refused
-      // (a hook, say): git's own words tell what happened.
+      // A part committed while splitting (the history edit goes on), or a split step git refused:
+      // git's own words tell what happened, or that a hook refused it and what the hook printed.
       if (record.duringStop || (record.split && failure && stateAfter.conflicts.length === 0))
-        return stepResult(plan.title, failure, after.head);
+        return {
+          ...stepResult(plan.title, failure, after.head),
+          ...(await this.hookRejection(plan.operation, failure)),
+        };
       // Continue, Skip or Abort that got nowhere (git refused, or the same step failed again):
       // a failure, in git's words.
       if (
@@ -823,7 +827,9 @@ export class RepoOperations {
       (await this.data.worktreeChanges().catch(() => undefined))?.staged.length
         ? ' The squashed changes are staged: commit them yourself, or discard them.'
         : '';
-    const reason = inSubmodule || (error ? describeGitFailure(error) : String(failure));
+    // A hook that refused the commit: git says nothing of its own then.
+    const hook = inSubmodule ? undefined : await this.hookRejection(plan.operation, failure);
+    const reason = inSubmodule || hook?.message || (error ? describeGitFailure(error) : String(failure));
     // What the steps before the one that failed did, which git does not take back: said first.
     const doneFirst = failedAt === undefined ? undefined : record.doneFirst?.[failedAt];
     return {
@@ -835,9 +841,29 @@ export class RepoOperations {
         squashLeft +
         (partly ? ` ${partly}` : ''),
       entry,
-      errorKind: inSubmodule ? 'submodule' : error?.kind,
+      errorKind: inSubmodule ? 'submodule' : (hook?.errorKind ?? error?.kind),
       files: error?.files,
+      hookOutput: hook?.hookOutput,
     };
+  }
+
+  /**
+   * What to say of a failed `git commit` that a hook refused, with what the hook printed
+   * (undefined when no hook did: git's own words tell what happened then).
+   */
+  private async hookRejection(
+    operation: Operation,
+    failure: unknown,
+  ): Promise<Pick<OperationResult, 'message' | 'errorKind' | 'hookOutput'> | undefined> {
+    if (!(failure instanceof GitError)) return undefined;
+    const refusal = await hookRefusal(this.repo, failure).catch(() => undefined);
+    return (
+      refusal && {
+        message: describeHookRefusal(refusal, operation.kind === 'commit'),
+        errorKind: 'hookRejected',
+        hookOutput: refusal.output || undefined,
+      }
+    );
   }
 
   /**

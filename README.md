@@ -78,8 +78,11 @@ shows the git commands it will use, and every change it makes to the repository 
 
 ### Changes and commits
 
-- Stage and unstage files, hunks or single lines in the details pane.
-- Commit, amend and sign off from the commit form; drafts are kept per repository.
+- Stage and unstage files, hunks or single lines in the details pane. A file's menu has what the
+  buttons on its row do.
+- Commit, amend and sign off from the commit form; drafts are kept per repository. More options
+  skip the hooks, name another author, credit co-authors, allow an empty commit, or make an
+  amended commit yours. When a hook refuses a commit, what it printed stays in view.
 - Discard files, hunks or lines, with Undo.
 - Ignore an untracked file, its folder or every file with its extension from the file's menu: for
   everyone (`.gitignore`) or only in this clone (`.git/info/exclude`).
@@ -162,6 +165,7 @@ the one used last, brought forward. The panel opens only when there is neither.
 | History editor | <kbd>P</kbd> pick, <kbd>R</kbd> reword, <kbd>E</kbd> edit, <kbd>I</kbd> split, <kbd>S</kbd> squash, <kbd>F</kbd> fixup, <kbd>D</kbd> drop, <kbd>Alt</kbd>+<kbd>↑</kbd> <kbd>↓</kbd> move, <kbd>Ctrl</kbd>+<kbd>Enter</kbd> apply |
 | Branches       | <kbd>Space</kbd> show or hide in the view, <kbd>Enter</kbd> go to the commit, <kbd>F2</kbd> rename, <kbd>Delete</kbd> delete                                                                                                     |
 | Column heading | <kbd>←</kbd> <kbd>→</kbd> the next heading, <kbd>Alt</kbd>+<kbd>←</kbd> <kbd>→</kbd> move the column, <kbd>Shift</kbd>+<kbd>F10</kbd> menu, <kbd>↓</kbd> back to the commits                                                     |
+| Changed files  | <kbd>↑</kbd> <kbd>↓</kbd> move, <kbd>→</kbd> <kbd>←</kbd> show or hide a file's changes, <kbd>Shift</kbd>+<kbd>F10</kbd> menu                                                                                                    |
 | Tabs           | <kbd>Alt</kbd>+<kbd>←</kbd> <kbd>→</kbd> move, <kbd>F2</kbd> rename, <kbd>Delete</kbd> close                                                                                                                                     |
 | Blame          | <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>[</kbd> annotate the previous revision, <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>,</kbd> back, <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>.</kbd> forward                                                |
 
