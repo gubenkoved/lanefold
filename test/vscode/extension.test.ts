@@ -259,6 +259,38 @@ suite('Lanefold', () => {
     assert.ok(!testing!.consoleHistory().some((entry) => entry.args[0] === 'rm'));
   });
 
+  test('a commit’s change to a file opens as a patch, made to compare with another commit’s', async () => {
+    const { testing } = await api();
+    const root = await waitFor(() => testing!.repositories().find((repo) => repo.endsWith('aurora')));
+    const git = (...args: string[]) => execFileSync('git', ['-C', root, ...args], { encoding: 'utf8' });
+    const relative = 'README.md';
+    const sha = git('log', '-1', '--format=%H', '--', relative).trim();
+    // As a comparison of a rewrite opens it: named after the file, as a diff.
+    const uri = vscode.Uri.file(join(root, `${relative}.diff`)).with({
+      scheme: 'lanefold',
+      query: JSON.stringify({ repo: root, rev: sha, path: relative, ref: sha.slice(0, 8), patch: true }),
+    });
+    const document = await vscode.workspace.openTextDocument(uri);
+    try {
+      assert.equal(document.languageId, 'diff');
+      const text = document.getText();
+      assert.ok(text.startsWith(`diff --git a/${relative} b/${relative}\n`), text);
+      // Without what a rebase changes: the contents' hashes, and where in the file the hunks are.
+      assert.doesNotMatch(text, /^index /m);
+      assert.match(text, /^@@(?: |$)/m);
+      assert.doesNotMatch(text, /^@@ -\d/m);
+      assert.match(text, /^[+-]/m);
+      // Another file of the repository: the commit does not change it.
+      const other = vscode.Uri.file(join(root, 'no-such-file.diff')).with({
+        scheme: 'lanefold',
+        query: JSON.stringify({ repo: root, rev: sha, path: 'no-such-file', patch: true }),
+      });
+      assert.equal((await vscode.workspace.openTextDocument(other)).getText(), '');
+    } finally {
+      await vscode.commands.executeCommand('workbench.action.closeAllEditors');
+    }
+  });
+
   // Writes the exact theme variables VS Code injects into webviews, so the browser harness
   // (Playwright e2e, screenshots) renders with real themes. Run with LANEFOLD_CAPTURE_THEMES=<dir>.
   test('captures harness theme snapshots', async function () {

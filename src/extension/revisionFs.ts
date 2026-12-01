@@ -1,8 +1,9 @@
 import * as path from 'node:path';
 import * as vscode from 'vscode';
+import { patchBytes, readFileChange } from '../core/repo/commitChanges';
 import type { Repository } from '../core/repo/repository';
 import type { DiffSide } from '../shared/models';
-import { displayRev } from '../shared/oid';
+import { displayRev, isObjectId } from '../shared/oid';
 
 export const REVISION_SCHEME = 'lanefold';
 
@@ -18,7 +19,12 @@ export interface RevisionQuery {
   readonly path: string;
   /** Short label of the revision for editor titles ("1a2b3c4d", "Index"). */
   readonly ref?: string;
+  /** The content is what the commit `rev` changed in the file (a patch), not the file. */
+  readonly patch?: boolean;
 }
+
+/** What a patch's URI ends with, after the file's name: editors then read it as a diff. */
+const PATCH_SUFFIX = '.diff';
 
 /** Conflict stages in the index: the merge base, the current side and the incoming side. */
 const STAGES: Record<string, string> = { ':1': 'Base', ':2': 'Current', ':3': 'Incoming' };
@@ -32,9 +38,23 @@ function refLabel(rev: string): string {
 
 /**
  * URI for a file at a revision. The URI path is the file's absolute path (so editors pick the
- * right language and show the right name); the query carries the repository and revision.
+ * right language and show the right name); the query carries the repository and revision. A
+ * commit's change to the file (`side.patch`) is named after the file, as a diff.
  */
 export function revisionUri(repo: Repository, side: DiffSide): vscode.Uri {
+  if (side.patch) {
+    const query: RevisionQuery = {
+      repo: repo.root,
+      rev: side.rev,
+      path: side.path,
+      ref: refLabel(side.rev),
+      patch: true,
+    };
+    return vscode.Uri.file(path.join(repo.root, `${side.path}${PATCH_SUFFIX}`)).with({
+      scheme: REVISION_SCHEME,
+      query: JSON.stringify(query),
+    });
+  }
   if (side.rev === 'WORKTREE') return vscode.Uri.file(path.join(repo.root, side.path));
   const query: RevisionQuery = { repo: repo.root, rev: side.rev, path: side.path, ref: refLabel(side.rev) };
   return vscode.Uri.file(path.join(repo.root, side.path)).with({
@@ -47,8 +67,8 @@ export function emptyUri(repo: Repository, filePath: string): vscode.Uri {
   return revisionUri(repo, { path: filePath, rev: EMPTY_REVISION });
 }
 
-/** The repository, revision and path of a `lanefold:` URI (undefined for anything else). */
-export function parseRevisionUri(uri: vscode.Uri): RevisionQuery | undefined {
+/** What a `lanefold:` URI asks for: a file at a revision, or a commit's change to it. */
+function readQuery(uri: vscode.Uri): RevisionQuery | undefined {
   if (uri.scheme !== REVISION_SCHEME) return undefined;
   try {
     const query = JSON.parse(uri.query) as Partial<RevisionQuery>;
@@ -61,8 +81,18 @@ export function parseRevisionUri(uri: vscode.Uri): RevisionQuery | undefined {
   return undefined;
 }
 
+/**
+ * The repository, revision and path of a `lanefold:` URI that shows a file (undefined for
+ * anything else: a commit's change to a file is a patch, with no lines of the file to blame or
+ * link to).
+ */
+export function parseRevisionUri(uri: vscode.Uri): RevisionQuery | undefined {
+  const query = readQuery(uri);
+  return query?.patch ? undefined : query;
+}
+
 function parseQuery(uri: vscode.Uri): RevisionQuery {
-  const query = parseRevisionUri(uri);
+  const query = readQuery(uri);
   if (!query) throw vscode.FileSystemError.FileNotFound(uri);
   return query;
 }
@@ -138,13 +168,30 @@ export class RevisionFileSystem implements vscode.FileSystemProvider, vscode.Dis
     return { repo, spec: `${query.rev}:${query.path}` };
   }
 
+  /**
+   * What a commit changed in a file, as the patch Lanefold compares (see `comparablePatch`);
+   * empty when the commit does not change the file.
+   */
+  private async readPatch(uri: vscode.Uri, query: RevisionQuery): Promise<Uint8Array> {
+    // The commit goes to git on its standard input: a full hash, nothing else.
+    if (!isObjectId(query.rev)) throw vscode.FileSystemError.FileNotFound(uri);
+    const repo = this.repoOf(query.repo);
+    if (!repo) throw vscode.FileSystemError.Unavailable(`Repository ${query.repo} is not open`);
+    const change = await readFileChange(repo, query.rev, query.path).catch(() => {
+      throw vscode.FileSystemError.FileNotFound(uri);
+    });
+    return change ? patchBytes(change.patch) : new Uint8Array(0);
+  }
+
   private async read(uri: vscode.Uri): Promise<Uint8Array> {
-    const key = `${uri.toString()}#${this.version(parseQuery(uri))}`;
+    const query = parseQuery(uri);
+    const key = `${uri.toString()}#${this.version(query)}`;
     const cached = this.cache.get(key);
     if (cached) return cached;
-    const target = this.target(uri);
+    const target = query.patch ? undefined : this.target(uri);
     let content: Uint8Array = new Uint8Array(0);
-    if (target) {
+    if (query.patch) content = await this.readPatch(uri, query);
+    else if (target) {
       const result = await target.repo.runner.runBuffer({
         cwd: target.repo.root,
         args: ['cat-file', 'blob', target.spec],
@@ -170,8 +217,11 @@ export class RevisionFileSystem implements vscode.FileSystemProvider, vscode.Dis
 
   /** The size without reading the content (`cat-file -s`), unless it is at hand. */
   private async size(uri: vscode.Uri): Promise<number> {
-    const cached = this.cache.get(`${uri.toString()}#${this.version(parseQuery(uri))}`);
+    const query = parseQuery(uri);
+    const cached = this.cache.get(`${uri.toString()}#${this.version(query)}`);
     if (cached) return cached.length;
+    // A patch has no size until git has made it.
+    if (query.patch) return (await this.read(uri)).length;
     const target = this.target(uri);
     if (!target) return 0;
     const result = await target.repo.git(['cat-file', '-s', target.spec], {

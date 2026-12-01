@@ -216,11 +216,97 @@ export interface CompareSummary {
   readonly mode: 'three-dot' | 'two-dot';
 }
 
+/**
+ * What a rewrite (a rebase, a history edit, an amend, a force push) made of a commit, as
+ * `git range-diff` pairs the commits before with those after: `unchanged` (the same message and
+ * changes, whatever the hash), `changed` (the changes differ), `message` (only the message
+ * differs), `author` (only the author does), `added` (no commit before is like it) and `dropped`
+ * (no commit after is).
+ */
+export type RewriteStatus = 'unchanged' | 'changed' | 'message' | 'author' | 'added' | 'dropped';
+
+/** A commit on one side of a pair (see {@link RewritePair}). */
+export interface PairedCommit {
+  readonly sha: string;
+  readonly subject: string;
+}
+
+/** A commit before a rewrite and the commit it became; one alone when nothing pairs with it. */
+export interface RewritePair {
+  readonly status: RewriteStatus;
+  /** As it was before (undefined: added). */
+  readonly old?: PairedCommit;
+  /** As it is after (undefined: dropped). */
+  readonly new?: PairedCommit;
+}
+
+/** One side of a rewrite: the branch before, or after. */
+export interface RewriteSide {
+  readonly tip: string;
+  /** The commit its own commits come after (undefined: all of its history is its own). */
+  readonly base?: string;
+  /** How many commits of its own it has, merge commits apart. */
+  readonly commits: number;
+  /** Merge commits among its own: git pairs none of them. */
+  readonly merges: number;
+  /** Only its newest commits are compared (it has more than Lanefold pairs at once). */
+  readonly capped: boolean;
+}
+
+/**
+ * How each side's own commits were told from those under them: `target` (what the operation
+ * replayed the branch onto), `upstream` (the branch's upstream, which it sits on), `trunk` (the
+ * main branch), `ancestor` (where the two sides part), `none` (they share no commit).
+ */
+export type RewriteBasis = 'target' | 'upstream' | 'trunk' | 'ancestor' | 'none';
+
+/** A branch before and after it was rewritten, commit by commit. */
+export interface RewriteComparison {
+  /** The two revisions as asked for. */
+  readonly a: string;
+  readonly b: string;
+  readonly old: RewriteSide;
+  readonly new: RewriteSide;
+  readonly basis: RewriteBasis;
+  /** The branch the sides were told from (`upstream` and `trunk`). */
+  readonly basisName?: string;
+  /** How many commits of a side are compared at most (see {@link RewriteSide.capped}). */
+  readonly cap: number;
+  /**
+   * In the order of the commits after, newest first. A dropped one is above the commits that
+   * came before it (git shows it once they are shown).
+   */
+  readonly pairs: readonly RewritePair[];
+}
+
+/** A file whose changes differ between the two commits of a pair. */
+export interface RewriteFile {
+  /** How the commit before changed it (undefined: it did not). */
+  readonly old?: ChangedFile;
+  /** How the commit after changes it (undefined: it does not). */
+  readonly new?: ChangedFile;
+}
+
+/** What differs between the two commits of a pair. */
+export interface RewritePairDetails {
+  /** The whole messages, when they differ. */
+  readonly message?: { readonly old: string; readonly new: string };
+  /** The authors ("Name <email>"), when they differ. */
+  readonly author?: { readonly old: string; readonly new: string };
+  /** The files the two change differently, or only one of them changes. */
+  readonly files: readonly RewriteFile[];
+}
+
 /** One side of a diff: a file at a revision, the working tree, or nothing (added/deleted). */
 export interface DiffSide {
   readonly path: string;
   /** Commit/tree-ish, 'WORKTREE' for the file on disk or 'INDEX' for the staged version. */
   readonly rev: string;
+  /**
+   * Not the file itself but what the commit `rev` (a full hash) changed in it, as a patch: two
+   * of them side by side show how a rewrite changed a commit.
+   */
+  readonly patch?: boolean;
 }
 
 /** Uncommitted changes, grouped the way a commit dialog shows them. */

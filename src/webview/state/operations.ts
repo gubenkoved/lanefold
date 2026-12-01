@@ -5,6 +5,7 @@ import { toast } from '../components/Toast';
 import { hostRpc, useApp } from './store';
 import { noteRebase, withRebaseMemory } from './rebaseMemory';
 import { reviewFirstAsked } from './reviewFirst';
+import { compareWithBefore } from './rewriteCompare';
 
 /** An operation being reviewed in the preview sheet. */
 export interface SheetState {
@@ -192,12 +193,18 @@ export function report(
         });
         break;
       }
+      // It replaced commits (a rebase, a history edit, an amend): what became of each, at a click.
+      // A comparison is a tab of the repository on screen.
+      const rewrote = undoIt && repoId === activeRepo() ? result.rewrote : undefined;
       toast(headline, {
         kind: 'success',
         detail: beyond(headline, result.message),
         // After an Undo, Redo takes it back; after a Redo, Undo does.
         action: undoIt ?? (result.redoable ? { label: 'Redo', run: () => void redo(repoId) } : undefined),
-        durationMs: entry || result.redoable ? 6000 : undefined,
+        secondary: rewrote
+          ? { label: 'Compare with before', run: () => repoId === activeRepo() && compareWithBefore(rewrote) }
+          : undefined,
+        durationMs: rewrote ? 8000 : entry || result.redoable ? 6000 : undefined,
         group: 'operation',
       });
       break;

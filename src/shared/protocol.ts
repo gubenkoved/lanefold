@@ -18,6 +18,8 @@ import type {
   RemoteInfo,
   RepoChangeKind,
   RepoSummary,
+  RewriteComparison,
+  RewritePairDetails,
   SearchQuery,
   SearchResult,
   Settings,
@@ -270,6 +272,22 @@ export interface HostApi {
     include: string;
     limit?: number;
   }): readonly string[];
+  /**
+   * A branch before (`a`) and after (`b`) it was rewritten, commit by commit (`git range-diff`):
+   * which commits are the same, which changed, which were dropped or added. Each side's own
+   * commits are told from those under it by `onto`, the commit the rewrite that made `tip`
+   * replayed the branch onto (while `tip` is still one of the two), else by the branch's
+   * upstream or the main branch, else by where the two part. git reads every commit's changes
+   * for it: cancelling stops it.
+   */
+  'compare.rewrite'(params: {
+    repoId: string;
+    a: string;
+    b: string;
+    onto?: { sha: string; tip: string };
+  }): RewriteComparison;
+  /** What differs between a commit before a rewrite and the commit it became (full hashes). */
+  'compare.rewritePair'(params: { repoId: string; old: string; new: string }): RewritePairDetails;
   /** Opens a native diff editor. */
   'diff.open'(params: DiffRequest): void;
   /** Opens VS Code's multi-file diff editor. */

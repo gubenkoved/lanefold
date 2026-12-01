@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState, type KeyboardEvent } from 'react';
-import type { CommitDetails, ReflogEntry } from '../../../shared/models';
+import type { CommitDetails, HeadInfo, ReflogEntry } from '../../../shared/models';
 import { absoluteTime, relativeLong, relativeTime } from '../../../shared/time';
 import { EmptyState } from '../../components/EmptyState';
 import { Icon } from '../../components/Icon';
@@ -9,6 +9,7 @@ import { shortSha } from '../../graph/format';
 import { useHost } from '../../hostContext';
 import { runOperation } from '../../state/operations';
 import { fetchCommitDetails, useQuery, useRepoVersion } from '../../state/queries';
+import { compareAsRewrite } from '../../state/rewriteCompare';
 import { showInLog, useApp } from '../../state/store';
 import { useFocusWhenShown } from '../../state/viewFocus';
 import { openAllDiffs, openFileDiff } from '../log/diffActions';
@@ -17,7 +18,7 @@ import { commitFileEntries, fileMenu } from '../log/fileMenus';
 import { STACK_BELOW, useElementWidth } from '../log/LogView';
 import { ActionButton, copyWithToast, ErrorLine, LoadingLine, Section, ShaChip } from '../log/parts';
 import styles from './ReflogView.module.css';
-import { describeReflog, reflogMessage, type HeadBranch } from './reflogText';
+import { describeReflog, reflogBranches, reflogMessage, type HeadBranch } from './reflogText';
 
 const PAGE = 200;
 const MAX = 5000;
@@ -57,7 +58,20 @@ function findSelected(
   return moved.find((entry) => entry.index > selection.index) ?? moved[0] ?? there ?? entries[0];
 }
 
-function entryActions(repoId: string, entry: ReflogEntry): MenuEntry[] {
+/**
+ * `on`: the branch HEAD was on at the entry. That branch as it is now can be compared with what
+ * it was there; where HEAD was on none (or it is not known), what is checked out now (`head`) is.
+ */
+function entryActions(
+  repoId: string,
+  entry: ReflogEntry,
+  head: HeadInfo | undefined,
+  on: HeadBranch,
+): MenuEntry[] {
+  const was = typeof on === 'string' ? on : undefined;
+  const now = was ?? head?.branch ?? 'HEAD';
+  // Where it is now: known for what is checked out, which most entries are about.
+  const at = was && was !== head?.branch ? undefined : head?.sha;
   return [
     {
       id: 'reveal',
@@ -87,6 +101,17 @@ function entryActions(repoId: string, entry: ReflogEntry): MenuEntry[] {
       icon: 'history',
       hint: `git reset <mode> ${shortSha(entry.sha)}`,
       onSelect: () => void runOperation({ kind: 'reset', to: entry.sha, mode: 'keep' }, { review: true }),
+    },
+    { kind: 'separator' },
+    // After a rebase, an edit or an amend: what became of each commit it had here.
+    {
+      id: 'compare-rewrite',
+      label: `Compare ${was ?? 'HEAD'} with what it was here`,
+      icon: 'git-compare',
+      hint: `git range-diff <base>..${shortSha(entry.sha)} <base>..${now}`,
+      disabled: at === entry.sha,
+      reason: `${was ?? 'HEAD'} is at this commit now`,
+      onSelect: () => compareAsRewrite(entry.sha, now),
     },
     { kind: 'separator' },
     {
@@ -256,6 +281,12 @@ export function ReflogView({ repoId, active }: ReflogViewProps) {
     const words = describeReflog(data, branch);
     return new Map(data.map((entry, index) => [entry.index, words[index]!]));
   }, [list.data, branch]);
+  // The branch HEAD was on at each entry: what a comparison with the entry is about.
+  const branches = useMemo(() => {
+    const data = list.data ?? [];
+    const on = reflogBranches(data, branch);
+    return new Map(data.map((entry, index) => [entry.index, on[index]]));
+  }, [list.data, branch]);
 
   const all = list.data ?? [];
   const entries = lostOnly ? all.filter((entry) => entry.lost) : all;
@@ -286,7 +317,7 @@ export function ReflogView({ repoId, active }: ReflogViewProps) {
     else if (event.key === 'Enter' && !selected.lost) showInLog(repoId, selected.sha);
     else if (event.key === 'ContextMenu' || (event.key === 'F10' && event.shiftKey)) {
       const element = document.getElementById(`reflog-${selected.index}`);
-      if (element) openMenu(element, entryActions(repoId, selected));
+      if (element) openMenu(element, entryActions(repoId, selected, head, branches.get(selected.index)));
     } else return;
     event.preventDefault();
   };
@@ -353,7 +384,10 @@ export function ReflogView({ repoId, active }: ReflogViewProps) {
                 onContextMenu={(event) => {
                   event.preventDefault();
                   setSelection({ key: entryKey(entry), index: entry.index });
-                  openMenu({ x: event.clientX, y: event.clientY }, entryActions(repoId, entry));
+                  openMenu(
+                    { x: event.clientX, y: event.clientY },
+                    entryActions(repoId, entry, head, branches.get(entry.index)),
+                  );
                 }}
                 title={`HEAD@{${entry.index}}: ${reflogMessage(entry)}`}
               >

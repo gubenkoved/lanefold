@@ -31,6 +31,7 @@ import { ActionButton, ErrorLine, LoadingLine, Section } from '../log/parts';
 import { useLogModel } from '../log/useLogModel';
 import { customRevision, refPickerItems } from '../refItems';
 import styles from './CompareView.module.css';
+import { RewriteCompare } from './RewriteCompare';
 
 /** Changes what a compare tab compares; it is retitled unless the user named it. */
 function setCompare(tab: TabModel, patch: Partial<CompareConfig>): void {
@@ -39,7 +40,7 @@ function setCompare(tab: TabModel, patch: Partial<CompareConfig>): void {
   useApp.getState().updateTab(tab.id, { compare, ...(automatic ? { title: compareTitle(compare) } : {}) });
 }
 
-const MODES: readonly CompareMode[] = ['three-dot', 'two-dot'];
+const MODES: readonly CompareMode[] = ['three-dot', 'two-dot', 'rewrite'];
 
 function RevButton({
   label,
@@ -156,7 +157,10 @@ export interface CompareViewProps {
   readonly active: boolean;
 }
 
-/** A comparison of two revisions: what each has that the other lacks, and the file changes. */
+/**
+ * A comparison of two revisions: what each has that the other lacks, and the file changes — or,
+ * as a rewrite, what became of each commit of the first in the second.
+ */
 export function CompareView({ tab, repoId, active }: CompareViewProps) {
   const host = useHost();
   const config = tab.compare!;
@@ -164,9 +168,12 @@ export function CompareView({ tab, repoId, active }: CompareViewProps) {
   const version = useRepoVersion(host.rpc, repoId);
   const refs = useQuery(`${repoId}:${version}`, () => host.rpc.call('repo.refs', { repoId }));
   const ready = a !== '' && b !== '';
+  // As a rewrite, the commits are paired instead (see RewriteCompare): no summary, no graphs.
+  const rewrite = mode === 'rewrite';
   const summary = useQuery<CompareSummary>(
-    ready ? `${repoId}:${a}:${b}:${mode}:${version}` : undefined,
-    (signal) => host.rpc.call('compare.summary', { repoId, a, b, mode }, { signal }),
+    ready && !rewrite ? `${repoId}:${a}:${b}:${mode}:${version}` : undefined,
+    (signal) =>
+      host.rpc.call('compare.summary', { repoId, a, b, mode: rewrite ? undefined : mode }, { signal }),
   );
   const data =
     summary.data && summary.data.a === a && summary.data.b === b && summary.data.mode === mode
@@ -198,8 +205,9 @@ export function CompareView({ tab, repoId, active }: CompareViewProps) {
     () => ({ scope: { type: 'refs', refs: [a || 'HEAD', `^${b || 'HEAD'}`] } }),
     [a, b],
   );
-  const modelB = useLogModel(repoId, viewB, active && ready, () => graphB.current?.topRow ?? 0)?.model;
-  const modelA = useLogModel(repoId, viewA, active && ready, () => graphA.current?.topRow ?? 0)?.model;
+  const graphs = active && ready && !rewrite;
+  const modelB = useLogModel(repoId, viewB, graphs, () => graphB.current?.topRow ?? 0)?.model;
+  const modelA = useLogModel(repoId, viewA, graphs, () => graphA.current?.topRow ?? 0)?.model;
   const base = mode === 'three-dot' ? (data?.mergeBase ?? a) : a;
   const selectedModel = selected ? (selected.side === 'a' ? modelA : modelB) : undefined;
 
@@ -212,7 +220,7 @@ export function CompareView({ tab, repoId, active }: CompareViewProps) {
       refs={refs.data}
       loadRefs={loadRefs}
       buttonRef={fromButton}
-      onPick={(rev) => setCompare(tab, { a: rev })}
+      onPick={(rev) => setCompare(tab, { a: rev, onto: undefined })}
     />
   );
   const toSide = (
@@ -222,7 +230,7 @@ export function CompareView({ tab, repoId, active }: CompareViewProps) {
       refs={refs.data}
       loadRefs={loadRefs}
       buttonRef={toButton}
-      onPick={(rev) => setCompare(tab, { b: rev })}
+      onPick={(rev) => setCompare(tab, { b: rev, onto: undefined })}
     />
   );
 
@@ -267,7 +275,8 @@ export function CompareView({ tab, repoId, active }: CompareViewProps) {
             // One Tab stop; the arrow keys move the choice, as in any radio group.
             if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(event.key)) return;
             event.preventDefault();
-            const next = MODES[(MODES.indexOf(mode) + 1) % MODES.length]!;
+            const step = event.key === 'ArrowLeft' || event.key === 'ArrowUp' ? MODES.length - 1 : 1;
+            const next = MODES[(MODES.indexOf(mode) + step) % MODES.length]!;
             setCompare(tab, { mode: next });
             event.currentTarget.querySelector<HTMLElement>(`[data-mode="${next}"]`)?.focus();
           }}
@@ -294,6 +303,17 @@ export function CompareView({ tab, repoId, active }: CompareViewProps) {
           >
             Direct difference
           </button>
+          <button
+            type="button"
+            role="radio"
+            data-mode="rewrite"
+            aria-checked={rewrite}
+            tabIndex={rewrite ? 0 : -1}
+            title={`Commit by commit: what a rebase, an edit or a force push made of the commits of “from” (git range-diff <base>..${revLabel(a)} <base>..${revLabel(b)})`}
+            onClick={() => setCompare(tab, { mode: 'rewrite' })}
+          >
+            As a rewrite
+          </button>
         </div>
         {data ? (
           <span className={styles.baseInfo}>
@@ -307,19 +327,30 @@ export function CompareView({ tab, repoId, active }: CompareViewProps) {
           </span>
         ) : null}
         {/* At the end of its line, also when a narrow toolbar wraps it onto one of its own. */}
-        <span className={styles.end}>
-          <ActionButton
-            icon="diff-multiple"
-            label="Open all changes"
-            primary
-            disabled={files.length === 0}
-            onClick={() =>
-              openAllDiffs(host.rpc, repoId, `${revLabel(base)} ↔ ${revLabel(b)}`, files, base, b)
-            }
-          />
-        </span>
+        {rewrite ? null : (
+          <span className={styles.end}>
+            <ActionButton
+              icon="diff-multiple"
+              label="Open all changes"
+              primary
+              disabled={files.length === 0}
+              onClick={() =>
+                openAllDiffs(host.rpc, repoId, `${revLabel(base)} ↔ ${revLabel(b)}`, files, base, b)
+              }
+            />
+          </span>
+        )}
       </div>
-      {summary.error ? (
+      {rewrite ? (
+        <RewriteCompare
+          repoId={repoId}
+          compare={config}
+          active={active}
+          stacked={stacked}
+          paneSize={stacked ? paneHeight : paneWidth}
+          onResizePane={stacked ? setPaneHeight : setPaneWidth}
+        />
+      ) : summary.error ? (
         <ErrorLine error={summary.error} />
       ) : (
         <div className={styles.body} data-stacked={stacked}>

@@ -16,8 +16,8 @@ shows the git commands it will use, and every change it makes to the repository 
   and removed, and its lines added and removed. git is asked for them only while they show, and
   only for the commits in view.
 - Views as tabs: all branches, the current branch, local branches or the branches you choose;
-  file, folder and line history; comparisons between two refs; stashes, the reflog and
-  statistics.
+  file, folder and line history; comparisons between two refs (their difference, or commit by
+  commit as a rewrite); stashes, the reflog and statistics.
 - A file's history follows the file across renames: it goes on under the names the file had
   before, in one connected graph, and its label says how many there were. Follow renames in View
   options keeps a tab to the one name.
@@ -89,6 +89,14 @@ shows the git commands it will use, and every change it makes to the repository 
   upstream, the base VS Code or the GitHub CLI recorded for it, the branch it was created from,
   the main branch. Earlier commands are offered when one is typed, never run unasked.
 - Amend any recent commit with the staged changes by dragging them onto it.
+- Compare a branch with what it was before a rebase, a history edit, an amend or a force push,
+  commit by commit (`git range-diff`): which commits are unchanged, which changed, which only got
+  another message, which were dropped or added. A changed commit lists the files whose changes
+  differ, and a file opens as the old commit's change to it against the new one's. Only each
+  side's own commits are compared: after a rebase onto a newer target, the target's commits are
+  not listed as added. It opens from Compare with before in the operation's toast, from a reflog
+  entry, from a branch that is ahead of and behind its upstream, and from As a rewrite in any
+  Compare tab.
 - Split a commit by committing its changes in parts.
 
 ### Changes and commits

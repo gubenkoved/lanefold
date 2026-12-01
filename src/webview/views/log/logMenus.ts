@@ -12,6 +12,7 @@ import { runOperation, useOperations } from '../../state/operations';
 import { rebaseInteractively } from '../../state/rewrite';
 import { fetchCommitDetails } from '../../state/queries';
 import { hostRpc, showStashes, useApp } from '../../state/store';
+import { compareAsRewrite } from '../../state/rewriteCompare';
 import { compareTitle, type CompareMode } from '../../state/tabs';
 import { customRevision, refPickerItems } from '../refItems';
 import {
@@ -1086,6 +1087,19 @@ export function showRefMenu(
       icon: 'git-compare',
       onSelect: () => pickCompareTarget(anchor, model, (rev) => openCompareTab(rev, ref.short, 'three-dot')),
     },
+    // Ahead and behind its upstream: one of the two was rewritten (rebased, amended, pushed
+    // over). The upstream is taken for the branch as it was before.
+    ...(upstream && !ref.gone && ref.ahead && ref.behind
+      ? ([
+          {
+            id: 'compare-rewrite',
+            label: `Compare with ${upstream.short} as a rewrite`,
+            icon: 'git-compare',
+            hint: `git range-diff <base>..${upstream.short} <base>..${ref.short}`,
+            onSelect: () => compareAsRewrite(upstream.short, ref.short),
+          },
+        ] satisfies MenuEntry[])
+      : []),
     ...(upstream
       ? ([
           {

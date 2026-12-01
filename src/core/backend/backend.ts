@@ -35,6 +35,7 @@ import { readReflog } from '../repo/reflog';
 import type { RepositoryRegistry } from '../repo/registry';
 import { RepoData } from '../repo/repoData';
 import type { Repository } from '../repo/repository';
+import { compareRewrite, rewritePairDetails } from '../repo/rewriteCompare';
 import { linkedRepositoryFolder, readSubmoduleConflicts, readSubmodules } from '../repo/submodules';
 import { readWorktrees } from '../repo/worktrees';
 import { checkLineCounting, checkStatsQuery, checkStatsScope, StatsService } from '../stats/repoStats';
@@ -47,6 +48,7 @@ import {
   checkObjectIds,
   checkOneOf,
   checkRev,
+  checkRewriteTarget,
   checkWebUrl,
 } from './params';
 import { BackgroundFetch } from './backgroundFetch';
@@ -591,6 +593,13 @@ export class Backend implements Disposable {
         this.data(repoId).compare(checkRev(a), checkRev(b), checkOneOf(mode, COMPARE_MODES, 'three-dot')),
       'compare.commits': ({ repoId, exclude, include, limit }) =>
         this.data(repoId).commitsBetween(checkRev(exclude), checkRev(include), checkCount(limit, 5000, 500)),
+      'compare.rewrite': ({ repoId, a, b, onto }, { signal }) =>
+        compareRewrite(this.data(repoId), checkRev(a), checkRev(b), {
+          target: checkRewriteTarget(onto),
+          signal,
+        }),
+      'compare.rewritePair': ({ repoId, old, new: now }, { signal }) =>
+        rewritePairDetails(this.repo(repoId), checkObjectId(old), checkObjectId(now), signal),
       'diff.open': ({ repoId, title, left, right }) =>
         platform.openDiff({ repo: this.repo(repoId), title, left, right }),
       'diff.openAll': ({ repoId, title, files, base, target }) =>

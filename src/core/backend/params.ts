@@ -33,6 +33,13 @@ export function checkObjectIds(value: unknown, max: number): readonly string[] {
   return value;
 }
 
+/** What a rewrite replayed a branch onto, and the commit it made: two full object IDs, or nothing. */
+export function checkRewriteTarget(value: unknown): { sha: string; tip: string } | undefined {
+  if (value === undefined || value === null) return undefined;
+  const { sha, tip } = value as { sha?: unknown; tip?: unknown };
+  return { sha: checkObjectId(sha), tip: checkObjectId(tip) };
+}
+
 /** One of `allowed`; `fallback` when none was given. */
 export function checkOneOf<T extends string>(value: unknown, allowed: readonly T[], fallback: T): T {
   if (value === undefined || value === null) return fallback;

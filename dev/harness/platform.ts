@@ -47,11 +47,14 @@ export class HarnessPlatform implements Platform {
   }
 
   async openDiff({ repo, title, left, right }: PlatformDiff): Promise<void> {
+    // A commit's change to a file, rather than the file, reads "patch:<commit>:<path>".
+    const side = (shown: PlatformDiff['left']) =>
+      shown && `${shown.patch ? 'patch:' : ''}${shown.rev}:${shown.path}`;
     this.openedDiffs.push({
       repo: repo.root,
       title,
-      left: left && `${left.rev}:${left.path}`,
-      right: right && `${right.rev}:${right.path}`,
+      left: side(left),
+      right: side(right),
     });
     console.log(
       `[harness] open diff "${title}": ${left?.rev ?? '∅'}:${left?.path ?? ''} ↔ ${right?.rev ?? '∅'}:${right?.path ?? ''}`,

@@ -583,6 +583,23 @@ export interface JournalEntry {
    * deletes with them: Undo puts them back with the branches.
    */
   readonly branchSettings?: Readonly<Record<string, readonly (readonly [string, string])[]>>;
+  /**
+   * The commit the branch's new commits sit on, where the operation says so: what a rebase
+   * replayed it onto, or where an edit of its history started. A comparison with the branch as
+   * it was before tells each side's own commits by it.
+   */
+  readonly onto?: string;
+}
+
+/** A branch whose commits an operation replaced with new ones (a rebase, a history edit, an amend). */
+export interface RewrittenBranch {
+  /** The branch (short name); undefined when HEAD was detached. */
+  readonly branch?: string;
+  /** Its commit before and after. */
+  readonly before: string;
+  readonly after: string;
+  /** The commit its new commits sit on, when the operation had a target (see {@link JournalEntry.onto}). */
+  readonly onto?: string;
 }
 
 export type OperationStatus = 'done' | 'conflicts' | 'stopped' | 'failed' | 'refused';
@@ -602,6 +619,8 @@ export interface OperationResult {
   readonly hookOutput?: string;
   /** History editing: old commit → the commit it became (squashed commits map to their group's). */
   readonly rewritten?: Readonly<Record<string, string>>;
+  /** It replaced commits of the branch with new ones: the two can be compared as a rewrite. */
+  readonly rewrote?: RewrittenBranch;
   /** What was done, for the toast of a finished operation (“Deleted branch x”); `title` names it. */
   readonly outcome?: string;
   /** It left HEAD detached at this commit (on no branch): worth explaining, and a branch there. */

@@ -47,6 +47,8 @@ export interface PendingEntry {
   readonly moves?: readonly string[];
   /** The stash holding the changes it set aside: they come back once it is done or aborted. */
   readonly carried?: string;
+  /** The commit the branch's new commits sit on (see `JournalEntry.onto`). */
+  readonly onto?: string;
 }
 
 export interface Journal {
@@ -102,6 +104,7 @@ export function validJournal(value: unknown): Journal | undefined {
     refState(x.before) &&
     refState(x.after) &&
     optional(x.snapshot, isObjectId) &&
+    optional(x.onto, isObjectId) &&
     optional(x.paths, (p) => Array.isArray(p) && p.every((path) => typeof path === 'string')) &&
     optional(x.stoppedTracking, (p) => Array.isArray(p) && p.every(isFilePath)) &&
     optional(x.cleaned, (flag) => typeof flag === 'boolean') &&
@@ -131,6 +134,7 @@ export function validJournal(value: unknown): Journal | undefined {
       typeof pending.title === 'string' &&
       refState(pending.before) &&
       optional(pending.snapshot, isObjectId) &&
+      optional(pending.onto, isObjectId) &&
       optional(pending.carried, isObjectId)
         ? (pending as unknown as PendingEntry)
         : undefined,
@@ -143,7 +147,7 @@ export function validJournal(value: unknown): Journal | undefined {
  * and the branch it ran on. Refs made or moved meanwhile (by anyone) are not Undo's to touch.
  */
 export function entryFrom(pending: PendingEntry, after: RefState): JournalEntry {
-  const { title, kind, before: started, snapshot } = pending;
+  const { title, kind, before: started, snapshot, onto } = pending;
   const refs = { ...after.refs };
   const branch = started.branch ? `refs/heads/${started.branch}` : undefined;
   // The branch it ran on, and the branches it moved along with it.
@@ -154,7 +158,7 @@ export function entryFrom(pending: PendingEntry, after: RefState): JournalEntry 
     else delete refs[ref];
   }
   const before: RefState = { branch: started.branch, head: started.head, refs };
-  return { id: randomUUID(), title, kind, time: Date.now(), before, after, snapshot };
+  return { id: randomUUID(), title, kind, time: Date.now(), before, after, snapshot, onto };
 }
 
 /** Branches a plan moves besides the one checked out (a history edit's `--update-refs`). */

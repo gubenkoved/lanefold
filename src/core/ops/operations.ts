@@ -61,6 +61,7 @@ import { isRemoteOperation, remoteResult } from './plans/remotes';
 import { submoduleFailure, submoduleMessage } from './plans/submodules';
 import { moveRefs, restageAfterAutostash, stagedEntries } from './refMoves';
 import { diffRefStates, headMoved, readRefState, shortRef } from './refState';
+import { replayTarget, rewrittenBranch } from './rewrote';
 import {
   CARRIED_BACK,
   CARRIED_WAIT,
@@ -616,6 +617,7 @@ export class RepoOperations {
           rewrite: record.rewrite && rewriteInfo(record),
           moves: movedAlong(plan, before),
           carried,
+          onto: replayTarget(record),
         });
       // A Retry starts a sequence of picks again (which then starts from HEAD): still the
       // operation the user started.
@@ -733,6 +735,7 @@ export class RepoOperations {
         stash,
         afterFiles: filesAfter,
         branchSettings: record.branchSettings,
+        onto: replayTarget(record),
       };
       if (record.rewrite && !failure) rewritten = await this.mapRewritten(rewriteInfo(record));
     }
@@ -781,6 +784,7 @@ export class RepoOperations {
         ...(stale ? { errorKind: 'fileInUse', files: stale.map((file) => file.path) } : {}),
         entry,
         rewritten,
+        rewrote: await rewrittenBranch(this.repo, entry).catch(() => undefined),
         // Taken off a branch (or a commit checked out): on no branch now, which is worth a word.
         detached:
           !after.branch &&

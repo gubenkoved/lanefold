@@ -6,18 +6,29 @@ import {
   type RefScope,
   type ViewConfig,
 } from '../../shared/models';
+import { isObjectId } from '../../shared/oid';
 import { isStatsConfig, type StatsConfig } from '../../shared/stats';
 
 /** 'repos': the history of every open repository together ("All repositories"). */
 export type TabKind = 'log' | 'compare' | 'console' | 'stashes' | 'reflog' | 'repos' | 'stats';
 
-export type CompareMode = 'three-dot' | 'two-dot';
+/**
+ * How two revisions are compared: what one has changed since they parted, the direct difference,
+ * or commit by commit, `a` being what `b` was before it was rewritten.
+ */
+export type CompareMode = 'three-dot' | 'two-dot' | 'rewrite';
 
 /** What a compare tab compares: two revisions (ref names or commit hashes). */
 export interface CompareConfig {
   readonly a: string;
   readonly b: string;
   readonly mode: CompareMode;
+  /**
+   * As a rewrite, when an operation made it: the commit it replayed the branch onto (`sha`),
+   * said of the commit it made (`tip`). It tells each side's own commits apart while `tip` is
+   * still one of the two.
+   */
+  readonly onto?: { readonly sha: string; readonly tip: string };
 }
 
 export interface TabModel {
@@ -140,10 +151,10 @@ export function revLabel(rev: string): string {
   return /^[0-9a-f]{40,64}$/i.test(rev) ? rev.slice(0, 8) : rev;
 }
 
-/** "main ↔ feature", or "Compare" until both sides are chosen. */
+/** "main ↔ feature" (as a rewrite, "1a2b3c4d → feature"), or "Compare" until both sides are chosen. */
 export function compareTitle(config: CompareConfig): string {
   if (!config.a || !config.b) return 'Compare';
-  return `${revLabel(config.a)} ↔ ${revLabel(config.b)}`;
+  return `${revLabel(config.a)} ${config.mode === 'rewrite' ? '→' : '↔'} ${revLabel(config.b)}`;
 }
 
 function isStringArray(value: unknown): value is string[] {
@@ -191,8 +202,13 @@ function validFlag(flag: unknown): boolean {
 
 function validCompare(compare: unknown): compare is CompareConfig {
   if (!compare || typeof compare !== 'object') return false;
-  const { a, b, mode } = compare as Partial<CompareConfig>;
-  return typeof a === 'string' && typeof b === 'string' && (mode === 'three-dot' || mode === 'two-dot');
+  const { a, b, mode, onto } = compare as Partial<CompareConfig>;
+  if (onto !== undefined && !(isObjectId(onto?.sha) && isObjectId(onto.tip))) return false;
+  return (
+    typeof a === 'string' &&
+    typeof b === 'string' &&
+    (mode === 'three-dot' || mode === 'two-dot' || mode === 'rewrite')
+  );
 }
 
 /** Validates persisted tabs (they come from storage and may be from an older version). */

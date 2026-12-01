@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 import { lowContrast } from './contrast';
 import { DEMO_REPO, harnessUrl } from './paths';
+import { rewriteSearchBranch } from './rewriteFixture';
 import { copyDemo, debugUrl, git, graphRow } from './support';
 
 /**
@@ -388,6 +389,39 @@ for (const theme of THEMES) {
       await page.getByRole('menuitem', { name: 'Branch from this stash…' }).click();
       await expect(page.getByRole('dialog', { name: /^Create a branch from stash/ })).toBeVisible();
       await audit(page, 'branch from a stash sheet');
+    });
+
+    test('a branch compared with what it was before a rewrite', async ({ page }) => {
+      const repo = copyDemo({ stash: true });
+      rewriteSearchBranch(repo);
+      await page.goto(harnessUrl({ repo, theme }));
+      const tree = page.getByRole('complementary', { name: 'Branches' }).getByRole('tree');
+      await tree
+        .getByRole('treeitem', { name: /^search/ })
+        .first()
+        .click({ button: 'right' });
+      await page.getByRole('menuitem', { name: /as a rewrite/ }).click();
+      const list = page.getByRole('listbox', { name: /what became of them/ });
+      await expect(list.getByRole('option')).toHaveCount(6);
+      const differs = page.getByRole('complementary', { name: 'What differs' });
+      // The newest pair something happened to is selected (the list is not focused yet).
+      await expect(differs.getByRole('button', { name: /history\.ts/ })).toBeVisible();
+      await audit(page, 'rewrite comparison, an added commit');
+      await list.getByRole('option', { name: /^Changed/ }).click();
+      await expect(differs.getByRole('list', { name: 'Files whose changes differ' })).toBeVisible();
+      await audit(page, 'rewrite comparison, a changed pair in the focused list');
+      await list.getByRole('option', { name: /^Message only/ }).click();
+      await expect(differs.getByRole('group', { name: 'The message before and after' })).toBeVisible();
+      await audit(page, 'rewrite comparison, a reworded pair');
+      await list.getByRole('option', { name: /^Dropped/ }).click();
+      await expect(differs.getByRole('button', { name: /recent\.ts/ })).toBeVisible();
+      await audit(page, 'rewrite comparison, a dropped commit');
+      await list
+        .getByRole('option', { name: /^Unchanged/ })
+        .first()
+        .click();
+      await differs.getByRole('button', { name: 'Show in the graph' }).focus();
+      await audit(page, 'rewrite comparison, an unchanged pair selected in the unfocused list');
     });
 
     test('statistics, overall and for one author', async ({ page }) => {

@@ -228,3 +228,19 @@ export function describeReflog(entries: readonly ReflogEntry[], head: HeadBranch
   }
   return titles;
 }
+
+/**
+ * The branch HEAD was on after each entry, newest first (see {@link describeReflog}): `null`
+ * where it was on none (detached, or in the middle of a rebase), `undefined` where that is not
+ * known.
+ */
+export function reflogBranches(entries: readonly ReflogEntry[], head: HeadBranch): HeadBranch[] {
+  const branches: HeadBranch[] = [];
+  let on = head;
+  let rebasing: string | undefined;
+  for (const entry of entries) {
+    branches.push(on);
+    ({ on, rebasing } = before(entry, on, rebasing));
+  }
+  return branches;
+}
