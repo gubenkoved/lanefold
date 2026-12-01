@@ -254,6 +254,18 @@ export async function startRewrite(options: StartOptions): Promise<void> {
   };
   useRewrite.setState({ session });
   schedule(session);
+  // Where Lanefold picked the start: why, and the way back to every commit.
+  const setup = range.rebase;
+  if (setup?.auto && setup.start) {
+    toast(`The rebase starts after ${setup.start.rev}`, {
+      detail: `${setup.auto} ${setup.leftOut === 1 ? '1 older commit is' : `${setup.leftOut} older commits are`} left out.`,
+      action: {
+        label: setup.leftOut === 1 ? 'Include it' : 'Include them',
+        run: () => void includeLeftOut(),
+      },
+      durationMs: 9000,
+    });
+  }
 }
 
 export function cancelRewrite(): void {

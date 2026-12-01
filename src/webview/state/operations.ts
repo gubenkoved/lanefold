@@ -89,6 +89,8 @@ function activeRepo(): string | undefined {
 /** Whether a plan should be reviewed before running, per the `lanefold.confirm` setting. */
 function needsReview(plan: OperationPlan): boolean {
   if (plan.blocked) return true;
+  // A rebase that starts where Lanefold picked, not where git would: never without a look.
+  if (plan.rebase?.auto) return true;
   const confirm = useApp.getState().settings.confirm;
   if (confirm === 'always') return true;
   if (confirm === 'never') return false;

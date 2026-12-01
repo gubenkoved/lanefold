@@ -107,13 +107,15 @@ export async function noteLeftOut(
     readonly label: string;
     /** The commit rebased onto. */
     readonly target: string;
+    /** Why it starts there, when Lanefold picked the start. */
+    readonly why?: string;
   },
 ): Promise<void> {
   const { leftOut } = options;
   if (leftOut === 0) return;
   const name = ctx.head.branch ?? 'HEAD';
   const lost = await orphanedBy(ctx.repo, options.start, ctx.head.branch, [options.target]);
-  const text = `The rebase starts after ${options.label}: ${plural(leftOut, 'older commit')} of ${name} ${leftOut === 1 ? 'is' : 'are'} left out.`;
+  const text = `${options.why ? `${options.why} ` : ''}The rebase starts after ${options.label}: ${plural(leftOut, 'older commit')} of ${name} ${leftOut === 1 ? 'is' : 'are'} left out.`;
   if (lost === 0) {
     b.notice('info', text);
     return;

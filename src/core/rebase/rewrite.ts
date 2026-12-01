@@ -21,7 +21,7 @@ import { revisions } from '../git/args';
 import { INTERNAL_IDENTITY } from '../git/identity';
 import { resolveCommit } from '../git/queries';
 import type { Repository } from '../repo/repository';
-import { resolveStart, startChoices, startName } from './setup';
+import { mergeBaseOf, rebaseStarts, resolveStart, startName } from './setup';
 
 /** The most commits the history editor takes at once. */
 export const MAX_REWRITE_COMMITS = 1000;
@@ -128,8 +128,13 @@ const MAX_COMPARED_COMMITS = 2000;
 export interface RebaseRangeOptions {
   /** Where to start; without it, after where the branch and the target part. */
   readonly start?: RebaseStart;
-  /** The repository's refs: with them, the range names the branches it could start after. */
+  /** The repository's refs: with them, the range names the commits it could start after. */
   readonly refs?: RefsSnapshot;
+  /**
+   * Without a `start`: start after the commit Lanefold is sure the older ones are not the
+   * branch's own (needs `refs`), and say why. Else it starts where the two part.
+   */
+  readonly auto?: boolean;
   readonly limit?: number;
 }
 
@@ -150,10 +155,19 @@ export async function readRebaseRange(
   if (!head.sha) return undefined;
   const sha = await resolveCommit(repo, onto);
   if (!sha) throw new Error(`${displayRev(onto)} is not a commit.`);
-  const resolved = await resolveStart(repo, head.sha, sha, options.start, {
-    branch: head.branch ?? 'HEAD',
-    target: displayRev(onto),
-  });
+  const parted = await mergeBaseOf(repo, head.sha, sha);
+  const offered = options.refs
+    ? await rebaseStarts(repo, options.refs, head.sha, { rev: onto, sha }, parted)
+    : undefined;
+  const picked = !options.start && options.auto ? offered?.suggested : undefined;
+  const resolved = await resolveStart(
+    repo,
+    head.sha,
+    sha,
+    picked ? { kind: 'after', rev: picked.rev } : options.start,
+    { branch: head.branch ?? 'HEAD', target: displayRev(onto) },
+    parted,
+  );
   const { mergeBase, base } = resolved;
   // Read from what git is given, the target or the commit to start after: with several merge
   // bases, one of them does not bound the range.
@@ -172,7 +186,8 @@ export async function readRebaseRange(
       rev: startName(options.refs, base!, resolved.start.sha === base ? resolved.start.rev : undefined),
     },
     leftOut: resolved.leftOut,
-    starts: options.refs ? await startChoices(repo, options.refs, head.sha, sha) : [],
+    auto: resolved.start ? picked?.why : undefined,
+    starts: offered?.starts ?? [],
   };
   // What HEAD holds already has none of its commits as another commit.
   if (range.commits.length === 0 || mergeBase === sha) return { ...range, onto: target, rebase };

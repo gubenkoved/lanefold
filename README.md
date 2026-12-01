@@ -52,6 +52,10 @@ shows the git commands it will use, and every change it makes to the repository 
   (`git rebase --onto`): the review lists the commits and names the branches the branch was built
   on, and the editor leaves older commits out or brings them back. This is how a branch stacked
   on another one is moved without replaying the commits that are not its own.
+- Where to start is suggested from what git knows: a branch the branch was built on whose changes
+  the target already has (a squash merge, say), the fork point of a target that was rewritten,
+  or where another branch was before it was rewritten. When that is certain the rebase starts
+  there, says why, and is always reviewed first; one click replays every commit instead.
 - Merge commits do not stop a rebase. As git does, it replays the commits they brought in one
   after another, in a straight line, and the review says so before anything runs. A branch that
   merged its target is rebased onto it the same way.

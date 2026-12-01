@@ -64,12 +64,19 @@ export type RebaseStart =
 /** A commit a rebase could start after, offered by what names it. */
 export interface StartChoice {
   readonly sha: string;
-  /** What names it: a branch, else a short hash. */
+  /** What to ask for it by: a branch there, else its hash. */
   readonly rev: string;
-  readonly kind: 'branch' | 'remote' | 'fork-point' | 'was' | 'commit';
+  /**
+   * What makes it a place to start: a branch the branch was built on, where the target was
+   * when the branch left it (its fork point), or where another branch (`ref`) was before it
+   * was rewritten.
+   */
+  readonly kind: 'branch' | 'remote' | 'fork-point' | 'was';
+  /** `was`: the branch that used to be there. */
+  readonly ref?: string;
   /** How many commits are replayed when the rebase starts after it. */
   readonly replayed: number;
-  /** Why it is offered. */
+  /** Why the older commits are likely not the branch's own, when something says so. */
   readonly why?: string;
 }
 

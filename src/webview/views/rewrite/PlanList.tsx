@@ -470,7 +470,7 @@ export function BaseRow({
             {start ? (
               <>
                 {' '}
-                <span className={styles.unchanged}>
+                <span className={styles.unchanged} title={session.range.rebase?.auto}>
                   — starts after {start.rev}
                   {leftOut > 0 ? `: ${leftOut} older commit${leftOut === 1 ? '' : 's'} left out` : ''}
                 </span>

@@ -48,9 +48,9 @@ describe('starting a rebase after a chosen commit (real git)', () => {
   it('names the branches a rebase could start after, and lists only what follows the start', async () => {
     await stacked();
     await open();
-    const all = (await ops.rewriteRange(null, 'main'))!;
+    const all = (await ops.rewriteRange(null, 'main', { kind: 'all' }))!;
     expect(all.commits.map((commit) => commit.subject)).toEqual(['a1', 'a2', 'b1', 'b2']);
-    expect(all.rebase).toEqual({
+    expect(all.rebase).toMatchObject({
       mergeBase: c.base,
       start: undefined,
       leftOut: 0,
@@ -90,7 +90,7 @@ describe('starting a rebase after a chosen commit (real git)', () => {
   it('starts where the branch and its target part when the base sent back is that commit', async () => {
     await stacked();
     await open();
-    const range = (await ops.rewriteRange(null, 'main'))!;
+    const range = (await ops.rewriteRange(null, 'main', { kind: 'all' }))!;
     const planned = await ops.plan({
       kind: 'rewrite',
       base: range.base,
@@ -131,10 +131,10 @@ describe('starting a rebase after a chosen commit (real git)', () => {
     expect(await test.rev('HEAD')).toBe(c.b2);
   });
 
-  it('lists every commit, none left out, when no start is chosen', async () => {
+  it('lists every commit, none left out, when all of them are asked for', async () => {
     await stacked();
     await open();
-    const planned = await ops.plan({ kind: 'rebase', onto: 'main' });
+    const planned = await ops.plan({ kind: 'rebase', onto: 'main', start: { kind: 'all' } });
     expect(planned.rebase).toMatchObject({ start: undefined, leftOut: 0, total: 4 });
     expect(planned.rebase!.commits.map((commit) => commit.out)).toEqual([
       undefined,

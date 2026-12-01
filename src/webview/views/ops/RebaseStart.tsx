@@ -1,7 +1,7 @@
 import { useId, useRef, useState, type KeyboardEvent } from 'react';
 import type { Operation, RebasePreview } from '../../../shared/operations';
 import { displayRev } from '../../../shared/oid';
-import type { RebaseStart } from '../../../shared/rewrite';
+import type { RebaseStart, StartChoice } from '../../../shared/rewrite';
 import { Segmented } from '../../components/Segmented';
 import { shortSha } from '../../graph/format';
 import sheet from './OperationSheet.module.css';
@@ -11,6 +11,13 @@ import styles from './RebaseStart.module.css';
 const MAX_NAMED = 3;
 
 const commits = (count: number) => `${count.toLocaleString()} commit${count === 1 ? '' : 's'}`;
+
+/** How a start is offered: by the branch there, or by what happened there. */
+function startLabel(choice: StartChoice): string {
+  if (choice.kind === 'fork-point') return 'After the fork point';
+  if (choice.kind === 'was') return `After old ${choice.ref ?? displayRev(choice.rev)}`;
+  return `After ${choice.rev}`;
+}
 
 /**
  * Which commits a rebase replays: all the target lacks, those after a branch it was built on, or
@@ -29,15 +36,24 @@ export function RebaseStartField({
   // "Choose…" opens the list before anything is chosen in it.
   const [choosing, setChoosing] = useState(false);
   const target = displayRev(operation.onto);
-  const named = preview.starts.slice(0, MAX_NAMED);
-  const chosen = preview.start && named.find((choice) => choice.sha === preview.start!.sha);
+  // Those with a reason to start there first; the one the rebase starts after is always among them.
+  const ranked = [...preview.starts].sort((a, b) => Number(!!b.why) - Number(!!a.why));
+  const started = preview.start && ranked.find((choice) => choice.sha === preview.start!.sha);
+  const named = [...(started ? [started] : []), ...ranked.filter((choice) => choice !== started)]
+    .slice(0, MAX_NAMED)
+    .sort((a, b) => b.replayed - a.replayed);
+  const chosen = started;
   const value = chosen ? `after:${chosen.sha}` : preview.start || choosing ? 'choose' : 'all';
   const replayed = preview.total - preview.leftOut;
+  // Why it starts there: what Lanefold found, for a start it picked or one that was offered.
+  const reason = preview.start ? (preview.auto ?? chosen?.why) : undefined;
   const hint = preview.start
-    ? `Only the ${commits(replayed)} after ${preview.start.rev} ${replayed === 1 ? 'is' : 'are'} replayed: the ${commits(preview.leftOut)} before ${replayed === 1 ? 'it' : 'them'} ${preview.leftOut === 1 ? 'is' : 'are'} left out.`
+    ? `${reason ? `${reason} ` : ''}Only the ${commits(replayed)} after ${preview.start.rev} ${replayed === 1 ? 'is' : 'are'} replayed: the ${commits(preview.leftOut)} before ${replayed === 1 ? 'it' : 'them'} ${preview.leftOut === 1 ? 'is' : 'are'} left out.`
     : choosing
       ? 'Click the oldest commit to replay: the ones below it are left out.'
       : `Every commit ${target} lacks is replayed.`;
+  // What speaks for another start, while it is not the one chosen.
+  const others = named.filter((choice) => choice.why && choice !== chosen);
   return (
     <div className={sheet.field}>
       <span className={sheet.fieldLabel} id={`${id}-label`}>
@@ -52,7 +68,7 @@ export function RebaseStartField({
           { value: 'all', label: `All since ${target} · ${preview.total.toLocaleString()}` },
           ...named.map((choice) => ({
             value: `after:${choice.sha}`,
-            label: `After ${choice.rev} · ${choice.replayed.toLocaleString()}`,
+            label: `${startLabel(choice)} · ${choice.replayed.toLocaleString()}`,
             title: choice.why,
           })),
           { value: 'choose', label: 'Choose…' },
@@ -71,6 +87,11 @@ export function RebaseStartField({
       <span className={sheet.hint} id={`${id}-hint`}>
         {hint}
       </span>
+      {others.map((choice) => (
+        <span key={choice.sha} className={sheet.hint}>
+          {startLabel(choice)}: {choice.why}
+        </span>
+      ))}
       {value !== 'all' ? <StartList preview={preview} target={target} onChange={onChange} /> : null}
     </div>
   );

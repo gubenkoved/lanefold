@@ -9,11 +9,13 @@ import { initialArrangement, type RebaseStart } from '../../../shared/rewrite';
 import { revisions } from '../../git/args';
 import { readRebaseRange, SimulationCache, simulateRewrite } from '../../rebase/rewrite';
 import {
+  mergeBaseOf,
   rebaseConfig,
+  rebaseStarts,
   resolveStart,
-  startChoices,
   startName,
   StartProblem,
+  type RebaseStarts,
   type ResolvedStart,
 } from '../../rebase/setup';
 import type { Repository } from '../../repo/repository';
@@ -319,15 +321,25 @@ export async function planRebase(
   if (!ctx.head.branch) b.notice('info', 'HEAD is detached: the rebased commits will belong to no branch.');
   // Where it starts: after where the branch and the target part, or after a commit chosen for it.
   let resolved: ResolvedStart | undefined;
+  let offered: RebaseStarts = { starts: [] };
+  // Nothing says where: after the commit Lanefold is sure the older ones are not the branch's own.
+  let asked = op.start;
+  let why: string | undefined;
   if (head) {
     const names = { branch: name, target: label };
+    const parted = await mergeBaseOf(ctx.repo, head, onto);
+    offered = await rebaseStarts(ctx.repo, ctx.refs, head, { rev: op.onto, sha: onto }, parted);
+    if (!asked && offered.suggested) {
+      asked = { kind: 'after', rev: offered.suggested.rev };
+      why = offered.suggested.why;
+    }
     try {
-      resolved = await resolveStart(ctx.repo, head, onto, op.start, names);
+      resolved = await resolveStart(ctx.repo, head, onto, asked, names, parted);
     } catch (error) {
       if (!(error instanceof StartProblem)) throw error;
       b.block(error.message);
       // The review still shows the commits, to choose another start from.
-      resolved = await resolveStart(ctx.repo, head, onto, undefined, names);
+      resolved = await resolveStart(ctx.repo, head, onto, undefined, names, parted);
     }
   }
   const start = resolved?.start;
@@ -394,17 +406,22 @@ export async function planRebase(
       start: resolved.base!,
       label: startLabel,
       target: onto,
+      why,
     });
   if (head && resolved) {
     // Replayed one by one, a conflict that a merge resolved comes back: merging the two tips
     // would not show it.
     const prediction = flattens
-      ? await predictReplay(ctx.repo, op.onto, op.start)
+      ? await predictReplay(ctx.repo, op.onto, asked)
       : start
         ? await predictConflicts(ctx.repo, onto, head, resolved.base!)
         : await predictConflicts(ctx.repo, head, onto);
     if (prediction?.predicted) b.conflicts = prediction;
-    b.rebasePreview = await rebasePreview(ctx, head, onto, resolved, startLabel);
+    b.rebasePreview = {
+      ...(await rebasePreview(ctx, head, onto, resolved, startLabel)),
+      auto: start ? why : undefined,
+      starts: offered.starts,
+    };
   }
   b.changes.push({
     ref: ctx.head.branch ? `refs/heads/${ctx.head.branch}` : 'HEAD',
@@ -427,8 +444,7 @@ async function rebasePreview(
 ): Promise<RebasePreview> {
   const options = { readOnly: true, background: true, label: 'Commits to rebase' } as const;
   const lacking = revisions(head, `^${onto}`);
-  const [starts, total, listed, replayed] = await Promise.all([
-    startChoices(ctx.repo, ctx.refs, head, onto),
+  const [total, listed, replayed] = await Promise.all([
     count(ctx.repo, ['--no-merges', ...lacking]),
     ctx.repo.git(
       [
@@ -472,7 +488,7 @@ async function rebasePreview(
     mergeBase: resolved.mergeBase,
     start: resolved.start && { sha: resolved.base!, rev: startLabel },
     leftOut: resolved.leftOut,
-    starts,
+    starts: [],
     commits,
     total,
   };

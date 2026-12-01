@@ -269,8 +269,14 @@ export class RepoOperations {
     onto?: string,
     start?: RebaseStart,
   ): Promise<RewriteRange | undefined> {
-    // A rebase's range names the branches it could start after instead.
-    return readRange(this.repo, base, onto, onto ? { start, refs: await this.data.refs() } : {});
+    // A rebase's range names the commits it could start after instead, and starts after the one
+    // Lanefold is sure of when nothing says where.
+    return readRange(
+      this.repo,
+      base,
+      onto,
+      onto ? { start, refs: await this.data.refs(), auto: base === null } : {},
+    );
   }
 
   /** Dry-runs a history edit: which step would conflict or become empty. */
