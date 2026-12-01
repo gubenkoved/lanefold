@@ -58,7 +58,9 @@ shows the git commands it will use, and every change it makes to the repository 
   there, says why, and is always reviewed first; one click replays every commit instead.
 - Merge commits do not stop a rebase. As git does, it replays the commits they brought in one
   after another, in a straight line, and the review says so before anything runs. A branch that
-  merged its target is rebased onto it the same way.
+  merged its target is rebased onto it the same way. A plain rebase can keep the merge commits
+  instead (`--rebase-merges`), and move other branches that point at its commits along with
+  them (`--update-refs`); both start out as git is set to.
 - Amend any recent commit with the staged changes by dragging them onto it.
 - Split a commit by committing its changes in parts.
 

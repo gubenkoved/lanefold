@@ -88,6 +88,11 @@ function orphanArgs(
   ];
 }
 
+/** The other local branches at one of `commits`: a rebase replaying those can move them along. */
+export function otherBranchesAt(ctx: PlanContext, commits: ReadonlySet<string>): RefInfo[] {
+  return ctx.refs.refs.filter((ref) => ref.kind === 'branch' && !ref.isHead && commits.has(ref.target));
+}
+
 /** What a rebase does with the merge commits among the commits it replays (git's own default). */
 export function flattenedMerges(merges: number): string {
   return `${plural(merges, 'merge commit')} ${merges === 1 ? 'is' : 'are'} among the commits to replay. A rebase leaves merges out: the commits they brought in follow one another in a straight line, and what a merge itself changed (a conflict resolved there, say) is not replayed.`;

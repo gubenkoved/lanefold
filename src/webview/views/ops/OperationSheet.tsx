@@ -291,15 +291,39 @@ function Fields({
   errors: FieldErrors;
 }) {
   switch (operation.kind) {
-    case 'rebase':
-      // Something to choose from: more than one commit, or a start that leaves some out.
-      return plan?.rebase && (plan.rebase.total > 1 || plan.rebase.start) ? (
-        <RebaseStartField
-          operation={operation}
-          preview={plan.rebase}
-          onChange={(start) => editSheet({ ...operation, start })}
-        />
-      ) : null;
+    case 'rebase': {
+      const preview = plan?.rebase;
+      if (!preview) return null;
+      const { movable } = preview;
+      return (
+        <>
+          {/* Something to choose from: more than one commit, or a start that leaves some out. */}
+          {preview.total > 1 || preview.start ? (
+            <RebaseStartField
+              operation={operation}
+              preview={preview}
+              onChange={(start) => editSheet({ ...operation, start })}
+            />
+          ) : null}
+          {/* Only where they change something: branches at these commits, merges among them. */}
+          {movable.length > 0 ? (
+            <Checkbox
+              label={`Move ${movable.join(', ')} along with ${movable.length === 1 ? 'its commit' : 'their commits'}`}
+              // As asked, at once; else what the plan says the rebase does.
+              checked={operation.updateRefs ?? preview.options.updateRefs}
+              onChange={(updateRefs) => editSheet({ ...operation, updateRefs })}
+            />
+          ) : null}
+          {preview.merges > 0 ? (
+            <Checkbox
+              label={`Keep the ${preview.merges === 1 ? 'merge commit' : `${preview.merges} merge commits`}, instead of a straight line of commits`}
+              checked={operation.merges ? operation.merges === 'keep' : preview.options.keepMerges}
+              onChange={(keep) => editSheet({ ...operation, merges: keep ? 'keep' : 'flatten' })}
+            />
+          ) : null}
+        </>
+      );
+    }
     case 'checkout':
       return <CarryOver operation={operation} plan={plan} what="switch" />;
     case 'deleteBranch':
@@ -1000,7 +1024,11 @@ export function OperationSheet() {
                 <div className={styles.remedy}>
                   <button
                     type="button"
-                    title="Open the commits in the history editor: drop, squash or reorder them, then rebase"
+                    title={
+                      plan.rebase?.options.keepMerges && plan.rebase.merges > 0
+                        ? 'Open the commits in the history editor: drop, squash or reorder them, then rebase. Arranged, they are replayed in a straight line: the merges are not kept'
+                        : 'Open the commits in the history editor: drop, squash or reorder them, then rebase'
+                    }
                     onClick={() => {
                       const { onto, start } = sheet.operation as Extract<Operation, { kind: 'rebase' }>;
                       closeSheet();

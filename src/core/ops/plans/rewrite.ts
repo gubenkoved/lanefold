@@ -25,6 +25,7 @@ import {
 import { startName, StartProblem } from '../../rebase/setup';
 import type { PlanBuilder, PlanContext } from '../planner';
 import {
+  otherBranchesAt,
   commitName,
   commitTitle,
   count,
@@ -309,9 +310,7 @@ export async function planRewrite(
       'keep a commit whose changes are already there (as an empty commit) instead of stopping',
     ],
   ];
-  const otherBranches = ctx.refs.refs.filter(
-    (ref) => ref.kind === 'branch' && !ref.isHead && rewrittenSet.has(ref.target),
-  );
+  const otherBranches = otherBranchesAt(ctx, rewrittenSet);
   const updateRefs = !!op.updateRefs && features.rebaseUpdateRefs;
   if (features.rebaseUpdateRefs) {
     args.push(updateRefs ? '--update-refs' : '--no-update-refs');

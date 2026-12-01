@@ -21,6 +21,7 @@ import {
 import type { Repository } from '../../repo/repository';
 import type { PlanBuilder, PlanContext } from '../planner';
 import {
+  otherBranchesAt,
   carryAround,
   commitName,
   commitTitle,
@@ -348,21 +349,54 @@ export async function planRebase(
   const since = start?.sha ?? onto;
   const contained = !start && !!head && (await isAncestor(ctx.repo, onto, head));
   const merges = head ? await count(ctx.repo, ['--merges', ...revisions(head, `^${since}`)]) : 0;
+  // What the operation leaves unsaid is as git is set to.
+  const config = await rebaseConfig(ctx.repo);
+  const keepMerges = (op.merges ?? (config.rebaseMerges ? 'keep' : 'flatten')) === 'keep';
   // Git lays the commits of merged branches out in a straight line, unless told to keep merges.
-  const flattens = merges > 0 && !(await rebaseConfig(ctx.repo)).rebaseMerges;
+  const flattens = merges > 0 && !keepMerges;
   // A branch that holds the target stays as it is, unless merges after it are to be laid out.
   if (contained && !flattens) {
-    b.block(`${name} already contains ${label}: there is nothing to rebase.`, { final: true });
-    return title;
+    b.block(
+      merges > 0
+        ? `${name} already contains ${label}: with its merges kept, there is nothing to rebase.`
+        : `${name} already contains ${label}: there is nothing to rebase.`,
+      { final: merges === 0 },
+    );
+    if (merges === 0) return title;
   }
   b.pinned.push({ rev: op.onto, sha: onto });
   if (start) b.pinned.push(start);
+  const replayed = head
+    ? await ctx.repo
+        .git(['rev-list', '--no-merges', `--max-count=${MAX_REPLAYED}`, ...revisions(head, `^${since}`)], {
+          readOnly: true,
+          background: true,
+          label: 'Commits to rebase',
+        })
+        .then((result) => new Set(result.stdout.split('\n').filter(Boolean)))
+    : new Set<string>();
   const replay = head ? await count(ctx.repo, ['--no-merges', ...revisions(head, `^${since}`)]) : 0;
   const args = ['rebase'];
   const flags: [string, string][] = [];
-  if (ctx.repo.runner.features.rebaseUpdateRefs) {
-    args.push('--no-update-refs');
-    flags.push(['--no-update-refs', 'leave other branches that point into this history alone']);
+  // Other branches at the commits replayed: they move along, or keep pointing at the old ones.
+  const canMove = ctx.repo.runner.features.rebaseUpdateRefs;
+  const others = canMove ? otherBranchesAt(ctx, replayed) : [];
+  const updateRefs = canMove && (op.updateRefs ?? config.updateRefs);
+  if (canMove) {
+    args.push(updateRefs ? '--update-refs' : '--no-update-refs');
+    flags.push(
+      updateRefs
+        ? ['--update-refs', 'move other branches that point into this history along with their commits']
+        : ['--no-update-refs', 'leave other branches that point into this history alone'],
+    );
+  }
+  if (merges > 0) {
+    args.push(keepMerges ? '--rebase-merges' : '--no-rebase-merges');
+    flags.push(
+      keepMerges
+        ? ['--rebase-merges', 'make the merge commits again, instead of a straight line of commits']
+        : ['--no-rebase-merges', 'replay a straight line of commits, without the merges'],
+    );
   }
   if (dirtyCount(ctx.workingTree) > 0) {
     args.push('--autostash');
@@ -400,6 +434,15 @@ export async function planRebase(
     if (head) await warnIfPublished(ctx, b, head, onto);
   }
   if (flattens) b.notice('warning', flattenedMerges(merges));
+  if (others.length > 0) {
+    const names = others.map((ref) => ref.short).join(', ');
+    b.notice(
+      'info',
+      updateRefs
+        ? `${names} ${others.length === 1 ? 'moves along with its commit' : 'move along with their commits'}. Undo puts ${others.length === 1 ? 'it' : 'them'} back too.`
+        : `${names} ${others.length === 1 ? 'points' : 'point'} at commits being rebased and will keep pointing at the old ones.`,
+    );
+  }
   if (start && resolved)
     await noteLeftOut(ctx, b, {
       leftOut: resolved.leftOut,
@@ -421,6 +464,9 @@ export async function planRebase(
       ...(await rebasePreview(ctx, head, onto, resolved, startLabel)),
       auto: start ? why : undefined,
       starts: offered.starts,
+      merges,
+      movable: others.map((ref) => ref.short),
+      options: { updateRefs, keepMerges },
     };
   }
   b.changes.push({
@@ -428,8 +474,13 @@ export async function planRebase(
     from: head,
     ...(replay === 0 ? { to: onto } : { toNew: `${replay} rebased commit${replay === 1 ? '' : 's'}` }),
   });
+  for (const ref of updateRefs ? others : [])
+    b.changes.push({ ref: ref.name, from: ref.target, toNew: 'its rebased commit' });
   return title;
 }
+
+/** How many replayed commits are looked at for other branches pointing at them. */
+const MAX_REPLAYED = 2000;
 
 /** How many of a rebase's commits its review lists, to choose where it starts. */
 const MAX_PREVIEW = 200;
@@ -441,7 +492,7 @@ async function rebasePreview(
   onto: string,
   resolved: ResolvedStart,
   startLabel: string,
-): Promise<RebasePreview> {
+): Promise<Pick<RebasePreview, 'mergeBase' | 'start' | 'leftOut' | 'commits' | 'total'>> {
   const options = { readOnly: true, background: true, label: 'Commits to rebase' } as const;
   const lacking = revisions(head, `^${onto}`);
   const [total, listed, replayed] = await Promise.all([
@@ -488,7 +539,6 @@ async function rebasePreview(
     mergeBase: resolved.mergeBase,
     start: resolved.start && { sha: resolved.base!, rev: startLabel },
     leftOut: resolved.leftOut,
-    starts: [],
     commits,
     total,
   };

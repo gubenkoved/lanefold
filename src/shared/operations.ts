@@ -89,6 +89,17 @@ export type Operation =
       readonly onto: string;
       /** Where to start: without it, after where the branch and `onto` part. */
       readonly start?: RebaseStart;
+      /**
+       * Also move the other local branches that point at replayed commits (`--update-refs`).
+       * Without it, as git is set to (`rebase.updateRefs`).
+       */
+      readonly updateRefs?: boolean;
+      /**
+       * What becomes of merge commits among the replayed ones: left out, their commits laid out
+       * in a straight line, or made again (`--rebase-merges`). Without it, as git is set to
+       * (`rebase.rebaseMerges`).
+       */
+      readonly merges?: 'flatten' | 'keep';
     }
   /**
    * Edit the history of the current branch after `base` (interactive rebase): reorder, squash,
@@ -351,6 +362,12 @@ export interface RebasePreview extends RebaseSetup {
   }[];
   /** How many the target lacks (more than `commits` holds, for a long branch). */
   readonly total: number;
+  /** Merge commits among the commits that are replayed. */
+  readonly merges: number;
+  /** Other local branches at replayed commits: they move along, or stay on the old commits. */
+  readonly movable: readonly string[];
+  /** What the rebase does where the operation says nothing: as asked, else as git is set to. */
+  readonly options: { readonly updateRefs: boolean; readonly keepMerges: boolean };
 }
 
 export interface RewritePreview {
