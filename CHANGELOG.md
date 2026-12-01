@@ -1,5 +1,57 @@
 # Changelog
 
+## 0.5.0
+
+- Merge commits no longer stop a rebase. As git does, it replays the commits they brought in one
+  after another, in a straight line.
+  - The history editor opens on such a branch, where it refused before: the commits a merge
+    brought in are listed where git replays them, tagged "merged in".
+  - The review says that the merges are left out, and that what a merge itself changed (a
+    conflict resolved there) is not replayed. A conflict that comes back is predicted at its
+    commit, for a plain rebase too.
+  - A branch that merged its target can be rebased onto it: that is how it becomes linear. Its
+    commits before the first merge stay as they are.
+  - Editing history in place and Amend into still reach back to the last merge only.
+- A rebase can start after a chosen commit, not only where the branch and its target part
+  (`git rebase --onto`). That is how a branch built on another one is moved without replaying
+  commits that are not its own.
+  - The review of a rebase lists its commits under Commits: all of them, those after a branch
+    the branch was built on, or those from a commit chosen in the list.
+  - The history editor leaves a commit and the older ones out from the commit's menu, and brings
+    them back from its bottom row.
+  - Commits left out that no other branch holds are counted in a warning.
+- Where to start is suggested from what git knows, each with its reason: a branch whose changes
+  the target already has (after a squash merge, say) or whose upstream is gone, the fork point
+  of a target that was rewritten, and where another branch was before it was rewritten.
+  - When that is certain, the rebase starts there and says why: after a branch whose changes are
+    in the target, or at the fork point of the branch's own upstream. Such a rebase is always
+    reviewed first, and one click replays every commit instead.
+- A plain rebase can move other branches that point at its commits along with them
+  (`--update-refs`) and keep its merge commits (`--rebase-merges`). Both start out as git is set
+  to, and the review names the branches that move or stay behind.
+- A rebase can run a command after each commit, such as the tests (`git rebase --exec`), from the
+  review or the history editor.
+  - It stops where the command fails. The banner runs it again once the commit is fixed, putting
+    what was changed into that commit, or goes on without it there.
+  - With a command, a branch that already has its target is not moved: the command runs on its
+    commits as they are.
+- More options in the review of a rebase: whose lines to keep where both sides changed the same
+  ones, named by their branches rather than as "ours" and "theirs"; how the commits are dated;
+  and a sign-off on each commit.
+- A rebase starts from the last one. The options chosen then are set again, and the review says
+  which and forgets them when asked. Earlier commands are offered when one is typed, never run
+  unasked.
+  - The target can be changed in the review. The branches something speaks for come first, there
+    and in the commands' picker: the one rebased onto last time, the branch's upstream, the base
+    VS Code or the GitHub CLI recorded for it, the branch it was created from, the main branch.
+  - Rebase… is a new command in the Command Palette: it picks a target and opens the review.
+    Rebase Interactively onto… is now Rebase Interactively….
+- The review of an arranged rebase shows the command git needs, `git rebase -i <target>`. It
+  showed `--onto` and a commit to start after where neither was needed, and the hint under
+  Rebase interactively… named a command that does something else.
+- The history editor's dry run sees the first replayed commit come out empty when the target
+  already has its changes. It said the commit applied cleanly.
+
 ## 0.4.0
 
 - Rebase onto a branch with the commits arranged first. The history editor opens on the commits
