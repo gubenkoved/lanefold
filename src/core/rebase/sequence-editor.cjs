@@ -47,6 +47,23 @@ if (dropping) {
   process.exit(0);
 }
 
+// Going on without a command that failed (`exec`, put back at the top of the todo to run again):
+// exactly that line goes, or nothing does.
+const droppingExec = process.env.LANEFOLD_TODO_DROP_EXEC;
+if (droppingExec) {
+  const todo = process.argv[2];
+  if (!todo) fail('missing todo path');
+  const lines = fs.readFileSync(todo, 'utf8').split(/\r?\n/);
+  const first = lines.findIndex((line) => line.trim() !== '' && !line.trim().startsWith('#'));
+  const command = first >= 0 ? /^(?:x|exec)\s+(.+)$/.exec(lines[first].trim()) : null;
+  if (!command || command[1] !== droppingExec.trim()) {
+    fail('the command to leave out is no longer the next step; nothing was changed');
+  }
+  lines.splice(first, 1);
+  fs.writeFileSync(todo, lines.join('\n'));
+  process.exit(0);
+}
+
 const todoPath = process.argv[2];
 const planPath = process.env.LANEFOLD_REBASE_PLAN;
 if (!todoPath || !planPath) fail('missing todo or plan path');

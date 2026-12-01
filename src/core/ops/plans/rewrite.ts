@@ -6,6 +6,7 @@
 import { isObjectId } from '../../../shared/oid';
 import type { Operation } from '../../../shared/operations';
 import {
+  execProblem,
   firstRewritten,
   groupMessage,
   groupRewrite,
@@ -273,9 +274,14 @@ export async function planRewrite(
   const messages = new Map(range.commits.map((commit) => [commit.sha, commit.message]));
   const messageOf = (sha: string) => messages.get(sha);
   const entries = normalizeRewrite(op.entries, messageOf);
+  // A command to run after each resulting commit: one line of the todo each time.
+  const execProblemText = op.exec === undefined ? undefined : execProblem(op.exec);
+  if (execProblemText) b.block(execProblemText);
+  const exec = op.exec === undefined || execProblemText ? undefined : op.exec.trim();
   // Replayed onto another commit, every commit changes: as they are is a plan too (a plain rebase).
+  // So is running a command on commits that stay as they are.
   const from = firstRewritten(entries, range);
-  if (from === entries.length) b.block('Nothing changes yet: reorder commits or choose an action.');
+  if (from === entries.length && !exec) b.block('Nothing changes yet: reorder commits or choose an action.');
   const groups = groupRewrite(entries);
   const keep = from > 0 ? original[from - 1]! : base;
   // The commits that change: what the last commit that stays (or the target) does not hold.
@@ -329,6 +335,13 @@ export async function planRewrite(
     ]);
   } else {
     args.push('--no-autostash');
+  }
+  if (exec) {
+    args.push('--reschedule-failed-exec');
+    flags.push([
+      '--reschedule-failed-exec',
+      `“${exec}”, run after each commit by the todo below, runs again after it failed when the rebase goes on`,
+    ]);
   }
   if (target) {
     args.push('--reapply-cherry-picks');
@@ -442,7 +455,7 @@ export async function planRewrite(
     const subject = groupMessage(group, messageOf).split('\n', 1)[0] ?? '';
     return `<message: “${subject.length > 48 ? `${subject.slice(0, 47)}…` : subject}”>`;
   };
-  const layout = layoutTodo(entries, placeholder, original);
+  const layout = layoutTodo(entries, placeholder, original, exec);
   const branchesAt = new Map<string, string[]>();
   if (updateRefs) {
     for (const ref of otherBranches) {
@@ -460,7 +473,12 @@ export async function planRewrite(
     updatedRefs: updated,
     splits: splits.length || undefined,
   };
-  b.rewrite = { range, entries, args };
+  b.rewrite = { range, entries, args, exec };
+  if (exec)
+    b.notice(
+      'info',
+      `Git stops where “${exec}” fails, to fix the commit and run it again, or to go on without it there. What the command does cannot be predicted.`,
+    );
   b.changes.push({
     ref: ctx.head.branch ? `refs/heads/${ctx.head.branch}` : 'HEAD',
     from: head,

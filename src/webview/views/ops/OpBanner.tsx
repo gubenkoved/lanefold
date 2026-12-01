@@ -294,6 +294,9 @@ export function OpBanner() {
             const split = conflicts.length === 0 ? state.split : undefined;
             // A step git could not carry out (a file it could not write): Retry runs it again.
             const failedStep = conflicts.length === 0 ? state.failedStep : undefined;
+            // A command run after a commit (`exec`) failed: fix the commit and run it again, or
+            // go on without it there.
+            const failedExec = conflicts.length === 0 && !failedStep ? state.failedExec : undefined;
             // Taken apart, no part committed yet: committing a part is the way on; Continue now
             // would end the split with the commit as it was.
             const firstPart = !!split?.opened && split.parts.length === 0;
@@ -326,6 +329,8 @@ export function OpBanner() {
                     </span>
                   ) : failedStep ? (
                     <span className={styles.count}>could not apply</span>
+                  ) : failedExec ? (
+                    <span className={styles.count}>command failed</span>
                   ) : state.kind !== 'bisect' && !state.editStop && !split ? (
                     <span className={styles.ready}>
                       <Icon name="pass" /> ready to continue
@@ -368,21 +373,34 @@ export function OpBanner() {
                               ? 'Apply the patch’s changes and stage them first (or skip it)'
                               : failedStep
                                 ? 'Run the step again: what it left half-done is put back first'
-                                : firstPart
-                                  ? 'No part is committed yet: continuing keeps the commit whole'
-                                  : split?.opened
-                                    ? 'Commit what is left with the original message and author, then go on'
-                                    : split
-                                      ? 'Keep it whole and go on'
-                                      : undefined
+                                : failedExec
+                                  ? failedExec.rescheduled
+                                    ? 'Run the command again, and go on when it passes. What you changed since goes into the commit it ran after'
+                                    : 'Go on with the next step'
+                                  : firstPart
+                                    ? 'No part is committed yet: continuing keeps the commit whole'
+                                    : split?.opened
+                                      ? 'Commit what is left with the original message and author, then go on'
+                                      : split
+                                        ? 'Keep it whole and go on'
+                                        : undefined
                         }
                         // Before any part, ending the split is reviewed first (it keeps the commit whole).
                         onClick={() => void runOperation({ kind: 'continue' }, { review: firstPart })}
                       >
-                        {failedStep ? 'Retry' : amend ? 'Amend & continue' : 'Continue'}
+                        {failedStep
+                          ? 'Retry'
+                          : failedExec?.rescheduled
+                            ? 'Run again'
+                            : amend
+                              ? 'Amend & continue'
+                              : 'Continue'}
                       </button>
                     ) : null}
-                    {(state.kind === 'rebase' && !state.editStop) ||
+                    {/* A command that will not run again has nothing to skip: Continue goes on. */}
+                    {(state.kind === 'rebase' &&
+                      !state.editStop &&
+                      (!failedExec || failedExec.rescheduled)) ||
                     state.kind === 'cherry-pick' ||
                     state.kind === 'revert' ||
                     state.kind === 'am' ? (
@@ -390,9 +408,10 @@ export function OpBanner() {
                         type="button"
                         className={styles.secondary}
                         disabled={starting}
+                        title={failedExec ? 'Leave the command out for this commit and go on' : undefined}
                         onClick={() => void runOperation({ kind: 'skip' }, { review: true })}
                       >
-                        Skip
+                        {failedExec ? 'Go on without it' : 'Skip'}
                       </button>
                     ) : null}
                     {state.kind === 'bisect' && !state.bisect?.firstBad ? (
@@ -456,6 +475,19 @@ export function OpBanner() {
                     <span>
                       {failedStep.reason ??
                         `Git could not apply ${shortSha(failedStep.commit)}. The Git Console shows what it printed.`}
+                    </span>
+                  </p>
+                ) : null}
+                {failedExec ? (
+                  <p className={styles.reason}>
+                    <Icon name="warning" className={styles.conflictIcon} />
+                    <span>
+                      <code>{failedExec.command}</code> failed
+                      {failedExec.commit
+                        ? ` after ${shortSha(failedExec.commit)}${failedExec.subject ? ` “${failedExec.subject}”` : ''}`
+                        : ''}
+                      . Fix the commit and run it again, or go on without it here. The Git Console shows what
+                      it printed.
                     </span>
                   </p>
                 ) : null}

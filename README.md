@@ -61,6 +61,10 @@ shows the git commands it will use, and every change it makes to the repository 
   merged its target is rebased onto it the same way. A plain rebase can keep the merge commits
   instead (`--rebase-merges`), and move other branches that point at its commits along with
   them (`--update-refs`); both start out as git is set to.
+- A rebase can run a command after each commit (`git rebase --exec`), such as the tests: it
+  stops where the command fails, and the banner runs it again once the commit is fixed (what was
+  changed goes into that commit), or goes on without it there. With a command, a branch that
+  already has its target is not moved: the command runs on its commits as they are.
 - Amend any recent commit with the staged changes by dragging them onto it.
 - Split a commit by committing its changes in parts.
 

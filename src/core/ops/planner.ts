@@ -98,6 +98,8 @@ export interface RewriteExecution {
   readonly entries: readonly RewriteEntry[];
   /** `git rebase` arguments. */
   readonly args: readonly string[];
+  /** A command to run after each resulting commit (`exec` lines in the todo). */
+  readonly exec?: string;
 }
 
 /** A plan plus what the executor needs that the webview does not. */

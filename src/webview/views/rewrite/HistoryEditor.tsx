@@ -66,7 +66,8 @@ export function HistoryEditor({ session, model, color }: HistoryEditorProps) {
     for (const step of session.simulation?.steps ?? []) map.set(step.sha, step);
     return map;
   }, [session.simulation]);
-  const dirty = useMemo(() => isDirty({ entries, range }), [entries, range]);
+  const { exec } = session;
+  const dirty = useMemo(() => isDirty({ entries, range, exec }), [entries, range, exec]);
   // A rebase can be applied as it opens: only an arrangement made since is asked about on Cancel.
   const arranged = useMemo(
     () => (range.onto ? isArranged({ entries, range }) : dirty),

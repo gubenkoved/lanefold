@@ -333,6 +333,17 @@ export function firstChange(entries: readonly RewriteEntry[], original: readonly
   return entries.length;
 }
 
+/**
+ * Why `command` cannot be run after each commit of a rebase (`exec` in git's todo, one line per
+ * command), or undefined when it can.
+ */
+export function execProblem(command: string): string | undefined {
+  if (command.trim() === '') return 'Type the command to run after each commit.';
+  // eslint-disable-next-line no-control-regex
+  if (/[\n\r\u0000]/.test(command)) return 'The command must be one line.';
+  return undefined;
+}
+
 /** The rebase todo as lines, plus where refs pointing at each original commit end up. */
 export interface TodoLayout {
   readonly lines: readonly string[];
@@ -351,12 +362,14 @@ export interface TodoLayout {
  * conflict works the same from Lanefold or a terminal.
  *
  * `carrierOf(group)` returns the carrier commit (or a placeholder for previews); `original`
- * is the commits in their original order, oldest first.
+ * is the commits in their original order, oldest first. `exec`: a command to run after each
+ * resulting commit (once the commits folded into it are in), as `git rebase --exec` places it.
  */
 export function layoutTodo(
   entries: readonly RewriteEntry[],
   carrierOf: (group: RewriteGroup) => string,
   original: readonly string[],
+  exec?: string,
 ): TodoLayout {
   const lines: string[] = [];
   const end = new Map<string, number>();
@@ -366,7 +379,9 @@ export function layoutTodo(
     lines.push(`${stops ? 'edit' : 'pick'} ${group.head.sha}`);
     for (const member of group.members) lines.push(`fixup ${member.sha}`);
     if (group.newMessage) lines.push(`fixup -C ${carrierOf(group)}`);
+    // A branch at one of these commits is updated before the command runs on the result.
     for (const entry of [group.head, ...group.members]) end.set(entry.sha, lines.length - 1);
+    if (exec) lines.push(`exec ${exec}`);
   }
   // Explicit drops (git checks that no commit silently disappears).
   for (const entry of entries) if (entry.action === 'drop') lines.push(`drop ${entry.sha}`);

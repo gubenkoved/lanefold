@@ -265,7 +265,8 @@ export async function createCarriers(
   return carriers;
 }
 
-const TODO_LINE = /^(?:pick|edit|drop|fixup(?: -C)?) [0-9a-f]{40,64}$/;
+// eslint-disable-next-line no-control-regex
+const TODO_LINE = /^(?:(?:pick|edit|drop|fixup(?: -C)?) [0-9a-f]{40,64}|exec [^\n\r\u0000]+)$/;
 
 export interface RebaseScript {
   /** Node (or Electron in node mode) to run the sequence editor with. */
@@ -297,6 +298,8 @@ export async function runPlannedRebase(
     readonly args: readonly string[];
     readonly expected: readonly string[];
     readonly entries: readonly RewriteEntry[];
+    /** A command to run after each resulting commit. */
+    readonly exec?: string;
     readonly messageOf: (sha: string) => string | undefined;
     readonly env: Record<string, string>;
     readonly label: string;
@@ -304,7 +307,12 @@ export async function runPlannedRebase(
   },
 ): Promise<void> {
   const carriers = await createCarriers(repo, options.entries, options.messageOf);
-  const layout = layoutTodo(options.entries, (group) => carriers.get(group.head.sha) ?? '', options.expected);
+  const layout = layoutTodo(
+    options.entries,
+    (group) => carriers.get(group.head.sha) ?? '',
+    options.expected,
+    options.exec,
+  );
   // git would stop on a line it cannot parse, mid-rebase: never hand it one.
   const bad = layout.lines.find((line) => !TODO_LINE.test(line));
   if (bad !== undefined) throw new Error(`Internal error: unexpected todo line “${bad}”.`);

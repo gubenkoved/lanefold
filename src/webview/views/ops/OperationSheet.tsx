@@ -133,6 +133,8 @@ function fieldNames(operation: Operation): readonly string[] {
       return ['name', 'url'];
     case 'setRemoteUrl':
       return ['url'];
+    case 'rebase':
+      return operation.exec !== undefined ? ['exec'] : [];
     default:
       return [];
   }
@@ -295,6 +297,7 @@ function Fields({
       const preview = plan?.rebase;
       if (!preview) return null;
       const { movable } = preview;
+      const runs = operation.exec !== undefined;
       return (
         <>
           {/* Something to choose from: more than one commit, or a start that leaves some out. */}
@@ -319,6 +322,26 @@ function Fields({
               label={`Keep the ${preview.merges === 1 ? 'merge commit' : `${preview.merges} merge commits`}, instead of a straight line of commits`}
               checked={operation.merges ? operation.merges === 'keep' : preview.options.keepMerges}
               onChange={(keep) => editSheet({ ...operation, merges: keep ? 'keep' : 'flatten' })}
+            />
+          ) : null}
+          {/* Never ticked unasked: a command runs only when it is asked for here. */}
+          <Checkbox
+            label="Run a command after each commit"
+            checked={runs}
+            onChange={(run) => {
+              const { exec: _exec, ...rest } = operation;
+              editSheet(run ? { ...rest, exec: '' } : rest);
+            }}
+          />
+          {runs ? (
+            <TextField
+              label="Command"
+              value={operation.exec ?? ''}
+              placeholder="npm test"
+              autoFocus
+              hint="Run in the repository’s folder after each commit is replayed (git rebase --exec). The rebase stops where it fails."
+              onChange={(exec) => editSheet({ ...operation, exec })}
+              error={errors.exec}
             />
           ) : null}
         </>
@@ -1030,9 +1053,9 @@ export function OperationSheet() {
                         : 'Open the commits in the history editor: drop, squash or reorder them, then rebase'
                     }
                     onClick={() => {
-                      const { onto, start } = sheet.operation as Extract<Operation, { kind: 'rebase' }>;
+                      const { onto, start, exec } = sheet.operation as Extract<Operation, { kind: 'rebase' }>;
                       closeSheet();
-                      void rebaseInteractively(onto, start);
+                      void rebaseInteractively(onto, start, { exec });
                     }}
                   >
                     <Icon name="list-ordered" /> Arrange commits first…

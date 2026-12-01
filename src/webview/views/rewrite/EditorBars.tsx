@@ -18,6 +18,7 @@ import {
   moveSelection,
   resetArrangement,
   setAction,
+  setExec,
   setUpdateRefs,
   useRewrite,
   type RewriteSession,
@@ -415,6 +416,29 @@ export function Footer({
             <code>--update-refs</code>
           </span>
         </label>
+      ) : null}
+      {/* Never ticked unasked: a command runs only when it is asked for here. */}
+      <label className={styles.checkbox}>
+        <input
+          type="checkbox"
+          checked={session.exec !== undefined}
+          disabled={session.applying}
+          onChange={(event) => setExec(event.target.checked ? '' : undefined)}
+        />
+        <span>Run a command after each commit</span>
+      </label>
+      {session.exec !== undefined ? (
+        <input
+          type="text"
+          className={styles.exec}
+          aria-label="Command to run after each commit"
+          placeholder="npm test"
+          value={session.exec}
+          disabled={session.applying}
+          spellCheck={false}
+          autoFocus
+          onChange={(event) => setExec(event.target.value)}
+        />
       ) : null}
     </footer>
   );

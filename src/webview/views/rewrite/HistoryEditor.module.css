@@ -1381,6 +1381,29 @@ button.predict:focus-visible {
   color: var(--lf-syn-option);
 }
 
+/* The command to run after each commit: beside its checkbox, as wide as a short command line. */
+.exec {
+  flex: 0 1 260px;
+  min-width: 120px;
+  height: 22px;
+  padding: 0 6px;
+  border: 1px solid var(--lf-input-border);
+  border-radius: var(--lf-radius-xs);
+  background: var(--lf-input-bg);
+  color: var(--lf-input-fg);
+  font-family: var(--lf-mono);
+  font-size: var(--lf-text-xs);
+}
+
+.exec::placeholder {
+  color: var(--lf-input-placeholder);
+}
+
+.exec:focus-visible {
+  outline: 1px solid var(--lf-focus);
+  outline-offset: -1px;
+}
+
 .git {
   flex: 1 1 auto;
   min-height: 0;

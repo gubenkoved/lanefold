@@ -162,6 +162,30 @@ export async function planControl(
     }
     return historyEdit ? 'Stop editing history' : kind === 'bisect' ? 'Stop bisecting' : `Abort the ${label}`;
   }
+  // A command the rebase ran after a commit (`exec`) stopped it: no step failed, no commit is in
+  // the way. Going on without it takes only the command off, for this commit.
+  const ran = kind === 'rebase' && ctx.opState.conflicts.length === 0 ? ctx.opState.failedExec : undefined;
+  const command = ran ? `“${ran.command}”` : '';
+  if (op.kind === 'skip' && ran) {
+    if (!control.continue) b.block(`A ${control.label} cannot be continued from here.`, { final: true });
+    else if (!ran.rescheduled)
+      b.command(control.continue, `Go on with the next step: ${command} is not run again here.`);
+    else if (!ctx.rebaseScript)
+      b.block('Going on without a command that failed needs Lanefold’s sequence editor.', { final: true });
+    else {
+      b.env = { ...sequenceEditorEnv(ctx.rebaseScript), LANEFOLD_TODO_DROP_EXEC: ran.command };
+      b.command(
+        ['rebase', '--edit-todo'],
+        `Take ${command} off the todo${ran.commit ? ` for ${short(ran.commit)}` : ''}: it is not run again here.`,
+      );
+      b.command(
+        control.continue,
+        'Go on with the next step. The command still runs after the commits that follow.',
+      );
+    }
+    b.action = 'Go on';
+    return `Go on without ${command}`;
+  }
   if (op.kind === 'skip') {
     const commit = ctx.opState.commit ? ` ${short(ctx.opState.commit)}` : '';
     if (!control.skip) b.block(`A ${control.label} cannot skip a step.`, { final: true });
@@ -230,6 +254,39 @@ export async function planControl(
     } else b.command(control.continue, `Run ${stepName} again, from the start.`);
     b.action = 'Retry';
     return `Retry ${stepName}`;
+  } else if (ran) {
+    // What was changed since to make the command pass belongs in the commit it ran after.
+    const tree = ctx.workingTree;
+    const changed = tree.staged + tree.unstaged > 0;
+    if (changed) {
+      if (tree.unstaged > 0)
+        b.command(['add', '--update'], 'Stage your changes to tracked files.', [
+          ['--update', 'only files git already tracks (new files are left out)'],
+        ]);
+      b.command(
+        ['commit', '--amend', '--no-edit'],
+        `Put them into ${short(ran.commit) || 'the commit'}, the commit ${command} ran after.`,
+        [
+          ['--amend', 'replace that commit instead of adding one'],
+          ['--no-edit', 'keep its message'],
+        ],
+      );
+      if (tree.untracked > 0)
+        b.notice(
+          'info',
+          `${tree.untracked} new file${tree.untracked === 1 ? ' is' : 's are'} not tracked and stay${tree.untracked === 1 ? 's' : ''} out of the commit.`,
+        );
+    }
+    b.command(
+      control.continue,
+      ran.rescheduled ? `Run ${command} again, and go on when it passes.` : 'Go on with the next step.',
+    );
+    b.action = ran.rescheduled ? 'Run again' : 'Continue';
+    return ran.rescheduled
+      ? `${changed ? 'Amend and run' : 'Run'} ${command} again`
+      : historyEdit
+        ? 'Continue editing history'
+        : `Continue the ${label}`;
   } else if (ctx.opState.editStop && ctx.opState.conflicts.length === 0) {
     // Stopped to edit a commit: what was changed in tracked files goes into it.
     const tree = ctx.workingTree;

@@ -644,7 +644,9 @@ export class RepoOperations {
                   ? `Stopped at ${short(stateAfter.commit)} so you can change it.`
                   : failedStep
                     ? `Could not apply ${short(failedStep.commit)}${failedStep.subject ? ` “${failedStep.subject}”` : ''}: ${reason ?? 'git did not say why (the Git Console shows what it printed).'}`
-                    : `The ${stateAfter.kind} stopped.`) +
+                    : stateAfter.failedExec
+                      ? `${quote(stateAfter.failedExec.command)} failed${stateAfter.failedExec.commit ? ` after ${short(stateAfter.failedExec.commit)}` : ''}: the ${stateAfter.kind} stopped there.`
+                      : `The ${stateAfter.kind} stopped.`) +
           (carried ? CARRIED_WAIT : '') +
           (savedWork ? SAVED_WORK : ''),
         conflicts: stateAfter.conflicts,
@@ -919,6 +921,7 @@ export class RepoOperations {
       args: ['-i', ...rewrite.args.filter((arg) => arg !== '-i')],
       expected: rewrite.range.commits.map((commit) => commit.sha),
       entries: rewrite.entries,
+      exec: rewrite.exec,
       messageOf: (sha) => messages.get(sha),
       env,
       label: record.plan.title,

@@ -100,6 +100,12 @@ export type Operation =
        * (`rebase.rebaseMerges`).
        */
       readonly merges?: 'flatten' | 'keep';
+      /**
+       * A command to run after each replayed commit (`--exec`): the rebase stops where it fails.
+       * With one, a branch that already contains `onto` is not moved: the command runs on its
+       * commits as they are.
+       */
+      readonly exec?: string;
     }
   /**
    * Edit the history of the current branch after `base` (interactive rebase): reorder, squash,
@@ -119,6 +125,8 @@ export type Operation =
       readonly entries: readonly RewriteEntry[];
       /** Also move other local branches that point into the edited history (`--update-refs`). */
       readonly updateRefs?: boolean;
+      /** A command to run after each resulting commit (`exec` lines): git stops where it fails. */
+      readonly exec?: string;
     }
   /**
    * Put the staged changes into a commit of the current branch's recent history (after its
@@ -489,6 +497,17 @@ export interface OpState {
    * tree. `reason` is git's account in plain words, when Lanefold ran the step.
    */
   readonly failedStep?: { readonly commit: string; readonly subject?: string; readonly reason?: string };
+  /**
+   * A rebase stopped by a command it ran after a commit (`exec`), which failed or left changes
+   * behind. `rescheduled`: the command is next again, so continuing runs it once more.
+   */
+  readonly failedExec?: {
+    readonly command: string;
+    readonly rescheduled: boolean;
+    /** The commit it ran after. */
+    readonly commit?: string;
+    readonly subject?: string;
+  };
   /** The rebase was started by Lanefold's history editor. */
   readonly historyEdit?: boolean;
   /** Lanefold is running this operation right now (git's state files are mid-flight). */

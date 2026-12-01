@@ -42,6 +42,8 @@ export interface RewriteSession {
   /** The arrangement, oldest first (the order git applies them). */
   readonly entries: readonly RewriteEntry[];
   readonly updateRefs: boolean;
+  /** A command to run after each resulting commit (`undefined`: none; empty while it is typed). */
+  readonly exec?: string;
   /** Selected commits. */
   readonly selection: readonly string[];
   /** The row with keyboard focus. */
@@ -91,10 +93,13 @@ export function messageOf(session: Pick<RewriteSession, 'range'>): (sha: string)
   return (sha) => messages.get(sha);
 }
 
-/** True when the arrangement changes something (a rebase always does: every commit moves). */
-export function isDirty(session: Arranged): boolean {
+/**
+ * True when the arrangement changes something (a rebase always does: every commit moves), or a
+ * command is to run on its commits.
+ */
+export function isDirty(session: Arranged & Pick<RewriteSession, 'exec'>): boolean {
   const entries = normalizeRewrite(session.entries, messageOf(session));
-  return firstRewritten(entries, session.range) < entries.length;
+  return firstRewritten(entries, session.range) < entries.length || session.exec !== undefined;
 }
 
 /** True when the arrangement is not the one the editor opened with. */
@@ -152,6 +157,8 @@ export interface StartOptions {
   readonly onto?: string;
   /** With `onto`: where the rebase starts (without it, where the branch and `onto` part). */
   readonly start?: RebaseStart;
+  /** A command to run after each resulting commit, set before the editor opened. */
+  readonly exec?: string;
   /** Arranges the initial plan (everything picked, oldest first) for a quick action. */
   readonly arrange?: (entries: RewriteEntry[], range: RewriteRange) => RewriteEntry[];
   /** Commits to select (and focus the first of). */
@@ -242,6 +249,7 @@ export async function startRewrite(options: StartOptions): Promise<void> {
     range,
     entries,
     updateRefs: false,
+    exec: options.exec,
     selection: select,
     focus: select[0],
     editing: options.editMessage,
@@ -354,10 +362,14 @@ export function resetArrangement(): void {
  * Opens the editor to rebase the current branch onto `onto`, its commits ready to arrange: those
  * `onto` lacks, or with `start` only those after it.
  */
-export function rebaseInteractively(onto: string, start?: RebaseStart): Promise<void> {
+export function rebaseInteractively(
+  onto: string,
+  start?: RebaseStart,
+  options: { readonly exec?: string } = {},
+): Promise<void> {
   // Asked for from anywhere (a review sheet, the command palette): the editor shows in a log tab.
   showLogTab();
-  return startRewrite({ base: null, onto, start });
+  return startRewrite({ base: null, onto, start, exec: options.exec });
 }
 
 /**
@@ -571,6 +583,16 @@ export function setUpdateRefs(updateRefs: boolean): void {
   arrange((entries) => entries, { updateRefs });
 }
 
+/** Sets the command to run after each resulting commit (`undefined`: none). It changes no commit. */
+export function setExec(exec: string | undefined): void {
+  const session = current();
+  if (!session || session.applying || session.exec === exec) return;
+  const { exec: _exec, ...rest } = session;
+  const next: RewriteSession = { ...rest, ...(exec === undefined ? {} : { exec }), planning: true };
+  useRewrite.setState({ session: next });
+  schedule(next, false);
+}
+
 export function select(sha: string, mode: 'single' | 'toggle' | 'range' = 'single'): void {
   const session = current();
   if (!session) return;
@@ -648,6 +670,7 @@ async function plan(id: number): Promise<void> {
         onto: session.range.onto?.rev,
         entries: session.entries,
         updateRefs: session.updateRefs,
+        ...(session.exec === undefined ? {} : { exec: session.exec }),
       },
     });
     if (token !== planToken) return;

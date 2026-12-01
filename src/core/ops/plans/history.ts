@@ -5,7 +5,7 @@
 
 import { isObjectId } from '../../../shared/oid';
 import type { Operation, OperationPlan, RebasePreview } from '../../../shared/operations';
-import { initialArrangement, type RebaseStart } from '../../../shared/rewrite';
+import { execProblem, initialArrangement, type RebaseStart } from '../../../shared/rewrite';
 import { revisions } from '../../git/args';
 import { readRebaseRange, SimulationCache, simulateRewrite } from '../../rebase/rewrite';
 import {
@@ -354,15 +354,19 @@ export async function planRebase(
   const keepMerges = (op.merges ?? (config.rebaseMerges ? 'keep' : 'flatten')) === 'keep';
   // Git lays the commits of merged branches out in a straight line, unless told to keep merges.
   const flattens = merges > 0 && !keepMerges;
-  // A branch that holds the target stays as it is, unless merges after it are to be laid out.
-  if (contained && !flattens) {
+  // A command to run after each commit: one line of git's todo.
+  const execProblemText = op.exec === undefined ? undefined : execProblem(op.exec);
+  if (execProblemText) b.block(execProblemText, { field: 'exec' });
+  const exec = op.exec === undefined || execProblemText ? undefined : op.exec.trim();
+  // A branch that holds the target stays as it is, unless merges after it are to be laid out, or
+  // a command is to run on its commits as they are.
+  const stays = contained && !flattens;
+  if (stays && !exec) {
     b.block(
       merges > 0
         ? `${name} already contains ${label}: with its merges kept, there is nothing to rebase.`
         : `${name} already contains ${label}: there is nothing to rebase.`,
-      { final: merges === 0 },
     );
-    if (merges === 0) return title;
   }
   b.pinned.push({ rev: op.onto, sha: onto });
   if (start) b.pinned.push(start);
@@ -407,6 +411,13 @@ export async function planRebase(
   } else {
     args.push('--no-autostash');
   }
+  if (exec) {
+    args.push('--exec', exec, '--reschedule-failed-exec');
+    flags.push(
+      ['--exec', 'run this command after each commit; the rebase stops where it fails'],
+      ['--reschedule-failed-exec', 'a command that failed runs again when the rebase goes on'],
+    );
+  }
   if (start) {
     args.push('--onto', op.onto, start.rev);
     flags.push([
@@ -414,16 +425,20 @@ export async function planRebase(
       `replay onto ${label} only the commits after ${startLabel}, not the older ones ${label} lacks`,
     ]);
   } else args.push(op.onto);
+  const ran = exec ? ` “${exec}” runs after each of them.` : '';
   b.command(
     args,
-    start
-      ? `Replay the ${plural(replay, 'commit')} of ${name} after ${startLabel} on top of ${label}, one by one.`
-      : contained
-        ? `Replay the ${plural(replay, 'commit')} of ${name} after ${label} in a straight line, one by one.`
-        : `Replay the ${replay} commit${replay === 1 ? '' : 's'} of ${name} on top of ${label}, one by one.`,
+    stays
+      ? `Run “${exec ?? ''}” after each of the ${plural(replay, 'commit')} of ${name} after ${label}: they stay as they are.`
+      : (start
+          ? `Replay the ${plural(replay, 'commit')} of ${name} after ${startLabel} on top of ${label}, one by one.`
+          : contained
+            ? `Replay the ${plural(replay, 'commit')} of ${name} after ${label} in a straight line, one by one.`
+            : `Replay the ${replay} commit${replay === 1 ? '' : 's'} of ${name} on top of ${label}, one by one.`) +
+          ran,
     flags,
   );
-  if (replay > 0) {
+  if (replay > 0 && !stays) {
     b.risk('Rewrites commits');
     b.notice(
       'info',
@@ -433,6 +448,11 @@ export async function planRebase(
     );
     if (head) await warnIfPublished(ctx, b, head, onto);
   }
+  if (exec)
+    b.notice(
+      'info',
+      `The rebase stops where “${exec}” fails, to fix the commit and run it again, or to go on without it there. What the command does cannot be predicted.`,
+    );
   if (flattens) b.notice('warning', flattenedMerges(merges));
   if (others.length > 0) {
     const names = others.map((ref) => ref.short).join(', ');
@@ -469,12 +489,14 @@ export async function planRebase(
       options: { updateRefs, keepMerges },
     };
   }
-  b.changes.push({
-    ref: ctx.head.branch ? `refs/heads/${ctx.head.branch}` : 'HEAD',
-    from: head,
-    ...(replay === 0 ? { to: onto } : { toNew: `${replay} rebased commit${replay === 1 ? '' : 's'}` }),
-  });
-  for (const ref of updateRefs ? others : [])
+  // Nothing moves when only a command runs on the commits a branch has after its target.
+  if (!stays)
+    b.changes.push({
+      ref: ctx.head.branch ? `refs/heads/${ctx.head.branch}` : 'HEAD',
+      from: head,
+      ...(replay === 0 ? { to: onto } : { toNew: `${replay} rebased commit${replay === 1 ? '' : 's'}` }),
+    });
+  for (const ref of updateRefs && !stays ? others : [])
     b.changes.push({ ref: ref.name, from: ref.target, toNew: 'its rebased commit' });
   return title;
 }

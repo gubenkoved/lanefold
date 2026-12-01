@@ -72,6 +72,8 @@ async function refAt(repo: Repository, commit: string | undefined): Promise<stri
 
 /** Todo-list commands that replay a commit. */
 const REPLAY = /^(?:p|pick|r|reword|e|edit|s|squash|f|fixup)\s+(?:-[cC]\s+\S+\s+)?([0-9a-f]{4,64})\b/;
+/** A todo-list command that runs a command (`git rebase --exec`). */
+const EXEC = /^(?:x|exec)\s+(.+)$/;
 const MAX_STEPS = 5000;
 
 /** A rebase's todo lists: the commands done and still to do (comments and blanks left out). */
@@ -143,6 +145,22 @@ async function rescheduledStep(repo: Repository, lists: TodoLists): Promise<OpSt
   return commit ? { commit, subject: await subjectOf(repo, commit) } : undefined;
 }
 
+/**
+ * The command a rebase stopped at: the last thing it did, with no conflict and no commit to
+ * edit, was to run one (it failed, or left changes behind). Git puts it back at the top of the
+ * todo when told to run failed commands again.
+ */
+async function stoppedExec(repo: Repository, lists: TodoLists): Promise<OpState['failedExec']> {
+  const command = EXEC.exec(lists.done.at(-1) ?? '')?.[1];
+  if (!command) return undefined;
+  const head = await repo.head();
+  return {
+    command,
+    rescheduled: lists.todo[0] === lists.done.at(-1),
+    ...(head.sha ? { commit: head.sha, subject: await subjectOf(repo, head.sha) } : {}),
+  };
+}
+
 /** The commit message git prepared (MERGE_MSG), without its comment lines. */
 async function preparedMessage(repo: Repository): Promise<string | undefined> {
   const text = await readText(repo.gitPath('MERGE_MSG'));
@@ -189,6 +207,8 @@ export async function readOpState(repo: Repository): Promise<OpState> {
     // `amend` is written when git stops at an `edit` line (not for conflicts).
     const editStop = conflicts.length === 0 && existsSync(path('rebase-merge/amend'));
     const failedStep = conflicts.length === 0 && !editStop ? await rescheduledStep(repo, lists) : undefined;
+    const failedExec =
+      conflicts.length === 0 && !editStop && !failedStep ? await stoppedExec(repo, lists) : undefined;
     // Each attempt at a step that fails again counts in git's numbers: the step is one step.
     const repeats = failedStep ? (lists.rescheduled?.repeats ?? 0) : 0;
     return {
@@ -206,6 +226,7 @@ export async function readOpState(repo: Repository): Promise<OpState> {
       historyEdit: existsSync(path(`rebase-merge/${HISTORY_EDIT_MARKER}`)),
       ...(split ? { split } : {}),
       ...(failedStep ? { failedStep } : {}),
+      ...(failedExec ? { failedExec } : {}),
     };
   }
   if (existsSync(path('rebase-apply'))) {
