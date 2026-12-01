@@ -32,11 +32,19 @@ export class HarnessPlatform implements Platform {
   /** Diffs requested by the webview (the harness has no editor; e2e tests inspect this list). */
   readonly openedDiffs: OpenedDiff[] = [];
 
+  private readonly settingsListeners = new Set<(settings: Settings) => void>();
+
   constructor(
-    private readonly settings: Settings = DEFAULT_SETTINGS,
+    private settings: Settings = DEFAULT_SETTINGS,
     readonly logWorkerPath?: string,
     readonly sequenceEditorPath?: string,
   ) {}
+
+  /** Changes settings, as the person does in VS Code (e2e tests do, through /debug/settings). */
+  updateSettings(changes: Partial<Settings>): void {
+    this.settings = { ...this.settings, ...changes };
+    for (const listener of [...this.settingsListeners]) listener(this.settings);
+  }
 
   async openDiff({ repo, title, left, right }: PlatformDiff): Promise<void> {
     this.openedDiffs.push({
@@ -107,8 +115,9 @@ export class HarnessPlatform implements Platform {
     return this.settings;
   }
 
-  onDidChangeSettings(): Disposable {
-    return { dispose: () => undefined };
+  onDidChangeSettings(listener: (settings: Settings) => void): Disposable {
+    this.settingsListeners.add(listener);
+    return { dispose: () => this.settingsListeners.delete(listener) };
   }
 
   storageGet(key: string): unknown {

@@ -283,6 +283,11 @@ export class GitRunner {
 
       child.on('error', (error) => finish(null, error));
       child.on('close', (code) => finish(code));
+      // Stopped: it is over once git is gone. A process git started may outlive it and keep its
+      // output open (a remote helper waiting for the network): nothing it prints is used.
+      child.on('exit', (code) => {
+        if (cancelled) finish(code);
+      });
 
       if (opts.stdin !== undefined) child.stdin.end(opts.stdin);
       else child.stdin.end();

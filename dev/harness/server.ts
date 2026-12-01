@@ -295,6 +295,31 @@ function handle(request: IncomingMessage, response: ServerResponse): void {
         .writeHead(200, { 'content-type': 'application/json' })
         .end(JSON.stringify(platform.focus ?? null)),
     );
+  } else if (url.pathname === '/debug/settings') {
+    // For e2e tests: changes the session's settings (?set={"fetchInterval":0.02}), as the person
+    // would in VS Code. Values are taken as given: a test may ask for what the settings editor
+    // would not allow, such as a background fetch every second.
+    const pending = sessionOf(url);
+    if (!pending) {
+      response.writeHead(404).end('No such session');
+      return;
+    }
+    let changes: unknown;
+    try {
+      changes = JSON.parse(url.searchParams.get('set') ?? 'null');
+    } catch {
+      changes = undefined;
+    }
+    if (typeof changes !== 'object' || changes === null || Array.isArray(changes)) {
+      response.writeHead(400).end('set is not a JSON object');
+      return;
+    }
+    void pending.then(({ platform }) => {
+      platform.updateSettings(changes);
+      response
+        .writeHead(200, { 'content-type': 'application/json' })
+        .end(JSON.stringify(platform.getSettings()));
+    });
   } else if (url.pathname === '/debug/close-repository') {
     // For e2e tests: closes one of the session's repositories (as removing its workspace folder does).
     const pending = sessionOf(url);

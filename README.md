@@ -109,6 +109,9 @@ shows the git commands it will use, and every change it makes to the repository 
 - Push a branch to another branch of a remote: one the push creates, or one that is there, which
   the review tells apart. The branch keeps its upstream unless you ask otherwise. Push only the
   commits up to one of them from that commit's menu; the newer ones stay local.
+- Fetch in the background: once a repository's last fetch is `lanefold.fetch.interval` minutes
+  old, its remotes are fetched again, without prompts, without a word, and never in the way of an
+  operation in progress or under review. Remote branches only: tags come with a fetch you ask for.
 - Delete branches locally, from their remote, or both at once; rename a branch here and on its
   remote; set, change or stop the upstream a branch tracks; fast-forward a branch without checking
   it out; push a branch to any remote; fetch and prune the remote branches deleted on the remote.
@@ -183,26 +186,27 @@ editor, dropping a commit onto another squashes it (<kbd>Alt</kbd> for fixup).
 
 ### Settings
 
-| Setting                           | Default       | What it does                                                                        |
-| --------------------------------- | ------------- | ----------------------------------------------------------------------------------- |
-| `lanefold.confirm`                | `destructive` | When to review an operation first: `always`, `destructive` or `never`.              |
-| `lanefold.graph.style`            | `curved`      | Curved or angular lanes.                                                            |
-| `lanefold.graph.density`          | `comfortable` | Row height: `compact`, `comfortable` or `spacious`.                                 |
-| `lanefold.graph.colors`           | none          | Your own lane colors (CSS colors) instead of the theme's palette.                   |
-| `lanefold.log.order`              | `topo`        | Commit order of new views: `topo` keeps each branch together, `date` sorts by date. |
-| `lanefold.dateFormat`             | `relative`    | Relative or absolute dates in the graph.                                            |
-| `lanefold.views.defaultTabs`      | All, HEAD     | The tabs a repository opens with the first time (HEAD shows the current branch).    |
-| `lanefold.animations`             | `full`        | `full`, `reduced` or `off`. The system's reduced motion setting always applies.     |
-| `lanefold.avatars.gravatar`       | off           | Load author avatars from Gravatar instead of showing initials.                      |
-| `lanefold.blame.ignoreWhitespace` | off           | Blame with `-w`: whitespace-only changes do not count.                              |
-| `lanefold.blame.detectMoves`      | off           | Blame with `-M`: lines moved within a file keep their original author.              |
-| `lanefold.blame.width`            | 28            | Width of the blame annotations, in characters.                                      |
-| `lanefold.blame.author`           | `full`        | How annotations name authors: `full`, `first`, `firstInitial`, `initials`, `email`… |
-| `lanefold.blame.date`             | `auto`        | How annotations date changes: `auto`, `relative`, `date`, `iso` or `none`.          |
-| `lanefold.blame.heat`             | on            | Tint annotations by the age of the change.                                          |
-| `lanefold.links.hosts`            | none          | Self-hosted code hosts, by host name: `{ "git.example.com": "gitlab" }`.            |
-| `lanefold.links.autolinks`        | none          | More issue references to link: `[{ "prefix": "PROJ-", "url": "https://…/<num>" }]`. |
-| `lanefold.git.path`               | none          | The git executable. By default, the one VS Code's Git extension uses, then `PATH`.  |
+| Setting                           | Default       | What it does                                                                                |
+| --------------------------------- | ------------- | ------------------------------------------------------------------------------------------- |
+| `lanefold.confirm`                | `destructive` | When to review an operation first: `always`, `destructive` or `never`.                      |
+| `lanefold.fetch.interval`         | `0`           | Minutes after which a repository's remotes are fetched again in the background; `0`: never. |
+| `lanefold.graph.style`            | `curved`      | Curved or angular lanes.                                                                    |
+| `lanefold.graph.density`          | `comfortable` | Row height: `compact`, `comfortable` or `spacious`.                                         |
+| `lanefold.graph.colors`           | none          | Your own lane colors (CSS colors) instead of the theme's palette.                           |
+| `lanefold.log.order`              | `topo`        | Commit order of new views: `topo` keeps each branch together, `date` sorts by date.         |
+| `lanefold.dateFormat`             | `relative`    | Relative or absolute dates in the graph.                                                    |
+| `lanefold.views.defaultTabs`      | All, HEAD     | The tabs a repository opens with the first time (HEAD shows the current branch).            |
+| `lanefold.animations`             | `full`        | `full`, `reduced` or `off`. The system's reduced motion setting always applies.             |
+| `lanefold.avatars.gravatar`       | off           | Load author avatars from Gravatar instead of showing initials.                              |
+| `lanefold.blame.ignoreWhitespace` | off           | Blame with `-w`: whitespace-only changes do not count.                                      |
+| `lanefold.blame.detectMoves`      | off           | Blame with `-M`: lines moved within a file keep their original author.                      |
+| `lanefold.blame.width`            | 28            | Width of the blame annotations, in characters.                                              |
+| `lanefold.blame.author`           | `full`        | How annotations name authors: `full`, `first`, `firstInitial`, `initials`, `email`…         |
+| `lanefold.blame.date`             | `auto`        | How annotations date changes: `auto`, `relative`, `date`, `iso` or `none`.                  |
+| `lanefold.blame.heat`             | on            | Tint annotations by the age of the change.                                                  |
+| `lanefold.links.hosts`            | none          | Self-hosted code hosts, by host name: `{ "git.example.com": "gitlab" }`.                    |
+| `lanefold.links.autolinks`        | none          | More issue references to link: `[{ "prefix": "PROJ-", "url": "https://…/<num>" }]`.         |
+| `lanefold.git.path`               | none          | The git executable. By default, the one VS Code's Git extension uses, then `PATH`.          |
 
 ## Development
 

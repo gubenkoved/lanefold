@@ -5,7 +5,7 @@ import type { Repository } from '../core/repo/repository';
 import type { Disposable } from '../core/util/emitter';
 import { paths } from '../core/util/paths';
 import { readLinkSettings } from '../shared/codeHosts';
-import { DEFAULT_SETTINGS, type Settings } from '../shared/models';
+import { DEFAULT_SETTINGS, fetchIntervalMinutes, type Settings } from '../shared/models';
 import type { HostCommand } from '../shared/protocol';
 import { emptyUri, revisionUri } from './revisionFs';
 
@@ -13,6 +13,7 @@ export function readSettings(): Settings {
   const config = vscode.workspace.getConfiguration('lanefold');
   return {
     confirm: config.get('confirm', DEFAULT_SETTINGS.confirm),
+    fetchInterval: fetchIntervalMinutes(config.get('fetch.interval')),
     animations: config.get('animations', DEFAULT_SETTINGS.animations),
     graphStyle: config.get('graph.style', DEFAULT_SETTINGS.graphStyle),
     density: config.get('graph.density', DEFAULT_SETTINGS.density),

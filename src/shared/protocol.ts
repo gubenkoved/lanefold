@@ -418,6 +418,11 @@ export interface WebviewEvents {
    * shortcuts may act (not while typing, nor in a view with its own undo).
    */
   'ui.focus': { readonly focused: boolean; readonly graphFocused: boolean };
+  /**
+   * The repository whose operation is being reviewed in this view (the review sheet or the
+   * history editor is open), or none: nothing is fetched there in the background meanwhile.
+   */
+  'ui.reviewing': { readonly repoId?: string };
   /** The title for an editor tab: the view it shows. */
   'ui.title': { readonly title: string };
 }

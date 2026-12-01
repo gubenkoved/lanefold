@@ -14,7 +14,7 @@ import { LogEngine, type LogStream } from '../log/logEngine';
 import { preloadTips, revListArgs } from '../log/revList';
 import { validJournal } from '../ops/journal';
 import { RepoOperations } from '../ops/operations';
-import { conflictStages } from '../ops/opState';
+import { conflictStages, readOpState } from '../ops/opState';
 import { takeSnapshot } from '../ops/snapshot';
 import { readRecentAuthors } from '../repo/authors';
 import { readCodeHosts } from '../repo/codeHosts';
@@ -48,6 +48,7 @@ import {
   checkRev,
   checkWebUrl,
 } from './params';
+import { BackgroundFetch } from './backgroundFetch';
 import type { Platform } from './platform';
 import { openReposLog } from './reposLog';
 
@@ -56,6 +57,7 @@ export type HostEndpoint = RpcEndpoint<HostApi, WebviewApi, HostEvents, WebviewE
 const COMPARE_MODES = ['three-dot', 'two-dot'] as const;
 const IGNORE_WHATS = ['file', 'folder', 'extension'] as const;
 const IGNORE_SCOPES = ['shared', 'local'] as const;
+const MINUTE_MS = 60_000;
 
 /** The commits a merge in progress brings in (MERGE_HEAD; several for an octopus merge). */
 async function mergeHeads(repo: Repository): Promise<string[]> {
@@ -107,10 +109,18 @@ export class Backend implements Disposable {
   private readonly stats = new StatsService({
     onProgress: (progress) => this.broadcast('stats.progress', progress),
   });
+  /** Views with an operation under review, and the repository it is for. */
+  private readonly reviewing = new Map<HostEndpoint, string>();
+  /** Fetches the open repositories in the background, as often as the settings ask. */
+  private readonly backgroundFetch = new BackgroundFetch({
+    repositories: () => this.options.registry.all,
+    quiet: (repo) => this.quiet(repo),
+  });
 
   constructor(private readonly options: BackendOptions) {
     const { registry, console, platform } = options;
     this.logEngine = new LogEngine({ workerPath: platform.logWorkerPath, listener: console });
+    this.store.add(this.backgroundFetch);
     this.store.add(
       registry.onDidChangeRepos(() => {
         // Drop cached data for repositories that were closed.
@@ -137,13 +147,34 @@ export class Backend implements Disposable {
       }),
     );
     this.store.add(console.onDidChange((entry) => this.broadcast('console.entry', entry)));
-    this.store.add(platform.onDidChangeSettings((settings) => this.broadcast('settings.changed', settings)));
+    this.store.add(
+      platform.onDidChangeSettings((settings) => {
+        this.broadcast('settings.changed', settings);
+        if (this.runner) this.backgroundFetch.start(settings.fetchInterval * MINUTE_MS);
+      }),
+    );
+  }
+
+  /**
+   * Whether nothing goes on in a repository that a background fetch would get in the way of:
+   * no operation of Lanefold's is running or under review there, and git is not stopped in the
+   * middle of one.
+   */
+  private async quiet(repo: Repository): Promise<boolean> {
+    if (this.held.has(repo.id)) return false;
+    for (const reviewed of this.reviewing.values()) if (reviewed === repo.id) return false;
+    return readOpState(repo).then(
+      (state) => !state.kind,
+      () => false,
+    );
   }
 
   /** Called once git has been located (or failed to be). Views that loaded first reload. */
   setGit(runner: GitRunner | undefined, error?: string): void {
     this.runner = runner;
     this.gitError = error;
+    // From now on there is something to fetch with (or no longer).
+    this.backgroundFetch.start(runner ? this.options.platform.getSettings().fetchInterval * MINUTE_MS : 0);
     this.broadcast('app.resync', {});
   }
 
@@ -166,6 +197,10 @@ export class Backend implements Disposable {
     endpoint.on('ui.focus', ({ focused }) => {
       if (focused) this.lastFocused = endpoint;
     });
+    endpoint.on('ui.reviewing', ({ repoId }) => {
+      if (typeof repoId === 'string') this.reviewing.set(endpoint, repoId);
+      else this.reviewing.delete(endpoint);
+    });
     this.endpoints.add(endpoint);
     this.transports.set(endpoint, transport);
     if (options.reveal) this.reveals.set(endpoint, options.reveal);
@@ -180,6 +215,7 @@ export class Backend implements Disposable {
     this.ready.delete(endpoint);
     this.transports.delete(endpoint);
     this.reveals.delete(endpoint);
+    this.reviewing.delete(endpoint);
     if (this.primary === endpoint) this.primary = undefined;
     if (this.lastFocused === endpoint) this.lastFocused = undefined;
     endpoint.dispose();
@@ -325,10 +361,15 @@ export class Backend implements Disposable {
     const outer = !this.held.has(repoId);
     if (outer) this.held.set(repoId, new Set());
     let result: T | undefined;
+    let resume: (() => void) | undefined;
     try {
+      // A background fetch of the repository that is running stops, and none starts meanwhile.
+      const repo = this.options.registry.get(repoId);
+      resume = repo && (await this.backgroundFetch.makeWay(repo));
       result = await task();
       return result;
     } finally {
+      resume?.();
       if (outer) {
         const held = this.held.get(repoId)!;
         this.held.delete(repoId);

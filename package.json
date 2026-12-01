@@ -511,6 +511,12 @@
           "default": "destructive",
           "description": "When to show the command preview before running a git operation."
         },
+        "lanefold.fetch.interval": {
+          "type": "number",
+          "default": 0,
+          "minimum": 0,
+          "markdownDescription": "Fetch the remotes of each open repository in the background once its last fetch is this many minutes old (at least 1); `0` never does. A background fetch brings remote branches, not tags (those come with a fetch you ask for). It never asks for a password or a passphrase (it fails quietly where it would have to), waits while an operation is in progress or being reviewed in the repository, and shows in the Git Console."
+        },
         "lanefold.animations": {
           "type": "string",
           "enum": [

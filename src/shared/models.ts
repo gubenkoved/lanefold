@@ -32,6 +32,11 @@ export type LogOrder = 'date' | 'topo';
 
 export interface Settings {
   readonly confirm: ConfirmLevel;
+  /**
+   * How old, in minutes, the last fetch of a repository may get before its remotes are fetched
+   * in the background (`lanefold.fetch.interval`); 0: never.
+   */
+  readonly fetchInterval: number;
   readonly animations: AnimationLevel;
   readonly graphStyle: GraphStyle;
   readonly density: Density;
@@ -49,8 +54,17 @@ export interface DefaultTabTemplate {
   readonly refs: string;
 }
 
+/**
+ * The background fetch interval a setting asks for, in minutes: a positive number, at least 1
+ * (fetching more often than every minute helps nobody); anything else is 0, for never.
+ */
+export function fetchIntervalMinutes(value: unknown): number {
+  return typeof value === 'number' && Number.isFinite(value) && value > 0 ? Math.max(1, value) : 0;
+}
+
 export const DEFAULT_SETTINGS: Settings = {
   confirm: 'destructive',
+  fetchInterval: 0,
   animations: 'full',
   graphStyle: 'curved',
   density: 'comfortable',

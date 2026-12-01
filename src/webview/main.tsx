@@ -6,7 +6,7 @@ import { createRoot } from 'react-dom/client';
 import { App } from './App';
 import { connectHost } from './bridge/host';
 import { HostContext } from './hostContext';
-import { connectOperations, redo, undo, whenActive } from './state/operations';
+import { connectOperations, redo, undo, useOperations, whenActive } from './state/operations';
 import {
   editorShowing,
   rebaseInteractively,
@@ -81,6 +81,19 @@ const reportEditor = () => {
 };
 useRewrite.subscribe(reportEditor);
 useApp.subscribe(reportEditor);
+
+// Report what is under review, the sheet of an operation or the history editor's arrangement:
+// nothing is fetched in the background in that repository meanwhile, so that what the review
+// shows is still so when it runs.
+let reviewed: string | undefined;
+const reportReview = () => {
+  const repoId = useOperations.getState().sheet?.repoId ?? useRewrite.getState().session?.repoId;
+  if (repoId === reviewed) return;
+  reviewed = repoId;
+  host.rpc.emit('ui.reviewing', { repoId });
+};
+useOperations.subscribe(reportReview);
+useRewrite.subscribe(reportReview);
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
