@@ -10,6 +10,7 @@ import {
   layoutTodo,
   type RebaseSetup,
   type RebaseStart,
+  type ReplayOptions,
   type RewriteCommit,
   type RewriteEntry,
   type RewriteRange,
@@ -403,13 +404,14 @@ export class SimulationCache {
   /** Tree → a commit with that tree (merge-tree takes commits before git 2.45). */
   private readonly commits = new Map<string, string>();
 
-  merge(tree: string, commit: string): { tree: string; files?: string[] } | undefined {
-    return this.merges.get(`${tree}:${commit}`);
+  /** `how`: what else the result depends on (a side preferred where both changed a line). */
+  merge(tree: string, commit: string, how = ''): { tree: string; files?: string[] } | undefined {
+    return this.merges.get(`${how}${tree}:${commit}`);
   }
 
-  setMerge(tree: string, commit: string, result: { tree: string; files?: string[] }): void {
+  setMerge(tree: string, commit: string, result: { tree: string; files?: string[] }, how = ''): void {
     if (this.merges.size > 20_000) this.merges.clear();
-    this.merges.set(`${tree}:${commit}`, result);
+    this.merges.set(`${how}${tree}:${commit}`, result);
   }
 
   commitFor(tree: string): string | undefined {
@@ -435,8 +437,14 @@ export async function simulateRewrite(
   entries: readonly RewriteEntry[],
   cache: SimulationCache,
   signal?: AbortSignal,
+  /** The side whose lines git keeps where both changed the same ones (the rebase's `-X`). */
+  prefer?: ReplayOptions['prefer'],
 ): Promise<RewriteSimulation> {
-  if (!repo.runner.features.mergeTreeMergeBase) return { supported: false, skipped: 'git', steps: [] };
+  const features = repo.runner.features;
+  if (!features.mergeTreeMergeBase) return { supported: false, skipped: 'git', steps: [] };
+  // Each commit is merged onto what was replayed so far, which is "ours" as in the rebase itself.
+  const strategy = prefer === 'target' ? 'ours' : prefer === 'branch' ? 'theirs' : undefined;
+  if (strategy && !features.mergeTreeStrategyOption) return { supported: false, skipped: 'git', steps: [] };
   const bySha = new Map(range.commits.map((commit) => [commit.sha, commit]));
   const order = groupRewrite(entries).flatMap((group) => [group.head, ...group.members]);
   if (order.length > MAX_SIMULATED_STEPS) return { supported: false, skipped: 'size', steps: [] };
@@ -484,7 +492,7 @@ export async function simulateRewrite(
       cache.setCommit(commit.tree, commit.sha);
       continue;
     }
-    let result = cache.merge(current, commit.sha);
+    let result = cache.merge(current, commit.sha, strategy);
     if (!result) {
       const base = commit.parents[0] ?? (await commitWithTree(emptyTree));
       const ours = await commitWithTree(current);
@@ -495,6 +503,7 @@ export async function simulateRewrite(
           '--name-only',
           '--no-messages',
           `--merge-base=${base}`,
+          ...(strategy ? ['-X', strategy] : []),
           ...revisions(ours, commit.sha),
         ],
         { readOnly: true, background: true, label: 'Predict history edit', okExitCodes: [0, 1] },
@@ -504,7 +513,7 @@ export async function simulateRewrite(
         merged.exitCode === 0
           ? { tree: lines[0]!.trim() }
           : { tree: lines[0]!.trim(), files: lines.slice(1).filter(Boolean) };
-      cache.setMerge(current, commit.sha, result);
+      cache.setMerge(current, commit.sha, result, strategy);
     }
     if (result.files) {
       steps.push({ sha: entry.sha, status: 'conflict', files: result.files });

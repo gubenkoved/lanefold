@@ -65,6 +65,9 @@ shows the git commands it will use, and every change it makes to the repository 
   stops where the command fails, and the banner runs it again once the commit is fixed (what was
   changed goes into that commit), or goes on without it there. With a command, a branch that
   already has its target is not moved: the command runs on its commits as they are.
+- The rarer choices of a rebase sit under More options: whose lines to keep where both sides
+  changed the same ones, named by their branches rather than as "ours" and "theirs"; how the
+  commits are dated; and a sign-off on each of them.
 - Amend any recent commit with the staged changes by dragging them onto it.
 - Split a commit by committing its changes in parts.
 

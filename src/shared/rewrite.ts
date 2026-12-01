@@ -61,6 +61,29 @@ export type RebaseStart =
   /** Only the commits `rev` lacks: `git rebase --onto <target> <rev>`. */
   | { readonly kind: 'after'; readonly rev: string };
 
+/** How the commits of a rebase are replayed, beyond which ones and onto what. */
+export interface ReplayOptions {
+  /**
+   * Where a commit and the target changed the same lines, whose are kept without stopping: the
+   * target's (`-X ours`: in a rebase, "ours" is what is rebased onto) or the branch's
+   * (`-X theirs`). Without it, git stops on the conflict.
+   */
+  readonly prefer?: 'target' | 'branch';
+  /**
+   * `author`: each commit's date becomes its author date (`--committer-date-is-author-date`);
+   * `now`: its author date becomes now (`--reset-author-date`). Without it, author dates stay
+   * and commit dates are now, as in any rebase.
+   */
+  readonly dates?: 'author' | 'now';
+  /** Add a "Signed-off-by" line to each replayed commit (`--signoff`). */
+  readonly signoff?: boolean;
+}
+
+/** Whether these options make every commit anew, even one replayed where it already is. */
+export function replaysAll(options: ReplayOptions): boolean {
+  return !!options.signoff || options.dates !== undefined;
+}
+
 /** A commit a rebase could start after, offered by what names it. */
 export interface StartChoice {
   readonly sha: string;

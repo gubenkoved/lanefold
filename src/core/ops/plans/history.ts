@@ -5,7 +5,13 @@
 
 import { isObjectId } from '../../../shared/oid';
 import type { Operation, OperationPlan, RebasePreview } from '../../../shared/operations';
-import { execProblem, initialArrangement, type RebaseStart } from '../../../shared/rewrite';
+import {
+  execProblem,
+  initialArrangement,
+  replaysAll,
+  type RebaseStart,
+  type ReplayOptions,
+} from '../../../shared/rewrite';
 import { revisions } from '../../git/args';
 import { readRebaseRange, SimulationCache, simulateRewrite } from '../../rebase/rewrite';
 import {
@@ -35,10 +41,12 @@ import {
   parentsOf,
   plural,
   predictConflicts,
+  replayFlags,
   resolveAll,
   resolveCommit,
   revLabel,
   short,
+  strategyFor,
   warnIfPublished,
 } from './common';
 
@@ -358,9 +366,10 @@ export async function planRebase(
   const execProblemText = op.exec === undefined ? undefined : execProblem(op.exec);
   if (execProblemText) b.block(execProblemText, { field: 'exec' });
   const exec = op.exec === undefined || execProblemText ? undefined : op.exec.trim();
-  // A branch that holds the target stays as it is, unless merges after it are to be laid out, or
-  // a command is to run on its commits as they are.
-  const stays = contained && !flattens;
+  // A branch that holds the target stays as it is, unless merges after it are to be laid out, its
+  // commits are made anew (a sign-off, their dates), or a command is to run on them as they are.
+  const forced = replaysAll(op);
+  const stays = contained && !flattens && !forced;
   if (stays && !exec) {
     b.block(
       merges > 0
@@ -411,6 +420,9 @@ export async function planRebase(
   } else {
     args.push('--no-autostash');
   }
+  const replayOptions = replayFlags(op, { target: label, branch: name });
+  args.push(...replayOptions.args);
+  flags.push(...replayOptions.flags);
   if (exec) {
     args.push('--exec', exec, '--reschedule-failed-exec');
     flags.push(
@@ -432,9 +444,11 @@ export async function planRebase(
       ? `Run “${exec ?? ''}” after each of the ${plural(replay, 'commit')} of ${name} after ${label}: they stay as they are.`
       : (start
           ? `Replay the ${plural(replay, 'commit')} of ${name} after ${startLabel} on top of ${label}, one by one.`
-          : contained
+          : contained && flattens
             ? `Replay the ${plural(replay, 'commit')} of ${name} after ${label} in a straight line, one by one.`
-            : `Replay the ${replay} commit${replay === 1 ? '' : 's'} of ${name} on top of ${label}, one by one.`) +
+            : contained
+              ? `Make the ${plural(replay, 'commit')} of ${name} after ${label} again where they are, one by one.`
+              : `Replay the ${replay} commit${replay === 1 ? '' : 's'} of ${name} on top of ${label}, one by one.`) +
           ran,
     flags,
   );
@@ -442,12 +456,13 @@ export async function planRebase(
     b.risk('Rewrites commits');
     b.notice(
       'info',
-      contained
+      contained && !forced
         ? `The commits from the first merge on get new hashes. Undo moves ${name} back to ${short(head)}.`
         : `${replay === 1 ? 'The commit gets a new hash' : `The ${replay} commits get new hashes`}. Undo moves ${name} back to ${short(head)}.`,
     );
     if (head) await warnIfPublished(ctx, b, head, onto);
   }
+  for (const text of replayOptions.notices) b.notice('warning', text);
   if (exec)
     b.notice(
       'info',
@@ -474,14 +489,23 @@ export async function planRebase(
   if (head && resolved) {
     // Replayed one by one, a conflict that a merge resolved comes back: merging the two tips
     // would not show it.
+    // (The target is "ours" where the branch is merged onto it, "theirs" the other way round.)
+    const strategy = strategyFor(op.prefer);
     const prediction = flattens
-      ? await predictReplay(ctx.repo, op.onto, asked)
+      ? await predictReplay(ctx.repo, op.onto, asked, op.prefer)
       : start
-        ? await predictConflicts(ctx.repo, onto, head, resolved.base!)
-        : await predictConflicts(ctx.repo, head, onto);
+        ? await predictConflicts(ctx.repo, onto, head, resolved.base!, strategy)
+        : await predictConflicts(
+            ctx.repo,
+            head,
+            onto,
+            undefined,
+            strategy && (strategy === 'ours' ? 'theirs' : 'ours'),
+          );
     if (prediction?.predicted) b.conflicts = prediction;
     b.rebasePreview = {
       ...(await rebasePreview(ctx, head, onto, resolved, startLabel)),
+      branch: name,
       auto: start ? why : undefined,
       starts: offered.starts,
       merges,
@@ -574,11 +598,19 @@ async function predictReplay(
   repo: Repository,
   onto: string,
   start: RebaseStart | undefined,
+  prefer: ReplayOptions['prefer'],
 ): Promise<OperationPlan['conflicts']> {
   try {
     const range = await readRebaseRange(repo, onto, { start });
     if (!range?.onto || range.tooMany) return undefined;
-    const simulation = await simulateRewrite(repo, range, initialArrangement(range), new SimulationCache());
+    const simulation = await simulateRewrite(
+      repo,
+      range,
+      initialArrangement(range),
+      new SimulationCache(),
+      undefined,
+      prefer,
+    );
     if (!simulation.supported) return undefined;
     const conflict = simulation.steps.find((step) => step.status === 'conflict');
     return { predicted: !!conflict, files: [...(conflict?.files ?? [])] };

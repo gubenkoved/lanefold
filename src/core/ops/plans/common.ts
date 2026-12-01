@@ -6,6 +6,7 @@ import { existsSync } from 'node:fs';
 import { resolve as resolvePath } from 'node:path';
 import type { RefInfo, WorkingTreeSummary } from '../../../shared/models';
 import type { OperationPlan } from '../../../shared/operations';
+import type { ReplayOptions } from '../../../shared/rewrite';
 import { revisions } from '../../git/args';
 import { count, resolveCommit } from '../../git/queries';
 import type { Repository } from '../../repo/repository';
@@ -88,6 +89,50 @@ function orphanArgs(
   ];
 }
 
+/** `git merge-tree -X …` for a preference between the target (merged as "ours") and the branch. */
+export function strategyFor(prefer: ReplayOptions['prefer']): 'ours' | 'theirs' | undefined {
+  return prefer === 'target' ? 'ours' : prefer === 'branch' ? 'theirs' : undefined;
+}
+
+/**
+ * The flags of a rebase's replay options, with what each does, and what to know first. `target`
+ * and `branch` name the two sides.
+ */
+export function replayFlags(
+  options: ReplayOptions,
+  names: { readonly target: string; readonly branch: string },
+): { readonly args: string[]; readonly flags: [string, string][]; readonly notices: string[] } {
+  const args: string[] = [];
+  const flags: [string, string][] = [];
+  const notices: string[] = [];
+  const strategy = strategyFor(options.prefer);
+  if (strategy) {
+    const kept = options.prefer === 'target' ? names.target : names.branch;
+    args.push('-X', strategy);
+    flags.push([
+      `-X ${strategy}`,
+      strategy === 'ours'
+        ? `where a commit and ${names.target} changed the same lines, keep ${names.target}’s (in a rebase, “ours” is what is rebased onto)`
+        : `where a commit and ${names.target} changed the same lines, keep the commit’s (in a rebase, “theirs” is the commit replayed)`,
+    ]);
+    notices.push(
+      `Where a commit of ${names.branch} and ${names.target} changed the same lines, ${kept}’s are kept and the other side’s are dropped, without stopping to show it.`,
+    );
+  }
+  if (options.dates === 'author') {
+    args.push('--committer-date-is-author-date');
+    flags.push(['--committer-date-is-author-date', 'give each commit its author date as its commit date']);
+  } else if (options.dates === 'now') {
+    args.push('--reset-author-date');
+    flags.push(['--reset-author-date', 'give each commit the current time as its author date']);
+  }
+  if (options.signoff) {
+    args.push('--signoff');
+    flags.push(['--signoff', 'add a “Signed-off-by” line with your name to each commit']);
+  }
+  return { args, flags, notices };
+}
+
 /** The other local branches at one of `commits`: a rebase replaying those can move them along. */
 export function otherBranchesAt(ctx: PlanContext, commits: ReadonlySet<string>): RefInfo[] {
   return ctx.refs.refs.filter((ref) => ref.kind === 'branch' && !ref.isHead && commits.has(ref.target));
@@ -138,11 +183,15 @@ export async function predictConflicts(
   ours: string,
   theirs: string,
   mergeBase?: string,
+  /** The side whose lines are kept where both changed the same ones (`-X`): no conflict there. */
+  strategy?: 'ours' | 'theirs',
 ): Promise<OperationPlan['conflicts']> {
   const features = repo.runner.features;
   if (!features.mergeTreeWriteTree || (mergeBase && !features.mergeTreeMergeBase)) return undefined;
+  if (strategy && !features.mergeTreeStrategyOption) return undefined;
   const args = ['merge-tree', '--write-tree', '--name-only', '--no-messages'];
   if (mergeBase) args.push(`--merge-base=${mergeBase}`);
+  if (strategy) args.push('-X', strategy);
   const result = await repo.git([...args, ...revisions(ours, theirs)], {
     readOnly: true,
     background: true,

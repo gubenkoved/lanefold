@@ -497,8 +497,14 @@ export class Backend implements Disposable {
           onto === undefined ? undefined : checkRev(onto),
           start?.kind === 'after' ? { kind: 'after', rev: checkRev(start.rev) } : start,
         ),
-      'rewrite.simulate': ({ repoId, base, onto, entries }, { signal }) =>
-        this.ops(repoId).simulate(base, entries, signal, onto === undefined ? undefined : checkRev(onto)),
+      'rewrite.simulate': ({ repoId, base, onto, entries, prefer }, { signal }) =>
+        this.ops(repoId).simulate(
+          base,
+          entries,
+          signal,
+          onto === undefined ? undefined : checkRev(onto),
+          prefer === 'target' || prefer === 'branch' ? prefer : undefined,
+        ),
       // Taking a side rewrites the file only: it stays conflicted (restorable with its markers)
       // until marked resolved.
       'conflict.take': async ({ repoId, path, side }) => {

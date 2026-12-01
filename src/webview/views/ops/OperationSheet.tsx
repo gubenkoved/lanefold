@@ -8,6 +8,7 @@ import type {
   PullMode,
   ResetMode,
 } from '../../../shared/operations';
+import { displayRev } from '../../../shared/oid';
 import { formatCommand } from '../../../shared/shell';
 import { CommandLine } from '../../components/CommandLine';
 import { Icon } from '../../components/Icon';
@@ -282,6 +283,85 @@ function CarryOver({
   ) : null;
 }
 
+/**
+ * The rarer choices of a rebase, folded away until one is made: whose lines to keep on a
+ * conflict, how the commits are dated, and a sign-off.
+ */
+function RebaseMore({
+  operation,
+  branch,
+}: {
+  operation: Extract<Operation, { kind: 'rebase' }>;
+  branch: string;
+}) {
+  const chosen = operation.prefer !== undefined || operation.dates !== undefined || !!operation.signoff;
+  const [open, setOpen] = useState(chosen);
+  const target = displayRev(operation.onto);
+  // An option left as git does it is not part of the operation at all.
+  const set = (change: Partial<typeof operation>, drop: 'prefer' | 'dates' | 'signoff') => {
+    const { [drop]: _dropped, ...rest } = operation;
+    editSheet({ ...rest, ...change });
+  };
+  return (
+    <>
+      <button type="button" className={styles.more} aria-expanded={open} onClick={() => setOpen(!open)}>
+        <Icon name={open ? 'chevron-down' : 'chevron-right'} />
+        More options
+      </button>
+      {open ? (
+        <>
+          <Choice
+            label="On a conflict"
+            value={operation.prefer ?? 'ask'}
+            options={[
+              { value: 'ask', label: 'Stop to resolve it', detail: 'Git stops at each conflict, as usual.' },
+              {
+                value: 'target',
+                label: `Keep ${target}’s lines`,
+                detail: `Where a commit and ${target} changed the same lines, ${target}’s are kept and the commit’s dropped, without stopping (-X ours).`,
+              },
+              {
+                value: 'branch',
+                label: `Keep ${branch}’s lines`,
+                detail: `Where a commit and ${target} changed the same lines, the commit’s are kept and ${target}’s dropped, without stopping (-X theirs).`,
+              },
+            ]}
+            onChange={(prefer) => set(prefer === 'ask' ? {} : { prefer }, 'prefer')}
+          />
+          <Choice
+            label="Dates"
+            value={operation.dates ?? 'keep'}
+            options={[
+              {
+                value: 'keep',
+                label: 'Keep author dates',
+                detail: 'Each commit keeps the date it was written; it is committed now, as in any rebase.',
+              },
+              {
+                value: 'author',
+                label: 'Committed when written',
+                detail:
+                  'Each commit’s commit date becomes its author date, as if it had not been rebased (--committer-date-is-author-date).',
+              },
+              {
+                value: 'now',
+                label: 'Written now',
+                detail: 'Each commit’s author date becomes now (--reset-author-date).',
+              },
+            ]}
+            onChange={(dates) => set(dates === 'keep' ? {} : { dates }, 'dates')}
+          />
+          <Checkbox
+            label="Sign off each commit"
+            checked={!!operation.signoff}
+            onChange={(signoff) => set(signoff ? { signoff } : {}, 'signoff')}
+          />
+        </>
+      ) : null}
+    </>
+  );
+}
+
 /** Inputs for operations that need them; every change re-plans. */
 function Fields({
   operation,
@@ -344,6 +424,7 @@ function Fields({
               error={errors.exec}
             />
           ) : null}
+          <RebaseMore operation={operation} branch={preview.branch} />
         </>
       );
     }
@@ -1053,9 +1134,12 @@ export function OperationSheet() {
                         : 'Open the commits in the history editor: drop, squash or reorder them, then rebase'
                     }
                     onClick={() => {
-                      const { onto, start, exec } = sheet.operation as Extract<Operation, { kind: 'rebase' }>;
+                      const { onto, start, exec, prefer, dates, signoff } = sheet.operation as Extract<
+                        Operation,
+                        { kind: 'rebase' }
+                      >;
                       closeSheet();
-                      void rebaseInteractively(onto, start, { exec });
+                      void rebaseInteractively(onto, start, { exec, replay: { prefer, dates, signoff } });
                     }}
                   >
                     <Icon name="list-ordered" /> Arrange commits first…

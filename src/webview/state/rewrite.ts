@@ -10,8 +10,10 @@ import {
   normalizeRewrite,
   pickAll,
   refitArrangement,
+  replaysAll,
   rewriteProblem,
   type RebaseStart,
+  type ReplayOptions,
   type RewriteAction,
   type RewriteCommit,
   type RewriteEntry,
@@ -44,6 +46,8 @@ export interface RewriteSession {
   readonly updateRefs: boolean;
   /** A command to run after each resulting commit (`undefined`: none; empty while it is typed). */
   readonly exec?: string;
+  /** How the commits are replayed, as chosen where the rebase was set up. */
+  readonly replay?: ReplayOptions;
   /** Selected commits. */
   readonly selection: readonly string[];
   /** The row with keyboard focus. */
@@ -97,9 +101,14 @@ export function messageOf(session: Pick<RewriteSession, 'range'>): (sha: string)
  * True when the arrangement changes something (a rebase always does: every commit moves), or a
  * command is to run on its commits.
  */
-export function isDirty(session: Arranged & Pick<RewriteSession, 'exec'>): boolean {
+export function isDirty(session: Arranged & Pick<RewriteSession, 'exec' | 'replay'>): boolean {
   const entries = normalizeRewrite(session.entries, messageOf(session));
-  return firstRewritten(entries, session.range) < entries.length || session.exec !== undefined;
+  return (
+    firstRewritten(entries, session.range) < entries.length ||
+    session.exec !== undefined ||
+    // A sign-off or other dates make every commit anew.
+    replaysAll(session.replay ?? {})
+  );
 }
 
 /** True when the arrangement is not the one the editor opened with. */
@@ -159,6 +168,8 @@ export interface StartOptions {
   readonly start?: RebaseStart;
   /** A command to run after each resulting commit, set before the editor opened. */
   readonly exec?: string;
+  /** How the commits are replayed, set before the editor opened. */
+  readonly replay?: ReplayOptions;
   /** Arranges the initial plan (everything picked, oldest first) for a quick action. */
   readonly arrange?: (entries: RewriteEntry[], range: RewriteRange) => RewriteEntry[];
   /** Commits to select (and focus the first of). */
@@ -250,6 +261,7 @@ export async function startRewrite(options: StartOptions): Promise<void> {
     entries,
     updateRefs: false,
     exec: options.exec,
+    replay: options.replay,
     selection: select,
     focus: select[0],
     editing: options.editMessage,
@@ -365,11 +377,21 @@ export function resetArrangement(): void {
 export function rebaseInteractively(
   onto: string,
   start?: RebaseStart,
-  options: { readonly exec?: string } = {},
+  options: { readonly exec?: string; readonly replay?: ReplayOptions } = {},
 ): Promise<void> {
   // Asked for from anywhere (a review sheet, the command palette): the editor shows in a log tab.
   showLogTab();
-  return startRewrite({ base: null, onto, start, exec: options.exec });
+  // Only what was chosen: an option left alone is not part of the rebase.
+  const replay = Object.fromEntries(
+    Object.entries(options.replay ?? {}).filter(([, value]) => value !== undefined && value !== false),
+  ) as ReplayOptions;
+  return startRewrite({
+    base: null,
+    onto,
+    start,
+    exec: options.exec,
+    replay: Object.keys(replay).length > 0 ? replay : undefined,
+  });
 }
 
 /**
@@ -671,6 +693,7 @@ async function plan(id: number): Promise<void> {
         entries: session.entries,
         updateRefs: session.updateRefs,
         ...(session.exec === undefined ? {} : { exec: session.exec }),
+        ...session.replay,
       },
     });
     if (token !== planToken) return;
@@ -698,6 +721,7 @@ async function simulate(id: number): Promise<void> {
         base: session.range.base,
         onto: session.range.onto?.rev,
         entries: session.entries,
+        prefer: session.replay?.prefer,
       },
       { signal: controller.signal },
     );

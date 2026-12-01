@@ -15,7 +15,13 @@ import type {
   UndoInfo,
   WorkState,
 } from '../../shared/operations';
-import type { RebaseStart, RewriteEntry, RewriteRange, RewriteSimulation } from '../../shared/rewrite';
+import type {
+  RebaseStart,
+  ReplayOptions,
+  RewriteEntry,
+  RewriteRange,
+  RewriteSimulation,
+} from '../../shared/rewrite';
 import { filePaths } from '../git/args';
 import { GitError } from '../git/errors';
 import { resolveCommit } from '../git/queries';
@@ -285,11 +291,12 @@ export class RepoOperations {
     entries: readonly RewriteEntry[],
     signal?: AbortSignal,
     onto?: string,
+    prefer?: ReplayOptions['prefer'],
   ): Promise<RewriteSimulation> {
     const range = await readRange(this.repo, base, onto);
     // Only a rebase lays merges out in a straight line; an edit in place stops at them.
     if (!range || range.tooMany || (range.merges > 0 && !range.onto)) return { supported: false, steps: [] };
-    return simulateRewrite(this.repo, range, entries, this.simulations, signal);
+    return simulateRewrite(this.repo, range, entries, this.simulations, signal, prefer);
   }
 
   /** Runs a plan (serialized with other operations on this repository). */

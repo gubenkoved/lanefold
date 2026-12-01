@@ -188,6 +188,31 @@
   align-self: flex-start;
 }
 
+/* Opens the rarer choices of a form, under the usual ones. */
+.more {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  gap: 4px;
+  height: 22px;
+  padding: 0 6px 0 2px;
+  border: none;
+  border-radius: var(--lf-radius-xs);
+  background: none;
+  color: var(--lf-fg-muted);
+  font-size: var(--lf-text-sm);
+}
+
+.more:hover {
+  background: var(--lf-hover);
+  color: var(--lf-fg);
+}
+
+.more:focus-visible {
+  outline: 1px solid var(--lf-focus);
+  outline-offset: 1px;
+}
+
 .notices {
   display: flex;
   flex-direction: column;

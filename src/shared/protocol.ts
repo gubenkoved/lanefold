@@ -29,7 +29,7 @@ import type {
   WorktreeInfo,
 } from './models';
 import type { Operation, OperationPlan, OperationResult, OpState, UndoInfo } from './operations';
-import type { RebaseStart, RewriteEntry, RewriteRange, RewriteSimulation } from './rewrite';
+import type { RebaseStart, ReplayOptions, RewriteEntry, RewriteRange, RewriteSimulation } from './rewrite';
 import type {
   LanguageStats,
   LineCount,
@@ -270,6 +270,8 @@ export interface HostApi {
     base: string | null;
     onto?: string;
     entries: readonly RewriteEntry[];
+    /** The side whose lines the rebase keeps where both changed the same ones. */
+    prefer?: ReplayOptions['prefer'];
   }): RewriteSimulation;
   /**
    * Rewrites a conflicted file with one side ('ours': HEAD's, 'theirs': incoming); it stays

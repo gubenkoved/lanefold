@@ -4,7 +4,7 @@
  */
 
 import type { LineSelection } from './hunks';
-import type { RebaseSetup, RebaseStart, RewriteEntry } from './rewrite';
+import type { RebaseSetup, RebaseStart, ReplayOptions, RewriteEntry } from './rewrite';
 
 export type ResetMode = 'soft' | 'mixed' | 'keep' | 'hard';
 export type MergeStrategy = 'auto' | 'no-ff' | 'ff-only' | 'squash';
@@ -84,7 +84,7 @@ export type Operation =
       readonly message?: string;
     }
   /** Replay the current branch onto another commit. */
-  | {
+  | ({
       readonly kind: 'rebase';
       readonly onto: string;
       /** Where to start: without it, after where the branch and `onto` part. */
@@ -106,13 +106,13 @@ export type Operation =
        * commits as they are.
        */
       readonly exec?: string;
-    }
+    } & ReplayOptions)
   /**
    * Edit the history of the current branch after `base` (interactive rebase): reorder, squash,
    * fix up, reword, stop to edit, or drop commits. `entries` lists every commit of base..HEAD
    * exactly once, oldest first, in the order they are to be applied.
    */
-  | {
+  | ({
       readonly kind: 'rewrite';
       /** The commit the edited history starts after; `null` edits from the root commit. */
       readonly base: string | null;
@@ -127,7 +127,7 @@ export type Operation =
       readonly updateRefs?: boolean;
       /** A command to run after each resulting commit (`exec` lines): git stops where it fails. */
       readonly exec?: string;
-    }
+    } & ReplayOptions)
   /**
    * Put the staged changes into a commit of the current branch's recent history (after its
    * last merge), keeping that commit's message: a “fixup!” commit folded in by
@@ -360,6 +360,8 @@ export interface OperationPlan {
 
 /** A rebase's commits, for choosing where it starts: the review shows them. */
 export interface RebasePreview extends RebaseSetup {
+  /** The branch being rebased ("HEAD" when it is detached). */
+  readonly branch: string;
   /** The commits the target lacks, newest first; `out`: older than the start, left out. */
   readonly commits: readonly {
     readonly sha: string;

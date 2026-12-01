@@ -21,6 +21,8 @@ export interface GitFeatures {
   readonly mergeTreeWriteTree: boolean;
   /** `git merge-tree --merge-base=<commit>` (step-by-step rebase simulation). */
   readonly mergeTreeMergeBase: boolean;
+  /** `git merge-tree -X <option>`: predicting a merge that settles conflicts for one side. */
+  readonly mergeTreeStrategyOption: boolean;
   /** `git rebase --update-refs` (rebasing stacked branches). */
   readonly rebaseUpdateRefs: boolean;
   /** `fixup -C` / `fixup -c` todo commands. */
@@ -73,6 +75,7 @@ export function featuresFor(version: GitVersion): GitFeatures {
   return {
     mergeTreeWriteTree: versionAtLeast(version, 2, 38),
     mergeTreeMergeBase: versionAtLeast(version, 2, 40),
+    mergeTreeStrategyOption: versionAtLeast(version, 2, 44),
     rebaseUpdateRefs: versionAtLeast(version, 2, 38),
     fixupWithMessage: versionAtLeast(version, 2, 32),
     forEachRefAheadBehind: versionAtLeast(version, 2, 41),

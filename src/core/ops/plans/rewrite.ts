@@ -8,6 +8,7 @@ import type { Operation } from '../../../shared/operations';
 import {
   execProblem,
   firstRewritten,
+  replaysAll,
   groupMessage,
   groupRewrite,
   layoutTodo,
@@ -38,6 +39,7 @@ import {
   noteLeftOut,
   parentsOf,
   plural,
+  replayFlags,
   resolveCommit,
   revLabel,
   short,
@@ -280,7 +282,8 @@ export async function planRewrite(
   const exec = op.exec === undefined || execProblemText ? undefined : op.exec.trim();
   // Replayed onto another commit, every commit changes: as they are is a plan too (a plain rebase).
   // So is running a command on commits that stay as they are.
-  const from = firstRewritten(entries, range);
+  // A sign-off or other dates make every commit anew, even one that stays where it is.
+  const from = replaysAll(op) ? 0 : firstRewritten(entries, range);
   if (from === entries.length && !exec) b.block('Nothing changes yet: reorder commits or choose an action.');
   const groups = groupRewrite(entries);
   const keep = from > 0 ? original[from - 1]! : base;
@@ -336,6 +339,9 @@ export async function planRewrite(
   } else {
     args.push('--no-autostash');
   }
+  const replay = replayFlags(op, { target: label || (base ? short(base) : 'the root'), branch: name });
+  args.push(...replay.args);
+  flags.push(...replay.flags);
   if (exec) {
     args.push('--reschedule-failed-exec');
     flags.push([
@@ -410,6 +416,7 @@ export async function planRewrite(
     }
   }
   if (target && range.merges > 0) b.notice('warning', flattenedMerges(range.merges));
+  for (const text of replay.notices) b.notice('warning', text);
   if (target && start)
     await noteLeftOut(ctx, b, {
       leftOut: range.rebase?.leftOut ?? 0,
