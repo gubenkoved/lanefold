@@ -1,0 +1,53 @@
+/* The files and folders a clean deletes: a few rows in view, the rest a scroll away. */
+.list {
+  display: flex;
+  flex-direction: column;
+  max-height: 164px;
+  margin: 0;
+  padding: 3px 0;
+  overflow-y: auto;
+  border: 1px solid var(--lf-hairline);
+  border-radius: var(--lf-radius-sm);
+  background: var(--lf-bg);
+  list-style: none;
+}
+
+.list:focus-visible {
+  outline: 1px solid var(--lf-focus);
+  outline-offset: -1px;
+}
+
+.entry,
+.more {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 0 0 auto;
+  min-height: 22px;
+  padding: 0 8px;
+  font-size: var(--lf-text-sm);
+}
+
+.entry :global(.codicon) {
+  flex: 0 0 auto;
+  color: var(--lf-fg-muted);
+}
+
+.path {
+  min-width: 0;
+  overflow: hidden;
+  font-family: var(--lf-mono);
+  font-size: var(--lf-text-xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.note,
+.more {
+  color: var(--lf-fg-muted);
+  font-size: var(--lf-text-xs);
+}
+
+.note {
+  flex: 0 0 auto;
+}

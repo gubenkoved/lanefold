@@ -1,7 +1,7 @@
 import AxeBuilder from '@axe-core/playwright';
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { writeFileSync } from 'node:fs';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 import { DEMO_REPO, harnessUrl } from './paths';
@@ -143,6 +143,36 @@ for (const theme of THEMES) {
       await page.keyboard.press('F2');
       await expect(page.getByRole('region', { name: /Edit history of/ })).toBeVisible();
       await audit(page, 'history editor');
+    });
+
+    test('the ignore menu, and the reviews of stop tracking and clean', async ({ page }) => {
+      const repo = copyDemo();
+      mkdirSync(join(repo, 'logs'));
+      writeFileSync(join(repo, 'logs', 'debug.log'), 'debug\n');
+      await page.goto(harnessUrl({ repo, theme }));
+      await graphRow(page, 'Uncommitted changes').click();
+      const details = page.getByRole('complementary', { name: 'Commit details' });
+      const row = (name: string) =>
+        details.getByRole('listitem').filter({ hasText: name }).first().locator('[data-main]');
+      await row('debug.log').click({ button: 'right' });
+      await page.getByRole('menuitem', { name: 'Ignore' }).click();
+      await page.getByRole('menuitem', { name: 'This file, for everyone' }).hover();
+      await expect(page.getByText(/^Adds “\/logs\/debug\.log” to \.gitignore/)).toBeVisible();
+      await audit(page, 'ignore menu');
+      await page.keyboard.press('Escape');
+      await row('dashboard.css').click({ button: 'right' });
+      await page.getByRole('menuitem', { name: 'Stop tracking…' }).click();
+      await expect(page.getByRole('dialog', { name: 'Stop tracking dashboard.css' })).toBeVisible();
+      await audit(page, 'stop tracking sheet');
+      await page.keyboard.press('Escape');
+      await expect(page.getByRole('dialog')).toBeHidden();
+      await details.getByRole('button', { name: 'Clean…' }).click();
+      const sheet = page.getByRole('dialog', { name: 'Clean the working tree' });
+      await expect(sheet.getByRole('list', { name: 'What is deleted' })).toBeVisible();
+      await audit(page, 'clean sheet');
+      await sheet.getByRole('radio', { name: 'Ignored files too' }).click();
+      await expect(sheet).toContainText('Deletes ignored files for good');
+      await audit(page, 'clean sheet, ignored files too');
     });
 
     test('links to the code host: the hash card, and links in a message', async ({ page }) => {

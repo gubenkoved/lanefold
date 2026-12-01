@@ -10,6 +10,8 @@ export type ResetMode = 'soft' | 'mixed' | 'keep' | 'hard';
 export type MergeStrategy = 'auto' | 'no-ff' | 'ff-only' | 'squash';
 /** How a pull combines local and incoming commits. */
 export type PullMode = 'ff-only' | 'rebase' | 'merge';
+/** What a clean deletes: untracked files, ignored ones too, or only ignored ones. */
+export type CleanScope = 'untracked' | 'all' | 'ignored';
 
 export type Operation =
   /** Switch to a local branch, a remote branch (creating a tracking branch) or a commit. */
@@ -172,6 +174,17 @@ export type Operation =
   | { readonly kind: 'discard'; readonly paths: readonly string[] }
   /** Put files back as they were in a commit (working tree only; Undo brings the current ones back). */
   | { readonly kind: 'restoreFiles'; readonly source: string; readonly paths: readonly string[] }
+  /**
+   * Stop tracking files or folders (`git rm --cached`): they stay on disk, and are staged as
+   * deleted. With `ignore`, each is also added to .gitignore unless a rule covers it already.
+   */
+  | { readonly kind: 'stopTracking'; readonly paths: readonly string[]; readonly ignore?: boolean }
+  /**
+   * Delete what git does not track from the working tree (`git clean -d`): untracked files and
+   * folders (the default), ignored ones too (`all`), or only ignored ones. Undo brings the
+   * untracked files back; ignored ones are gone for good.
+   */
+  | { readonly kind: 'clean'; readonly what?: CleanScope }
   /**
    * Copy one commit's changes to some files into the working tree and index — or, with
    * `reverse`, take them back out (`git diff <commit>^ <commit> -- <paths> | git apply --3way`).
@@ -356,6 +369,16 @@ export interface OperationPlan {
   readonly remoteBranch?: string;
   /** A rename: the remote of {@link remoteBranch} (“origin”). */
   readonly upstreamRemote?: string;
+  /** A clean: what it would delete. */
+  readonly clean?: CleanPreview;
+}
+
+/** What a clean would delete, as `git clean -n` lists it: the review shows it. */
+export interface CleanPreview {
+  /** Files, and folders (ending in “/”) that go with all they hold; the first ones of a long list. */
+  readonly entries: readonly string[];
+  /** How many there are in all. */
+  readonly total: number;
 }
 
 /** A rebase's commits, for choosing where it starts: the review shows them. */
@@ -434,6 +457,13 @@ export interface JournalEntry {
   readonly paths?: readonly string[];
   /** Content hashes of those files as the operation left them (`null`: absent); Undo checks them. */
   readonly pathsAfter?: Readonly<Record<string, string | null>>;
+  /**
+   * Files and folders it stopped tracking: Undo puts them back in the index as the snapshot has
+   * them, if none of them is tracked again by then.
+   */
+  readonly stoppedTracking?: readonly string[];
+  /** It deleted untracked files (a clean): Undo brings back those of the snapshot that are gone. */
+  readonly cleaned?: boolean;
   /** Stash list changes (Undo reverses them). */
   readonly stash?: StashChange;
   /** The index and working tree as the operation left them: Undo restores the snapshot only if they still are. */

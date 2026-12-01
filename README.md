@@ -81,6 +81,13 @@ shows the git commands it will use, and every change it makes to the repository 
 - Stage and unstage files, hunks or single lines in the details pane.
 - Commit, amend and sign off from the commit form; drafts are kept per repository.
 - Discard files, hunks or lines, with Undo.
+- Ignore an untracked file, its folder or every file with its extension from the file's menu: for
+  everyone (`.gitignore`) or only in this clone (`.git/info/exclude`).
+- Stop tracking a file or folder that should not be in the repository (`git rm --cached`): it
+  stays on disk, is added to `.gitignore` unless you say otherwise, and Undo tracks it again.
+- Clean the working tree after a review that lists what goes: untracked files, ignored ones too,
+  or only those. Undo brings untracked files back; ignored ones are gone for good, and the review
+  says so first.
 - Save, apply, pop and drop stashes.
 
 ### Branches and remotes
@@ -101,8 +108,8 @@ shows the git commands it will use, and every change it makes to the repository 
   behind it is. While a merge, rebase, cherry-pick, revert, patch or bisect is stopped, it says
   so, with the number of conflicts.
 - Switch Branch, Create Branch, Delete Branch, Delete Branches Whose Upstream Is Gone, Fetch,
-  Pull, Push, Rebase, Rebase Interactively, Stash Changes and Compare Branches from the Command
-  Palette, reviewed and undoable like Lanefold's own buttons. Rebase opens the review, where the
+  Pull, Push, Rebase, Rebase Interactively, Stash Changes, Stop Tracking, Clean Working Tree and
+  Compare Branches from the Command Palette, reviewed and undoable like Lanefold's own buttons. Rebase opens the review, where the
   rebase is set up; Rebase Interactively opens the history editor. Their picker lists the
   suggested targets first, then recently used branches.
 

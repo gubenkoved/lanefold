@@ -80,12 +80,15 @@ import {
   fingerprintPaths,
   readWorkState,
   releaseSnapshots,
+  restoreDeleted,
   restoreExact,
+  restoreIndexPaths,
   restorePaths,
   restoreSnapshot,
   sameWorkState,
   saveSnapshotAsStash,
   snapshotExists,
+  stagedSince,
   takeSnapshot,
 } from './snapshot';
 import {
@@ -495,6 +498,7 @@ export class RepoOperations {
             throw error;
           }
         }
+        await record.afterCommands?.();
       }
     } catch (error) {
       failure = error;
@@ -709,6 +713,8 @@ export class RepoOperations {
         snapshot,
         paths: record.restorePaths,
         pathsAfter,
+        stoppedTracking: record.stopsTracking,
+        cleaned: record.cleans,
         stash,
         afterFiles: filesAfter,
         branchSettings: record.branchSettings,
@@ -1152,6 +1158,17 @@ export class RepoOperations {
         untrackedSaved = true;
       }
     }
+    if (restoreFiles && entry.stoppedTracking) {
+      // Tracked again since, with something else staged: putting the index back would drop that.
+      const changed = await stagedSince(this.repo, entry.snapshot!, entry.stoppedTracking);
+      if (changed !== undefined) {
+        return this.refused(
+          title,
+          `${changed} is tracked again since ${quote(entry.title)}; Undo would replace what is staged of it. Unstage it first.`,
+          'dirtyWorkTree',
+        );
+      }
+    }
     if (!(await this.waitForLock()))
       return this.refused(
         title,
@@ -1181,8 +1198,11 @@ export class RepoOperations {
       // again, as git did. The branches matter most: the settings are put back as far as they go.
       if (entry.branchSettings)
         await this.settleBranchSettings(entry.branchSettings, to, title).catch(() => undefined);
+      if (restoreFiles && entry.stoppedTracking)
+        await restoreIndexPaths(this.repo, entry.snapshot!, entry.stoppedTracking);
       if (restoreFiles && entry.paths) await restorePaths(this.repo, entry.snapshot!, entry.paths);
       else if (restoreFiles) await restoreSnapshot(this.repo, entry.snapshot!);
+      if (restoreFiles && entry.cleaned) await restoreDeleted(this.repo, entry.snapshot!);
     } catch (error) {
       // Files that cannot come back must not leave the refs moved: all or nothing.
       if (moved) {
@@ -1205,14 +1225,28 @@ export class RepoOperations {
       };
     }
     stack.pop();
-    // A discard is not redone (the files are simply discarded again if wanted).
+    // A discard is not redone (the files are simply discarded again if wanted), nor is what
+    // else changes files rather than refs: a clean, files no longer tracked.
     const discard =
-      entry.kind === 'discard' || entry.kind === 'restoreFiles' || entry.kind === 'discardLines';
+      entry.kind === 'discard' ||
+      entry.kind === 'restoreFiles' ||
+      entry.kind === 'discardLines' ||
+      entry.kind === 'stopTracking' ||
+      entry.kind === 'clean';
     const redoable = !(direction === 'undo' && entry.paths && discard);
     if (redoable) (direction === 'undo' ? this.redoStack : this.undoStack).push(entry);
     this.persist();
     const after = await readRefState(this.repo);
-    const restored = restoreFiles ? ' Uncommitted changes restored.' : '';
+    const refs = describeChanges(current, after);
+    // Files came back, not refs: saying that says it all.
+    const moves = (entry.stoppedTracking || entry.cleaned) && refs === NOTHING_CHANGED ? '' : `${refs}.`;
+    const restored = !restoreFiles
+      ? ''
+      : entry.stoppedTracking
+        ? ' Tracked again, as before.'
+        : entry.cleaned
+          ? ' The deleted files are back.'
+          : ' Uncommitted changes restored.';
     const saved = untrackedSaved ? ' (Untracked files were saved to a snapshot first.)' : '';
     // Files the switch went on past, with their old content still.
     const stale = await staleFiles(this.repo, printed, current.head, { label: title });
@@ -1220,9 +1254,7 @@ export class RepoOperations {
       status: 'done',
       title,
       outcome: `${direction === 'undo' ? 'Undid' : 'Redid'} ${quote(entry.title)}`,
-      message:
-        `${describeChanges(current, after)}.${restored}${saved}` +
-        (stale ? ` ${describeStaleFiles(stale)}` : ''),
+      message: `${moves}${restored}${saved}`.trim() + (stale ? ` ${describeStaleFiles(stale)}` : ''),
       ...(stale ? { errorKind: 'fileInUse', files: stale.map((file) => file.path) } : {}),
       redoable: direction === 'undo' && redoable,
       // Redone, it can be undone again (the toast offers it).

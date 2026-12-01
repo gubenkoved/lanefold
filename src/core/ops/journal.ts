@@ -14,6 +14,7 @@ import type {
 } from '../../shared/operations';
 import { groupRewrite, splitCommits } from '../../shared/rewrite';
 import { validateRefName } from '../git/args';
+import { isFilePath } from '../repo/lineStaging';
 import type { StopRecord } from './opState';
 import type { PlanRecord } from './planner';
 import { diffRefStates, shortRef } from './refState';
@@ -102,6 +103,8 @@ export function validJournal(value: unknown): Journal | undefined {
     refState(x.after) &&
     optional(x.snapshot, isObjectId) &&
     optional(x.paths, (p) => Array.isArray(p) && p.every((path) => typeof path === 'string')) &&
+    optional(x.stoppedTracking, (p) => Array.isArray(p) && p.every(isFilePath)) &&
+    optional(x.cleaned, (flag) => typeof flag === 'boolean') &&
     optional(x.afterFiles, workState) &&
     optional(x.branchSettings, branchSettings) &&
     optional(

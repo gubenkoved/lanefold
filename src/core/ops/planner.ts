@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { HeadInfo, RefsSnapshot, WorkingTreeSummary, WorktreeChanges } from '../../shared/models';
 import type {
+  CleanPreview,
   Operation,
   OperationKind,
   OperationPlan,
@@ -68,6 +69,7 @@ import {
   planPush,
   planPushTag,
 } from './plans/sync';
+import { planClean, planStopTracking } from './plans/tidy';
 import { planAddWorktree, planPruneWorktrees, planRemoveWorktree } from './plans/worktrees';
 import { actionLabel } from './verbs';
 
@@ -117,6 +119,15 @@ export interface PlanRecord {
   readonly restorePaths?: readonly string[];
   /** Undo restores the snapshot exactly, if the files are still as the operation left them. */
   readonly exactUndo?: boolean;
+  /** Files and folders it takes out of the index: Undo puts them back from the snapshot. */
+  readonly stopsTracking?: readonly string[];
+  /** It deletes untracked files: Undo brings back those of the snapshot that are gone. */
+  readonly cleans?: boolean;
+  /**
+   * Runs once the commands went through, as part of the operation: what it does that is no git
+   * command (a line added to an ignore file). A failure fails the operation.
+   */
+  readonly afterCommands?: () => Promise<void>;
   /** Stash operations: what they do to the stash list. */
   readonly stash?: StashEffect;
   /**
@@ -184,6 +195,13 @@ export class PlanBuilder {
   rebasePreview: RebasePreview | undefined;
   restorePaths: string[] | undefined;
   exactUndo = false;
+  /** See PlanRecord.stopsTracking. */
+  stopsTracking: readonly string[] | undefined;
+  /** See PlanRecord.cleans. */
+  cleans = false;
+  afterCommands: PlanRecord['afterCommands'];
+  /** A clean: what it would delete, for the review. */
+  cleanPreview: CleanPreview | undefined;
   stash: StashEffect | undefined;
   protectWork = false;
   readonly pinned: { rev: string; sha: string }[] = [];
@@ -346,6 +364,12 @@ export async function planOperation(ctx: PlanContext, operation: Operation): Pro
     case 'restoreFiles':
       title = await planRestoreFiles(ctx, operation, b);
       break;
+    case 'stopTracking':
+      title = await planStopTracking(ctx, operation, b);
+      break;
+    case 'clean':
+      title = await planClean(ctx, operation, b);
+      break;
     case 'discardLines':
       title = await planDiscardLines(ctx, operation, b);
       break;
@@ -461,6 +485,7 @@ export async function planOperation(ctx: PlanContext, operation: Operation): Pro
     worktree: b.blocked ? b.worktree : undefined,
     remoteBranch: b.remoteBranch,
     upstreamRemote: b.upstreamRemote,
+    clean: b.cleanPreview,
   };
   return {
     plan,
@@ -471,6 +496,9 @@ export async function planOperation(ctx: PlanContext, operation: Operation): Pro
     rewrite: b.rewrite,
     restorePaths: b.restorePaths,
     exactUndo: b.exactUndo || undefined,
+    stopsTracking: b.stopsTracking,
+    cleans: b.cleans || undefined,
+    afterCommands: b.afterCommands,
     stash: b.stash,
     protectWork: b.protectWork || undefined,
     pinned: b.pinned.length > 0 ? b.pinned : undefined,

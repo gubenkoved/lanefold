@@ -59,6 +59,10 @@ export function actionLabel(operation: Operation): string {
       return 'Discard';
     case 'restoreFiles':
       return 'Restore';
+    case 'stopTracking':
+      return 'Stop tracking';
+    case 'clean':
+      return 'Delete files';
     case 'applyFileChanges':
       return operation.reverse ? 'Take out' : 'Apply';
     case 'applyPatch':
@@ -122,6 +126,7 @@ const PAST: readonly (readonly [string, string])[] = [
   ['Amend', 'Amended'],
   ['Apply', 'Applied'],
   ['Change', 'Changed'],
+  ['Clean', 'Cleaned'],
   ['Commit', 'Committed'],
   ['Conclude', 'Concluded'],
   ['Continue', 'Continued'],

@@ -55,6 +55,9 @@ const FORM_KINDS = new Set<Operation['kind']>([
   'reset',
   'merge',
   'stashPush',
+  // Always reviewed: what is no longer tracked, and what a clean deletes, is listed first.
+  'stopTracking',
+  'clean',
   'bisectStart',
   'addWorktree',
   'applyPatch',

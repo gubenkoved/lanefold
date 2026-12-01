@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { existsSync } from 'node:fs';
+import { existsSync, lstatSync } from 'node:fs';
 import { copyFile, readFile, rm, stat, utimes } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -271,6 +271,86 @@ export async function restorePaths(
   if (restore.length > 0)
     await git(repo, ['restore', `--source=${snapshot}`, '--worktree', ...filePaths(...restore)]);
   for (const path of paths) if (!present.has(path)) await rm(join(repo.root, path), { force: true });
+}
+
+/**
+ * Among some files and folders, a path the index has now that the index a snapshot recorded did
+ * not have so: staged with other content since, or new. (Entries that are gone do not count:
+ * taken out of the index is how they are meant to be.)
+ */
+export async function stagedSince(
+  repo: Repository,
+  snapshot: string,
+  paths: readonly string[],
+): Promise<string | undefined> {
+  const { stdout } = await repo.git(
+    [
+      'diff-index',
+      '--cached',
+      '--no-renames',
+      '--name-status',
+      '-z',
+      `${snapshot}^1`,
+      ...filePaths(...paths),
+    ],
+    { readOnly: true, background: true, label: 'Safety snapshot' },
+  );
+  // Status and path by turns: “D” for an entry of the snapshot that the index has no more.
+  const fields = stdout.split('\0');
+  for (let i = 0; i + 1 < fields.length; i += 2) if (fields[i] !== 'D') return fields[i + 1];
+  return undefined;
+}
+
+/**
+ * Puts some files and folders back in the index as a snapshot recorded them (the files on disk
+ * are not touched): what was tracked under them is tracked again.
+ */
+export async function restoreIndexPaths(
+  repo: Repository,
+  snapshot: string,
+  paths: readonly string[],
+): Promise<void> {
+  if (paths.length === 0) return;
+  await git(repo, ['restore', '--staged', `--source=${snapshot}^1`, ...filePaths(...paths)]);
+}
+
+/** Whether something is at `path` (a link that leads nowhere counts: it is in the way too). */
+function onDisk(path: string): boolean {
+  try {
+    lstatSync(path);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Brings back the untracked files a snapshot recorded that are gone from the working tree (a
+ * clean deleted them). A file that is there is left as it is.
+ */
+export async function restoreDeleted(repo: Repository, snapshot: string): Promise<void> {
+  // What the working tree had beyond the index: the files git did not track.
+  const { stdout } = await repo.git(
+    [
+      'diff-tree',
+      '-r',
+      '-z',
+      '--no-renames',
+      '--diff-filter=A',
+      `${snapshot}^1^{tree}`,
+      `${snapshot}^{tree}`,
+    ],
+    { readOnly: true, background: true, label: 'Safety snapshot' },
+  );
+  const fields = stdout.split('\0');
+  const gone: string[] = [];
+  for (let i = 0; i + 1 < fields.length; i += 2) {
+    const path = fields[i + 1]!;
+    // A repository of its own (recorded as a commit, not as files) is not a clean's to delete.
+    if (fields[i]!.split(' ')[1] === '160000') continue;
+    if (!onDisk(join(repo.root, path))) gone.push(path);
+  }
+  if (gone.length > 0) await writeFromTree(repo, `${snapshot}^{tree}`, gone);
 }
 
 /** A content hash of each file in the working tree (`null`: it does not exist). */

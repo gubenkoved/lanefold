@@ -240,6 +240,25 @@ suite('Lanefold', () => {
     }
   });
 
+  test('stop tracking a file from the Explorer opens its review: nothing runs before it', async () => {
+    const { testing } = await api();
+    const repo = await waitFor(() => testing!.repositories().find((root) => root.endsWith('aurora')));
+    const git = (...args: string[]) =>
+      execFileSync('git', ['-C', repo, ...args], { encoding: 'utf8' }).trim();
+    await vscode.commands.executeCommand(
+      'lanefold.stopTracking',
+      vscode.Uri.file(join(repo, 'src', 'forecast.ts')),
+    );
+    // The review plans it: git is asked what is tracked there.
+    await waitFor(() =>
+      testing!
+        .consoleHistory()
+        .some((entry) => entry.args.includes('ls-files') && entry.args.includes('src/forecast.ts')),
+    );
+    assert.equal(git('ls-files', '--', 'src/forecast.ts'), 'src/forecast.ts');
+    assert.ok(!testing!.consoleHistory().some((entry) => entry.args[0] === 'rm'));
+  });
+
   // Writes the exact theme variables VS Code injects into webviews, so the browser harness
   // (Playwright e2e, screenshots) renders with real themes. Run with LANEFOLD_CAPTURE_THEMES=<dir>.
   test('captures harness theme snapshots', async function () {

@@ -1,6 +1,7 @@
 import type { CodeHost } from './codeHosts';
 import type { TopologyChunk } from './graph/topology';
 import type { DiffArea, FileHunks, LineSelection } from './hunks';
+import type { IgnoreScope, IgnoreWhat } from './ignore';
 import type {
   ChangedFile,
   CommitDetails,
@@ -304,6 +305,18 @@ export interface HostApi {
   'index.stage'(params: { repoId: string; paths: readonly string[] }): void;
   /** Unstages files (their changes stay in the working tree). */
   'index.unstage'(params: { repoId: string; paths: readonly string[] }): void;
+  /**
+   * Adds a rule to an ignore file, for a file of the repository, the folder it is in, or every
+   * file with its extension: to .gitignore at the repository's root (`shared`), or to
+   * .git/info/exclude, for this clone only (`local`). Says the rule and the file it is in
+   * (“.gitignore”); `added` is false when the file had it already. A tracked file stays tracked:
+   * no ignore rule hides it.
+   */
+  'ignore.add'(params: { repoId: string; path: string; what: IgnoreWhat; scope: IgnoreScope }): {
+    pattern: string;
+    file: string;
+    added: boolean;
+  };
   /** One file's unstaged, staged or untracked changes as hunks and lines (for staging parts of them). */
   'diff.hunks'(params: { repoId: string; path: string; area: DiffArea }): FileHunks;
   /**

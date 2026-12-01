@@ -182,6 +182,18 @@
         "icon": "$(git-stash)"
       },
       {
+        "command": "lanefold.stopTracking",
+        "title": "Stop Tracking…",
+        "category": "Lanefold",
+        "icon": "$(exclude)"
+      },
+      {
+        "command": "lanefold.clean",
+        "title": "Clean Working Tree…",
+        "category": "Lanefold",
+        "icon": "$(trash)"
+      },
+      {
         "command": "lanefold.compare",
         "title": "Compare Branches…",
         "category": "Lanefold",
@@ -399,6 +411,10 @@
           "when": "editorIsOpen"
         },
         {
+          "command": "lanefold.stopTracking",
+          "when": "editorIsOpen"
+        },
+        {
           "command": "lanefold.blame.openOnHost",
           "when": "false"
         },
@@ -416,6 +432,11 @@
           "command": "lanefold.fileHistory",
           "when": "resourceScheme == file",
           "group": "7_lanefold@1"
+        },
+        {
+          "command": "lanefold.stopTracking",
+          "when": "resourceScheme == file",
+          "group": "7_lanefold@2"
         }
       ],
       "editor/title/context": [

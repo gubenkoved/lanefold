@@ -55,7 +55,8 @@
   padding: 1px 7px;
   border-radius: var(--lf-radius-pill);
   background: color-mix(in srgb, var(--lf-error) 18%, transparent);
-  color: var(--lf-error);
+  /* Towards the text colour: on its own tint, the error colour reads at less than 4.5:1. */
+  color: color-mix(in srgb, var(--lf-error) 55%, var(--lf-fg));
   font-size: var(--lf-text-xs);
   font-weight: 600;
   white-space: nowrap;

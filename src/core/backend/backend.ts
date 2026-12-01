@@ -2,6 +2,7 @@ import { parseRebaseMemory, rebaseMemoryKey } from '../../shared/rebaseMemory';
 import { readRebaseTargets, type RebaseTargets } from '../repo/branchChoices';
 import { readFile } from 'node:fs/promises';
 import { viewShowsWorkingTree, type GitInfo, type RepoChangeKind } from '../../shared/models';
+import { ignorePattern } from '../../shared/ignore';
 import { isObjectId } from '../../shared/oid';
 import type { HostApi, HostEvents, WebviewApi, WebviewEvents } from '../../shared/protocol';
 import { RpcEndpoint, type Handlers, type RpcTransport } from '../../shared/rpc';
@@ -16,6 +17,7 @@ import { RepoOperations } from '../ops/operations';
 import { conflictStages } from '../ops/opState';
 import { takeSnapshot } from '../ops/snapshot';
 import { readCodeHosts } from '../repo/codeHosts';
+import { addIgnorePatterns, ignoreFile } from '../repo/ignore';
 import {
   applyToIndex,
   checkArea,
@@ -51,6 +53,8 @@ import { openReposLog } from './reposLog';
 export type HostEndpoint = RpcEndpoint<HostApi, WebviewApi, HostEvents, WebviewEvents>;
 
 const COMPARE_MODES = ['three-dot', 'two-dot'] as const;
+const IGNORE_WHATS = ['file', 'folder', 'extension'] as const;
+const IGNORE_SCOPES = ['shared', 'local'] as const;
 
 /** The commits a merge in progress brings in (MERGE_HEAD; several for an octopus merge). */
 async function mergeHeads(repo: Repository): Promise<string[]> {
@@ -612,6 +616,22 @@ export class Backend implements Disposable {
             { label: 'Unstage' },
           );
         });
+      },
+      'ignore.add': async ({ repoId, path, what, scope }) => {
+        const where = checkOneOf(scope, IGNORE_SCOPES, 'shared');
+        const kind = checkOneOf(what, IGNORE_WHATS, 'file');
+        const pattern = ignorePattern(checkFilePath(path), kind);
+        if (pattern === undefined)
+          throw new Error(
+            kind === 'file'
+              ? `No ignore rule can hold the name of ${path}.`
+              : `${path} has no ${kind} to ignore.`,
+          );
+        const repo = this.repo(repoId);
+        // After the operations queued before it: one of them may write the same file.
+        const added = await this.ops(repoId).enqueue(() => addIgnorePatterns(repo, where, [pattern]));
+        if (added.length > 0) registry.notifyChange(repoId, ['index', 'worktree']);
+        return { pattern, file: ignoreFile(repo, where).name, added: added.length > 0 };
       },
       'diff.hunks': async ({ repoId, path, area }, { signal }) =>
         toFileHunks(

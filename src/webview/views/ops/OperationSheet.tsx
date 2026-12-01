@@ -1,6 +1,7 @@
 import { AnimatePresence, motion } from 'motion/react';
 import { useEffect, useId, useRef, useState } from 'react';
 import type {
+  CleanScope,
   MergeStrategy,
   Operation,
   OperationPlan,
@@ -24,6 +25,7 @@ import { copyText } from '../../state/queries';
 import { addRemote } from '../../state/remotes';
 import { rebaseInteractively } from '../../state/rewrite';
 import { folderFromUrl, openLinkedRepository } from '../log/submodules';
+import { CleanList } from './CleanList';
 import styles from './OperationSheet.module.css';
 import { RebaseStartField } from './RebaseStart';
 
@@ -106,6 +108,25 @@ const STASH_SCOPES: { value: StashScope; label: string; detail: string }[] = [
     detail: 'Staged and unstaged changes; the working tree goes back to HEAD.',
   },
   { value: 'staged', label: 'Staged only', detail: 'Only what is staged; everything else stays as it is.' },
+];
+
+const CLEAN_SCOPES: { value: CleanScope; label: string; detail: string }[] = [
+  {
+    value: 'untracked',
+    label: 'Untracked files',
+    detail: 'The files and folders git does not track. What an ignore rule covers stays.',
+  },
+  {
+    value: 'all',
+    label: 'Ignored files too',
+    detail:
+      'Everything git does not track, ignored files included: build output, dependencies, local settings.',
+  },
+  {
+    value: 'ignored',
+    label: 'Only ignored files',
+    detail: 'Only what an ignore rule covers; untracked files stay.',
+  },
 ];
 
 /** What a plan says about a field: why its value will not do (or, on an untouched form, what it needs). */
@@ -749,6 +770,23 @@ function Fields({
           onChange={(mode) => editSheet({ ...operation, commit: mode === 'commits' })}
         />
       );
+    case 'stopTracking':
+      return (
+        <Checkbox
+          label={`Also ignore ${operation.paths.length === 1 ? 'it' : 'them'}, in .gitignore`}
+          checked={!!operation.ignore}
+          onChange={(ignore) => editSheet({ ...operation, ignore })}
+        />
+      );
+    case 'clean':
+      return (
+        <Choice
+          label="Delete"
+          value={operation.what ?? 'untracked'}
+          options={CLEAN_SCOPES}
+          onChange={(what) => editSheet({ ...operation, what })}
+        />
+      );
     case 'addWorktree':
       return (
         <>
@@ -1247,6 +1285,7 @@ export function OperationSheet() {
               ) : null}
               {/* What it would change is not what happens while it cannot run. */}
               {plan && !blocked ? <Effects plan={plan} /> : null}
+              {plan?.clean && !blocked ? <CleanList preview={plan.clean} /> : null}
               {/* A rebase replays the commits as they are; arranged first, some can be left out. */}
               {plan && !blocked && sheet.operation.kind === 'rebase' && !sheet.running ? (
                 <div className={styles.remedy}>

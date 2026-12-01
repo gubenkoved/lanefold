@@ -244,6 +244,15 @@ export class LanefoldApp implements vscode.Disposable {
         // Untracked files too when there are any, as Lanefold's own Stash buttons do.
         await this.run(repo, { kind: 'stashPush', includeUntracked: await hasUntrackedFiles(repo) });
       }),
+      command('lanefold.stopTracking', async (uri?: unknown, selected?: unknown) => {
+        await this.ready;
+        await this.stopTracking(uri, selected);
+      }),
+      command('lanefold.clean', async () => {
+        const repo = await this.activeRepo();
+        // Always reviewed: the review lists what would be deleted, and chooses what.
+        if (repo) await this.run(repo, { kind: 'clean' }, true);
+      }),
       command('lanefold.compare', async () => {
         const repo = await this.activeRepo();
         if (!repo) return;
@@ -419,6 +428,32 @@ export class LanefoldApp implements vscode.Disposable {
       path: location.path,
       rev: location.rev,
     });
+  }
+
+  /**
+   * Stops tracking files or folders (`git rm --cached`), after a review: those selected in the
+   * Explorer, or the active editor's file. They are usually unmodified, so in no list of changes.
+   */
+  private async stopTracking(arg?: unknown, selected?: unknown): Promise<void> {
+    const chosen = Array.isArray(selected) ? selected.filter((item) => item instanceof vscode.Uri) : [];
+    const uris =
+      chosen.length > 0
+        ? chosen
+        : [arg instanceof vscode.Uri ? arg : vscode.window.activeTextEditor?.document.uri];
+    const locations = uris.map((uri) => uri && locateFile(this.registry, uri));
+    const first = locations[0];
+    // Files of one repository's working tree: not the repository's own folder, nor a revision
+    // of a file that Lanefold shows.
+    const paths = locations.flatMap((location) =>
+      location && location.repo === first?.repo && !location.rev && location.path ? [location.path] : [],
+    );
+    if (!first || paths.length !== locations.length) {
+      void vscode.window.showInformationMessage(
+        'Lanefold: choose files or folders inside one git repository to stop tracking them.',
+      );
+      return;
+    }
+    await this.run(first.repo, { kind: 'stopTracking', paths, ignore: true }, true);
   }
 
   /** The history of the selected lines of the active editor (`git log -L`). */

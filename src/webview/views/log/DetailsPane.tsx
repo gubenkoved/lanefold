@@ -24,6 +24,7 @@ import { openAllDiffs, openFileDiff, sideLabel } from './diffActions';
 import { FileAction, FileList, totals, TreeToggle } from './FileList';
 import { commitFileEntries, fileMenu, type FileMenuScope } from './fileMenus';
 import { HashCard } from './HashCard';
+import { ignoreEntry, stopTrackingEntry } from './ignoreMenu';
 import { useInlineDiffs } from './InlineDiff';
 import {
   ActionButton,
@@ -519,7 +520,18 @@ function WorkingTreeDetails({ repoId, model }: DetailsPaneProps) {
           </>
         );
       case 'untracked':
-        return <ActionButton icon="add" label="Stage all" onClick={() => stage(paths)} />;
+        return (
+          <>
+            <ActionButton
+              icon="trash"
+              label="Clean…"
+              title="Delete the files git does not track, after listing them (git clean)"
+              collapsible
+              onClick={() => void runOperation({ kind: 'clean' })}
+            />
+            <ActionButton icon="add" label="Stage all" onClick={() => stage(paths)} />
+          </>
+        );
       default:
         return null;
     }
@@ -645,6 +657,10 @@ function WorkingTreeDetails({ repoId, model }: DetailsPaneProps) {
                                   includeUntracked: group.kind === 'untracked',
                                 }),
                             },
+                            // No ignore rule hides a file git tracks: that one is taken out of the index.
+                            group.kind === 'untracked'
+                              ? ignoreEntry(repoId, file)
+                              : stopTrackingEntry(file, group.kind === 'staged'),
                           ],
                     )
                   }
