@@ -4,7 +4,7 @@
  */
 
 import { isObjectId } from '../../shared/oid';
-import { assertRevision } from '../git/args';
+import { assertRevision, validateRefName } from '../git/args';
 import { isFilePath } from '../repo/lineStaging';
 
 /** A count from 1 to `max` (fractions round down); `fallback` when none was given. */
@@ -18,6 +18,13 @@ export function checkCount(value: unknown, max: number, fallback = max): number 
 export function checkRev(value: unknown): string {
   if (typeof value !== 'string') throw new Error(`Not a revision: ${String(value)}.`);
   return assertRevision(value);
+}
+
+/** A branch or tag name as git accepts one: never a revision expression, nor an option. */
+export function checkRefName(value: unknown): string {
+  if (typeof value !== 'string' || validateRefName(value) !== undefined)
+    throw new Error(`Not a branch or tag name: ${String(value)}.`);
+  return value;
 }
 
 /** A full object ID (a commit's hash, as git prints it). */

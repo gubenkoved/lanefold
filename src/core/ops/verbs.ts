@@ -32,6 +32,8 @@ export function actionLabel(operation: Operation): string {
       return 'Create tag';
     case 'deleteTag':
       return 'Delete tag';
+    case 'moveTag':
+      return 'Move tag';
     case 'reset':
       return 'Reset';
     case 'revert':

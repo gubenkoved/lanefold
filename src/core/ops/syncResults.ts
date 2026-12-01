@@ -5,7 +5,7 @@
  */
 
 import type { Operation, OperationPlan, RefState } from '../../shared/operations';
-import type { GitError } from '../git/errors';
+import { outputLines, type GitError } from '../git/errors';
 import { remoteNames } from '../git/queries';
 import type { Repository } from '../repo/repository';
 import { plural, short } from '../util/wording';
@@ -308,6 +308,37 @@ export async function deletedAlready(
     (await repo.git(['update-ref', '-d', deletion.tracking, expected], { label, okExitCodes: [0, 1, 128] }))
       .exitCode === 0;
   return `${deletion.remote} had deleted ${branch} already.${forgotten ? ` ${deletion.tracking!.slice('refs/remotes/'.length)} is gone from here now too.` : ''}`;
+}
+
+/** A tag a fetch did not replace: the one here differs from the remote's (git keeps it). */
+const TAG_KEPT = /^ ! \[rejected\]\s+(\S+)\s+-> \S+\s+\(would clobber existing tag\)\s*$/;
+
+/**
+ * Whether a fetch failed only for tags that differ here from the remote's: git keeps those,
+ * fetches everything else, and still reports an error. Returns what to say of them, or undefined
+ * (something else went wrong too: a real failure).
+ */
+export function tagsKept(error: GitError): string | undefined {
+  if (error.args[0] !== 'fetch') return undefined;
+  const kept = new Set<string>();
+  // With --all, git goes from remote to remote: each one it "could not fetch" must have kept a tag.
+  let keptHere = false;
+  for (const line of outputLines(error.stderr)) {
+    const tag = TAG_KEPT.exec(line)?.[1];
+    if (tag) {
+      kept.add(tag);
+      keptHere = true;
+    } else if (/^Fetching \S+$/.test(line)) keptHere = false;
+    else if (/^error: [Cc]ould not fetch \S+$/.test(line)) {
+      if (!keptHere) return undefined;
+      keptHere = false;
+    } else if (/^ ! |^(?:fatal|error): /.test(line)) return undefined;
+  }
+  if (kept.size === 0) return undefined;
+  const tags = [...kept];
+  const one = tags.length === 1;
+  const names = tags.length > 4 ? `${tags.slice(0, 3).join(', ')} and ${tags.length - 3} more` : listOf(tags);
+  return `${names} ${one ? 'differs' : 'differ'} from the remote’s: git kept ${one ? 'the tag' : 'the tags'} you have. To take the remote’s, delete ${one ? 'it' : 'them'} here and fetch again.`;
 }
 
 /**

@@ -122,6 +122,27 @@ export interface RefInfo {
   readonly date?: number;
 }
 
+/**
+ * What a tag says about itself, read when it is looked at (a hover, a commit's details): an
+ * annotated tag is an object of its own, with a tagger, a date and a message; a lightweight one
+ * is only a name for a commit.
+ */
+export interface TagDetails {
+  /** Short name ("v1.0"). */
+  readonly name: string;
+  readonly annotated: boolean;
+  /** An annotated tag's own object (what its signature covers). */
+  readonly object?: string;
+  readonly tagger?: string;
+  readonly taggerEmail?: string;
+  /** When it was tagged, in seconds since the epoch. */
+  readonly time?: number;
+  /** Its message, without the signature. */
+  readonly message?: string;
+  /** It carries a signature (GPG, SSH or X.509). */
+  readonly signed?: boolean;
+}
+
 export interface RefsSnapshot {
   readonly refs: readonly RefInfo[];
   readonly head: HeadInfo;

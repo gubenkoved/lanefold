@@ -26,6 +26,7 @@ import type {
   StashDetails,
   StashEntry,
   SubmoduleInfo,
+  TagDetails,
   ViewConfig,
   WorkingTreeSummary,
   WorktreeChanges,
@@ -226,6 +227,11 @@ export interface HostApi {
    * commits first and without oneself: who a commit's author or co-authors are likely to be.
    */
   'commit.authors'(params: { repoId: string }): readonly string[];
+  /**
+   * What a tag says about itself: an annotated tag's tagger, date and message, and whether it is
+   * signed. Read on demand, one tag at a time (never for every tag of a view).
+   */
+  'tag.details'(params: { repoId: string; name: string }): TagDetails;
   /** The commits as a patch (git format-patch, oldest first), for the clipboard. */
   'patch.text'(params: { repoId: string; shas: readonly string[] }): string;
   /** Saves the commits as a patch file where the person chooses; the path, or null if cancelled. */

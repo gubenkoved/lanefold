@@ -37,6 +37,7 @@ import { RepoData } from '../repo/repoData';
 import type { Repository } from '../repo/repository';
 import { compareRewrite, rewritePairDetails } from '../repo/rewriteCompare';
 import { linkedRepositoryFolder, readSubmoduleConflicts, readSubmodules } from '../repo/submodules';
+import { readTagDetails } from '../repo/tags';
 import { readWorktrees } from '../repo/worktrees';
 import { checkLineCounting, checkStatsQuery, checkStatsScope, StatsService } from '../stats/repoStats';
 import { DisposableStore, Emitter, type Disposable } from '../util/emitter';
@@ -47,6 +48,7 @@ import {
   checkObjectId,
   checkObjectIds,
   checkOneOf,
+  checkRefName,
   checkRev,
   checkRewriteTarget,
   checkWebUrl,
@@ -560,6 +562,12 @@ export class Backend implements Disposable {
       'commit.containedIn': ({ repoId, sha }, { signal }) =>
         this.data(repoId).refsContaining(checkObjectId(sha), signal),
       'commit.authors': ({ repoId }, { signal }) => readRecentAuthors(this.repo(repoId), signal),
+      'tag.details': async ({ repoId, name }, { signal }) => {
+        const details = await readTagDetails(this.repo(repoId), checkRefName(name), signal);
+        if (!details)
+          throw Object.assign(new Error(`There is no tag named ${name}.`), { code: 'badRevision' });
+        return details;
+      },
       'reflog.list': ({ repoId, limit }) => readReflog(this.repo(repoId), checkCount(limit, 5000)),
       'worktree.list': ({ repoId }) => readWorktrees(this.repo(repoId)),
       'repo.remotes': ({ repoId }) => this.data(repoId).remotes({ shared: true }),

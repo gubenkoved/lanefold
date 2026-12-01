@@ -1,0 +1,144 @@
+/* A tag's details: in a hover by its pill or row, and where a commit's details list its tags. */
+.card {
+  position: fixed;
+  z-index: 800;
+  width: max-content;
+  max-width: min(420px, calc(100vw - 16px));
+  padding: 10px 12px;
+  border-radius: var(--lf-radius);
+  background: var(--vscode-editorHoverWidget-background, var(--lf-bg-overlay));
+  color: var(--vscode-editorHoverWidget-foreground, var(--lf-fg));
+  border: 1px solid var(--vscode-editorHoverWidget-border, transparent);
+  box-shadow: var(--lf-shadow-3);
+  font-size: var(--lf-text-sm);
+  pointer-events: none;
+  animation: card-in var(--lf-dur-2) var(--lf-ease-out);
+}
+
+@keyframes card-in {
+  from {
+    opacity: 0;
+    transform: translateY(-3px);
+  }
+}
+
+.tag {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+}
+
+.head {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+}
+
+.head :global(.codicon) {
+  flex: none;
+  align-self: center;
+  font-size: 13px;
+  color: var(--lf-fg-muted);
+}
+
+.name {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.kind,
+.muted {
+  color: var(--lf-fg-muted);
+  font-size: var(--lf-text-xs);
+}
+
+.kind {
+  flex: none;
+}
+
+.muted {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.tagger {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 6px;
+}
+
+.person {
+  font-weight: 600;
+}
+
+.signed {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: var(--lf-text-xs);
+  color: var(--lf-success);
+}
+
+.plain {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  color: var(--lf-fg-muted);
+  line-height: 1.4;
+}
+
+.plain :global(.codicon) {
+  flex: none;
+  position: relative;
+  top: 2px;
+}
+
+.message {
+  margin: 0;
+  font-family: var(--lf-font);
+  font-size: var(--lf-text-sm);
+  line-height: 1.45;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: var(--lf-fg);
+}
+
+.card .message {
+  color: var(--lf-fg-muted);
+}
+
+.more {
+  align-self: flex-start;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--lf-link);
+  font-size: var(--lf-text-xs);
+  cursor: pointer;
+}
+
+.more:hover {
+  text-decoration: underline;
+}
+
+/* In a commit's details: one box per tag, under the commit's refs. */
+.notes {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.note {
+  padding: 7px 9px;
+  border: 1px solid var(--lf-hairline);
+  border-radius: var(--lf-radius);
+  background: var(--lf-bg-subtle);
+  font-size: var(--lf-text-sm);
+}

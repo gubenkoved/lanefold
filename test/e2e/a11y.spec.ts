@@ -355,6 +355,41 @@ for (const theme of THEMES) {
       await audit(page, 'the hash card');
     });
 
+    test('tags: what a tag says, by its pill, in the branches pane and in a commit’s details', async ({
+      page,
+    }) => {
+      const repo = copyDemo({ stash: true });
+      git(repo, 'tag', 'nightly', 'v1.0.0^{commit}');
+      await page.goto(harnessUrl({ repo, theme }));
+      const row = graphRow(page, 'Polish dashboard layout');
+      await row.getByText('v1.0.0', { exact: true }).hover();
+      await expect(page.getByRole('tooltip')).toContainText('Aurora 1.0');
+      await audit(page, 'a tag’s card on its pill');
+      await expect(async () => {
+        await row.click();
+        await expect(page.getByRole('list', { name: 'Tags at this commit' })).toContainText('Aurora 1.0', {
+          timeout: 2000,
+        });
+      }).toPass();
+      await audit(page, 'a commit’s tags in its details');
+      const tree = page.getByRole('complementary', { name: 'Branches' }).getByRole('tree');
+      await tree.getByRole('treeitem', { name: /^Tags/ }).click();
+      await page.keyboard.press('ArrowDown');
+      await expect(page.getByRole('tooltip')).toContainText(/annotated tag|lightweight tag/);
+      await audit(page, 'a tag’s card in the branches pane');
+      await page.keyboard.press('ArrowUp');
+      await page.keyboard.press('Shift+F10');
+      await expect(page.getByRole('menu', { name: 'Tags' })).toBeVisible();
+      await audit(page, 'tags menu');
+      await page.keyboard.press('Escape');
+      await tree.getByRole('treeitem', { name: 'v1.0.0' }).click({ button: 'right' });
+      await page.getByRole('menuitem', { name: 'Move to…' }).click();
+      await page.getByRole('dialog', { name: 'Move v1.0.0 to' }).getByRole('combobox').fill('main');
+      await page.getByRole('option', { name: /^main/ }).first().click();
+      await expect(page.getByRole('heading', { name: 'Move tag v1.0.0 to main' })).toBeVisible();
+      await audit(page, 'the review of moving a tag');
+    });
+
     test('stashes, reflog, console and compare views', async ({ page }) => {
       await page.goto(harnessUrl({ repo: copyDemo(), theme }));
       await expect(graphRow(page, 'Add dark mode toggle')).toBeVisible();

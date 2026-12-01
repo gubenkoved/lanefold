@@ -40,6 +40,11 @@ export function fetchRemote(name: string, prune = false): void {
   void runOperation({ kind: 'fetch', remote: name, ...(prune ? { prune } : {}) });
 }
 
+/** Fetches every tag of a remote (of every remote, without a name), with what a fetch brings. */
+export function fetchTags(remote?: string): void {
+  void runOperation({ kind: 'fetch', tags: true, ...(remote === undefined ? {} : { remote }) });
+}
+
 /** Renames a remote: the new name is typed in the review sheet. */
 export function renameRemote(name: string): void {
   void runOperation({ kind: 'renameRemote', from: name, to: name });
@@ -97,6 +102,16 @@ export function remoteMenuEntries(
       reason: goneReason,
       // Its remote branches that were deleted there go here too.
       onSelect: () => fetchRemote(name, true),
+    },
+    {
+      id: 'fetch-tags',
+      label: 'Fetch tags',
+      icon: 'tag',
+      hint: `git fetch --tags ${name}`,
+      disabled: gone,
+      reason: goneReason,
+      // Every tag there, not only those on the commits a fetch downloads.
+      onSelect: () => fetchTags(name),
     },
     // What is left of the branches deleted there: the local ones that tracked them.
     ...deleteGoneEntries(

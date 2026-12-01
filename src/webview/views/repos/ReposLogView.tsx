@@ -19,6 +19,7 @@ import { HoverCard, type HoverTarget } from '../log/HoverCard';
 import { openCommitChanges, openCompareTab, openFileHistoryTab } from '../log/logMenus';
 import { STACK_BELOW, usePersistentFlag, useWidth } from '../log/LogView';
 import { CommitChip, copyWithToast } from '../log/parts';
+import { TagCard } from '../log/TagCard';
 import { useFilteredModel, useLogSearch, type SearchMatches } from '../log/useLogSearch';
 import { showReposRefMenu, showReposRowMenu } from './reposMenus';
 import { inRepository, repoStores, showInRepository, type RepoStore } from './reposTab';
@@ -369,6 +370,7 @@ export function ReposLogView({ tab, active }: ReposLogViewProps) {
           }}
           onOpen={onOpen}
           onHover={(row, rect) => setHover(row === undefined || !rect ? undefined : { row, rect })}
+          onRefHover={(tag, row, rect) => setHover({ row, rect, tag })}
           onRefClick={(ref, event) => {
             setHover(undefined);
             const graph = graphRef.current;
@@ -393,12 +395,21 @@ export function ReposLogView({ tab, active }: ReposLogViewProps) {
         ) : null}
       </div>
       {hover && model && hovered ? (
-        <HoverCard
-          repoId={hovered.repoId}
-          model={model}
-          target={hover}
-          repository={{ name: hovered.name, color: repoColor(hovered.colorIndex, kind) }}
-        />
+        hover.tag ? (
+          // A tag another repository has on a shared commit is read from that repository.
+          <TagCard
+            repoId={model.refOrigin(hover.tag)?.source.repoId ?? hovered.repoId}
+            tag={hover.tag}
+            rect={hover.rect}
+          />
+        ) : (
+          <HoverCard
+            repoId={hovered.repoId}
+            model={model}
+            target={hover}
+            repository={{ name: hovered.name, color: repoColor(hovered.colorIndex, kind) }}
+          />
+        )
       ) : null}
     </div>
   );

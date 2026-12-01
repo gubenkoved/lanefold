@@ -40,6 +40,11 @@ export interface GraphViewCallbacks {
   /** Pointer rests on a row (undefined when it leaves). */
   onHover(row: number | undefined, rect: DOMRect | undefined): void;
   onRefClick?(ref: RefInfo, event: MouseEvent): void;
+  /**
+   * Pointer rests on a tag's pill, on `row`: a view that shows the tag's details there takes it
+   * (the pill then has no tooltip of its own). It goes as a row's hover does: `onHover` without a row.
+   */
+  onRefHover?(ref: RefInfo, row: number, rect: DOMRect): void;
   /** The stash pill of a commit was clicked, or its menu asked for (a `contextmenu` event). */
   onStashClick?(sha: string, event: MouseEvent): void;
   /** A branch/tag pill or the selected commits were dropped on a row. */
@@ -227,6 +232,10 @@ export class GraphView {
   private readonly idPrefix = `lf-graph-${++graphCounter}`;
   private activeDescendant = '';
   private hoverRow = -1;
+  /** The tag whose pill the pointer is on, in the hovered row. */
+  private hoverRef: RefInfo | undefined;
+  /** The tag each tag pill stands for (pills are made anew whenever their row is filled). */
+  private readonly pillRefs = new WeakMap<Element, RefInfo>();
   private hoverTimer: ReturnType<typeof setTimeout> | undefined;
   private dragSelect: { pointerId: number; startRow: number } | undefined;
   private autoScroll = 0;
@@ -1212,6 +1221,7 @@ export class GraphView {
       } else if (ref.kind === 'tag') {
         const pill = this.pill(ref.short, 'tag', `${styles.pill} ${styles.pillTag}`, color, onColor);
         pill.title = `${ref.annotated ? 'Annotated tag' : 'Tag'} ${ref.short}`;
+        this.pillRefs.set(pill, ref);
         this.wirePill(pill, ref);
         pills.push(pill);
       }
@@ -1241,6 +1251,9 @@ export class GraphView {
         .join('\n');
       slot.refs.append(...pills.slice(0, shown), more);
     } else slot.refs.append(...pills);
+    // A tag's details show on hover where the view has them: no tooltip besides.
+    if (this.callbacks.onRefHover)
+      for (const pill of pills.slice(0, shown)) if (this.pillRefs.has(pill)) pill.removeAttribute('title');
     if (stashPill) slot.refs.append(stashPill);
   }
 
@@ -1743,7 +1756,10 @@ export class GraphView {
       return;
     }
     const row = this.rowFromEvent(event);
-    this.setHover(row);
+    const pill = this.callbacks.onRefHover
+      ? (event.target as HTMLElement).closest(`.${styles.pillTag}`)
+      : null;
+    this.setHover(row, (pill && this.pillRefs.get(pill)) ?? undefined);
   }
 
   private applyAutoScroll(): void {
@@ -1769,6 +1785,7 @@ export class GraphView {
         this.suppressClick = false;
         return;
       }
+      this.setHover(-1);
       this.callbacks.onRefClick?.(ref, event);
     });
     pill.addEventListener('pointerdown', (event) => {
@@ -1909,21 +1926,37 @@ export class GraphView {
     return ghost;
   }
 
-  private setHover(row: number): void {
-    if (row === this.hoverRow) return;
+  /** The pointer is on `row` (none: -1), and there on the pill of the tag `ref`, if on one. */
+  private setHover(row: number, ref?: RefInfo): void {
+    if (row === this.hoverRow && ref?.name === this.hoverRef?.name) return;
+    // To or from a tag's pill: what showed for the one is not about the other.
+    const pillChange = ref !== undefined || this.hoverRef !== undefined;
+    if (row !== this.hoverRow) this.invalidate();
     this.hoverRow = row;
-    this.invalidate();
+    this.hoverRef = ref;
     if (this.hoverTimer) clearTimeout(this.hoverTimer);
-    if (row < 0) {
-      this.callbacks.onHover(undefined, undefined);
-      return;
-    }
-    this.hoverTimer = setTimeout(() => {
-      // Selected rows already show their details in the side pane: no hover card for them.
-      const selected = this.model ? this.selected.has(this.model.sha(row)) : false;
-      if (this.hoverRow === row && !this.dragSelect && !selected)
-        this.callbacks.onHover(row, this.rowRect(row));
-    }, 650);
+    if (row < 0 || pillChange) this.callbacks.onHover(undefined, undefined);
+    if (row < 0) return;
+    this.hoverTimer = setTimeout(
+      () => {
+        if (this.hoverRow !== row || this.dragSelect || this.drag?.active) return;
+        if (ref) {
+          const pill = this.tagPill(row, ref);
+          if (pill) this.callbacks.onRefHover?.(ref, row, pill.getBoundingClientRect());
+          return;
+        }
+        // Selected rows already show their details in the side pane: no hover card for them.
+        const selected = this.model ? this.selected.has(this.model.sha(row)) : false;
+        if (!selected) this.callbacks.onHover(row, this.rowRect(row));
+      },
+      ref ? 500 : 650,
+    );
+  }
+
+  /** The pill of the tag `ref` on `row`, as the row shows it now. */
+  private tagPill(row: number, ref: RefInfo): Element | undefined {
+    const slot = this.slots.find((candidate) => candidate.row === row && !candidate.el.hidden);
+    return [...(slot?.refs.children ?? [])].find((pill) => this.pillRefs.get(pill)?.name === ref.name);
   }
 
   private emitSelection(): void {

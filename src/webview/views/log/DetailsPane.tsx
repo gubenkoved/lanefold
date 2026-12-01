@@ -39,6 +39,7 @@ import {
   useModelVersion,
 } from './parts';
 import { SubmoduleFileActions } from './submodules';
+import { TagNotes } from './TagCard';
 import { worktreeFileEntries } from './worktreeFileMenu';
 import styles from './DetailsPane.module.css';
 
@@ -276,6 +277,7 @@ function CommitHeader({
         ) : null}
       </div>
       {refs.length > 0 ? <RefPills refs={refs} /> : null}
+      <TagNotes repoId={repoId} refs={refs} />
       <ContainedIn model={model} containment={containment} onReveal={onReveal} />
     </header>
   );

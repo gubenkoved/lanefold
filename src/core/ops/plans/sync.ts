@@ -45,6 +45,13 @@ export async function planFetch(ctx: PlanContext, op: Extract<Operation, { kind:
     args.push('--prune');
     flags.push(['--prune', 'forget remote branches that were deleted on the remote']);
   }
+  if (op.tags) {
+    args.push('--tags');
+    flags.push([
+      '--tags',
+      'every tag there, also those on commits no branch here has (a plain fetch brings only the tags of the commits it downloads)',
+    ]);
+  }
   const target = op.remote ?? (remotes.length === 1 ? remotes[0]! : undefined);
   if (target) args.push(target);
   else {
@@ -53,10 +60,17 @@ export async function planFetch(ctx: PlanContext, op: Extract<Operation, { kind:
   }
   b.command(
     args,
-    `Download new commits, branches and tags from ${target ?? 'all remotes'}. Your own branches and files do not change.`,
+    op.tags
+      ? `Download every tag of ${target ?? 'all remotes'}, with the new commits and branches. Your own branches and files do not change.`
+      : `Download new commits, branches and tags from ${target ?? 'all remotes'}. Your own branches and files do not change.`,
     flags,
   );
-  return `Fetch ${target ?? 'all remotes'}`;
+  if (op.tags)
+    b.notice(
+      'info',
+      'The tags it brings are new tags here. One you already have is never replaced: where the remote’s differs, git keeps yours and says so. Undo cannot take a fetch back.',
+    );
+  return op.tags ? `Fetch tags from ${target ?? 'all remotes'}` : `Fetch ${target ?? 'all remotes'}`;
 }
 
 export async function planPull(ctx: PlanContext, op: Extract<Operation, { kind: 'pull' }>, b: PlanBuilder) {

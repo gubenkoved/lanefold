@@ -1,6 +1,6 @@
 import { computePosition, flip, offset, shift } from '@floating-ui/dom';
 import { useLayoutEffect, useRef, useState } from 'react';
-import type { CommitDetails } from '../../../shared/models';
+import type { CommitDetails, RefInfo } from '../../../shared/models';
 import { absoluteTime, isWorkingTreeSha, relativeLong, shortSha } from '../../graph/format';
 import type { LogModel } from '../../graph/logModel';
 import { useHost } from '../../hostContext';
@@ -12,6 +12,8 @@ import styles from './HoverCard.module.css';
 export interface HoverTarget {
   readonly row: number;
   readonly rect: DOMRect;
+  /** The tag whose pill the pointer rests on: its card shows there (see TagCard), not the commit's. */
+  readonly tag?: RefInfo;
 }
 
 const BODY_LINES = 8;

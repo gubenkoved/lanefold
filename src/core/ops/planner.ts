@@ -73,6 +73,7 @@ import {
   planPush,
   planPushTag,
 } from './plans/sync';
+import { planMoveTag } from './plans/tags';
 import { planClean, planStopTracking } from './plans/tidy';
 import { planAddWorktree, planPruneWorktrees, planRemoveWorktree } from './plans/worktrees';
 import { actionLabel } from './verbs';
@@ -348,6 +349,9 @@ export async function planOperation(ctx: PlanContext, operation: Operation): Pro
       break;
     case 'deleteTag':
       title = await planDeleteTag(ctx, operation, b);
+      break;
+    case 'moveTag':
+      title = await planMoveTag(ctx, operation, b);
       break;
     case 'reset':
       title = await planReset(ctx, operation, b);

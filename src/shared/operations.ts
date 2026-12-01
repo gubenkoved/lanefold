@@ -67,6 +67,11 @@ export type Operation =
   | { readonly kind: 'moveBranch'; readonly name: string; readonly to: string }
   | { readonly kind: 'createTag'; readonly name: string; readonly at: string; readonly message?: string }
   | { readonly kind: 'deleteTag'; readonly name: string }
+  /**
+   * Point a tag at another commit (`git tag -f`). An annotated tag is made again there, with its
+   * message and with you as the tagger; Undo puts the old tag object back.
+   */
+  | { readonly kind: 'moveTag'; readonly name: string; readonly to: string }
   /** Move the current branch (or detached HEAD) to a commit. */
   | { readonly kind: 'reset'; readonly to: string; readonly mode: ResetMode }
   /**
@@ -257,8 +262,11 @@ export type Operation =
       readonly fingerprint: string;
       readonly selection: LineSelection;
     }
-  /** Download from a remote (or all remotes); local branches do not move. */
-  | { readonly kind: 'fetch'; readonly remote?: string; readonly prune?: boolean }
+  /**
+   * Download from a remote (or all remotes); local branches do not move. `tags`: every tag there
+   * too (`--tags`), not only those on the commits it downloads.
+   */
+  | { readonly kind: 'fetch'; readonly remote?: string; readonly prune?: boolean; readonly tags?: boolean }
   /**
    * Bring the current branch up to date with its upstream. Without `mode`, as git is set to
    * (`pull.ff`, `branch.<name>.rebase`, `pull.rebase`); with none of them set, forward only, or

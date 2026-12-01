@@ -1030,6 +1030,24 @@ export function showRefMenu(
         hint: `git switch --detach ${ref.short}`,
         onSelect: () => void runOperation({ kind: 'checkout', target: ref.short, detach: true }),
       },
+      {
+        id: 'move',
+        label: 'Move to…',
+        icon: 'arrow-right',
+        hint: `git tag -f ${ref.short} <commit>`,
+        // The commit is chosen first, then the move is reviewed (a tag others have does not follow).
+        onSelect: () =>
+          openPicker(anchor, {
+            title: `Move ${ref.short} to`,
+            placeholder: 'Branch, tag or commit hash',
+            items: refPickerItems(model.refs, { includeHead: true }).filter(
+              (item) => !(item.group === 'Tags' && item.value === ref.short),
+            ),
+            custom: customRevision,
+            onPick: ([to]) =>
+              to && void runOperation({ kind: 'moveTag', name: ref.short, to }, { review: true }),
+          }),
+      },
       { kind: 'separator' },
       ...remotes.map((remote): MenuEntry => ({
         id: `push-${remote}`,
@@ -1289,6 +1307,16 @@ export function showDropMenu(
         icon: 'arrow-right',
         hint: `git branch --force ${ref.short} ${shortSha(targetSha)}`,
         onSelect: () => void runOperation({ kind: 'moveBranch', name: ref.short, to: targetSha }),
+      });
+    } else if (ref.kind === 'tag') {
+      // Always reviewed: a tag that was pushed does not move for anyone else.
+      entries.push({
+        id: 'move',
+        label: `Move ${ref.short} here…`,
+        icon: 'arrow-right',
+        hint: `git tag -f ${ref.short} ${shortSha(targetSha)}`,
+        onSelect: () =>
+          void runOperation({ kind: 'moveTag', name: ref.short, to: targetSha }, { review: true }),
       });
     }
   }

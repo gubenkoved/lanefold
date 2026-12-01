@@ -23,6 +23,9 @@ shows the git commands it will use, and every change it makes to the repository 
   options keeps a tab to the one name.
 - Details for one commit, two commits or a selection, with changed files that open in VS Code's
   diff editor. A commit's details list the branches and tags that contain it.
+- A tag says what it is: resting on its pill in the graph, or on its row in the branches pane,
+  shows who tagged, when, and the message. A commit's details tell the same of the tags at it; a
+  lightweight tag says that it is one.
 - Search by text, author (`@name`), hash (`#1a2b3c`), path (`file:`), message (`message:`) and
   date (`after:`, `before:`), and for the commits that added or removed a text (`changed:`). A
   switch in the search box reads the search as regular expressions. Matches are highlighted, or
@@ -34,7 +37,7 @@ shows the git commands it will use, and every change it makes to the repository 
 ### Operations
 
 - Checkout, branches, tags, reset, revert, cherry-pick, merge and rebase, from menus or by
-  dragging commits and branches in the graph.
+  dragging commits, branches and tags in the graph.
 - A review before each operation: the git commands with an explanation of every flag, the refs
   that move, commits that would be left behind, and conflicts predicted with `git merge-tree`
   without touching the working tree.
@@ -142,6 +145,9 @@ shows the git commands it will use, and every change it makes to the repository 
 - Delete branches locally, from their remote, or both at once; rename a branch here and on its
   remote; set, change or stop the upstream a branch tracks; fast-forward a branch without checking
   it out; push a branch to any remote; fetch and prune the remote branches deleted on the remote.
+- Move a tag to another commit, by dragging it there or from its menu, after a review: an
+  annotated tag is made again with its message, and Undo puts the old tag back. Fetch every tag
+  of a remote (`git fetch --tags`) from the remote's menu or the Tags section's.
 - Clean up after merged pull requests: the branches whose upstream is gone are deleted all at
   once, after a review that lists each, and Undo brings them back.
 - Add, edit and remove remotes. Credential prompts appear as VS Code input boxes.

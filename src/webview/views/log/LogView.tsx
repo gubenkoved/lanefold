@@ -36,6 +36,7 @@ import {
 } from './logMenus';
 import { copyWithToast, useCommitColor } from './parts';
 import { editBlocker } from './reach';
+import { TagCard } from './TagCard';
 import { useLogModel } from './useLogModel';
 import { useFilteredModel, useLogSearch, type SearchMatches } from './useLogSearch';
 import { refShown, withRef } from './viewRefs';
@@ -514,6 +515,7 @@ export function LogView({ tab, repoId, active }: LogViewProps) {
           }}
           onOpen={onOpen}
           onHover={(row, rect) => setHover(row === undefined || !rect ? undefined : { row, rect })}
+          onRefHover={(tag, row, rect) => setHover({ row, rect, tag })}
           onRefClick={(ref, event) => {
             setHover(undefined);
             const ctx = context();
@@ -551,7 +553,11 @@ export function LogView({ tab, repoId, active }: LogViewProps) {
         ) : null}
       </div>
       {hover && model && active && !rewrite ? (
-        <HoverCard repoId={repoId} model={model} target={hover} />
+        hover.tag ? (
+          <TagCard repoId={repoId} tag={hover.tag} rect={hover.rect} />
+        ) : (
+          <HoverCard repoId={repoId} model={model} target={hover} />
+        )
       ) : null}
       <AnimatePresence>
         {rewrite ? (

@@ -99,6 +99,7 @@ import {
   isSyncOperation,
   readSyncRefs,
   syncMessage,
+  tagsKept,
 } from './syncResults';
 import {
   leavesStaged,
@@ -523,6 +524,9 @@ export class RepoOperations {
         ? await deletedAlready(this.repo, plan, failure, plan.title).catch(() => undefined)
         : undefined;
     if (goneAlready) failure = undefined;
+    // A fetch of tags that only could not replace tags that differ here: the rest was fetched.
+    const keptTags = failure instanceof GitError ? tagsKept(failure) : undefined;
+    if (keptTags) failure = undefined;
     // Files git went on past (a checkout does), with their old content still.
     const stale = await staleFiles(this.repo, printed.join('\n'), before.head, { env, label: plan.title });
     // Git stopped at a commit to split: take it apart right away (that is what the plan said).
@@ -755,11 +759,12 @@ export class RepoOperations {
       const counts = plan.rewrite
         ? `${plural(plan.rewrite.before, 'commit')} → ${plan.rewrite.after} · `
         : '';
-      const synced = isSyncOperation(plan.operation)
+      const fetched = isSyncOperation(plan.operation)
         ? (goneAlready ??
           (syncBefore &&
             (await syncMessage(this.repo, plan, syncBefore, before, after).catch(() => undefined))))
         : undefined;
+      const synced = keptTags ? [fetched, keptTags].filter(Boolean).join(' ') : fetched;
       const title = entry?.title ?? plan.title;
       const from = pending?.before ?? before;
       const refs = describeDone(from, after);

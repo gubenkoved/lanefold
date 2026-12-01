@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react';
 import type { RefInfo, StashEntry, ViewConfig, WorktreeInfo } from '../../../shared/models';
 import { absoluteTime, relativeLong, relativeTime } from '../../../shared/time';
 import { Icon } from '../../components/Icon';
@@ -16,9 +16,17 @@ import { dropStash, openStashMenu } from '../stash/stashMenus';
 import { restoresIndex, stashRef, stashSummary, stashTitle } from '../stash/stashText';
 import { updateView } from './LogToolbar';
 import { copyWithToast, useCommitColor, useModelVersion } from './parts';
-import { deleteGoneEntries, fetchRemote, removeRemote, renameRemote, showRemoteMenu } from './remoteMenu';
+import {
+  deleteGoneEntries,
+  fetchRemote,
+  fetchTags,
+  removeRemote,
+  renameRemote,
+  showRemoteMenu,
+} from './remoteMenu';
 import { openLinkedRepository } from './submodules';
 import { SubmodulesSection } from './SubmodulesSection';
+import { TagCard, useTagHover } from './TagCard';
 import { remoteOfName } from './upstreams';
 import { refShown, withRef, type RefShown } from './viewRefs';
 import styles from './BranchesPane.module.css';
@@ -274,8 +282,10 @@ function RefRow({
   hidden,
   favorite,
   elsewhere,
+  describedBy,
   onClick,
   onMenu,
+  onRest,
   onToggleShown,
   onToggleFavorite,
 }: {
@@ -291,8 +301,12 @@ function RefRow({
   favorite: boolean;
   /** Checked out in another worktree (its folder). */
   elsewhere?: string;
+  /** The card that tells of the row while it shows (a tag's details). */
+  describedBy?: string;
   onClick: () => void;
   onMenu: (event: MouseEvent<HTMLElement>) => void;
+  /** A tag's row: the pointer came to rest on it (its element), or left (null). */
+  onRest?: (element: Element | null) => void;
   onToggleShown: () => void;
   onToggleFavorite: () => void;
 }) {
@@ -308,12 +322,16 @@ function RefRow({
       aria-selected={selected}
       aria-checked={shown.shown}
       aria-current={current || undefined}
+      aria-describedby={describedBy}
       className={styles.row}
       data-focused={focused}
       data-hidden={hidden}
       data-current={current}
       style={{ paddingLeft: 6 + row.depth * 12 }}
-      title={refTitle(ref)}
+      // A tag's card says more than a tooltip would.
+      title={onRest ? undefined : refTitle(ref)}
+      onPointerEnter={onRest && ((event) => onRest(event.currentTarget))}
+      onPointerLeave={onRest && (() => onRest(null))}
       onClick={onClick}
       onDoubleClick={() => {
         if (ref.isHead) return;
@@ -524,6 +542,8 @@ export function BranchesPane({
   const [filter, setFilter] = useState('');
   const [focus, setFocus] = useState<string>();
   const treeRef = useRef<HTMLDivElement>(null);
+  const tagHover = useTagHover();
+  const [treeFocused, setTreeFocused] = useState(false);
 
   const hidden = useMemo(() => new Set(view.hidden), [view.hidden]);
   const selected = useMemo(() => new Set(selection), [selection]);
@@ -637,6 +657,33 @@ export function BranchesPane({
       ),
     ]);
 
+  /** The Tags section's: every tag of the remotes, and every tag here to a remote. */
+  const tagsMenu = (anchor: Element | { x: number; y: number }) => {
+    const remotes = (configuredRemotes ?? []).map((remote) => remote.name);
+    const pushTo = remotes.includes('origin') ? 'origin' : remotes[0];
+    openMenu(anchor, [
+      { kind: 'title', label: 'Tags' },
+      {
+        id: 'fetch-tags',
+        label: remotes.length === 1 ? `Fetch tags from ${remotes[0]}` : 'Fetch tags',
+        icon: 'repo-fetch',
+        hint: `git fetch --tags ${remotes.length === 1 ? remotes[0] : '--all'}`,
+        disabled: remotes.length === 0,
+        reason: 'This repository has no remote to fetch from',
+        onSelect: () => fetchTags(),
+      },
+      {
+        id: 'push-tags',
+        label: pushTo ? `Push all tags to ${pushTo}…` : 'Push all tags…',
+        icon: 'cloud-upload',
+        hint: `git push ${pushTo ?? '<remote>'} --tags`,
+        disabled: !pushTo,
+        reason: 'This repository has no remote to push to',
+        onSelect: () => void runOperation({ kind: 'pushTag', remote: pushTo }, { review: true }),
+      },
+    ]);
+  };
+
   const toggle = (id: string) => {
     const next = new Set(collapsed);
     if (next.has(id)) next.delete(id);
@@ -689,7 +736,9 @@ export function BranchesPane({
     const row = rows[focusIndex];
     if (!row) return;
     const expandable = row.type === 'section' || row.type === 'folder';
-    if (event.key === 'ArrowDown') moveFocus(focusIndex + 1);
+    // A tag's card goes on Escape (it comes back when focus next rests on a tag).
+    if (event.key === 'Escape' && tagHover.target) tagHover.leave();
+    else if (event.key === 'ArrowDown') moveFocus(focusIndex + 1);
     else if (event.key === 'ArrowUp') moveFocus(focusIndex - 1);
     else if (event.key === 'Home') moveFocus(0);
     else if (event.key === 'End') moveFocus(rows.length - 1);
@@ -753,12 +802,13 @@ export function BranchesPane({
       );
     } else if (
       row.type === 'section' &&
-      (row.remote !== undefined || row.id === 'local') &&
+      (row.remote !== undefined || row.id === 'local' || row.id === 'tags') &&
       (event.key === 'ContextMenu' || (event.key === 'F10' && event.shiftKey))
     ) {
       // From the keyboard, at the row (its first entry active).
       const anchor = rowElement(row) ?? { x: 0, y: 0 };
       if (row.remote !== undefined) remoteMenu(row.remote, anchor);
+      else if (row.id === 'tags') tagsMenu(anchor);
       else branchesMenu(anchor);
     } else if (
       row.type === 'section' &&
@@ -773,6 +823,17 @@ export function BranchesPane({
   };
 
   const focused = rows[focusIndex];
+  // From the keyboard too: the card of the tag the tree's focus rests on.
+  const focusedTag =
+    treeFocused && focus !== undefined && focused?.type === 'ref' && focused.ref.kind === 'tag'
+      ? focused
+      : undefined;
+  const { rest: restOnTag, leave: leaveTag } = tagHover;
+  useEffect(() => {
+    if (!focusedTag) return;
+    restOnTag(focusedTag.ref, document.getElementById(`branch-row-${focusedTag.id}`));
+    return leaveTag;
+  }, [focusedTag, restOnTag, leaveTag]);
   return (
     <div className={styles.root}>
       <div className={styles.search}>
@@ -812,6 +873,9 @@ export function BranchesPane({
         tabIndex={0}
         aria-activedescendant={focused ? `branch-row-${focused.id}` : undefined}
         onKeyDown={onTreeKey}
+        onFocus={() => setTreeFocused(true)}
+        onBlur={() => setTreeFocused(false)}
+        onScroll={tagHover.hide}
       >
         {rows.length === 0 ? <div className={styles.empty}>No branches or tags match “{filter}”.</div> : null}
         {rows.map((row, index) => {
@@ -828,14 +892,19 @@ export function BranchesPane({
                 hidden={hidden.has(row.ref.name)}
                 favorite={favorites.includes(row.ref.name)}
                 elsewhere={row.ref.kind === 'branch' ? checkedOutElsewhere.get(row.ref.short) : undefined}
+                describedBy={tagHover.target?.tag === row.ref ? tagHover.id : undefined}
                 onClick={() => {
                   setFocus(row.id);
                   onReveal(row.ref);
                 }}
                 onMenu={(event) => {
                   setFocus(row.id);
+                  tagHover.leave();
                   onMenu(row.ref, event, extraEntries(row.ref));
                 }}
+                onRest={
+                  row.ref.kind === 'tag' ? (element) => tagHover.rest(row.ref, element, true) : undefined
+                }
                 onToggleShown={() => {
                   setFocus(row.id);
                   toggleShown(row.ref);
@@ -937,12 +1006,13 @@ export function BranchesPane({
                 toggle(row.id);
               }}
               onContextMenu={
-                remote !== undefined || row.id === 'local'
+                remote !== undefined || row.id === 'local' || row.id === 'tags'
                   ? (event) => {
                       event.preventDefault();
                       setFocus(row.id);
                       const at = { x: event.clientX, y: event.clientY };
                       if (remote !== undefined) remoteMenu(remote, at);
+                      else if (row.id === 'tags') tagsMenu(at);
                       else branchesMenu(at);
                     }
                   : undefined
@@ -1070,6 +1140,9 @@ export function BranchesPane({
         collapsed={collapsed.has('submodules')}
         onToggle={() => toggle('submodules')}
       />
+      {tagHover.target ? (
+        <TagCard repoId={repoId} {...tagHover.target} placement="right-start" id={tagHover.id} />
+      ) : null}
     </div>
   );
 }
