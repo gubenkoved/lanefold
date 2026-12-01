@@ -179,6 +179,15 @@ export interface HostApi {
   'repo.state'(params: { repoId: string }): RepoState;
   'console.history'(): readonly ConsoleEntry[];
   'console.clear'(): void;
+  /**
+   * Runs a git command typed in the console (`command`: what follows `git`, as typed) as an
+   * operation: snapshot first, journaled when it changed something. Refused while another
+   * operation runs, and when the line needs a shell. A command that can only read (`log`,
+   * `status`…) just runs, at any time. Its output is its console entry.
+   */
+  'console.run'(params: { repoId: string; command: string }): OperationResult;
+  /** Stops the typed commands running in a repository (nothing happens when none is). */
+  'console.cancel'(params: { repoId: string }): void;
   'storage.get'(params: { key: string }): unknown;
   'storage.set'(params: { key: string; value: unknown }): void;
 

@@ -103,6 +103,8 @@ export function actionLabel(operation: Operation): string {
       return 'Push';
     case 'deleteRemoteTag':
       return 'Delete from remote';
+    case 'runGit':
+      return 'Run';
     case 'continue':
       return 'Continue';
     case 'skip':

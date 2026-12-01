@@ -171,6 +171,11 @@ export class LanefoldApp implements vscode.Disposable {
         this.channel.show(true);
         this.backend.sendCommand('showConsole');
       }),
+      command('lanefold.runGitCommand', async () => {
+        // The console of the view in use, brought forward with the cursor in its input.
+        const repo = await this.activeRepo();
+        if (repo) await this.runInView(repo, 'runGitCommand', { repoId: repo.id });
+      }),
       command('lanefold.showStatistics', () => this.inView('showStatistics')),
       command('lanefold.showStashes', () => this.inView('showStashes' satisfies ViewCommand)),
       command('lanefold.showReflog', () => this.inView('showReflog' satisfies ViewCommand)),

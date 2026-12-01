@@ -29,6 +29,7 @@ export class ConsoleLog implements GitCommandListener {
       background: event.background || undefined,
       startedAt: event.startedAt,
       state: 'running',
+      ...(event.typed ? { typed: true } : {}),
     });
   }
 
@@ -46,7 +47,11 @@ export class ConsoleLog implements GitCommandListener {
       durationMs: Math.round(event.durationMs * 10) / 10,
       exitCode: event.exitCode,
       stderr: event.stderr || undefined,
-      stdoutTail: event.stdoutTail || undefined,
+      // A typed command's output is kept from its start instead (see GitRunOptions.typed).
+      stdoutTail: event.typed ? undefined : event.stdoutTail || undefined,
+      ...(event.typed
+        ? { typed: true, stdout: event.stdout || undefined, stdoutCut: event.stdoutCut || undefined }
+        : {}),
     });
   }
 

@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import { isReadOnlyGitCommand, parseCommandLine } from '../../shared/commandLine';
 import type { Operation, OperationPlan, OperationResult, OpState, UndoInfo } from '../../shared/operations';
 import { errorText } from '../bridge/errorText';
 import { toast } from '../components/Toast';
@@ -44,6 +45,8 @@ interface OperationsStore {
   readonly running?: Operation['kind'];
   /** An operation is being planned or run: buttons that start one wait. */
   readonly starting?: boolean;
+  /** A command typed in the console is running: its input line waits for it. */
+  readonly typed?: boolean;
 }
 
 export const useOperations = create<OperationsStore>(() => ({ undo: {} }));
@@ -584,6 +587,60 @@ export async function stopDeciding(repoId = activeRepo()): Promise<void> {
   } catch (error) {
     toast('Could not stop the command', { kind: 'error', detail: errorText(error) });
   }
+}
+
+/** What a typed command's result says when there is nothing to add to its console entry. */
+const NOTHING_TO_ADD = new Set(['', 'Nothing changed']);
+
+/**
+ * Runs a git command typed in the Git Console (`command`: what follows `git`), one at a time
+ * like an operation started from a button. Its console entry shows what it printed; what the
+ * entry cannot tell is reported as for any operation: that it can be undone, that git stopped in
+ * the middle of something. A refusal is returned for the console to show where it was typed.
+ *
+ * A command that can only read is no operation: it runs whatever else does, and holds no
+ * button up meanwhile.
+ */
+export async function runTyped(command: string): Promise<OperationResult | undefined> {
+  const repoId = activeRepo();
+  if (!repoId) return undefined;
+  const title = 'Run a git command';
+  const parsed = parseCommandLine(command);
+  const reads = parsed.ok && isReadOnlyGitCommand(parsed.args);
+  if (!reads && (inFlight.has(repoId) || useOperations.getState().sheet?.running))
+    return {
+      status: 'refused',
+      title,
+      message: 'Another operation is running. Run the command again once it is done.',
+    };
+  if (!reads) {
+    setInFlight(repoId, true);
+    useOperations.setState({ running: 'runGit' });
+  }
+  useOperations.setState({ typed: true });
+  try {
+    const result = await hostRpc().call('console.run', { repoId, command });
+    const stopped = result.status === 'conflicts' || result.status === 'stopped';
+    const more = result.status === 'done' && !NOTHING_TO_ADD.has(result.message);
+    if (stopped || more || result.entry) report(result, undefined, repoId);
+    if (!reads) void refreshOpState(repoId);
+    return result;
+  } catch (error) {
+    return { status: 'refused', title, message: errorText(error) };
+  } finally {
+    useOperations.setState({ typed: undefined });
+    if (!reads) {
+      useOperations.setState({ running: undefined });
+      setInFlight(repoId, false);
+    }
+  }
+}
+
+/** Stops the typed commands a repository is running (their console entries then say so). */
+export function cancelTyped(repoId: string): void {
+  void hostRpc()
+    .call('console.cancel', { repoId })
+    .catch(() => undefined);
 }
 
 /**

@@ -1,9 +1,11 @@
 import { parseRebaseMemory, rebaseMemoryKey } from '../../shared/rebaseMemory';
 import { readRebaseTargets, type RebaseTargets } from '../repo/branchChoices';
 import { readFile } from 'node:fs/promises';
+import { isReadOnlyGitCommand, parseCommandLine } from '../../shared/commandLine';
 import { followedPath, viewShowsWorkingTree, type GitInfo, type RepoChangeKind } from '../../shared/models';
 import { ignorePattern } from '../../shared/ignore';
 import { isObjectId } from '../../shared/oid';
+import type { OperationResult } from '../../shared/operations';
 import type { HostApi, HostEvents, WebviewApi, WebviewEvents } from '../../shared/protocol';
 import { RpcEndpoint, type Handlers, type RpcTransport } from '../../shared/rpc';
 import type { ConsoleLog } from '../console/consoleLog';
@@ -106,6 +108,8 @@ export class Backend implements Disposable {
   private readonly repoOps = new Map<string, RepoOperations>();
   /** Repositories running an operation: changes seen meanwhile, broadcast once it is over. */
   private readonly held = new Map<string, Set<RepoChangeKind>>();
+  /** The commands typed in the console that each repository is running, to stop them from there. */
+  private readonly typed = new Map<string, Set<AbortController>>();
   /** Open log streams per webview, cancelled when the webview goes away. */
   private readonly logStreams = new Map<HostEndpoint, Map<number, LogStream>>();
   private readonly transports = new Map<HostEndpoint, RpcTransport>();
@@ -404,6 +408,32 @@ export class Backend implements Disposable {
     }
   }
 
+  /**
+   * Runs a git command typed in the console: split as a shell would split it (there is none:
+   * what needs one is refused, saying why), then run as an operation.
+   */
+  private async runTyped(repoId: string, command: unknown): Promise<OperationResult> {
+    const ops = this.ops(repoId);
+    const parsed = parseCommandLine(typeof command === 'string' ? command : '');
+    const title = 'Run a git command';
+    if (!parsed.ok) return { status: 'refused', title, message: parsed.error, errorKind: 'commandLine' };
+    if (parsed.args.length === 0)
+      return { status: 'refused', title, message: 'Type a git command to run.', errorKind: 'commandLine' };
+    const controller = new AbortController();
+    const running = this.typed.get(repoId) ?? new Set();
+    this.typed.set(repoId, running.add(controller));
+    const run = async () => {
+      try {
+        return await ops.runTyped(parsed.args, controller.signal);
+      } finally {
+        running.delete(controller);
+        if (running.size === 0 && this.typed.get(repoId) === running) this.typed.delete(repoId);
+      }
+    };
+    // A command that only reads changes nothing for the views to reload, and holds nothing up.
+    return isReadOnlyGitCommand(parsed.args) ? run() : this.operation(repoId, run);
+  }
+
   /** Tells views that something changed the repository (the watcher would, a bit later). */
   private changed(repoId: string): void {
     this.options.registry.notifyChange(repoId, ['head', 'refs', 'index', 'worktree', 'opState', 'stash']);
@@ -440,6 +470,10 @@ export class Backend implements Disposable {
       'repo.state': async ({ repoId }) => ({ repoId, head: await this.data(repoId).head({ shared: true }) }),
       'console.history': () => console.history(),
       'console.clear': () => console.clear(),
+      'console.run': ({ repoId, command }) => this.runTyped(repoId, command),
+      'console.cancel': ({ repoId }) => {
+        for (const controller of this.typed.get(repoId) ?? []) controller.abort();
+      },
       // The webview's own keys live apart from the host's (the journal must not be writable).
       'storage.get': ({ key }) => platform.storageGet(`ui:${key}`),
       'storage.set': ({ key, value }) => platform.storageSet(`ui:${key}`, value),
@@ -818,6 +852,8 @@ export class Backend implements Disposable {
     this.logEngine.dispose();
     for (const data of this.repoData.values()) data.dispose();
     this.repoData.clear();
+    for (const running of this.typed.values()) for (const controller of running) controller.abort();
+    this.typed.clear();
     for (const ops of this.repoOps.values()) ops.dispose();
     this.repoOps.clear();
     this.stats.dispose();

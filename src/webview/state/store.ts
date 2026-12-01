@@ -105,6 +105,12 @@ export function showReflog(ref?: string): void {
   }
 }
 
+/** Brings the Console forward, with the cursor in its input: where a git command is typed. */
+export function showConsoleInput(): void {
+  focusWhenShown('console');
+  useApp.getState().showConsole();
+}
+
 /** The host connection, for components outside the React tree (graph engine, menus). */
 export function hostRpc(): HostConnection['rpc'] {
   if (!host) throw new Error('Not connected');
@@ -312,6 +318,7 @@ export async function connectStore(connection: HostConnection): Promise<void> {
   rpc.on('settings.changed', (settings) => useApp.setState({ settings }));
   rpc.on('command.run', ({ command, args }) => {
     if (command === 'showConsole') useApp.getState().showConsole();
+    else if (command === 'runGitCommand') void tabsReady.then(showConsoleInput);
     else if (command === 'showStatistics') void tabsReady.then(() => useApp.getState().showStatistics());
     else if (command === 'refresh') window.dispatchEvent(new CustomEvent(REFRESH_EVENT));
     else if (command === 'revealCommit') {

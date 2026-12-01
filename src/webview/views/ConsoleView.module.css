@@ -243,9 +243,23 @@
   color: var(--lf-error);
 }
 
+/* What a typed command printed: more of it in view than of an operation's last lines. */
+.typedOutput {
+  max-height: min(60vh, 520px);
+}
+
+/* A word on the output: that there was more of it, or none. */
+.cut {
+  margin: 0 0 var(--lf-2);
+  color: var(--lf-fg-muted);
+  font-size: var(--lf-text-xs);
+}
+
 .actions {
   display: flex;
   gap: var(--lf-2);
+  /* Clear of the command above when it printed nothing. */
+  margin-top: var(--lf-1);
 }
 
 .textButton {

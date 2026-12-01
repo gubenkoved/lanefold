@@ -205,7 +205,13 @@ shows the git commands it will use, and every change it makes to the repository 
   no branch holds any more marked as lost. Find lost commits… looks for what no reflog remembers
   either (dropped stashes, branches deleted long ago): a branch keeps a commit, and a dropped
   stash goes back on the stash list.
-- The Git Console lists every git command Lanefold runs, with its output and timing.
+- The Git Console lists every git command Lanefold runs, with its output and timing, and runs the
+  ones you type: the way to what Lanefold has no button for. A typed command gets a button's
+  safety net: a snapshot first, then Undo and Redo for the branches, tags and files it changed (a
+  command that only reads, such as `status` or `log`, just runs). There is no shell and no
+  terminal behind it: pipes, redirection and file name patterns are refused with the reason, and
+  where git would open an editor it stops and says what to do instead. **Lanefold: Run Git
+  Command…** puts the cursor there.
 
 Lanefold follows the VS Code theme, including high contrast, and works entirely from the
 keyboard.
@@ -234,6 +240,7 @@ the one used last, brought forward. The panel opens only when there is neither.
 | Column heading | <kbd>←</kbd> <kbd>→</kbd> the next heading, <kbd>Alt</kbd>+<kbd>←</kbd> <kbd>→</kbd> move the column, <kbd>Shift</kbd>+<kbd>F10</kbd> menu, <kbd>↓</kbd> back to the commits                                                     |
 | Changed files  | <kbd>↑</kbd> <kbd>↓</kbd> move, <kbd>→</kbd> <kbd>←</kbd> show or hide a file's changes, <kbd>Shift</kbd>+<kbd>F10</kbd> menu                                                                                                    |
 | Tabs           | <kbd>Alt</kbd>+<kbd>←</kbd> <kbd>→</kbd> move, <kbd>F2</kbd> rename, <kbd>Delete</kbd> close                                                                                                                                     |
+| Git Console    | <kbd>Enter</kbd> run the typed command, <kbd>↑</kbd> <kbd>↓</kbd> the commands typed before                                                                                                                                      |
 | Blame          | <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>[</kbd> annotate the previous revision, <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>,</kbd> back, <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>.</kbd> forward                                                |
 
 <kbd>Shift</kbd>+click selects a range of commits and <kbd>Ctrl</kbd>+click adds one. In the history

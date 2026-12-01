@@ -1,0 +1,143 @@
+.form {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--lf-1);
+  padding: 6px var(--lf-3);
+  border-top: 1px solid var(--lf-hairline);
+}
+
+.line {
+  display: flex;
+  align-items: center;
+  gap: var(--lf-2);
+}
+
+/* The fixed `git` and what is typed after it read as one line, in one field. */
+.field {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  height: 26px;
+  padding: 0 8px;
+  border: 1px solid var(--lf-input-border);
+  border-radius: var(--lf-radius-sm);
+  background: var(--lf-input-bg);
+  font-family: var(--lf-mono);
+  font-size: var(--lf-text-sm);
+  font-variant-ligatures: none;
+  cursor: text;
+}
+
+.field:focus-within {
+  border-color: var(--lf-focus);
+}
+
+.field[data-invalid] {
+  border-color: var(--vscode-inputValidation-errorBorder, var(--lf-error));
+}
+
+.repo {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 30%;
+  padding-right: 6px;
+  border-right: 1px solid var(--lf-hairline);
+  color: var(--lf-fg-muted);
+  font-family: var(--lf-font);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.prompt {
+  flex: 0 0 auto;
+  color: var(--lf-syn-program);
+}
+
+.input {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 100%;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--lf-input-fg);
+  font: inherit;
+}
+
+/* The field shows where focus is. */
+.input:focus-visible {
+  outline: none;
+}
+
+.input::placeholder {
+  color: var(--lf-input-placeholder);
+  font-family: var(--lf-font);
+}
+
+.input:read-only {
+  color: var(--lf-fg-muted);
+}
+
+.run {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 26px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--lf-radius-sm);
+  background: var(--lf-primary-bg);
+  color: var(--lf-primary-fg);
+  font-size: var(--lf-text-sm);
+  font-weight: 600;
+  white-space: nowrap;
+  box-shadow: inset 0 0 0 1px var(--lf-button-border);
+}
+
+.run:hover:not(:disabled) {
+  background: var(--lf-primary-hover);
+}
+
+.run:disabled {
+  background: var(--lf-disabled-bg);
+  color: var(--lf-disabled-fg);
+  box-shadow: inset 0 0 0 1px var(--lf-hairline);
+  cursor: not-allowed;
+}
+
+.run:focus-visible {
+  outline: 1px solid var(--lf-focus);
+  outline-offset: 1px;
+}
+
+.refusal {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin: 0;
+  font-size: var(--lf-text-sm);
+  line-height: 16px;
+  user-select: text;
+}
+
+/* The icon says it is an error; the words stay as readable as any. */
+.refusal > :first-child {
+  flex: 0 0 auto;
+  color: var(--lf-error);
+}
+
+/* A narrow panel keeps the room for the command: the button is its icon. */
+:global(html[data-lt440]) .run {
+  padding: 0 7px;
+  font-size: 0;
+  gap: 0;
+}
+
+:global(html[data-lt440]) .run > :first-child {
+  font-size: 16px;
+}

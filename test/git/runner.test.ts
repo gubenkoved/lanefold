@@ -128,6 +128,51 @@ describe('GitRunner (real git)', () => {
     expect((error as GitError).kind).toBe('cancelled');
   });
 
+  it('is done once a cancelled git exits, whatever it started lives on, and says so when it never started', async () => {
+    const ended: GitCommandEnd[] = [];
+    repo = await TestRepo.create({ runnerOptions: { listener: { onCommandEnd: (e) => ended.push(e) } } });
+    const controller = new AbortController();
+    const started = Date.now();
+    const pending = repo.runner.run({
+      cwd: repo.path,
+      args: ['-c', 'alias.slow=!sleep 20', 'slow'],
+      signal: controller.signal,
+      label: 'Slow',
+    });
+    // Long enough for git to have started the program, which holds git's output open.
+    setTimeout(() => controller.abort(), 1500);
+    expect(((await pending.catch((e: unknown) => e)) as GitError).kind).toBe('cancelled');
+    expect(Date.now() - started).toBeLessThan(10_000);
+    expect(ended.find((event) => event.label === 'Slow')).toMatchObject({ cancelled: true, failed: false });
+
+    // Cancelled before it started: the listener, told that it started, is told that it ended.
+    const never = await repo.runner
+      .run({ cwd: repo.path, args: ['status'], signal: controller.signal, label: 'Never' })
+      .catch((e: unknown) => e);
+    expect((never as GitError).kind).toBe('cancelled');
+    expect(ended.find((event) => event.label === 'Never')).toMatchObject({ cancelled: true, exitCode: null });
+  });
+
+  it('keeps a typed command’s output from the start, and its last lines as for any command', async () => {
+    const ended: GitCommandEnd[] = [];
+    repo = await TestRepo.create({ runnerOptions: { listener: { onCommandEnd: (e) => ended.push(e) } } });
+    await repo.commits('first', 'second');
+    await repo.runner.stream(
+      { cwd: repo.path, args: ['log', '--format=%s'], typed: true, label: 'Typed' },
+      () => undefined,
+    );
+    expect(ended.find((event) => event.typed)).toMatchObject({
+      stdout: 'second\nfirst\n',
+      stdoutCut: false,
+      stdoutTail: 'second\nfirst\n',
+    });
+    // Any other command is not said to be typed, and keeps no output of its own.
+    await repo.runner.run({ cwd: repo.path, args: ['log', '--format=%s'], label: 'Read' });
+    const read = ended.find((event) => event.label === 'Read')!;
+    expect(read.typed).toBeUndefined();
+    expect(read.stdout).toBeUndefined();
+  });
+
   it('never lets the caller environment redirect git', async () => {
     repo = await TestRepo.create();
     await repo.commit('first');

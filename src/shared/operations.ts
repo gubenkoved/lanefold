@@ -357,6 +357,13 @@ export type Operation =
   | { readonly kind: 'pushTag'; readonly name?: string; readonly remote?: string }
   /** Delete a tag from a remote (the local tag stays). */
   | { readonly kind: 'deleteRemoteTag'; readonly name: string; readonly remote?: string }
+  /**
+   * A git command typed in the Git Console: `args` is what follows `git`, split as a shell would
+   * split it (there is no shell). It runs as it is, whatever it does. The branches, tags and
+   * files it changes in this repository are journaled like any operation's; what it changes
+   * elsewhere (a remote, another folder, git's settings) is not Undo's to take back.
+   */
+  | { readonly kind: 'runGit'; readonly args: readonly string[] }
   /** Continue, skip or abort the operation in progress (merge, rebase, cherry-pick, revert). */
   | {
       readonly kind: 'continue';
@@ -606,6 +613,11 @@ export interface JournalEntry {
   readonly stash?: StashChange;
   /** The index and working tree as the operation left them: Undo restores the snapshot only if they still are. */
   readonly afterFiles?: WorkState;
+  /**
+   * HEAD moved under an index and working tree that stayed as they were (a typed command that
+   * committed what was staged, say): Undo and Redo move it without touching them.
+   */
+  readonly keepFiles?: boolean;
   /**
    * The settings of branches it deleted (`branch.<name>.<key>`: their upstream, mostly), which git
    * deletes with them: Undo puts them back with the branches.

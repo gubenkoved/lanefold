@@ -194,6 +194,19 @@ export async function readWorkState(repo: Repository): Promise<WorkState> {
   return { index: createHash('sha256').update(stdout).digest('hex'), worktree };
 }
 
+/**
+ * The fingerprints of the index and working tree a snapshot was just taken of (see
+ * {@link takeSnapshot}): its tree is the working tree's, so the files are not read again.
+ */
+export async function workStateOf(repo: Repository, snapshot: string): Promise<WorkState> {
+  const read = { readOnly: true, background: true } as const;
+  const [{ stdout }, tree] = await Promise.all([
+    repo.git(['ls-files', '--stage', '-z'], { ...read, label: 'Read the index' }),
+    repo.git(['rev-parse', `${snapshot}^{tree}`], { ...read, label: 'Safety snapshot' }),
+  ]);
+  return { index: createHash('sha256').update(stdout).digest('hex'), worktree: tree.stdout.trim() };
+}
+
 export function sameWorkState(a: WorkState | undefined, b: WorkState | undefined): boolean {
   return !!a && !!b && a.index === b.index && a.worktree === b.worktree;
 }

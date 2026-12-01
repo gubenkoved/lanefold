@@ -486,6 +486,19 @@ for (const theme of THEMES) {
       await page.getByRole('tab', { name: /Console/ }).click();
       await page.getByRole('button', { name: /All commands/ }).click();
       await audit(page, 'console');
+      // Its input line: a line that needs a shell is refused there, a command's output opens.
+      const command = page.getByRole('textbox', { name: 'Git command to run' });
+      await command.fill('log --oneline -3 | head');
+      await command.press('Enter');
+      await expect(page.getByRole('alert')).toContainText('There is no shell here');
+      await audit(page, 'console, a typed line refused');
+      await command.fill('log --oneline -3');
+      await command.press('Enter');
+      await expect(command).toHaveValue('', { timeout: 30_000 });
+      await expect(
+        page.getByRole('log').getByRole('button', { name: 'git log --oneline -3', expanded: true }),
+      ).toBeVisible();
+      await audit(page, 'console, a typed command and its output');
       await page.getByRole('button', { name: 'New view' }).click();
       await page.getByRole('menuitem', { name: /Compare/ }).click();
       await audit(page, 'compare picker');

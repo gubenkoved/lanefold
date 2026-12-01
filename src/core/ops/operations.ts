@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { isReadOnlyGitCommand } from '../../shared/commandLine';
 import { isObjectId } from '../../shared/oid';
 import type {
   JournalEntry,
@@ -60,6 +61,7 @@ import { planOperation, type PlanRecord } from './planner';
 import { isControl } from './planner';
 import { isRemoteOperation, remoteResult } from './plans/remotes';
 import { submoduleFailure, submoduleMessage } from './plans/submodules';
+import { NO_EDITOR_ENV, typedTitle } from './plans/typed';
 import { moveRefs, restageAfterAutostash, stagedEntries } from './refMoves';
 import { diffRefStates, headMoved, readRefState, shortRef } from './refState';
 import { replayTarget, rewrittenBranch } from './rewrote';
@@ -93,6 +95,7 @@ import {
   snapshotExists,
   stagedSince,
   takeSnapshot,
+  workStateOf,
 } from './snapshot';
 import {
   deletedAlready,
@@ -108,6 +111,14 @@ import {
   mergeStopsBeforeCommitting,
   stagedConflictsMessage,
 } from './uncommitted';
+import {
+  readStashes,
+  sameStop,
+  stashChangeBetween,
+  typedEntry,
+  typedStepResult,
+  type StashList,
+} from './typedEffect';
 import { pastTense } from './verbs';
 
 const PLAN_TTL_MS = 15 * 60_000;
@@ -116,6 +127,9 @@ const PLAN_TTL_MS = 15 * 60_000;
 const PROGRESS_MS = 1000;
 
 const LOCK_WAIT_MS = 2000;
+
+/** What the console calls a command the person typed (Lanefold's own are named for what they do). */
+const TYPED_LABEL = 'Typed';
 
 export interface RepoOperationsOptions {
   readonly store?: JournalStore;
@@ -338,6 +352,43 @@ export class RepoOperations {
     );
   }
 
+  /**
+   * Runs a git command typed in the Git Console (`args`: what follows `git`) as an operation:
+   * the lock wait, a snapshot first, the refs read before and after, and a journal entry when it
+   * changed something. Refused while another operation runs; `signal` stops the command.
+   *
+   * A command that can only read (see {@link isReadOnlyGitCommand}) is not an operation: there
+   * is nothing to save first, to compare or to undo. It runs at once, also while an operation
+   * runs or git is stopped in one, and takes no lock an operation could find in its way.
+   */
+  runTyped(args: readonly string[], signal?: AbortSignal): Promise<OperationResult> {
+    const title = typedTitle(args);
+    if (isReadOnlyGitCommand(args))
+      return this.repo
+        .gitStream(args, () => undefined, {
+          env: { ...NO_EDITOR_ENV, GIT_OPTIONAL_LOCKS: '0' },
+          label: TYPED_LABEL,
+          typed: true,
+          signal,
+        })
+        .then(
+          () => typedStepResult(title, undefined),
+          (failure: unknown) => typedStepResult(title, failure),
+        );
+    if (this.running)
+      return Promise.resolve(
+        this.refused(
+          title,
+          `Lanefold is in the middle of something (${this.running}). Run the command again once that is done.`,
+          'busy',
+        ),
+      );
+    // Planned once it is this command's turn, so the plan is of the repository as it runs in.
+    return this.enqueue(() =>
+      this.busy(title, async () => this.run((await this.plan({ kind: 'runGit', args })).id, signal)),
+    );
+  }
+
   /** Undoes the last journaled operation; with `entryId`, only if it is still that one. */
   undo(entryId?: string): Promise<OperationResult> {
     return this.enqueue(() => this.busy('Undo', () => this.travel('undo', entryId)));
@@ -380,7 +431,7 @@ export class RepoOperations {
     return true;
   }
 
-  private async run(planId: string): Promise<OperationResult> {
+  private async run(planId: string, signal?: AbortSignal): Promise<OperationResult> {
     const record = this.plans.get(planId);
     if (!record) return this.refused('Operation', 'This plan expired. Review the operation again.', 'stale');
     this.plans.delete(planId);
@@ -426,8 +477,11 @@ export class RepoOperations {
         );
       }
     }
-    // A commit while splitting is a step of the stopped history edit, like Continue.
-    const control = isControl(plan.operation) || !!record.duringStop;
+    /** A command the person typed in the console: nothing is known of it but what it does. */
+    const typed = plan.operation.kind === 'runGit';
+    // A commit while splitting is a step of the stopped history edit, like Continue; so is a
+    // command typed while git is stopped, whatever it does there.
+    const control = isControl(plan.operation) || !!record.duringStop || (typed && !!opState.kind);
     // A stopped operation that finished or was aborted outside Lanefold.
     if (!control && this.pending) await this.settlePending();
     // Continue/abort/skip finish the stopped operation only if it is the one in progress.
@@ -437,12 +491,21 @@ export class RepoOperations {
     let snapshot: string | undefined;
     let filesBefore: WorkState | undefined;
     let stashBefore: string | undefined;
+    /** For a typed command: the stash list, to tell afterwards what it did to it. */
+    let stashesBefore: StashList | undefined;
+    /** A typed command in an operation Lanefold started: whether there is work since it stopped. */
+    let workAtStop = false;
     /** Changes git is about to discard (abort, skip), saved on the stash list first. */
     let savedWork = false;
     try {
       if (record.snapshot)
         snapshot = await takeSnapshot(this.repo, plan.title, this.journalId, record.snapshotIgnored);
-      if (record.exactUndo) filesBefore = await readWorkState(this.repo);
+      // The snapshot of a typed command is of the files as they are: they are not read twice.
+      if (typed && snapshot) filesBefore = await workStateOf(this.repo, snapshot);
+      else if (record.exactUndo) filesBefore = await readWorkState(this.repo);
+      if (typed) stashesBefore = await readStashes(this.repo);
+      if (typed && control && this.pending)
+        workAtStop = await workSinceStop(this.repo, opState, this.stop).catch(() => false);
       if (record.stash?.creates || record.carries) stashBefore = await stashTop(this.repo);
       if (record.protectWork && (await workSinceStop(this.repo, opState, this.stop))) {
         const work = await takeSnapshot(this.repo, plan.title);
@@ -475,7 +538,9 @@ export class RepoOperations {
       ? await readSyncRefs(this.repo).catch(() => undefined)
       : undefined;
 
-    const env = { ...record.env, GIT_REFLOG_ACTION: `lanefold: ${plan.title}` };
+    // A typed command writes git's own words into the reflog, as it would from a terminal
+    // (`git checkout -` reads them to find the branch before).
+    const env = typed ? { ...record.env } : { ...record.env, GIT_REFLOG_ACTION: `lanefold: ${plan.title}` };
     // Git's --autostash brings uncommitted changes back unstaged: what was staged is noted, to
     // be staged again once the operation is through.
     const autostash = (
@@ -507,6 +572,18 @@ export class RepoOperations {
             if (record.bisectRun?.index === index) {
               await this.decide(record.bisectRun.command, args, env, plan.title);
               return Buffer.alloc(0);
+            }
+            if (typed) {
+              // Its output is for the console, which keeps what it shows: there may be any
+              // amount of it. It can be stopped from there too.
+              const result = await this.repo.gitStream(args, () => undefined, {
+                env,
+                label: TYPED_LABEL,
+                typed: true,
+                signal,
+              });
+              printed.push(result.stderr);
+              return undefined;
             }
             const result = await this.repo.gitBuffer(args, { env, label: plan.title, stdin });
             printed.push(result.stderr);
@@ -597,7 +674,11 @@ export class RepoOperations {
       await restageAfterAutostash(this.repo, stagedBefore, before.head, after.head, plan.title).catch(
         () => undefined,
       );
-    if (stateAfter.kind === 'bisect' && NOT_JOURNALED.has(plan.operation.kind) && !failure) {
+    // A typed command that started a bisect, or took it a step further, is one of its steps too.
+    const bisectStep =
+      NOT_JOURNALED.has(plan.operation.kind) ||
+      (typed && (opState.kind !== 'bisect' || !sameState(before, after)));
+    if (stateAfter.kind === 'bisect' && bisectStep && !failure) {
       // Bisecting goes on until it is stopped: not an operation that stopped half-way.
       const bisect = stateAfter.bisect;
       return {
@@ -627,6 +708,14 @@ export class RepoOperations {
       // abort or skip that failed tells its own reason in its result).
       const ranStep = !control || plan.operation.kind === 'continue';
       const previous = this.stop;
+      // A command typed while git was stopped, which is stopped there still.
+      const typedStep =
+        typed &&
+        control &&
+        sameStop(opState, stateAfter, {
+          before: await operationOrigin(this.repo, opState).catch(() => undefined),
+          after: origin,
+        });
       const reason = stateAfter.failedStep
         ? ranStep && failure !== undefined
           ? failureText(failure)
@@ -634,11 +723,15 @@ export class RepoOperations {
             ? previous.reason
             : undefined
         : undefined;
-      this.stop = {
-        origin,
-        files: await readWorkState(this.repo).catch(() => ({ index: '', worktree: '' })),
-        ...(reason ? { reason } : {}),
-      };
+      // What a typed command changed at a stop is work done since git stopped (an abort saves
+      // it first): the record of that stop stays as it is, and so does having none (a stop
+      // Lanefold did not see, where anything uncommitted counts as work).
+      if (!typedStep)
+        this.stop = {
+          origin,
+          files: await readWorkState(this.repo).catch(() => ({ index: '', worktree: '' })),
+          ...(reason ? { reason } : {}),
+        };
       if (!control)
         this.setPending({
           title: plan.title,
@@ -656,6 +749,8 @@ export class RepoOperations {
       // operation the user started.
       else if (this.pending && this.pending.origin !== origin) this.setPending({ ...this.pending, origin });
       else this.persist();
+      // It ran, and git is where it was: the console shows what it printed.
+      if (typedStep) return typedStepResult(plan.title, failure);
       // A part committed while splitting (the history edit goes on), or a split step git refused:
       // git's own words tell what happened, or that a hook refused it and what the hook printed.
       if (record.duringStop || (record.split && failure && stateAfter.conflicts.length === 0))
@@ -723,7 +818,9 @@ export class RepoOperations {
         ? await this.bringBack(this.pending.carried, env, plan.title)
         : undefined;
 
-    const stash = await this.stashChange(record.stash, stashBefore);
+    const stash = typed
+      ? stashChangeBetween(stashesBefore, await readStashes(this.repo))
+      : await this.stashChange(record.stash, stashBefore);
     const filesAfter = record.exactUndo ? await readWorkState(this.repo) : undefined;
     const pathsAfter =
       record.restorePaths && snapshot ? await fingerprintPaths(this.repo, record.restorePaths) : undefined;
@@ -739,12 +836,29 @@ export class RepoOperations {
         if (pending.carried && pending.snapshot)
           entry = { ...entry, afterFiles: await readWorkState(this.repo) };
         if (pending.rewrite) rewritten = await this.mapRewritten(pending.rewrite);
+      } else if (typed && workAtStop && snapshot && !sameWorkState(filesBefore, filesAfter)) {
+        // A typed command that ended the operation where it began (an abort by another name):
+        // what was changed since git stopped is gone from the files, and kept as a stash.
+        await saveSnapshotAsStash(this.repo, snapshot, `Lanefold: changes saved before ${quote(plan.title)}`)
+          .then(() => (savedWork = true))
+          .catch(() => undefined);
       }
     } else if (control && opState.kind === 'rebase') {
       // A rebase started outside Lanefold: undoing just its last step would leave a detached
       // mid-rebase HEAD, so it is not journaled.
     } else if (control && opState.kind === 'bisect') {
       // Stopping a bisect returns HEAD to where it was: nothing to undo.
+    } else if (typed) {
+      // Whatever it was for: what it changed here is what Undo takes back.
+      entry = await typedEntry(this.repo, {
+        title: plan.title,
+        before,
+        after,
+        snapshot,
+        filesBefore,
+        filesAfter,
+        stash,
+      });
     } else if (
       (!sameState(before, after) ||
         stash !== undefined ||
@@ -1150,7 +1264,11 @@ export class RepoOperations {
     const branch = pending.before.branch;
     const ref = branch ? `refs/heads/${branch}` : undefined;
     if (
-      (pending.kind === 'rewrite' || pending.kind === 'rebase' || pending.kind === 'pull') &&
+      (pending.kind === 'rewrite' ||
+        pending.kind === 'rebase' ||
+        pending.kind === 'pull' ||
+        // A typed command that stopped in a rebase, like those.
+        pending.kind === 'runGit') &&
       ref &&
       after.branch === branch &&
       !sameState(pending.before, after)
@@ -1330,7 +1448,9 @@ export class RepoOperations {
         'lockFile',
       );
 
-    const renamed = entry.kind === 'renameBranch' ? renamedBranches(from, to) : undefined;
+    // (A typed command that did nothing but rename a branch is undone like Lanefold's own.)
+    const renamed =
+      entry.kind === 'renameBranch' || entry.kind === 'runGit' ? renamedBranches(from, to) : undefined;
     let moved = false;
     /** What git printed switching: files it could not replace, say. */
     let printed = '';
@@ -1345,7 +1465,7 @@ export class RepoOperations {
           current,
           to,
           `lanefold: ${title}`,
-          entry.kind === 'commit' || entry.kind === 'amendInto',
+          entry.kind === 'commit' || entry.kind === 'amendInto' || !!entry.keepFiles,
         );
       moved = true;
       // Branches it deleted come back with their settings (their upstream); Redo deletes those

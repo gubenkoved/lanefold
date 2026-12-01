@@ -59,6 +59,7 @@ import {
 import { planAmendInto, planRewrite } from './plans/rewrite';
 import { planStartSplit } from './plans/split';
 import { planStashBranch, planStashStore } from './plans/stashes';
+import { planRunGit } from './plans/typed';
 import {
   planAddSubmodule,
   planDeinitSubmodules,
@@ -317,7 +318,9 @@ export async function planOperation(ctx: PlanContext, operation: Operation): Pro
   // Settings, not history: fine whatever git is in the middle of (a merge cannot be concluded
   // before git knows who you are).
   const settings = operation.kind === 'setIdentity';
-  if (!control && !bisectStep && !settings && !splitPart && ctx.opState.kind) {
+  // A command typed in the console runs whatever git is in the middle of: it may be the way on.
+  const typed = operation.kind === 'runGit';
+  if (!control && !bisectStep && !settings && !splitPart && !typed && ctx.opState.kind) {
     b.block(
       ctx.opState.kind === 'bisect'
         ? 'A bisect is in progress. Finish or stop it first.'
@@ -480,6 +483,9 @@ export async function planOperation(ctx: PlanContext, operation: Operation): Pro
     case 'setRemoteUrl':
       title = await planSetRemoteUrl(ctx, operation, b);
       break;
+    case 'runGit':
+      title = planRunGit(operation, b);
+      break;
     case 'continue':
     case 'skip':
     case 'abort':
@@ -533,7 +539,11 @@ export async function planOperation(ctx: PlanContext, operation: Operation): Pro
     expected: ctx.state,
     snapshot: b.snapshot,
     requiresOpState:
-      control || settings || splitPart ? (ctx.opState.kind ?? 'none') : bisectStep ? 'bisect' : 'none',
+      control || settings || splitPart || typed
+        ? (ctx.opState.kind ?? 'none')
+        : bisectStep
+          ? 'bisect'
+          : 'none',
     rewrite: b.rewrite,
     restorePaths: b.restorePaths,
     exactUndo: b.exactUndo || undefined,

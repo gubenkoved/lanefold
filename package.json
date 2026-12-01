@@ -116,6 +116,12 @@
         "icon": "$(terminal)"
       },
       {
+        "command": "lanefold.runGitCommand",
+        "title": "Run Git Command…",
+        "category": "Lanefold",
+        "icon": "$(terminal)"
+      },
+      {
         "command": "lanefold.showStatistics",
         "title": "Show Statistics",
         "category": "Lanefold",

@@ -94,6 +94,11 @@ export interface ConsoleEntry {
   readonly exitCode?: number | null;
   readonly stderr?: string;
   readonly stdoutTail?: string;
+  /** Typed in the console by the person, rather than run by Lanefold for something it does. */
+  readonly typed?: boolean;
+  /** A typed command's output from its start, up to a cap (`stdoutCut`: there was more). */
+  readonly stdout?: string;
+  readonly stdoutCut?: boolean;
 }
 
 export type RefKind = 'branch' | 'remote' | 'tag';

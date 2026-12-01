@@ -7,7 +7,9 @@ import { Icon } from '../components/Icon';
 import { IconButton } from '../components/IconButton';
 import { segmentedClass } from '../components/Segmented';
 import { toast } from '../components/Toast';
+import { cancelTyped } from '../state/operations';
 import { useApp } from '../state/store';
+import { ConsoleInput } from './ConsoleInput';
 import { consoleRows } from './consoleRows';
 import styles from './ConsoleView.module.css';
 
@@ -65,6 +67,7 @@ const ConsoleRow = memo(function ConsoleRow({ runs, expanded, onToggle }: Consol
     <>
       <div
         className={styles.row}
+        data-entry={first.id}
         data-expanded={expanded}
         data-read-only={entry.readOnly}
         data-background={entry.background ?? false}
@@ -136,7 +139,28 @@ const ConsoleRow = memo(function ConsoleRow({ runs, expanded, onToggle }: Consol
             </pre>
           ) : null}
           {entry.stdoutTail ? <pre className={styles.output}>{entry.stdoutTail.trimEnd()}</pre> : null}
+          {/* A typed command's output is what was asked for: from its start, and more of it in view. */}
+          {entry.stdout ? (
+            <pre className={[styles.output, styles.typedOutput].join(' ')} tabIndex={0}>
+              {entry.stdout.trimEnd()}
+            </pre>
+          ) : null}
+          {entry.stdoutCut ? (
+            <p className={styles.cut}>
+              There was more: the console keeps the first {Math.round(entry.stdout!.length / 1024)} KB of a
+              command’s output.
+            </p>
+          ) : null}
+          {entry.typed && entry.state === 'ok' && !entry.stdout && !entry.stderr ? (
+            <p className={styles.cut}>It printed nothing.</p>
+          ) : null}
           <div className={styles.actions}>
+            {entry.typed && entry.state === 'running' ? (
+              <button type="button" className={styles.textButton} onClick={() => cancelTyped(entry.cwd)}>
+                <Icon name="debug-stop" />
+                Cancel
+              </button>
+            ) : null}
             <button
               type="button"
               className={styles.textButton}
@@ -168,6 +192,20 @@ export function ConsoleView() {
   const [expanded, setExpanded] = useState<number | undefined>();
   const [atBottom, setAtBottom] = useState(true);
   const listRef = useRef<HTMLDivElement>(null);
+  // A command typed here opens its entry as it starts: its output is what was asked for.
+  const typedId = entries.findLast((entry) => entry.typed)?.id;
+  /** A command was sent off from the input: the newest typed entry there was then (if any). */
+  const [sent, setSent] = useState<{ readonly after: number | undefined }>();
+  /** That command's entry while it runs: it is to be in view from its first line once it ends. */
+  const [pinned, setPinned] = useState<number>();
+  if (sent && typedId !== undefined && typedId !== sent.after) {
+    setSent(undefined);
+    setExpanded(typedId);
+    setPinned(typedId);
+    setAtBottom(true);
+  }
+  const pinnedDone =
+    pinned !== undefined && entries.find((entry) => entry.id === pinned)?.state !== 'running';
 
   const changes = useMemo(() => entries.filter((entry) => !entry.readOnly), [entries]);
   const visible = useMemo(() => {
@@ -188,6 +226,23 @@ export function ConsoleView() {
     const list = listRef.current;
     if (list && atBottom) list.scrollTop = list.scrollHeight;
   }, [visible, atBottom]);
+
+  // A typed command that printed more than fits: once its output is in, its row goes to the top
+  // of the list, the output starting right under it, and what runs after no longer moves it.
+  useEffect(() => {
+    if (pinned === undefined || !pinnedDone) return;
+    const frame = requestAnimationFrame(() => {
+      const list = listRef.current;
+      const row = list?.querySelector<HTMLElement>(`[data-entry="${pinned}"]`);
+      const above = list && row ? list.getBoundingClientRect().top - row.getBoundingClientRect().top : 0;
+      if (list && above > 0) {
+        list.scrollTop -= above;
+        setAtBottom(false);
+      }
+      setPinned(undefined);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [pinned, pinnedDone]);
 
   useEffect(() => {
     const list = listRef.current;
@@ -270,6 +325,16 @@ export function ConsoleView() {
           </button>
         ) : null}
       </div>
+      <ConsoleInput
+        onRun={() => {
+          // Its entry must show, whatever the list was filtered down to.
+          setQuery('');
+          setAtBottom(true);
+          setSent({ after: typedId });
+        }}
+        // Refused before it started, it has no entry to open.
+        onSettled={() => setSent(undefined)}
+      />
     </div>
   );
 }

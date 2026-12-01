@@ -36,6 +36,25 @@ describe('ConsoleLog', () => {
     expect(log.history()[0]).toMatchObject({ state: 'ok', exitCode: 1 });
   });
 
+  it('keeps the output of a command the person typed, and says that it was typed', () => {
+    const log = new ConsoleLog();
+    const typed = { ...command(false, ['log', '-3']), label: 'Typed', typed: true };
+    log.onCommandStart(typed);
+    expect(log.history()[0]).toMatchObject({ typed: true, state: 'running' });
+    log.onCommandEnd({ ...finish(typed), stdoutTail: 'c\n', stdout: 'a\nb\nc\n', stdoutCut: true });
+    const [entry] = log.history();
+    expect(entry).toMatchObject({ typed: true, state: 'ok', stdout: 'a\nb\nc\n', stdoutCut: true });
+    // Its whole output stands in for the last lines kept of Lanefold's own commands.
+    expect(entry!.stdoutTail).toBeUndefined();
+
+    const own = command(false, ['commit']);
+    log.onCommandStart(own);
+    log.onCommandEnd({ ...finish(own), stdoutTail: 'done\n' });
+    expect(log.history()[1]).toMatchObject({ stdoutTail: 'done\n' });
+    expect(log.history()[1]!.typed).toBeUndefined();
+    expect(log.history()[1]!.stdout).toBeUndefined();
+  });
+
   it('evicts finished read-only queries before state-changing commands', () => {
     const log = new ConsoleLog(3);
     const mutation = command(false, ['rebase']);

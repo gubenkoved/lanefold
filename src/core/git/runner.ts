@@ -1,6 +1,7 @@
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
 import { join } from 'node:path';
 import { performance } from 'node:perf_hooks';
+import { StringDecoder } from 'node:string_decoder';
 import { redactCredentials } from '../../shared/shell';
 import { featuresFor, type GitBinary, type GitFeatures } from './binary';
 import { GitError } from './errors';
@@ -38,6 +39,8 @@ const SCRUBBED_ENV = [
 
 const MAX_CAPTURED_STDERR = 64 * 1024;
 const MAX_STDOUT_TAIL = 8 * 1024;
+/** How much of a typed command's output the console keeps (of each of its two streams). */
+export const MAX_TYPED_OUTPUT = 256 * 1024;
 
 export interface GitRunOptions {
   readonly cwd: string;
@@ -65,6 +68,11 @@ export interface GitRunOptions {
    * stops those too, not git alone (they would go on behind its back).
    */
   readonly withChildren?: boolean;
+  /**
+   * A command the person typed in the Git Console: reported as theirs, with its output kept from
+   * the start (up to {@link MAX_TYPED_OUTPUT}) rather than its last lines only.
+   */
+  readonly typed?: boolean;
 }
 
 export interface GitResult<T = string> {
@@ -82,6 +90,8 @@ export interface GitCommandStart {
   readonly readOnly: boolean;
   readonly background: boolean;
   readonly startedAt: number;
+  /** Typed in the Git Console by the person. */
+  readonly typed?: boolean;
 }
 
 export interface GitCommandEnd extends GitCommandStart {
@@ -93,6 +103,9 @@ export interface GitCommandEnd extends GitCommandStart {
   readonly cancelled: boolean;
   /** It exited with a code its caller does not expect (`symbolic-ref` on a detached HEAD does not). */
   readonly failed: boolean;
+  /** A typed command's output from its start, up to a cap (`stdoutCut`: there was more). */
+  readonly stdout?: string;
+  readonly stdoutCut?: boolean;
 }
 
 export interface GitCommandListener {
@@ -250,12 +263,23 @@ export class GitRunner {
       readOnly: opts.readOnly ?? false,
       background: opts.background ?? false,
       startedAt: Date.now(),
+      ...(opts.typed ? { typed: true } : {}),
     };
     listener?.onCommandStart?.(start);
     const t0 = performance.now();
 
     return new Promise((resolve, reject) => {
       if (opts.signal?.aborted) {
+        // Cancelled before it started: the listener was told it started, so it is told it ended.
+        listener?.onCommandEnd?.({
+          ...start,
+          durationMs: 0,
+          exitCode: null,
+          stderr: '',
+          stdoutTail: '',
+          cancelled: true,
+          failed: false,
+        });
         reject(new GitError(start.args, null, 'Cancelled', '', { kind: 'cancelled', files: [] }));
         return;
       }
@@ -273,6 +297,10 @@ export class GitRunner {
       let stderr = '';
       let stdoutTail = '';
       const keepTail = !opts.readOnly;
+      // A typed command's output is what the person asked for: kept from the start, whole
+      // characters only (a chunk can end in the middle of one).
+      const typed = opts.typed ? { stdout: '', cut: false, decoder: new StringDecoder('utf8') } : undefined;
+      const maxStderr = typed ? MAX_TYPED_OUTPUT : MAX_CAPTURED_STDERR;
       let cancelled = false;
       let settled = false;
       let unstoppable: ReturnType<typeof setTimeout> | undefined;
@@ -294,10 +322,17 @@ export class GitRunner {
           stdoutTail += chunk.toString('utf8');
           if (stdoutTail.length > MAX_STDOUT_TAIL) stdoutTail = stdoutTail.slice(-MAX_STDOUT_TAIL);
         }
+        if (typed && !typed.cut) {
+          typed.stdout += typed.decoder.write(chunk);
+          if (typed.stdout.length > MAX_TYPED_OUTPUT) {
+            typed.stdout = typed.stdout.slice(0, MAX_TYPED_OUTPUT);
+            typed.cut = true;
+          }
+        }
         onStdout(chunk);
       });
       child.stderr.on('data', (chunk: Buffer) => {
-        if (stderr.length < MAX_CAPTURED_STDERR) stderr += chunk.toString('utf8');
+        if (stderr.length < maxStderr) stderr += chunk.toString('utf8');
       });
       // A process that exits before reading stdin raises EPIPE; the exit code tells the real story.
       child.stdin.on('error', () => undefined);
@@ -311,7 +346,16 @@ export class GitRunner {
         stderr = redactCredentials(stderr);
         stdoutTail = redactCredentials(stdoutTail);
         const failed = !cancelled && (exitCode === null || !(opts.okExitCodes ?? [0]).includes(exitCode));
-        listener?.onCommandEnd?.({ ...start, durationMs, exitCode, stderr, stdoutTail, cancelled, failed });
+        listener?.onCommandEnd?.({
+          ...start,
+          durationMs,
+          exitCode,
+          stderr,
+          stdoutTail,
+          cancelled,
+          failed,
+          ...(typed ? { stdout: redactCredentials(typed.stdout), stdoutCut: typed.cut } : {}),
+        });
         if (spawnError) {
           reject(new GitError(start.args, null, spawnError.message, '', { kind: 'spawnFailed', files: [] }));
         } else if (cancelled) {
@@ -326,11 +370,15 @@ export class GitRunner {
       child.on('error', (error) => finish(null, error));
       child.on('close', (code) => finish(code));
       // Stopped: it is over once git is gone. A process git started may outlive it and keep its
-      // output open (a remote helper waiting for the network): nothing it prints is used. Where
-      // the programs git started are stopped with it, it is over once they are gone too (the
-      // output closes then): one that ignores the request is still to be killed.
+      // output open (a remote helper waiting for the network, an alias running a program):
+      // nothing it prints is used, and nobody waits for it. Where the programs git started are
+      // stopped with it, it is over once they are gone too (the output closes then): one that
+      // ignores the request is still to be killed.
       child.on('exit', (code) => {
-        if (cancelled && !opts.withChildren) finish(code);
+        if (!cancelled || opts.withChildren) return;
+        finish(code);
+        child.stdout.destroy();
+        child.stderr.destroy();
       });
 
       if (opts.stdin !== undefined) child.stdin.end(opts.stdin);
