@@ -104,6 +104,11 @@ shows the git commands it will use, and every change it makes to the repository 
   (`branch.<name>.rebase`, then `pull.rebase`). Its review names the setting and lets you choose
   otherwise. With none set, it moves a branch with no commits of its own forward, and reviews a
   rebase first for one that has some.
+- Pull another remote branch into the current one from that branch's menu: fetched first, then
+  merged or rebased, after a review that predicts the conflicts.
+- Push a branch to another branch of a remote: one the push creates, or one that is there, which
+  the review tells apart. The branch keeps its upstream unless you ask otherwise. Push only the
+  commits up to one of them from that commit's menu; the newer ones stay local.
 - Delete branches locally, from their remote, or both at once; rename a branch here and on its
   remote; set, change or stop the upstream a branch tracks; fast-forward a branch without checking
   it out; push a branch to any remote; fetch and prune the remote branches deleted on the remote.

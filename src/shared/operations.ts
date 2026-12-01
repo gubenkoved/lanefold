@@ -228,7 +228,12 @@ export type Operation =
    * (`pull.ff`, `branch.<name>.rebase`, `pull.rebase`); with none of them set, forward only, or
    * with a rebase that is reviewed first when the branch has commits of its own.
    */
-  | { readonly kind: 'pull'; readonly mode?: PullMode }
+  | {
+      readonly kind: 'pull';
+      readonly mode?: PullMode;
+      /** Another remote branch to bring in instead of the upstream (“origin/feature”). */
+      readonly from?: string;
+    }
   /**
    * Publish a branch (default: the current one) to a remote. `force` replaces what the remote
    * has, but only if it is still what the plan showed (--force-with-lease with that commit).
@@ -241,6 +246,13 @@ export type Operation =
       readonly force?: boolean;
       /** Also push annotated tags that point at the pushed commits (--follow-tags). */
       readonly tags?: boolean;
+      /**
+       * The branch's name on the remote, when it is neither its upstream's nor its own: a branch
+       * created there, or another one moved. The branch's upstream stays, unless `setUpstream`.
+       */
+      readonly to?: string;
+      /** Push the branch's commits up to this one only; the newer ones stay local. */
+      readonly upTo?: string;
     }
   /** Start finding the commit that introduced a bug: `bad` has it, the `good` commits do not. */
   | { readonly kind: 'bisectStart'; readonly bad: string; readonly good: readonly string[] }
@@ -368,6 +380,8 @@ export interface OperationPlan {
   readonly rebase?: RebasePreview;
   /** A pull: how it brings the incoming commits in, and what decided that. */
   readonly pull?: PullPreview;
+  /** A push to another branch: where it goes, to show and change. */
+  readonly push?: PushPreview;
   /** Blocked because the repository has no remote: adding one is the way on. */
   readonly needsRemote?: boolean;
   /** What the button that runs it says (“Delete branch”, “Force push”). */
@@ -421,15 +435,28 @@ export interface RebasePreview extends RebaseSetup {
 
 /** How a pull brings the incoming commits in, for the review to show and change. */
 export interface PullPreview {
-  /** As the operation asks; else as git is set to; else forward only, or a rebase (see `undecided`). */
+  /** As the operation asks; else as git is set to; else forward only, or see `undecided`. */
   readonly mode: PullMode;
   /** The git setting that decided it (“pull.rebase”), where the operation names no mode. */
   readonly setting?: string;
   /**
    * Neither the operation nor git's settings say how, and the branch has commits of its own:
-   * git itself refuses to choose then, so the rebase Lanefold suggests is reviewed first.
+   * git itself refuses to choose then, so what Lanefold suggests is reviewed first (a rebase onto
+   * the branch's upstream; a merge of another branch).
    */
   readonly undecided?: true;
+}
+
+/** Where a push to another branch goes, for the review to show and change. */
+export interface PushPreview {
+  /** The local branch pushed. */
+  readonly branch: string;
+  /** The remote it goes to: as asked, else its upstream's, else origin (or the first one). */
+  readonly remote: string;
+  /** The repository's remotes, to choose another one from. */
+  readonly remotes: readonly string[];
+  /** Branches of the remote, as last fetched, whose names hold what was typed (a few, to offer). */
+  readonly branches: readonly string[];
 }
 
 export interface RewritePreview {

@@ -67,6 +67,10 @@ const FORM_KINDS = new Set<Operation['kind']>([
   'addSubmodule',
 ]);
 
+/** Whether an operation needs input in the sheet first: by its kind, or a push that asks where to. */
+const needsForm = (operation: Operation) =>
+  FORM_KINDS.has(operation.kind) || (operation.kind === 'push' && operation.to !== undefined);
+
 /** Repositories with an operation being planned or run from a button (one at a time). */
 const inFlight = new Set<string>();
 
@@ -305,7 +309,7 @@ export async function runOperation(asked: Operation, options: RunOptions = {}): 
       starting.delete(repoId);
     }
   }
-  const form = FORM_KINDS.has(operation.kind);
+  const form = needsForm(operation);
   if (form || options.review) {
     openSheet(repoId, operation, form);
     sheetDone = options.onDone;

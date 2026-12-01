@@ -151,13 +151,19 @@ async function pushMessage(
   plan: OperationPlan,
   before: SyncRefs,
   after: SyncRefs,
+  stateBefore: RefState,
 ): Promise<string | undefined> {
-  // The plan's push ends with the remote and `branch` or `branch:target`.
+  // The plan's push ends with the remote and `branch`, `branch:target` or (for some of the
+  // branch's commits) `commit:refs/heads/target`.
   const args = plan.commands[0]?.args ?? [];
   const remote = args.at(-2);
   const spec = args.at(-1);
   if (!remote || !spec) return undefined;
-  const [branch = spec, target = branch] = spec.split(':');
+  const operation = plan.operation.kind === 'push' ? plan.operation : undefined;
+  const partly = operation?.upTo !== undefined;
+  const [source = spec, destination = source] = spec.split(':');
+  const branch = partly ? (operation.branch ?? stateBefore.branch ?? source) : source;
+  const target = destination.replace(/^refs\/heads\//, '');
   const where = target === branch ? remote : `${remote}/${target}`;
   const ref = `refs/remotes/${remote}/${target}`;
   const was = before.get(ref);
@@ -165,21 +171,27 @@ async function pushMessage(
   // A remote without fetch settings keeps no remote branch for it: nothing more to tell.
   if (now === undefined) return `Pushed ${branch} to ${where}.`;
   if (now === was)
-    return plan.operation.kind === 'push' && plan.operation.tags
+    return operation?.tags
       ? `${branch} was already on ${where}; git pushed the annotated tags it lacked.`
       : `Everything was already on ${where}.`;
+  // Pushed up to a commit: where to, and how many newer commits stay behind.
+  const tip = partly ? stateBefore.refs[`refs/heads/${branch}`] : undefined;
+  const staying = tip ? await countCommits(repo, [tip], [now]) : 0;
+  const upTo = partly ? `, up to ${short(now)}` : '';
+  const left =
+    staying > 0 ? ` ${plural(staying, 'newer commit')} ${staying === 1 ? 'stays' : 'stay'} local.` : '';
   if (was === undefined) {
     const remoteTips = [...before].filter(([name]) => name.startsWith('refs/remotes/')).map(([, sha]) => sha);
     const commits = await countCommits(repo, [now], remoteTips);
-    return `Published ${branch} to ${where}${commits > 0 ? ` (${plural(commits, 'commit')})` : ''}.`;
+    return `Published ${branch} to ${where}${upTo}${commits > 0 ? ` (${plural(commits, 'commit')})` : ''}.${left}`;
   }
   const [pushed, dropped] = await Promise.all([
     countCommits(repo, [now], [was]),
     countCommits(repo, [was], [now]),
   ]);
   return dropped > 0
-    ? `Replaced ${remote}/${target} with ${branch}: ${plural(pushed, 'commit')} pushed, ${plural(dropped, 'commit')} taken off the remote.`
-    : `Pushed ${branch} to ${where} (${plural(pushed, 'commit')}).`;
+    ? `Replaced ${remote}/${target} with ${branch}${upTo}: ${plural(pushed, 'commit')} pushed, ${plural(dropped, 'commit')} taken off the remote.${left}`
+    : `Pushed ${branch} to ${where}${upTo} (${plural(pushed, 'commit')}).${left}`;
 }
 
 /** What a pull brought into the branch, and how: fast-forward, merge or rebase (read from the result). */
@@ -188,21 +200,32 @@ async function pullMessage(
   stateBefore: RefState,
   stateAfter: RefState,
   after: SyncRefs,
+  /** The remote branch pulled, when it is not the upstream (“origin/feature”). */
+  from?: string,
 ): Promise<string | undefined> {
   const branch = stateBefore.branch;
   if (!branch) return undefined;
   const ref = `refs/heads/${branch}`;
   const was = stateBefore.refs[ref];
   const now = stateAfter.refs[ref];
-  const { stdout } = await repo.git(['for-each-ref', '--format=%(upstream)%00%(upstream:short)', ref], {
-    readOnly: true,
-    background: true,
-    label: 'Upstream',
-  });
-  const [upstreamRef, upstream] = stdout.trim().split('\0');
+  const [upstreamRef, upstream] =
+    from === undefined
+      ? (
+          await repo.git(['for-each-ref', '--format=%(upstream)%00%(upstream:short)', ref], {
+            readOnly: true,
+            background: true,
+            label: 'Upstream',
+          })
+        ).stdout
+          .trim()
+          .split('\0')
+      : [`refs/remotes/${from}`, from];
   const incoming = upstreamRef ? after.get(upstreamRef) : undefined;
   if (!was || !now || !incoming || !upstream) return undefined;
-  if (now === was) return `${branch} is up to date with ${upstream}.`;
+  if (now === was)
+    return from === undefined
+      ? `${branch} is up to date with ${upstream}.`
+      : `${branch} already has everything in ${upstream}.`;
   const brought = await countCommits(repo, [incoming], [was]);
   if (now === incoming) return `Fast-forwarded ${branch} by ${plural(brought, 'commit')} from ${upstream}.`;
   const parents = await repo.git(['rev-list', '--parents', '-n', '1', '--end-of-options', now], {
@@ -302,9 +325,9 @@ export async function syncMessage(
     case 'fetch':
       return fetchMessage(repo, plan, before, await readSyncRefs(repo));
     case 'push':
-      return pushMessage(repo, plan, before, await readSyncRefs(repo));
+      return pushMessage(repo, plan, before, await readSyncRefs(repo), stateBefore);
     case 'pull':
-      return pullMessage(repo, stateBefore, stateAfter, await readSyncRefs(repo));
+      return pullMessage(repo, stateBefore, stateAfter, await readSyncRefs(repo), plan.operation.from);
     case 'pushTag':
     case 'deleteRemoteTag':
       return tagMessage(plan);

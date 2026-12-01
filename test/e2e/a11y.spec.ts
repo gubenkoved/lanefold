@@ -217,23 +217,39 @@ for (const theme of THEMES) {
     });
 
     test('the reviews of pulls and pushes', async ({ page }) => {
-      // git is set to rebase: the review of a pull says which setting chose that.
+      // git is set to merge: the review of a pull says which setting chose that. Two commits of
+      // main are not pushed yet, and there are two remotes to push to.
       const repo = copyDemo({ stash: true });
-      git(repo, 'config', 'pull.rebase', 'true');
+      git(repo, 'config', 'pull.rebase', 'false');
+      git(repo, 'commit', '-q', '--allow-empty', '-m', 'Tune the toggle');
+      git(repo, 'remote', 'add', 'fork', join(repo, '..', 'fork.git'));
       await page.goto(harnessUrl({ repo, theme }));
-      await expect(graphRow(page, 'Add dark mode toggle')).toBeVisible();
-      const review = (operation: object) =>
-        page.request.get(
+      await expect(graphRow(page, 'Tune the toggle')).toBeVisible();
+      const sheet = page.getByRole('dialog');
+      /** Opens the review of an operation, as a command does, in place of the one showing. */
+      const review = async (operation: object, title: string | RegExp) => {
+        await page.keyboard.press('Escape');
+        await expect(sheet).toBeHidden();
+        await page.request.get(
           debugUrl(page, 'command', {
             command: 'runOperation',
             args: JSON.stringify({ repoId: repo, operation, review: true }),
           }),
         );
-      await review({ kind: 'pull' });
-      await expect(page.getByRole('dialog', { name: 'Pull main' })).toContainText(
-        'As git is set to: pull.rebase',
-      );
+        await expect(page.getByRole('dialog', { name: title })).toBeVisible();
+      };
+      await review({ kind: 'pull' }, 'Pull main');
+      await expect(sheet).toContainText('As git is set to: pull.rebase');
       await audit(page, 'pull review, as git is set to');
+      await review({ kind: 'pull', from: 'origin/feature/search' }, 'Pull origin/feature/search into main');
+      await audit(page, 'pull from another branch');
+      await review({ kind: 'push', branch: 'main', to: '' }, 'Push main to another branch');
+      await expect(sheet.getByRole('button', { name: 'origin' })).toBeVisible();
+      await sheet.getByLabel('Branch on origin').fill('release/1.0');
+      await expect(page.getByRole('dialog', { name: 'Push main to origin/release/1.0' })).toBeVisible();
+      await audit(page, 'push to another branch');
+      await review({ kind: 'push', upTo: git(repo, 'rev-parse', 'main~1') }, /^Push main up to/);
+      await audit(page, 'push up to a commit');
     });
 
     test('links to the code host: the hash card, and links in a message', async ({ page }) => {

@@ -163,6 +163,8 @@ function fieldNames(operation: Operation): readonly string[] {
       return ['url'];
     case 'rebase':
       return operation.exec !== undefined ? ['exec'] : [];
+    case 'push':
+      return operation.to !== undefined ? ['to'] : [];
     default:
       return [];
   }
@@ -505,6 +507,66 @@ function RebaseMore({
   );
 }
 
+/**
+ * Where a push to another branch goes: the remote (chosen among the repository's, when it has
+ * several), the branch's name there, and whether the branch tracks it from then on.
+ */
+function PushElsewhere({
+  operation,
+  preview,
+  error,
+}: {
+  operation: Extract<Operation, { kind: 'push' }>;
+  preview: OperationPlan['push'];
+  error: FieldError | undefined;
+}) {
+  const remote = operation.remote ?? preview?.remote;
+  const remotes = preview?.remotes ?? [];
+  return (
+    <>
+      {remotes.length > 1 ? (
+        <div className={styles.field}>
+          <span className={styles.fieldLabel}>Remote</span>
+          <button
+            type="button"
+            className={styles.target}
+            title="Push to another remote"
+            onClick={(event) =>
+              openPicker(event.currentTarget, {
+                title: 'Push to',
+                placeholder: 'A remote',
+                items: remotes.map((name) => ({ value: name, label: name, icon: 'cloud' })),
+                onPick: ([picked]) => {
+                  if (picked && picked !== remote) editSheet({ ...operation, remote: picked });
+                },
+              })
+            }
+          >
+            <Icon name="cloud" />
+            <span>{remote}</span>
+            <Icon name="chevron-down" />
+          </button>
+        </div>
+      ) : null}
+      <TextField
+        label={remote ? `Branch on ${remote}` : 'Branch on the remote'}
+        value={operation.to ?? ''}
+        placeholder="feature/my-change"
+        autoFocus
+        hint="A name the remote does not have creates the branch there; another branch’s name moves that branch."
+        error={error}
+        suggestions={preview?.branches}
+        onChange={(to) => editSheet({ ...operation, to: to.trim() === to ? to : to.replace(/\s/g, '-') })}
+      />
+      <Checkbox
+        label={`Make it the upstream of ${preview?.branch ?? operation.branch ?? 'the branch'} (pull and push go there from now on)`}
+        checked={!!operation.setUpstream}
+        onChange={(setUpstream) => editSheet({ ...operation, setUpstream })}
+      />
+    </>
+  );
+}
+
 /** Inputs for operations that need them; every change re-plans. */
 function Fields({
   operation,
@@ -725,6 +787,9 @@ function Fields({
     case 'push':
       return (
         <>
+          {operation.to !== undefined ? (
+            <PushElsewhere operation={operation} preview={plan?.push} error={errors.to} />
+          ) : null}
           <Checkbox
             label="Force push, with lease (only if the remote is still as last fetched)"
             checked={!!operation.force}

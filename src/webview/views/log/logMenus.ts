@@ -23,7 +23,7 @@ import {
 import { commitLinkEntries, refLinkEntries } from './codeLinks';
 import { openAllDiffs } from './diffActions';
 import { copyWithToast } from './parts';
-import { editBlocker, headContains, mergeSince } from './reach';
+import { containsCommits, editBlocker, headContains, mergeSince } from './reach';
 import { deleteGoneEntries } from './remoteMenu';
 import { goneBranches } from './upstreams';
 
@@ -539,6 +539,31 @@ export function showRowMenu(context: MenuContext, row: number, x: number, y: num
         // Within the branch's own line of history, "Edit history" arranges the commits after it.
         interactiveRebaseEntry(sha, shortSha(sha), unborn ?? settled),
       ];
+  // A commit of the branch that its upstream lacks: the commits up to it can be pushed, and the
+  // newer ones kept back. (Where the loaded rows cannot tell, the review does.)
+  const branch = head.branch
+    ? model.refs.refs.find((ref) => ref.kind === 'branch' && ref.short === head.branch)
+    : undefined;
+  const upstream =
+    branch?.upstream && !branch.gone
+      ? model.refs.refs.find((ref) => ref.kind === 'remote' && ref.short === branch.upstream)
+      : undefined;
+  const upstreamRemote = upstream?.remote ?? upstream?.short.split('/')[0] ?? '';
+  const pushUpTo: MenuEntry[] =
+    contained &&
+    upstream &&
+    (branch?.ahead ?? 0) > 0 &&
+    containsCommits(model, upstream.target, [sha]) !== true
+      ? [
+          {
+            id: 'push-up-to',
+            label: `Push ${current} up to here…`,
+            icon: 'arrow-up',
+            hint: `git push ${upstreamRemote} ${shortSha(sha)}:refs/heads/${upstream.short.slice(upstreamRemote.length + 1)}`,
+            onSelect: () => void runOperation({ kind: 'push', upTo: sha }, { review: true }),
+          },
+        ]
+      : [];
   const operations: MenuEntry[] = [
     { kind: 'separator' },
     {
@@ -585,6 +610,7 @@ export function showRowMenu(context: MenuContext, row: number, x: number, y: num
       reason: unborn,
       onSelect: () => void runOperation({ kind: 'reset', to: sha, mode: 'mixed' }),
     },
+    ...pushUpTo,
   ];
   const links = commitLinkEntries(context, { kind: 'commit', sha }, [sha], { copy: 'Link' });
   openMenu(anchor, [
@@ -897,6 +923,14 @@ export function showRefMenu(
           hint: `git push ${remote} ${ref.short}`,
           onSelect: () => void runOperation({ kind: 'push', branch: ref.short, remote }),
         })),
+      // Under another name there: a branch created on the remote, or another one moved.
+      {
+        id: 'push-to',
+        label: 'Push to another branch…',
+        icon: 'cloud-upload',
+        hint: `git push ${pushedTo ?? '<remote>'} ${ref.short}:refs/heads/<name>`,
+        onSelect: () => void runOperation({ kind: 'push', branch: ref.short, remote: pushedTo, to: '' }),
+      },
       ...fastForwardEntries(ref, live),
       { kind: 'separator' },
       {
@@ -964,6 +998,17 @@ export function showRefMenu(
         onSelect: () => void runOperation({ kind: 'checkout', target: ref.short }),
       },
       ...intoHeadEntries(model, ref),
+      // Fetched first, then merged or rebased as the review has it (the branch's own pull, when
+      // this is its upstream).
+      {
+        id: 'pull-from',
+        label: `Pull into ${current ?? 'HEAD'}…`,
+        icon: 'arrow-down',
+        hint: `git pull ${ref.short.replace('/', ' ')}`,
+        disabled: !current || !!unbornReason(model),
+        reason: unbornReason(model) ?? 'Check out a branch to pull into',
+        onSelect: () => void runOperation({ kind: 'pull', from: ref.short }, { review: true }),
+      },
       { kind: 'separator' },
       {
         id: 'delete-remote',
