@@ -223,8 +223,12 @@ export type Operation =
     }
   /** Download from a remote (or all remotes); local branches do not move. */
   | { readonly kind: 'fetch'; readonly remote?: string; readonly prune?: boolean }
-  /** Bring the current branch up to date with its upstream. */
-  | { readonly kind: 'pull'; readonly mode: PullMode }
+  /**
+   * Bring the current branch up to date with its upstream. Without `mode`, as git is set to
+   * (`pull.ff`, `branch.<name>.rebase`, `pull.rebase`); with none of them set, forward only, or
+   * with a rebase that is reviewed first when the branch has commits of its own.
+   */
+  | { readonly kind: 'pull'; readonly mode?: PullMode }
   /**
    * Publish a branch (default: the current one) to a remote. `force` replaces what the remote
    * has, but only if it is still what the plan showed (--force-with-lease with that commit).
@@ -362,6 +366,8 @@ export interface OperationPlan {
   readonly rewrite?: RewritePreview;
   /** A plain rebase: its commits and where it starts. */
   readonly rebase?: RebasePreview;
+  /** A pull: how it brings the incoming commits in, and what decided that. */
+  readonly pull?: PullPreview;
   /** Blocked because the repository has no remote: adding one is the way on. */
   readonly needsRemote?: boolean;
   /** What the button that runs it says (“Delete branch”, “Force push”). */
@@ -411,6 +417,19 @@ export interface RebasePreview extends RebaseSetup {
   readonly movable: readonly string[];
   /** What the rebase does where the operation says nothing: as asked, else as git is set to. */
   readonly options: { readonly updateRefs: boolean; readonly keepMerges: boolean };
+}
+
+/** How a pull brings the incoming commits in, for the review to show and change. */
+export interface PullPreview {
+  /** As the operation asks; else as git is set to; else forward only, or a rebase (see `undecided`). */
+  readonly mode: PullMode;
+  /** The git setting that decided it (“pull.rebase”), where the operation names no mode. */
+  readonly setting?: string;
+  /**
+   * Neither the operation nor git's settings say how, and the branch has commits of its own:
+   * git itself refuses to choose then, so the rebase Lanefold suggests is reviewed first.
+   */
+  readonly undecided?: true;
 }
 
 export interface RewritePreview {

@@ -199,11 +199,7 @@ function SyncButtons() {
         }
         aria-label="Pull"
         disabled={!upstream || !!running}
-        onClick={() =>
-          void (ahead > 0
-            ? runOperation({ kind: 'pull', mode: 'rebase' }, { review: true })
-            : runOperation({ kind: 'pull', mode: 'ff-only' }))
-        }
+        onClick={() => void runOperation({ kind: 'pull' })}
       >
         <Icon name={busy('pull') ? 'loading' : 'arrow-down'} spin={busy('pull')} />
         {behind > 0 ? <span className={styles.count}>{behind}</span> : null}

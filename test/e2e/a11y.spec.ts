@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 import { lowContrast } from './contrast';
 import { DEMO_REPO, harnessUrl } from './paths';
-import { copyDemo, git, graphRow } from './support';
+import { copyDemo, debugUrl, git, graphRow } from './support';
 
 /**
  * Accessibility audit: axe (WCAG 2.1 A and AA) over every view and the transient UI (menus,
@@ -214,6 +214,26 @@ for (const theme of THEMES) {
       await expect(box.getByRole('group', { name: 'The hook’s refusal' })).toBeVisible();
       await audit(page, 'a hook’s refusal');
       expect.soft(await lowContrast(box), 'a hook’s refusal: text contrast').toEqual([]);
+    });
+
+    test('the reviews of pulls and pushes', async ({ page }) => {
+      // git is set to rebase: the review of a pull says which setting chose that.
+      const repo = copyDemo({ stash: true });
+      git(repo, 'config', 'pull.rebase', 'true');
+      await page.goto(harnessUrl({ repo, theme }));
+      await expect(graphRow(page, 'Add dark mode toggle')).toBeVisible();
+      const review = (operation: object) =>
+        page.request.get(
+          debugUrl(page, 'command', {
+            command: 'runOperation',
+            args: JSON.stringify({ repoId: repo, operation, review: true }),
+          }),
+        );
+      await review({ kind: 'pull' });
+      await expect(page.getByRole('dialog', { name: 'Pull main' })).toContainText(
+        'As git is set to: pull.rebase',
+      );
+      await audit(page, 'pull review, as git is set to');
     });
 
     test('links to the code host: the hash card, and links in a message', async ({ page }) => {

@@ -1,5 +1,5 @@
 import { AnimatePresence, motion } from 'motion/react';
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import type {
   CleanScope,
   MergeStrategy,
@@ -174,11 +174,14 @@ function Choice<T extends string>({
   value,
   options,
   onChange,
+  note,
 }: {
   label: string;
   value: T;
   options: readonly { value: T; label: string; detail: string }[];
   onChange: (value: T) => void;
+  /** What chose the value, when nobody did here (“As git is set to: …”). */
+  note?: ReactNode;
 }) {
   const id = useId();
   return (
@@ -199,6 +202,7 @@ function Choice<T extends string>({
       <span className={styles.hint} id={`${id}-hint`}>
         {options.find((o) => o.value === value)?.detail}
       </span>
+      {note ? <span className={styles.hint}>{note}</span> : null}
     </div>
   );
 }
@@ -697,15 +701,27 @@ function Fields({
           ) : null}
         </>
       );
-    case 'pull':
+    case 'pull': {
+      // As asked; else what the plan made of git's settings (none before the first plan).
+      const mode = operation.mode ?? plan?.pull?.mode;
+      if (!mode) return null;
       return (
         <Choice
           label="How"
-          value={operation.mode}
+          value={mode}
           options={PULL_MODES}
           onChange={(mode) => editSheet({ ...operation, mode })}
+          // Not chosen here: the setting that chose it is named (choosing here overrides it).
+          note={
+            !operation.mode && plan?.pull?.setting ? (
+              <>
+                As git is set to: <code>{plan.pull.setting}</code>
+              </>
+            ) : undefined
+          }
         />
       );
+    }
     case 'push':
       return (
         <>

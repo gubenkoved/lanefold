@@ -100,6 +100,10 @@ shows the git commands it will use, and every change it makes to the repository 
   chosen.
 - Fetch, pull and push, with results in plain words. Force pushes, and deleting or renaming
   branches on a remote, always use `--force-with-lease`.
+- A pull does what git is set to do: fast-forward only (`pull.ff=only`), or a rebase or a merge
+  (`branch.<name>.rebase`, then `pull.rebase`). Its review names the setting and lets you choose
+  otherwise. With none set, it moves a branch with no commits of its own forward, and reviews a
+  rebase first for one that has some.
 - Delete branches locally, from their remote, or both at once; rename a branch here and on its
   remote; set, change or stop the upstream a branch tracks; fast-forward a branch without checking
   it out; push a branch to any remote; fetch and prune the remote branches deleted on the remote.

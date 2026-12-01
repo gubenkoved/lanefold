@@ -95,6 +95,8 @@ function needsReview(plan: OperationPlan): boolean {
   if (plan.blocked) return true;
   // A rebase that starts where Lanefold picked, not where git would: never without a look.
   if (plan.rebase?.auto) return true;
+  // A pull git has no setting for, of a branch with commits of its own: how is chosen there.
+  if (plan.pull?.undecided) return true;
   const confirm = useApp.getState().settings.confirm;
   if (confirm === 'always') return true;
   if (confirm === 'never') return false;

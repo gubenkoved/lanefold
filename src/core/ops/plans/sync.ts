@@ -7,6 +7,7 @@ import { isObjectId } from '../../../shared/oid';
 import type { Operation } from '../../../shared/operations';
 import { revisions, validateRefName } from '../../git/args';
 import { remoteNames } from '../../git/queries';
+import { readPullSettings } from '../../repo/pullSettings';
 import { branchesTracking, readConfiguredRemotes, remoteBranchFor } from '../../repo/remotes';
 import type { Repository } from '../../repo/repository';
 import type { PlanBuilder, PlanContext } from '../planner';
@@ -68,10 +69,21 @@ export async function planPull(ctx: PlanContext, op: Extract<Operation, { kind: 
   const head = ctx.head.sha!;
   const incoming = await count(ctx.repo, revisions(upstream.target, `^${head}`));
   const outgoing = await count(ctx.repo, revisions(head, `^${upstream.target}`));
+  // How: as asked; else as git is set to. With neither, git itself refuses to choose once both
+  // sides have commits: forward only then, or a rebase to look over first when the branch has
+  // commits of its own.
+  const settings = await readPullSettings(ctx.repo, name);
+  const configured = op.mode ? undefined : settings.configured;
+  const mode = op.mode ?? configured?.mode ?? (outgoing > 0 ? 'rebase' : 'ff-only');
+  b.pullPreview = {
+    mode,
+    setting: configured?.setting,
+    undecided: !op.mode && !configured && outgoing > 0 ? true : undefined,
+  };
   const args = ['pull'];
   const flags: [string, string][] = [];
   const dirty = dirtyCount(ctx.workingTree) > 0;
-  switch (op.mode) {
+  switch (mode) {
     case 'ff-only':
       args.push('--ff-only', '--no-rebase');
       flags.push(['--ff-only', 'only move forward; stop if your branch has commits the remote lacks']);
@@ -107,11 +119,19 @@ export async function planPull(ctx: PlanContext, op: Extract<Operation, { kind: 
       break;
     }
     case 'merge':
-      args.push('--no-rebase', '--no-edit');
-      flags.push(
-        ['--no-rebase', 'merge the incoming commits (a merge commit when both sides have new commits)'],
-        ['--no-edit', 'use the default merge message'],
-      );
+      args.push('--no-rebase');
+      flags.push([
+        '--no-rebase',
+        'merge the incoming commits (a merge commit when both sides have new commits)',
+      ]);
+      // Asked for here although git is set to move forward only: git before 2.34 would still
+      // refuse to merge.
+      if (settings.ffOnly) {
+        args.push('--ff');
+        flags.push(['--ff', 'merge, although git is set to move forward only (pull.ff)']);
+      }
+      args.push('--no-edit');
+      flags.push(['--no-edit', 'use the default merge message']);
       break;
   }
   args.push(remote.remote, remote.branch);
@@ -122,13 +142,13 @@ export async function planPull(ctx: PlanContext, op: Extract<Operation, { kind: 
       ? `As of the last fetch, ${upstream.short} has ${plural(incoming, 'commit')} ${name} lacks; pull fetches first, so there may be more.`
       : `As of the last fetch, ${name} is up to date with ${upstream.short}; pull checks for anything newer.`,
   );
-  if (dirty && op.mode !== 'rebase') {
+  if (dirty && mode !== 'rebase') {
     b.notice(
       'info',
       'You have uncommitted changes: git stops before touching files that both sides changed.',
     );
   }
-  if (op.mode !== 'ff-only' && incoming > 0 && outgoing > 0) {
+  if (mode !== 'ff-only' && incoming > 0 && outgoing > 0) {
     const prediction = await predictConflicts(ctx.repo, head, upstream.target);
     if (prediction?.predicted) b.conflicts = prediction;
   }

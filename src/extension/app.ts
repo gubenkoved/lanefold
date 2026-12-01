@@ -10,7 +10,7 @@ import { GitRunner } from '../core/git/runner';
 import { RepositoryRegistry } from '../core/repo/registry';
 import type { ConsoleEntry } from '../shared/models';
 import type { ThemeSnapshot } from '../shared/protocol';
-import { branchChoices, hasUntrackedFiles, headStatus } from '../core/repo/branchChoices';
+import { branchChoices, hasUntrackedFiles } from '../core/repo/branchChoices';
 import type { Repository } from '../core/repo/repository';
 import type { Operation } from '../shared/operations';
 import { BlameController } from './blame/blameController';
@@ -214,10 +214,8 @@ export class LanefoldApp implements vscode.Disposable {
       }),
       command('lanefold.pull', async () => {
         const repo = await this.activeRepo();
-        if (!repo) return;
-        // With commits of its own the branch has diverged: rebasing them is reviewed first.
-        const { ahead } = await headStatus(repo);
-        await this.run(repo, { kind: 'pull', mode: ahead > 0 ? 'rebase' : 'ff-only' }, ahead > 0);
+        // As git is set to pull (the plan reads its settings, and says when to review first).
+        if (repo) await this.run(repo, { kind: 'pull' });
       }),
       command('lanefold.push', async () => {
         const repo = await this.activeRepo();

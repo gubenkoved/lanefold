@@ -172,6 +172,11 @@
   line-height: 1.4;
 }
 
+/* A git setting named in a hint (“pull.rebase”). */
+.hint code {
+  font-family: var(--lf-mono);
+}
+
 .checkbox {
   display: inline-flex;
   align-items: center;

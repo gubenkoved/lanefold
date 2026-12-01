@@ -8,6 +8,7 @@ import type {
   OpState,
   PlannedCommand,
   PlanNotice,
+  PullPreview,
   RefChange,
   RefState,
   RebasePreview,
@@ -193,6 +194,8 @@ export class PlanBuilder {
   rewritePreview: RewritePreview | undefined;
   /** A plain rebase: its commits and where it starts, for the review. */
   rebasePreview: RebasePreview | undefined;
+  /** A pull: how it brings the incoming commits in, for the review. */
+  pullPreview: PullPreview | undefined;
   restorePaths: string[] | undefined;
   exactUndo = false;
   /** See PlanRecord.stopsTracking. */
@@ -478,6 +481,7 @@ export async function planOperation(ctx: PlanContext, operation: Operation): Pro
     carryOver: b.carryOver,
     rewrite: b.rewritePreview,
     rebase: b.rebasePreview,
+    pull: b.pullPreview,
     needsRemote: b.needsRemote || undefined,
     action: b.action ?? actionLabel(operation),
     risk: b.destructive ? b.risks.join(' · ') || 'Rewrites or discards' : undefined,

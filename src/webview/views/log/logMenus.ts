@@ -875,10 +875,7 @@ export function showRefMenu(
               label: `Pull from ${ref.upstream}`,
               icon: 'arrow-down',
               hint: `git pull ${ref.upstream.replace('/', ' ')}`,
-              onSelect: () =>
-                void ((ref.ahead ?? 0) > 0
-                  ? runOperation({ kind: 'pull', mode: 'rebase' }, { review: true })
-                  : runOperation({ kind: 'pull', mode: 'ff-only' })),
+              onSelect: () => void runOperation({ kind: 'pull' }),
             },
           ] satisfies MenuEntry[])
         : []),
