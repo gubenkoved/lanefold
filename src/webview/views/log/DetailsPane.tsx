@@ -38,6 +38,7 @@ import {
   ShaChip,
   useModelVersion,
 } from './parts';
+import { SignatureLine } from './Signature';
 import { SubmoduleFileActions } from './submodules';
 import { TagNotes } from './TagCard';
 import { worktreeFileEntries } from './worktreeFileMenu';
@@ -270,11 +271,7 @@ function CommitHeader({
             </button>
           </span>
         ))}
-        {meta.signed ? (
-          <span className={styles.signed} title="This commit carries a signature">
-            <Icon name="workspace-trusted" /> signed
-          </span>
-        ) : null}
+        {meta.signed ? <SignatureLine repoId={repoId} kind="commit" object={meta.sha} /> : null}
       </div>
       {refs.length > 0 ? <RefPills refs={refs} /> : null}
       <TagNotes repoId={repoId} refs={refs} />

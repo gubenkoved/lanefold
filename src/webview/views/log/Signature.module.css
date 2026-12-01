@@ -1,0 +1,40 @@
+/* What a signature is worth, in a line: where a commit's or a tag's details say it is signed. */
+.signature {
+  display: inline-flex;
+  align-items: flex-start;
+  gap: 4px;
+  min-width: 0;
+  font-size: var(--lf-text-xs);
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+  color: var(--lf-fg);
+}
+
+.signature :global(.codicon) {
+  flex: none;
+  /* On the first line of a text that wraps. */
+  margin-top: 1px;
+  font-size: 13px;
+}
+
+/*
+ * The icon carries the colour: the themes' greens and ambers are too light for small text (the
+ * words say what the colour does).
+ */
+.signature[data-tone='good'] :global(.codicon) {
+  color: var(--lf-success);
+}
+
+.signature[data-tone='warning'] :global(.codicon) {
+  color: var(--lf-warning);
+}
+
+.signature[data-tone='unknown'] {
+  color: var(--lf-fg-muted);
+}
+
+/* A signature that does not match is a problem, not a note. */
+.signature[data-tone='problem'] {
+  color: var(--lf-error);
+  font-weight: 600;
+}

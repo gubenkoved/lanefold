@@ -7,6 +7,7 @@ import { absoluteTime, relativeLong } from '../../graph/format';
 import { useHost } from '../../hostContext';
 import { useQuery, type QueryState } from '../../state/queries';
 import { Avatar } from './parts';
+import { SignatureLine } from './Signature';
 import styles from './TagCard.module.css';
 
 /** Lines of a tag's message a hover shows, and a commit's details before "Show all". */
@@ -64,7 +65,7 @@ const LIGHTWEIGHT = 'A name for this commit: it has no message or tagger of its 
 
 /**
  * What a tag is and says: annotated or lightweight; for an annotated one, who tagged, when, the
- * message, and whether it is signed. `lines`: how much of the message shows. In a pane
+ * message, and what its signature is worth if it has one. `lines`: how much of the message shows. In a pane
  * (`inPane`, not a hover) the rest is offered, and a lightweight tag takes one line.
  */
 export function TagSummary({
@@ -111,17 +112,15 @@ export function TagSummary({
                 tagged {relativeLong(time)}
               </span>
             ) : null}
-            {data?.signed ? (
-              <span className={styles.signed} title="This tag carries a signature">
-                <Icon name="workspace-trusted" /> signed
-              </span>
-            ) : null}
             {!data && !query.error ? (
               <span className={styles.muted}>
                 <Icon name="loading" spin /> Reading the tag…
               </span>
             ) : null}
           </div>
+          {data?.signed && data.object ? (
+            <SignatureLine repoId={repoId} kind="tag" object={data.object} />
+          ) : null}
           {query.error && !data ? (
             <div className={styles.plain}>
               <Icon name="error" /> Its message could not be read: {query.error}

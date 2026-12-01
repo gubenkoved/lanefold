@@ -151,14 +151,6 @@
   text-decoration: underline;
 }
 
-.signed {
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-  font-size: var(--lf-text-xs);
-  color: var(--lf-success);
-}
-
 .body {
   margin: 0;
   padding: 10px 12px;

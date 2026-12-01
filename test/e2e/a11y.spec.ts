@@ -7,6 +7,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { lowContrast } from './contrast';
 import { DEMO_REPO, harnessUrl } from './paths';
 import { rewriteSearchBranch } from './rewriteFixture';
+import { signedDemo } from './signing';
 import { copyDemo, debugUrl, git, graphRow } from './support';
 
 /**
@@ -388,6 +389,36 @@ for (const theme of THEMES) {
       await page.getByRole('option', { name: /^main/ }).first().click();
       await expect(page.getByRole('heading', { name: 'Move tag v1.0.0 to main' })).toBeVisible();
       await audit(page, 'the review of moving a tag');
+    });
+
+    test('signatures: one that cannot be checked, a good one, a bad one, and a signed tag’s', async ({
+      page,
+    }) => {
+      const demo = signedDemo();
+      test.skip(!demo, 'no SSH key can be made here to sign with (ssh-keygen, git 2.34)');
+      const { repo, allowSigner } = demo!;
+      git(repo, 'tag', '-s', '-m', 'Aurora 2.0, signed', 'v2.0.0', 'v1.0.0^{commit}');
+      await page.goto(harnessUrl({ repo, theme }));
+      const details = page.getByRole('complementary', { name: 'Commit details' });
+      const select = async (subject: string) =>
+        expect(async () => {
+          await graphRow(page, subject).click();
+          await expect(details.getByRole('heading', { name: subject })).toBeVisible({ timeout: 2000 });
+        }).toPass();
+      await select('Sign the release notes');
+      await expect(details).toContainText(
+        /Signed, (but it cannot be checked|with a key that is not trusted)/,
+      );
+      await audit(page, 'a signature that cannot be checked');
+      allowSigner('releases@aurora.dev');
+      await expect(details).toContainText('Signed by releases@aurora.dev');
+      await audit(page, 'a good signature');
+      await select('Rewrite the notes after signing');
+      await expect(details).toContainText('Bad signature');
+      await audit(page, 'a bad signature');
+      await graphRow(page, 'Polish dashboard layout').getByText('v2.0.0', { exact: true }).hover();
+      await expect(page.getByRole('tooltip')).toContainText('Signed by releases@aurora.dev');
+      await audit(page, 'a signed tag’s card');
     });
 
     test('stashes, reflog, console and compare views', async ({ page }) => {

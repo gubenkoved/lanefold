@@ -75,14 +75,6 @@
   font-weight: 600;
 }
 
-.signed {
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-  font-size: var(--lf-text-xs);
-  color: var(--lf-success);
-}
-
 .plain {
   display: flex;
   align-items: baseline;

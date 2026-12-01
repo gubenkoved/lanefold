@@ -36,6 +36,7 @@ import type { RepositoryRegistry } from '../repo/registry';
 import { RepoData } from '../repo/repoData';
 import type { Repository } from '../repo/repository';
 import { compareRewrite, rewritePairDetails } from '../repo/rewriteCompare';
+import { verifySignature } from '../repo/signature';
 import { linkedRepositoryFolder, readSubmoduleConflicts, readSubmodules } from '../repo/submodules';
 import { readTagDetails } from '../repo/tags';
 import { readWorktrees } from '../repo/worktrees';
@@ -63,6 +64,8 @@ const COMPARE_MODES = ['three-dot', 'two-dot'] as const;
 const IGNORE_WHATS = ['file', 'folder', 'extension'] as const;
 const IGNORE_SCOPES = ['shared', 'local'] as const;
 const MINUTE_MS = 60_000;
+/** What carries a signature Lanefold checks. */
+const SIGNED_KINDS = ['commit', 'tag'] as const;
 
 /** The commits a merge in progress brings in (MERGE_HEAD; several for an octopus merge). */
 async function mergeHeads(repo: Repository): Promise<string[]> {
@@ -568,6 +571,13 @@ export class Backend implements Disposable {
           throw Object.assign(new Error(`There is no tag named ${name}.`), { code: 'badRevision' });
         return details;
       },
+      'signature.verify': ({ repoId, kind, object }, { signal }) =>
+        verifySignature(
+          this.repo(repoId),
+          checkOneOf(kind, SIGNED_KINDS, 'commit'),
+          checkObjectId(object),
+          signal,
+        ),
       'reflog.list': ({ repoId, limit }) => readReflog(this.repo(repoId), checkCount(limit, 5000)),
       'worktree.list': ({ repoId }) => readWorktrees(this.repo(repoId)),
       'repo.remotes': ({ repoId }) => this.data(repoId).remotes({ shared: true }),

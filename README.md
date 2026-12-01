@@ -26,6 +26,9 @@ shows the git commands it will use, and every change it makes to the repository 
 - A tag says what it is: resting on its pill in the graph, or on its row in the branches pane,
   shows who tagged, when, and the message. A commit's details tell the same of the tags at it; a
   lightweight tag says that it is one.
+- A signed commit's details say what its signature is worth: whose it is, that its key is not
+  trusted here, has expired or was revoked, that it is bad, or why it cannot be checked. git
+  checks it (GnuPG or SSH) for the selected commit only; a signed tag is checked the same way.
 - Search by text, author (`@name`), hash (`#1a2b3c`), path (`file:`), message (`message:`) and
   date (`after:`, `before:`), and for the commits that added or removed a text (`changed:`). A
   switch in the search box reads the search as regular expressions. Matches are highlighted, or

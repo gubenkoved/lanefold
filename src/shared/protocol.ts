@@ -34,6 +34,7 @@ import type {
 } from './models';
 import type { Operation, OperationPlan, OperationResult, OpState, UndoInfo } from './operations';
 import type { RebaseStart, ReplayOptions, RewriteEntry, RewriteRange, RewriteSimulation } from './rewrite';
+import type { SignatureStatus } from './signature';
 import type {
   LanguageStats,
   LineCount,
@@ -232,6 +233,13 @@ export interface HostApi {
    * signed. Read on demand, one tag at a time (never for every tag of a view).
    */
   'tag.details'(params: { repoId: string; name: string }): TagDetails;
+  /**
+   * Checks the signature of a commit, or of an annotated tag (`object`: its full ID): whether it
+   * is good and whose it is, or why it cannot be checked (never an error for that). git runs
+   * GnuPG or ssh-keygen for it, so it is asked for one commit or tag at a time, when that one is
+   * looked at; it gives up after a while, and cancelling stops it.
+   */
+  'signature.verify'(params: { repoId: string; kind: 'commit' | 'tag'; object: string }): SignatureStatus;
   /** The commits as a patch (git format-patch, oldest first), for the clipboard. */
   'patch.text'(params: { repoId: string; shas: readonly string[] }): string;
   /** Saves the commits as a patch file where the person chooses; the path, or null if cancelled. */
