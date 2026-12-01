@@ -4,6 +4,7 @@ import type {
   CleanPreview,
   Operation,
   OperationKind,
+  MergePreview,
   OperationPlan,
   OpState,
   PlannedCommand,
@@ -161,6 +162,12 @@ export interface PlanRecord {
    * stops in between, they come back once the stopped operation is done or aborted.
    */
   readonly carries?: boolean;
+  /**
+   * Runs when a command fails, before anything looks at what git left: the plan commits nothing,
+   * so there is nothing to continue. Git forgets the cherry-pick or revert it would take to be
+   * in progress after a conflict (`--quit`); what was applied stays, conflicts and all.
+   */
+  readonly afterStop?: readonly string[];
   /** What the confirmation's headline says once it ran (instead of the title in the past tense). */
   readonly outcome?: string;
   /** Settings of the branches it deletes (see JournalEntry.branchSettings). */
@@ -200,6 +207,8 @@ export class PlanBuilder {
   pullPreview: PullPreview | undefined;
   /** A push to another branch: where it goes, for the review. */
   pushPreview: PushPreview | undefined;
+  /** A merge: its two sides, for the review. */
+  mergePreview: MergePreview | undefined;
   restorePaths: string[] | undefined;
   exactUndo = false;
   /** See PlanRecord.stopsTracking. */
@@ -231,6 +240,8 @@ export class PlanBuilder {
   /** Blocked by a worktree that has the branch checked out (its folder). */
   worktree: string | undefined;
   carries = false;
+  /** See PlanRecord.afterStop. */
+  afterStop: string[] | undefined;
   outcome: string | undefined;
   /** A branch deletion or rename: the branch's upstream, which it can delete or rename there too. */
   remoteBranch: string | undefined;
@@ -490,6 +501,7 @@ export async function planOperation(ctx: PlanContext, operation: Operation): Pro
     rebase: b.rebasePreview,
     pull: b.pullPreview,
     push: b.pushPreview,
+    merge: b.mergePreview,
     needsRemote: b.needsRemote || undefined,
     action: b.action ?? actionLabel(operation),
     risk: b.destructive ? b.risks.join(' · ') || 'Rewrites or discards' : undefined,
@@ -523,6 +535,7 @@ export async function planOperation(ctx: PlanContext, operation: Operation): Pro
     doneMessage: b.doneMessage,
     env: b.env,
     carries: b.carries || undefined,
+    afterStop: b.afterStop,
     outcome: b.outcome,
     branchSettings: b.branchSettings,
     doneFirst: Object.keys(b.doneFirst).length > 0 ? b.doneFirst : undefined,

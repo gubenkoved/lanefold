@@ -76,13 +76,15 @@ async function animationsFinished(page: Page): Promise<void> {
   });
 }
 
-/** Runs axe on the page as it is and reports every violation (the test goes on to the next state). */
-async function audit(page: Page, state: string) {
+/**
+ * Runs axe on the page as it is (or only `within` a part of it) and reports every violation (the
+ * test goes on to the next state).
+ */
+async function audit(page: Page, state: string, within?: string) {
   // Half-faded text reads as low contrast: entrance animations finish first.
   await animationsFinished(page);
-  const results = await new AxeBuilder({ page })
-    .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
-    .analyze();
+  const builder = new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']);
+  const results = await (within ? builder.include(within) : builder).analyze();
   const report = results.violations.map(
     (violation) =>
       `${violation.id} (${violation.impact}): ${violation.help}\n` +
@@ -285,6 +287,46 @@ for (const theme of THEMES) {
       await audit(page, 'push to another branch');
       await review({ kind: 'push', upTo: git(repo, 'rev-parse', 'main~1') }, /^Push main up to/);
       await audit(page, 'push up to a commit');
+    });
+
+    test('the options of a merge, and of a cherry-pick that stops before committing', async ({ page }) => {
+      const repo = copyDemo({ stash: true });
+      // A history with no commit in common with main, to merge anyway.
+      git(repo, 'checkout', '-q', '--orphan', 'imported');
+      git(repo, 'rm', '-rfq', '.');
+      writeFileSync(join(repo, 'imported.txt'), 'from another project\n');
+      git(repo, 'add', 'imported.txt');
+      git(repo, 'commit', '-qm', 'Start of another project');
+      git(repo, 'checkout', '-q', 'main');
+      await page.goto(harnessUrl({ repo, theme }));
+      const sheet = page.getByRole('dialog');
+      await graphRow(page, 'Show recent searches').getByText('feature/search', { exact: true }).click();
+      await page.getByRole('menuitem', { name: 'Merge into main' }).click();
+      await sheet.getByRole('button', { name: 'More options' }).click();
+      await sheet.getByRole('checkbox', { name: 'Stop before committing' }).check();
+      await sheet.getByRole('radio', { name: 'Keep main’s lines' }).click();
+      await expect(sheet).toContainText('--no-commit -X ours');
+      await audit(page, 'merge sheet, its rarer options chosen');
+      await page.keyboard.press('Escape');
+      await expect(sheet).toBeHidden();
+      await graphRow(page, 'Start of another project').getByText('imported', { exact: true }).click();
+      await page.getByRole('menuitem', { name: 'Merge into main' }).click();
+      const anyway = sheet.getByRole('checkbox', { name: 'Merge anyway' });
+      await expect(anyway).toBeVisible();
+      // The form alone: what a sheet that cannot run dims is not this option's.
+      await audit(page, 'merge sheet, unrelated histories', '[data-operation-sheet] fieldset');
+      await anyway.check();
+      await expect(sheet).toContainText('merge --allow-unrelated-histories');
+      await audit(page, 'merge sheet, unrelated histories merged anyway');
+      await page.keyboard.press('Escape');
+      await expect(sheet).toBeHidden();
+      await graphRow(page, 'Add city search box').click();
+      await graphRow(page, 'Show recent searches').click({ modifiers: ['Control'] });
+      await graphRow(page, 'Show recent searches').click({ button: 'right' });
+      await page.getByRole('menuitem', { name: 'Cherry-pick 2 commits onto main' }).click();
+      await sheet.getByRole('checkbox', { name: 'Stop before committing' }).check();
+      await expect(sheet).toContainText('cherry-pick -n');
+      await audit(page, 'cherry-pick sheet, stopping before committing');
     });
 
     test('links to the code host: the hash card, and links in a message', async ({ page }) => {

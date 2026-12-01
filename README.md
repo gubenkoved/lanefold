@@ -42,6 +42,16 @@ shows the git commands it will use, and every change it makes to the repository 
   work that an operation could lose is saved first and restored exactly.
 - Uncommitted changes that are in the way of a checkout, revert or cherry-pick can be carried
   over.
+- A merge, cherry-pick or revert can stop before committing, which leaves the result staged to
+  look over or adjust. A merge then waits to be concluded or aborted, from the banner or the
+  commit box; a cherry-pick or revert leaves the changes of all its commits staged with nothing in
+  progress, and Undo takes them out again.
+- The rarer choices of a merge sit under More options: stopping before the commit, and whose
+  lines to keep where both sides changed the same ones, named by their branches. Histories with
+  no commit in common are merged when told to (`--allow-unrelated-histories`): the review offers
+  that only when it is what stops the merge.
+- An action chosen from a menu with <kbd>Shift</kbd> held is reviewed first, even when it would
+  run at once: that is where the options of a cherry-pick or revert of one commit are.
 - Conflicts name both sides by branch, open in VS Code's merge editor, and are continued, skipped
   or aborted from a banner.
 
@@ -191,7 +201,8 @@ the one used last, brought forward. The panel opens only when there is neither.
 | Blame          | <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>[</kbd> annotate the previous revision, <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>,</kbd> back, <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>.</kbd> forward                                                |
 
 <kbd>Shift</kbd>+click selects a range of commits and <kbd>Ctrl</kbd>+click adds one. In the history
-editor, dropping a commit onto another squashes it (<kbd>Alt</kbd> for fixup).
+editor, dropping a commit onto another squashes it (<kbd>Alt</kbd> for fixup). In a menu,
+<kbd>Shift</kbd>+click or <kbd>Shift</kbd>+<kbd>Enter</kbd> opens the review of the operation first.
 
 ### Settings
 

@@ -185,13 +185,19 @@ export async function predictConflicts(
   mergeBase?: string,
   /** The side whose lines are kept where both changed the same ones (`-X`): no conflict there. */
   strategy?: 'ours' | 'theirs',
+  /** The two have no commit in common, and are merged all the same. */
+  unrelated = false,
 ): Promise<OperationPlan['conflicts']> {
   const features = repo.runner.features;
   if (!features.mergeTreeWriteTree || (mergeBase && !features.mergeTreeMergeBase)) return undefined;
   if (strategy && !features.mergeTreeStrategyOption) return undefined;
+  // (An option `merge-tree` has had for about as long as `--write-tree`: asked for only from the
+  // next version Lanefold tells apart, where it is sure to be there.)
+  if (unrelated && !features.mergeTreeMergeBase) return undefined;
   const args = ['merge-tree', '--write-tree', '--name-only', '--no-messages'];
   if (mergeBase) args.push(`--merge-base=${mergeBase}`);
   if (strategy) args.push('-X', strategy);
+  if (unrelated) args.push('--allow-unrelated-histories');
   const result = await repo.git([...args, ...revisions(ours, theirs)], {
     readOnly: true,
     background: true,

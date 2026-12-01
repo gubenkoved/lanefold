@@ -26,6 +26,7 @@ import { addRemote } from '../../state/remotes';
 import { rebaseInteractively } from '../../state/rewrite';
 import { folderFromUrl, openLinkedRepository } from '../log/submodules';
 import { CleanList } from './CleanList';
+import { CheckOption, MergeMore, StopBeforeCommitting, UnrelatedHistories } from './CommitOptions';
 import styles from './OperationSheet.module.css';
 import { RebaseStartField } from './RebaseStart';
 
@@ -158,6 +159,8 @@ function fieldNames(operation: Operation): readonly string[] {
       return ['url', 'path', 'branch'];
     case 'bisectStart':
       return ['bad', 'good'];
+    case 'merge':
+      return ['allowUnrelated'];
     case 'addRemote':
       return ['name', 'url'];
     case 'setRemoteUrl':
@@ -745,25 +748,38 @@ function Fields({
           onChange={(mode) => editSheet({ ...operation, mode })}
         />
       );
-    case 'merge':
+    case 'merge': {
+      const preview = plan?.merge;
+      const fastForwardOnly = operation.strategy === 'ff-only';
       return (
         <>
           <Choice
             label="How"
             value={operation.strategy}
             options={MERGE_STRATEGIES}
-            onChange={(strategy) => editSheet({ ...operation, strategy })}
+            onChange={(strategy) => {
+              // A fast-forward makes no commit to stop before, and merges no lines.
+              const { noCommit: _noCommit, prefer: _prefer, ...rest } = operation;
+              editSheet(strategy === 'ff-only' ? { ...rest, strategy } : { ...operation, strategy });
+            }}
           />
-          {operation.strategy !== 'ff-only' ? (
+          {/* A squash that stops before committing has no commit to give a message. */}
+          {fastForwardOnly || (operation.strategy === 'squash' && operation.noCommit) ? null : (
             <TextField
               label={operation.strategy === 'squash' ? 'Commit message' : 'Merge message'}
               value={operation.message ?? ''}
               placeholder="Optional — leave empty for git’s default message"
               onChange={(message) => editSheet({ ...operation, message })}
             />
+          )}
+          {/* Only for two histories with no commit in common. */}
+          {preview?.unrelated && !fastForwardOnly ? (
+            <UnrelatedHistories operation={operation} error={errors.allowUnrelated} />
           ) : null}
+          {preview ? <MergeMore operation={operation} preview={preview} /> : null}
         </>
       );
+    }
     case 'pull': {
       // As asked; else what the plan made of git's settings (none before the first plan).
       const mode = operation.mode ?? plan?.pull?.mode;
@@ -969,15 +985,25 @@ function Fields({
         </>
       );
     case 'revert':
-      return <CarryOver operation={operation} plan={plan} what="revert" />;
+      return (
+        <>
+          <StopBeforeCommitting operation={operation} />
+          <CarryOver operation={operation} plan={plan} what="revert" />
+        </>
+      );
     case 'cherryPick':
       return (
         <>
-          <Checkbox
+          <CheckOption
             label="Add “(cherry picked from commit …)” to the messages"
             checked={!!operation.recordOrigin}
+            // It goes into the messages of the commits made.
+            reason={
+              operation.noCommit ? 'Not without committing: there is no message to add it to.' : undefined
+            }
             onChange={(recordOrigin) => editSheet({ ...operation, recordOrigin })}
           />
+          <StopBeforeCommitting operation={operation} />
           <CarryOver operation={operation} plan={plan} what="cherry-pick" />
         </>
       );

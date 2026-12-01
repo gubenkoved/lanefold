@@ -8,6 +8,8 @@ import type { RebaseSetup, RebaseStart, ReplayOptions, RewriteEntry } from './re
 
 export type ResetMode = 'soft' | 'mixed' | 'keep' | 'hard';
 export type MergeStrategy = 'auto' | 'no-ff' | 'ff-only' | 'squash';
+/** A side of a merge: the branch merged into, or what is merged in. */
+export type MergePreference = 'current' | 'incoming';
 /** How a pull combines local and incoming commits. */
 export type PullMode = 'ff-only' | 'rebase' | 'merge';
 /** What a clean deletes: untracked files, ignored ones too, or only ignored ones. */
@@ -71,19 +73,47 @@ export type Operation =
    * Add commits that undo these. `carry`: uncommitted changes in the way are set aside first and
    * brought back after (as a checkout carries them).
    */
-  | { readonly kind: 'revert'; readonly commits: readonly string[]; readonly carry?: boolean }
+  | {
+      readonly kind: 'revert';
+      readonly commits: readonly string[];
+      readonly carry?: boolean;
+      /**
+       * Stop before committing (`-n`): what undoes all the commits is left staged, and nothing
+       * is in progress afterwards. Not with `carry`.
+       */
+      readonly noCommit?: boolean;
+    }
   | {
       readonly kind: 'cherryPick';
       readonly commits: readonly string[];
       readonly recordOrigin?: boolean;
       /** Uncommitted changes in the way are set aside first and brought back after. */
       readonly carry?: boolean;
+      /**
+       * Stop before committing (`-n`): the changes of all the commits are left staged, and
+       * nothing is in progress afterwards. Not with `carry` or `recordOrigin`.
+       */
+      readonly noCommit?: boolean;
     }
   | {
       readonly kind: 'merge';
       readonly source: string;
       readonly strategy: MergeStrategy;
       readonly message?: string;
+      /**
+       * Stop before committing (`--no-commit`): the merge is left in progress with its result
+       * staged, to conclude or abort. A squash leaves its changes staged, with nothing in
+       * progress. Not for a fast-forward, which makes no commit.
+       */
+      readonly noCommit?: boolean;
+      /**
+       * Where both sides changed the same lines, whose are kept without stopping: those of the
+       * branch merged into (`-X ours`) or those of what is merged in (`-X theirs`; the other way
+       * round than in a rebase). Without it, git stops on the conflict.
+       */
+      readonly prefer?: MergePreference;
+      /** Merge although the two have no commit in common (`--allow-unrelated-histories`). */
+      readonly allowUnrelated?: boolean;
     }
   /** Replay the current branch onto another commit. */
   | ({
@@ -388,6 +418,8 @@ export interface OperationPlan {
   readonly pull?: PullPreview;
   /** A push to another branch: where it goes, to show and change. */
   readonly push?: PushPreview;
+  /** A merge: its two sides and how they stand to each other. */
+  readonly merge?: MergePreview;
   /** Blocked because the repository has no remote: adding one is the way on. */
   readonly needsRemote?: boolean;
   /** What the button that runs it says (“Delete branch”, “Force push”). */
@@ -415,6 +447,18 @@ export interface CleanPreview {
   readonly entries: readonly string[];
   /** How many there are in all. */
   readonly total: number;
+}
+
+/** A merge's two sides, for the choices its review offers. */
+export interface MergePreview {
+  /** The branch merged into ("HEAD" when it is detached). */
+  readonly branch: string;
+  /** What is merged in, as the review names it. */
+  readonly source: string;
+  /** The branch only has to move forward: no line is merged, so nothing can conflict. */
+  readonly fastForward: boolean;
+  /** The two have no commit in common: git merges them only when told to. */
+  readonly unrelated: boolean;
 }
 
 /** A rebase's commits, for choosing where it starts: the review shows them. */

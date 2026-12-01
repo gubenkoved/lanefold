@@ -1,0 +1,19 @@
+/* A checkbox with what it means (or why it is off) underneath, in line with its label. */
+.option {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+/* The checkbox is 13px wide, and 8px from its label. */
+.note {
+  padding-left: 21px;
+}
+
+.option [data-disabled] {
+  cursor: default;
+}
+
+.option [data-disabled] > span {
+  color: var(--lf-disabled-fg);
+}

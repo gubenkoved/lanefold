@@ -99,6 +99,12 @@ import {
   readSyncRefs,
   syncMessage,
 } from './syncResults';
+import {
+  leavesStaged,
+  MERGE_NOT_COMMITTED,
+  mergeStopsBeforeCommitting,
+  stagedConflictsMessage,
+} from './uncommitted';
 import { pastTense } from './verbs';
 
 const PLAN_TTL_MS = 15 * 60_000;
@@ -482,6 +488,9 @@ export class RepoOperations {
           try {
             output = await run(command.args);
           } catch (error) {
+            // A plan that commits nothing leaves nothing in progress, conflicts or not.
+            if (record.afterStop)
+              await this.repo.git([...record.afterStop], { env, label: plan.title }).catch(() => undefined);
             // Another way to the same end (it may fail too; conflicts left behind rule it out).
             if (command.fallback && (await conflictedPaths(this.repo)).length === 0) {
               output = await run(command.fallback);
@@ -661,7 +670,9 @@ export class RepoOperations {
                     ? `Could not apply ${short(failedStep.commit)}${failedStep.subject ? ` “${failedStep.subject}”` : ''}: ${reason ?? 'git did not say why (the Git Console shows what it printed).'}`
                     : stateAfter.failedExec
                       ? `${quote(stateAfter.failedExec.command)} failed${stateAfter.failedExec.commit ? ` after ${short(stateAfter.failedExec.commit)}` : ''}: the ${stateAfter.kind} stopped there.`
-                      : `The ${stateAfter.kind} stopped.`) +
+                      : !failure && mergeStopsBeforeCommitting(plan.operation)
+                        ? MERGE_NOT_COMMITTED
+                        : `The ${stateAfter.kind} stopped.`) +
           (carried ? CARRIED_WAIT : '') +
           (savedWork ? SAVED_WORK : ''),
         conflicts: stateAfter.conflicts,
@@ -791,6 +802,19 @@ export class RepoOperations {
               ? `Switched; your changes conflict with the new branch in ${plural(conflicted.length, 'file')}. Resolve them (they are also kept on the stash list), or Undo.`
               : `${pastTense(plan.title)}; your changes conflict with the result in ${plural(conflicted.length, 'file')}. Resolve them (they are also kept on the stash list), or Undo.`) +
             (stale ? ` ${describeStaleFiles(stale)}` : ''),
+          entry,
+          conflicts: conflicted,
+        };
+      }
+    }
+    if (leavesStaged(plan.operation)) {
+      // Nothing is in progress: what git applied is staged, with the conflicts to resolve.
+      const conflicted = (await this.data.worktreeChanges()).conflicted.map((file) => file.path);
+      if (conflicted.length > 0) {
+        return {
+          status: 'conflicts',
+          title: plan.title,
+          message: stagedConflictsMessage(plan, failure, conflicted.length),
           entry,
           conflicts: conflicted,
         };

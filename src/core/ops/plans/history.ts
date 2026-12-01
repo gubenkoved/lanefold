@@ -66,22 +66,10 @@ async function changesInTheWayOfPicking(
   const tree = ctx.workingTree;
   if (!ctx.head.sha || commits.length === 0 || tree.staged + tree.unstaged + tree.untracked === 0)
     return undefined;
-  const options = { readOnly: true, background: true, label: 'Changes in the way' } as const;
+  const options = IN_THE_WAY;
   const none = Promise.resolve({ stdout: '' });
   const [touched, changed, staged, untracked] = await Promise.all([
-    ctx.repo.git(
-      [
-        'log',
-        '--no-walk=unsorted',
-        '--format=',
-        '--name-only',
-        '-z',
-        '-m',
-        '--first-parent',
-        ...revisions(...commits),
-      ],
-      options,
-    ),
+    filesChangedBy(ctx, commits),
     tree.staged + tree.unstaged > 0
       ? ctx.repo.git(['diff', '--name-only', '-z', '--no-renames', 'HEAD'], options)
       : none,
@@ -101,6 +89,98 @@ async function changesInTheWayOfPicking(
       : `Your uncommitted changes to ${describePaths(inTheWay)} would be overwritten. Carry them over, or commit or stash them first.`,
   );
   return undefined;
+}
+
+const IN_THE_WAY = { readOnly: true, background: true, label: 'Changes in the way' } as const;
+
+/** What the review says of an operation that leaves its result staged instead of committing it. */
+const NOTHING_COMMITTED =
+  'Nothing is committed, and nothing is left in progress. Undo takes the staged changes out again.';
+
+/** What the confirmation says of an operation that left its result staged, as asked. */
+const STAGED_NOT_COMMITTED = 'The result is staged: commit it yourself when it looks right.';
+
+/** The files these commits change (a merge commit: against its first parent), as git lists them. */
+function filesChangedBy(ctx: PlanContext, commits: readonly string[]) {
+  return ctx.repo.git(
+    [
+      'log',
+      '--no-walk=unsorted',
+      '--format=',
+      '--name-only',
+      '-z',
+      '-m',
+      '--first-parent',
+      ...revisions(...commits),
+    ],
+    IN_THE_WAY,
+  );
+}
+
+/**
+ * What stops git from applying commits without committing (`-n`): changes to files the commits
+ * change that are not staged, and new files where they add one. What is staged is no obstacle:
+ * git applies the commits on top of it. Such changes block the plan, and cannot be carried: the
+ * result stays uncommitted, so they would be mixed with it.
+ */
+async function blockChangesInTheWayOfStaging(
+  ctx: PlanContext,
+  b: PlanBuilder,
+  commits: readonly string[],
+): Promise<void> {
+  const tree = ctx.workingTree;
+  if (commits.length === 0 || tree.unstaged + tree.untracked === 0) return;
+  const none = Promise.resolve({ stdout: '' });
+  const [touched, unstaged, untracked] = await Promise.all([
+    filesChangedBy(ctx, commits),
+    tree.unstaged > 0 ? ctx.repo.git(['diff', '--name-only', '-z', '--no-renames'], IN_THE_WAY) : none,
+    tree.untracked > 0
+      ? ctx.repo.git(['ls-files', '--others', '--exclude-standard', '-z'], IN_THE_WAY)
+      : none,
+  ]);
+  const paths = (text: string) => text.split(/[\0\n]/).filter(Boolean);
+  const changes = new Set(paths(touched.stdout));
+  const inTheWay = [...paths(unstaged.stdout), ...paths(untracked.stdout)].filter((path) =>
+    changes.has(path),
+  );
+  if (inTheWay.length > 0)
+    b.block(
+      `Your uncommitted changes to ${describePaths(inTheWay)} would be overwritten. Stage, commit or stash them first: they cannot be carried over a result that is not committed.`,
+    );
+}
+
+/**
+ * A cherry-pick or revert that stops before committing: its changes are left staged with nothing
+ * in progress, and Undo takes them out again, exactly. `count`: how many commits it applies.
+ */
+function leaveStaged(
+  ctx: PlanContext,
+  b: PlanBuilder,
+  op: { readonly carry?: boolean },
+  what: 'cherry-pick' | 'revert',
+  count: number,
+): void {
+  b.snapshot = true;
+  b.exactUndo = true;
+  // Git would take the sequence to be in progress after a conflict, and could not go on with it.
+  b.afterStop = [what, '--quit'];
+  if (op.carry)
+    b.block(
+      `Uncommitted changes cannot be carried over a ${what} that stops before committing: they would be mixed with its result. Commit or stash them first, or let it commit.`,
+    );
+  b.notice('info', NOTHING_COMMITTED);
+  b.doneMessage = STAGED_NOT_COMMITTED;
+  const staged = ctx.workingTree.staged;
+  if (staged > 0)
+    b.notice(
+      'info',
+      `${plural(staged, 'file')} ${staged === 1 ? 'is' : 'are'} staged already: the changes are added to what is staged.`,
+    );
+  if (count > 1)
+    b.notice(
+      'info',
+      `If a commit conflicts, git stops there with the conflict to resolve, and the commits after it are not ${what === 'revert' ? 'reverted' : 'applied'}.`,
+    );
 }
 
 /** Wraps a cherry-pick or revert planned so far so that the changes in its way come along. */
@@ -145,6 +225,8 @@ export async function planCherryPick(
       )
     : new Set<string>();
   const commits = chosen.filter((commit) => !inBranch.has(commit));
+  // Stop before committing: the changes of all the commits are left staged.
+  const stop = op.noCommit === true;
   let carried: { readonly untracked: boolean } | undefined;
   if (!head) b.block('Check out a branch with commits first.', { final: true });
   else if (chosen.length > 0 && commits.length === 0)
@@ -158,12 +240,21 @@ export async function planCherryPick(
         'info',
         `${plural(inBranch.size, 'commit')} already on ${name} ${inBranch.size === 1 ? 'is' : 'are'} left out.`,
       );
-    carried = await changesInTheWayOfPicking(ctx, b, commits, 'cherry-picks', op.carry === true);
+    if (stop) await blockChangesInTheWayOfStaging(ctx, b, commits);
+    else carried = await changesInTheWayOfPicking(ctx, b, commits, 'cherry-picks', op.carry === true);
   }
   const merges = await Promise.all(commits.map(async (c) => (await parentsOf(ctx.repo, c)).length > 1));
   const flags: [string, string][] = [];
   const args = ['cherry-pick'];
-  if (op.recordOrigin) {
+  if (stop) {
+    args.push('-n');
+    flags.push(['-n', 'do not commit: the changes are left staged']);
+  }
+  if (op.recordOrigin && stop)
+    b.block(
+      '“(cherry picked from commit …)” goes into the message of each new commit: without committing, there is none to add it to.',
+    );
+  else if (op.recordOrigin) {
     args.push('-x');
     flags.push(['-x', 'add “(cherry picked from commit …)” to each message']);
   }
@@ -172,27 +263,34 @@ export async function planCherryPick(
     flags.push(['-m 1', 'for merge commits, apply the changes relative to their first parent']);
   }
   const shown = commits.length > 0 ? commits : chosen;
+  const picked = shown.length === 1 ? `${short(shown[0])}` : `${shown.length} commits, oldest first,`;
   b.command(
     [...args, ...shown],
-    `Apply ${shown.length === 1 ? `${short(shown[0])}` : `${shown.length} commits, oldest first,`} on top of ${name}.`,
+    stop
+      ? `Apply the changes of ${picked} to the files of ${name} and stage them, without committing.`
+      : `Apply ${picked} on top of ${name}.`,
     flags,
   );
   if (carried) carryPicking(ctx, b, carried, 'cherry-pick');
+  if (stop) leaveStaged(ctx, b, op, 'cherry-pick', shown.length);
   if (head) {
     if (commits.length === 1) {
       const [parent] = await parentsOf(ctx.repo, commits[0]!);
       if (parent) b.conflicts = await predictConflicts(ctx.repo, head, commits[0]!, parent);
     }
   }
-  if (commits.length > 0)
+  // Nothing moves when nothing is committed.
+  if (commits.length > 0 && !stop)
     b.changes.push({
       ref: ctx.head.branch ? `refs/heads/${ctx.head.branch}` : 'HEAD',
       from: head,
       toNew: commits.length === 1 ? 'a new commit' : `${commits.length} new commits`,
     });
-  return shown.length === 1
-    ? `Cherry-pick ${await commitTitle(ctx.repo, shown[0])} onto ${name}`
-    : `Cherry-pick ${shown.length} commits onto ${name}`;
+  const title =
+    shown.length === 1
+      ? `Cherry-pick ${await commitTitle(ctx.repo, shown[0])} onto ${name}`
+      : `Cherry-pick ${shown.length} commits onto ${name}`;
+  return stop ? `${title} without committing` : title;
 }
 
 export async function planRevert(
@@ -203,35 +301,56 @@ export async function planRevert(
   // Newest first: later changes are undone before the ones they build on.
   const commits = (await oldestFirst(ctx.repo, await resolveAll(ctx, b, op.commits))).reverse();
   const head = ctx.head.sha;
+  // Stop before committing: what undoes all the commits is left staged.
+  const stop = op.noCommit === true;
   let carried: { readonly untracked: boolean } | undefined;
   if (!head) b.block('Check out a branch with commits first.', { final: true });
+  else if (stop) await blockChangesInTheWayOfStaging(ctx, b, commits);
   else carried = await changesInTheWayOfPicking(ctx, b, commits, 'reverts', op.carry === true);
   const merges = await Promise.all(commits.map(async (c) => (await parentsOf(ctx.repo, c)).length > 1));
-  const flags: [string, string][] = [['--no-edit', 'use the default “Revert …” message']];
-  const args = ['revert', '--no-edit'];
+  const flags: [string, string][] = stop
+    ? [['-n', 'do not commit: what undoes the changes is left staged']]
+    : [['--no-edit', 'use the default “Revert …” message']];
+  const args = ['revert', stop ? '-n' : '--no-edit'];
   if (merges.some(Boolean)) {
     args.push('-m', '1');
     flags.push(['-m 1', 'for merge commits, undo the changes the merged branch brought in']);
   }
   const name = ctx.head.branch ?? 'HEAD';
+  const undone = commits.length === 1 ? short(commits[0]) : `${commits.length} commits, newest first`;
   b.command(
     [...args, ...commits],
-    `Add ${commits.length === 1 ? 'a commit' : 'commits'} to ${name} that undo${commits.length === 1 ? 'es' : ''} the changes of ${commits.length === 1 ? short(commits[0]) : `${commits.length} commits, newest first`}.`,
+    stop
+      ? `Undo the changes of ${undone} in the files of ${name} and stage that, without committing.`
+      : `Add ${commits.length === 1 ? 'a commit' : 'commits'} to ${name} that undo${commits.length === 1 ? 'es' : ''} the changes of ${undone}.`,
     flags,
   );
   if (carried) carryPicking(ctx, b, carried, 'revert');
+  if (stop) {
+    // Git takes a revert it did not commit to be in progress still.
+    b.command(
+      ['revert', '--quit'],
+      'End the revert, which git would wait to see committed: what it staged stays as it is.',
+      [['--quit', 'forget the revert in progress, without committing or taking anything back']],
+    );
+    leaveStaged(ctx, b, op, 'revert', commits.length);
+  }
   if (head && commits.length === 1) {
     const [parent] = await parentsOf(ctx.repo, commits[0]!);
     if (parent && !merges[0]) b.conflicts = await predictConflicts(ctx.repo, head, parent, commits[0]);
   }
-  b.changes.push({
-    ref: ctx.head.branch ? `refs/heads/${ctx.head.branch}` : 'HEAD',
-    from: head,
-    toNew: commits.length === 1 ? 'a revert commit' : `${commits.length} revert commits`,
-  });
-  return commits.length === 1
-    ? `Revert ${await commitTitle(ctx.repo, commits[0])}`
-    : `Revert ${commits.length} commits`;
+  // Nothing moves when nothing is committed.
+  if (!stop)
+    b.changes.push({
+      ref: ctx.head.branch ? `refs/heads/${ctx.head.branch}` : 'HEAD',
+      from: head,
+      toNew: commits.length === 1 ? 'a revert commit' : `${commits.length} revert commits`,
+    });
+  const title =
+    commits.length === 1
+      ? `Revert ${await commitTitle(ctx.repo, commits[0])}`
+      : `Revert ${commits.length} commits`;
+  return stop ? `${title} without committing` : title;
 }
 
 export async function planMerge(ctx: PlanContext, op: Extract<Operation, { kind: 'merge' }>, b: PlanBuilder) {
@@ -251,7 +370,14 @@ export async function planMerge(ctx: PlanContext, op: Extract<Operation, { kind:
   // git resolves the name again when it runs (a fetch may have moved origin/main meanwhile).
   b.pinned.push({ rev: op.source, sha: source });
   const fastForward = head ? await isAncestor(ctx.repo, head, source) : false;
+  // No commit in common: git refuses to merge the two unless told to.
+  const unrelated = !!head && !fastForward && (await mergeBaseOf(ctx.repo, head, source)) === null;
   const incoming = head ? await count(ctx.repo, revisions(source, `^${head}`)) : 0;
+  const squash = op.strategy === 'squash';
+  const ffOnly = op.strategy === 'ff-only';
+  // Stop before committing: a merge stays in progress, a squash leaves its changes staged.
+  const stop = op.noCommit === true;
+  b.mergePreview = { branch: name, source: label, fastForward, unrelated };
   const args = ['merge'];
   const flags: [string, string][] = [];
   switch (op.strategy) {
@@ -264,29 +390,73 @@ export async function planMerge(ctx: PlanContext, op: Extract<Operation, { kind:
       flags.push(['--ff-only', 'only fast-forward; stop if a merge commit would be needed']);
       if (!fastForward && head)
         b.block(`${name} and ${label} have diverged: a fast-forward is not possible.`);
+      if (stop)
+        b.block(
+          `A fast-forward only moves ${name} forward: it makes no commit to stop before. Merge another way to stop before committing.`,
+        );
       break;
     case 'squash':
       args.push('--squash');
-      flags.push(['--squash', 'apply the combined changes as one new commit, without recording a merge']);
+      flags.push([
+        '--squash',
+        stop
+          ? 'apply the combined changes without recording a merge; git leaves them staged'
+          : 'apply the combined changes as one new commit, without recording a merge',
+      ]);
       break;
     case 'auto':
+      if (stop) {
+        // Git would fast-forward past the stop: there would be nothing left to commit.
+        args.push('--no-ff');
+        flags.push([
+          '--no-ff',
+          'prepare a merge commit even when a fast-forward is possible: a fast-forward leaves nothing to stop before',
+        ]);
+      }
       break;
   }
-  if (op.strategy !== 'squash' && op.strategy !== 'ff-only') {
+  if (stop && !squash && !ffOnly) {
+    args.push('--no-commit');
+    flags.push(['--no-commit', 'stop before committing: the merge stays in progress, its result staged']);
+  }
+  // Whose lines to keep where both changed the same ones: only where lines are merged at all.
+  const prefer = ffOnly || fastForward ? undefined : op.prefer;
+  const strategy = prefer === 'current' ? 'ours' : prefer === 'incoming' ? 'theirs' : undefined;
+  // (A commit merged in is named by its subject, in quotes: “those of “Fix the parser””.)
+  const whose = (side: string) => (side.startsWith('“') ? `those of ${side}` : `${side}’s`);
+  if (strategy) {
+    args.push('-X', strategy);
+    flags.push([
+      `-X ${strategy}`,
+      strategy === 'ours'
+        ? `where ${name} and ${label} changed the same lines, keep ${whose(name)} (in a merge, “ours” is the branch merged into)`
+        : `where ${name} and ${label} changed the same lines, keep ${whose(label)} (in a merge, “theirs” is what is merged in)`,
+    ]);
+  }
+  if (unrelated && op.allowUnrelated && !ffOnly) {
+    args.push('--allow-unrelated-histories');
+    flags.push(['--allow-unrelated-histories', 'merge although the two have no commit in common']);
+  }
+  if (!squash && !ffOnly) {
     if (op.message?.trim()) {
       args.push('-m', op.message.trim());
-      flags.push(['-m', 'the merge commit message']);
-    } else {
+      flags.push(['-m', stop ? 'the message prepared for the merge commit' : 'the merge commit message']);
+    } else if (!stop) {
       args.push('--no-edit');
       flags.push(['--no-edit', `use the default “Merge … into ${name}” message`]);
     }
   }
+  const brought = `Bring the ${incoming} commit${incoming === 1 ? '' : 's'} of ${label} into ${name}`;
   b.command(
     [...args, op.source],
-    `Bring the ${incoming} commit${incoming === 1 ? '' : 's'} of ${label} into ${name}.`,
+    !stop || ffOnly
+      ? `${brought}.`
+      : squash
+        ? `${brought} as staged changes, without committing them.`
+        : `${brought}, and stop before committing: the result is staged, to look over or adjust.`,
     flags,
   );
-  if (op.strategy === 'squash') {
+  if (squash && !stop) {
     const message = op.message?.trim();
     b.command(message ? ['commit', '-m', message] : ['commit', '--no-edit'], 'Commit the squashed changes.', [
       message
@@ -294,13 +464,40 @@ export async function planMerge(ctx: PlanContext, op: Extract<Operation, { kind:
         : ['--no-edit', 'use the prepared “Squashed commit of …” message'],
     ]);
   }
-  if (fastForward && op.strategy === 'auto')
+  if (unrelated && !ffOnly) {
+    if (op.allowUnrelated)
+      b.notice(
+        'warning',
+        `${name} and ${label} have no commit in common. Merged all the same, the files of both end up side by side, and a file both have conflicts.`,
+      );
+    else
+      b.block(
+        `${name} and ${label} have no commit in common: they are unrelated histories, which git merges only when told to.`,
+        { field: 'allowUnrelated' },
+      );
+  }
+  if (fastForward && op.strategy === 'auto' && !stop)
     b.notice('info', `${name} will simply move forward to ${label} (fast-forward, no merge commit).`);
-  if (head && !fastForward) b.conflicts = await predictConflicts(ctx.repo, head, source);
+  if (stop && squash) {
+    // Nothing is in progress afterwards: Undo takes the staged changes out again, exactly.
+    b.snapshot = true;
+    b.exactUndo = true;
+    b.doneMessage = STAGED_NOT_COMMITTED;
+    b.notice('info', NOTHING_COMMITTED);
+  }
+  if (strategy)
+    b.notice(
+      'warning',
+      `Where ${name} and ${label} changed the same lines, ${whose(strategy === 'ours' ? name : label)} are kept and ${whose(strategy === 'ours' ? label : name)} are dropped, without stopping to show it.`,
+    );
+  if (head && !fastForward && !(unrelated && !op.allowUnrelated))
+    b.conflicts = await predictConflicts(ctx.repo, head, source, undefined, strategy, unrelated);
   if (dirtyCount(ctx.workingTree) > 0) {
     b.notice('info', 'You have uncommitted changes. Git stops before merging if the merge would touch them.');
   }
   const ref = ctx.head.branch ? `refs/heads/${ctx.head.branch}` : 'HEAD';
+  // Nothing moves before a commit is made. (A merge is concluded later, under its own name.)
+  if (stop && !ffOnly) return `Merge ${label} into ${name}${squash ? ' without committing' : ''}`;
   if (fastForward && op.strategy !== 'no-ff' && op.strategy !== 'squash')
     b.changes.push({ ref, from: head, to: source });
   else

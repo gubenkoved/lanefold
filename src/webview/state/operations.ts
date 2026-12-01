@@ -4,6 +4,7 @@ import { errorText } from '../bridge/errorText';
 import { toast } from '../components/Toast';
 import { hostRpc, useApp } from './store';
 import { noteRebase, withRebaseMemory } from './rebaseMemory';
+import { reviewFirstAsked } from './reviewFirst';
 
 /** An operation being reviewed in the preview sheet. */
 export interface SheetState {
@@ -294,6 +295,8 @@ export interface RunOptions {
  * otherwise runs it right away (with Undo in the confirmation toast).
  */
 export async function runOperation(asked: Operation, options: RunOptions = {}): Promise<void> {
+  // Read before anything is awaited: it holds only while the menu's action is being chosen.
+  const review = options.review || reviewFirstAsked();
   const repoId = activeRepo();
   if (!repoId) return;
   // A second click while the first is still planning or running: that one is already on it.
@@ -311,7 +314,7 @@ export async function runOperation(asked: Operation, options: RunOptions = {}): 
     }
   }
   const form = needsForm(operation);
-  if (form || options.review) {
+  if (form || review) {
     openSheet(repoId, operation, form);
     sheetDone = options.onDone;
     return;

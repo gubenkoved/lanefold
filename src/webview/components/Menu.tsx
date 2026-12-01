@@ -1,6 +1,7 @@
 import { computePosition, flip, offset, shift, type Placement, type VirtualElement } from '@floating-ui/dom';
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { create } from 'zustand';
+import { chooseAction } from '../state/reviewFirst';
 import { Icon } from './Icon';
 import { hintKind } from './menuHint';
 import styles from './Menu.module.css';
@@ -212,9 +213,10 @@ function MenuPanel({ entries, reference, placement, keyboard, onBack }: PanelPro
     if (element) setChild({ index, element, keyboard: viaKeyboard });
   };
 
-  const choose = (entry: ItemEntry) => {
+  /** `review`: chosen with Shift held, which asks to review the operation it starts first. */
+  const choose = (entry: ItemEntry, review: boolean) => {
     closeMenu();
-    entry.onSelect();
+    chooseAction(entry.onSelect, review);
   };
 
   const childEntry = child ? entries[child.index] : undefined;
@@ -262,7 +264,7 @@ function MenuPanel({ entries, reference, placement, keyboard, onBack }: PanelPro
             else if (event.key === 'Escape' || event.key === 'Tab') closeMenu();
             else if (event.key === 'Enter' || event.key === ' ') {
               // A disabled item stays put: the footer says why it is.
-              if (entry && isItem(entry) && !entry.disabled) choose(entry);
+              if (entry && isItem(entry) && !entry.disabled) choose(entry, event.shiftKey);
               else if (entry && isSubmenu(entry) && !entry.disabled) openChild(active, true);
             } else return;
             event.preventDefault();
@@ -318,10 +320,10 @@ function MenuPanel({ entries, reference, placement, keyboard, onBack }: PanelPro
                   clearTimeout(hoverTimer.current);
                   if (!child) setActive(-1);
                 }}
-                onClick={() => {
+                onClick={(event) => {
                   if (entry.disabled) return;
                   if (submenu) openChild(index, false);
-                  else choose(entry);
+                  else choose(entry, event.shiftKey);
                 }}
               >
                 <span className={styles.icon}>
