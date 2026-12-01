@@ -187,6 +187,13 @@ describe('rebasing onto a branch with the commits arranged (real git)', () => {
     expect(await test.rev('HEAD~2')).toBe(main);
   });
 
+  it('predicts that the first commit replayed comes out empty when the target has its changes', async () => {
+    const range = (await ops.rewriteRange(null, 'main'))!;
+    // "shared" is in main as another commit: picked anyway, it leaves nothing to commit.
+    const steps = (await ops.simulate(null, pickAll(range.commits), undefined, 'main')).steps;
+    expect(steps.map((step) => step.status)).toEqual(['empty', 'clean', 'clean', 'clean']);
+  });
+
   it('refuses to run when the target moved after planning', async () => {
     const range = (await ops.rewriteRange(null, 'main'))!;
     const planned = await plan(initialArrangement(range));

@@ -438,7 +438,8 @@ export async function simulateRewrite(
     if (!sha) return emptyTree;
     const known = bySha.get(sha)?.tree;
     if (known) return known;
-    const { stdout } = await repo.git(['rev-parse', ...revisions(`${sha}^{tree}`)], {
+    // With --verify: without it, rev-parse prints "--end-of-options" back before the tree.
+    const { stdout } = await repo.git(['rev-parse', '-q', '--verify', ...revisions(`${sha}^{tree}`)], {
       readOnly: true,
       background: true,
     });
