@@ -11,8 +11,20 @@ import { RepositoryRegistry } from '../core/repo/registry';
 import type { ConsoleEntry } from '../shared/models';
 import type { ThemeSnapshot } from '../shared/protocol';
 import { branchChoices, hasUntrackedFiles } from '../core/repo/branchChoices';
+import { commitsToPick, readMergeSources, recentCommits } from '../core/repo/commandChoices';
 import type { Repository } from '../core/repo/repository';
+import { readStashList } from '../core/repo/stash';
 import type { Operation } from '../shared/operations';
+import {
+  checkoutRun,
+  cherryPickRun,
+  createTagRun,
+  mergeRun,
+  stashRun,
+  uncommittedRowId,
+  type CommandRun,
+  type ViewCommand,
+} from '../shared/paletteCommands';
 import { BlameController } from './blame/blameController';
 import { getBuiltinGitApi } from './builtinGit';
 import { cloneRepository, initRepository } from './cloneInit';
@@ -23,11 +35,20 @@ import { RepoDiscovery } from './repoDiscovery';
 import { RevisionFileSystem } from './revisionFs';
 import { VscodePlatform } from './vscodePlatform';
 import { EditorPanels } from './webviews/editorPanels';
+import {
+  pickCheckoutTarget,
+  pickCherryPickSource,
+  pickCommitsToPick,
+  pickMergeSource,
+  pickStash,
+} from './palettePicks';
 import { pickBranchToDelete, pickBranchToSwitch, pickComparison, pickRebaseTarget } from './quickPicks';
 import { StatusBar } from './statusBar';
 import { PANEL_VIEW_ID, PanelViewProvider } from './webviews/panelView';
 
 const ACTIVE_REPO_KEY = 'lanefold.activeRepo';
+/** Set while a repository is open: the Command Palette lists the commands that need one. */
+const HAS_REPOSITORY_CONTEXT = 'lanefold.hasRepository';
 
 /** Wires the core services into VS Code. Owns everything created during activation. */
 export class LanefoldApp implements vscode.Disposable {
@@ -85,6 +106,8 @@ export class LanefoldApp implements vscode.Disposable {
       new StatusBar(this.registry),
       this.registry.onDidChangeRepos(() => {
         void context.workspaceState.update(ACTIVE_REPO_KEY, this.registry.active?.id);
+        // One is active whenever any is open.
+        void vscode.commands.executeCommand('setContext', HAS_REPOSITORY_CONTEXT, !!this.registry.active);
       }),
       vscode.workspace.onDidChangeConfiguration(async (event) => {
         if (!event.affectsConfiguration('lanefold.git.path')) return;
@@ -149,6 +172,8 @@ export class LanefoldApp implements vscode.Disposable {
         this.backend.sendCommand('showConsole');
       }),
       command('lanefold.showStatistics', () => this.inView('showStatistics')),
+      command('lanefold.showStashes', () => this.inView('showStashes' satisfies ViewCommand)),
+      command('lanefold.showReflog', () => this.inView('showReflog' satisfies ViewCommand)),
       command('lanefold.clone', async () => {
         await this.ready;
         await cloneRepository(this.runner);
@@ -181,9 +206,23 @@ export class LanefoldApp implements vscode.Disposable {
           await this.run(repo, { kind: 'createBranch', name: '', at: 'HEAD', checkout: true });
         else if (target) await this.run(repo, { kind: 'checkout', target });
       }),
+      command('lanefold.checkout', async () => {
+        const repo = await this.activeRepo();
+        if (!repo) return;
+        const [tags, commits] = await Promise.all([
+          this.backend.tags(repo.id),
+          recentCommits(repo, { limit: 20 }),
+        ]);
+        const choice = await pickCheckoutTarget(repo, tags, commits);
+        if (choice) await this.launch(repo, checkoutRun(choice));
+      }),
       command('lanefold.createBranch', async () => {
         const repo = await this.activeRepo();
         if (repo) await this.run(repo, { kind: 'createBranch', name: '', at: 'HEAD', checkout: true });
+      }),
+      command('lanefold.createTag', async () => {
+        const repo = await this.activeRepo();
+        if (repo) await this.launch(repo, createTagRun());
       }),
       command('lanefold.deleteBranch', async () => {
         const repo = await this.activeRepo();
@@ -221,6 +260,30 @@ export class LanefoldApp implements vscode.Disposable {
         const repo = await this.activeRepo();
         if (repo) await this.run(repo, { kind: 'push' });
       }),
+      command('lanefold.merge', async () => {
+        const repo = await this.activeRepo();
+        if (!repo) return;
+        const source = await pickMergeSource(
+          repo,
+          await readMergeSources(repo, await this.backend.tags(repo.id)),
+        );
+        if (source) await this.launch(repo, mergeRun(source));
+      }),
+      command('lanefold.cherryPick', async () => {
+        const repo = await this.activeRepo();
+        if (!repo) return;
+        const sources = await readMergeSources(repo);
+        const from = await pickCherryPickSource(repo, sources);
+        if (!from) return;
+        // A commit typed by its hash is picked as it is; a branch offers the commits to pick.
+        const commits =
+          'commit' in from
+            ? [from.commit]
+            : await pickCommitsToPick(from.branch, sources.current, (signal) =>
+                commitsToPick(repo, from.branch, { signal }),
+              );
+        if (commits?.length) await this.launch(repo, cherryPickRun(commits));
+      }),
       command('lanefold.rebase', async () => {
         const repo = await this.activeRepo();
         if (!repo) return;
@@ -235,6 +298,20 @@ export class LanefoldApp implements vscode.Disposable {
         const targets = await this.backend.rebaseTargets(repo.id);
         const onto = await pickRebaseTarget(repo, targets, 'interactively onto…');
         if (onto) await this.runInView(repo, 'startRebaseOnto', { repoId: repo.id, onto });
+      }),
+      command('lanefold.commit', async () => {
+        const repo = await this.activeRepo();
+        if (!repo) return;
+        // Their row in the graph, the details open on the commit box, the cursor in it.
+        const sha = uncommittedRowId(repo.objectFormat);
+        await this.runInView(repo, 'commitChanges' satisfies ViewCommand, { repoId: repo.id, sha });
+      }),
+      command('lanefold.stageAll', () => this.changeAll('stageAll')),
+      command('lanefold.unstageAll', () => this.changeAll('unstageAll')),
+      command('lanefold.discardAll', async () => {
+        const repo = await this.activeRepo();
+        // Reviewed in the view, which knows the files: brought forward for it.
+        if (repo) await this.runInView(repo, 'discardAll' satisfies ViewCommand, { repoId: repo.id });
       }),
       command('lanefold.stash', async () => {
         const repo = await this.activeRepo();
@@ -251,6 +328,8 @@ export class LanefoldApp implements vscode.Disposable {
         // Always reviewed: the review lists what would be deleted, and chooses what.
         if (repo) await this.run(repo, { kind: 'clean' }, true);
       }),
+      command('lanefold.stashApply', () => this.applyStash(false)),
+      command('lanefold.stashPop', () => this.applyStash(true)),
       command('lanefold.compare', async () => {
         const repo = await this.activeRepo();
         if (!repo) return;
@@ -355,6 +434,30 @@ export class LanefoldApp implements vscode.Disposable {
     return this.runInView(repo, 'runOperation', { repoId: repo.id, operation, review });
   }
 
+  /** Starts what a command of the palette built (see {@link run}). */
+  private launch(repo: Repository, { operation, review }: CommandRun): Promise<void> {
+    return this.run(repo, operation, review);
+  }
+
+  /** Apply Stash… and Pop Stash…: the only stash there is, else the one picked. */
+  private async applyStash(pop: boolean): Promise<void> {
+    const repo = await this.activeRepo();
+    if (!repo) return;
+    const [entries, head] = await Promise.all([readStashList(repo), repo.head()]);
+    if (entries.length === 0) {
+      void vscode.window.showInformationMessage('Lanefold: there are no stashes.');
+      return;
+    }
+    const entry = entries.length === 1 ? entries[0] : await pickStash(repo, entries, pop ? 'Pop' : 'Apply');
+    if (entry) await this.launch(repo, stashRun(entry, head.sha, pop));
+  }
+
+  /** Stage All Changes and Unstage All Changes: done by the view, which says how it went. */
+  private async changeAll(command: 'stageAll' | 'unstageAll'): Promise<void> {
+    const repo = await this.activeRepo();
+    if (repo) await this.inView(command satisfies ViewCommand, { repoId: repo.id });
+  }
+
   /** Shows a commit in the Lanefold graph (opening the panel and waiting for it if needed). */
   private revealCommit(repo: Repository, sha: string): Promise<void> {
     return this.runInView(repo, 'revealCommit', { repoId: repo.id, sha });
@@ -365,9 +468,9 @@ export class LanefoldApp implements vscode.Disposable {
    * there; with no Lanefold view on screen, in the one brought forward for it (see
    * {@link toView}): once, so it shows its outcome.
    */
-  private async inView(command: string): Promise<void> {
-    if (this.backend.sendCommand(command)) return;
-    await this.toView(command);
+  private async inView(command: string, args?: unknown): Promise<void> {
+    if (this.backend.sendCommand(command, args)) return;
+    await this.toView(command, args);
   }
 
   /** Runs a webview command on `repo` in the Lanefold view in use (see {@link toView}). */

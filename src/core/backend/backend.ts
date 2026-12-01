@@ -19,6 +19,7 @@ import { conflictStages, readOpState } from '../ops/opState';
 import { takeSnapshot } from '../ops/snapshot';
 import { readRecentAuthors } from '../repo/authors';
 import { readCodeHosts } from '../repo/codeHosts';
+import { tagChoices, type TagChoice } from '../repo/commandChoices';
 import { addIgnorePatterns, ignoreFile } from '../repo/ignore';
 import {
   applyToIndex,
@@ -328,6 +329,11 @@ export class Backend implements Disposable {
       lastUsed: head.branch ? memory.targets[head.branch] : undefined,
       trunk: refs.trunk,
     });
+  }
+
+  /** A repository's tags, the newest first (from the refs its views read, which are remembered). */
+  async tags(repoId: string): Promise<TagChoice[]> {
+    return tagChoices((await this.data(repoId).refs({ shared: true })).refs);
   }
 
   private repo(repoId: string): Repository {

@@ -60,6 +60,38 @@ suite('Lanefold', () => {
     assert.deepEqual(missing, []);
   });
 
+  test('stages, unstages and pops a stash from the Command Palette, in the view in use', async () => {
+    const { testing } = await api();
+    const repo = await waitFor(() => testing!.repositories().find((root) => root.endsWith('aurora')));
+    const git = (...args: string[]) => execFileSync('git', ['-C', repo, ...args], { encoding: 'utf8' });
+    // As the demo repository starts: NOTES.md staged (a new file), src/dashboard.css modified.
+    const before = git('status', '--porcelain');
+    assert.equal(before, 'A  NOTES.md\n M src/dashboard.css\n');
+    await vscode.commands.executeCommand('lanefold.open');
+    await waitFor(() => testing!.readyWebviews() > 0);
+    try {
+      await vscode.commands.executeCommand('lanefold.stageAll');
+      await waitFor(() => git('status', '--porcelain') === 'A  NOTES.md\nM  src/dashboard.css\n');
+      await vscode.commands.executeCommand('lanefold.unstageAll');
+      await waitFor(() => git('status', '--porcelain') === ' M src/dashboard.css\n?? NOTES.md\n');
+      git('add', 'NOTES.md');
+
+      // With one stash there is no picker: it comes back, staged as it was, and leaves the list.
+      // (A stash is a commit: it needs an identity, which the machine may not have.)
+      const me = ['-c', 'user.name=Test', '-c', 'user.email=test@example.com'];
+      git(...me, 'stash', 'push', '-q', '-m', 'From the test');
+      assert.equal(git('status', '--porcelain'), '');
+      await vscode.commands.executeCommand('lanefold.stashPop');
+      await waitFor(() => git('status', '--porcelain') === before);
+      await waitFor(() => git('stash', 'list') === '');
+    } finally {
+      if (git('stash', 'list') !== '') git('stash', 'pop', '-q', '--index');
+      git('restore', '--staged', 'src/dashboard.css');
+      git('add', 'NOTES.md');
+    }
+    assert.equal(git('status', '--porcelain'), before);
+  });
+
   test('line history opens a view of the commits that changed the selected lines', async () => {
     const { testing } = await api();
     const repo = await waitFor(() => testing!.repositories().find((root) => root.endsWith('aurora')));
@@ -129,6 +161,8 @@ suite('Lanefold', () => {
     // Open, and a command that shows something, stay in it: the panel does not come up.
     await vscode.commands.executeCommand('lanefold.open');
     await vscode.commands.executeCommand('lanefold.showStatistics');
+    await vscode.commands.executeCommand('lanefold.showStashes');
+    await vscode.commands.executeCommand('lanefold.showReflog');
     await new Promise((resolve) => setTimeout(resolve, 500));
     assert.equal(testing!.viewInUse(), 'editor');
     assert.ok(lanefoldTab(), 'the Lanefold tab is still in front');

@@ -3,6 +3,7 @@ import { Backend, type HostEndpoint } from '../../src/core/backend/backend';
 import type { Platform } from '../../src/core/backend/platform';
 import { ConsoleLog } from '../../src/core/console/consoleLog';
 import { RepositoryRegistry } from '../../src/core/repo/registry';
+import { uncommittedRowId, type ViewCommand } from '../../src/shared/paletteCommands';
 import type { RpcMessage, RpcTransport } from '../../src/shared/rpc';
 
 /** A connected webview as the backend sees it. */
@@ -28,9 +29,14 @@ class FakeView implements RpcTransport {
   }
 
   commands(): string[] {
+    return this.runs().map((run) => run.command);
+  }
+
+  /** The commands it was sent, with their arguments. */
+  runs(): { command: string; args?: unknown }[] {
     return this.received.flatMap((message) =>
       message.kind === 'evt' && message.event === 'command.run'
-        ? [(message.payload as { command: string }).command]
+        ? [message.payload as { command: string; args?: unknown }]
         : [],
     );
   }
@@ -71,6 +77,23 @@ describe('host commands run in one view', () => {
     expect(backend.sendCommand('undo')).toBe(true);
     expect(editor.commands()).toEqual(['undo']);
     expect(panel.commands()).toEqual([]);
+  });
+
+  it('the palette’s commands that the view runs itself go to that one view, with what they act on', () => {
+    const panel = view({ primary: true });
+    const editor = view();
+    focus(editor);
+    const sent: { command: ViewCommand; args?: unknown }[] = [
+      { command: 'showStashes' },
+      { command: 'showReflog' },
+      { command: 'stageAll', args: { repoId: '/work/aurora' } },
+      { command: 'unstageAll', args: { repoId: '/work/aurora' } },
+      { command: 'discardAll', args: { repoId: '/work/aurora' } },
+      { command: 'commitChanges', args: { repoId: '/work/aurora', sha: uncommittedRowId('sha1') } },
+    ];
+    for (const { command, args } of sent) expect(backend.sendCommand(command, args)).toBe(true);
+    expect(editor.runs()).toEqual(sent);
+    expect(panel.runs()).toEqual([]);
   });
 
   it('never runs in a hidden view (it would run later, when shown): the panel takes it', () => {

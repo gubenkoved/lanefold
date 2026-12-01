@@ -7,12 +7,12 @@ import {
 } from '../core/repo/branchChoices';
 import type { Repository } from '../core/repo/repository';
 
-interface BranchItem extends vscode.QuickPickItem {
+export interface BranchItem extends vscode.QuickPickItem {
   readonly choice?: BranchChoice;
   readonly action?: 'create' | 'detach';
 }
 
-function age(seconds: number): string {
+export function age(seconds: number): string {
   const days = Math.floor((Date.now() / 1000 - seconds) / 86400);
   if (days < 1) return 'today';
   if (days === 1) return 'yesterday';
@@ -23,7 +23,7 @@ function age(seconds: number): string {
   return `${years} year${years === 1 ? '' : 's'} ago`;
 }
 
-function item(choice: BranchChoice): BranchItem {
+export function item(choice: BranchChoice): BranchItem {
   const counts = [
     choice.ahead ? `↑${choice.ahead}` : '',
     choice.behind ? `↓${choice.behind}` : '',

@@ -166,6 +166,12 @@ shows the git commands it will use, and every change it makes to the repository 
   Compare Branches from the Command Palette, reviewed and undoable like Lanefold's own buttons. Rebase opens the review, where the
   rebase is set up; Rebase Interactively opens the history editor. Their picker lists the
   suggested targets first, then recently used branches.
+- Merge Branch, Cherry-Pick, Create Tag, Check Out, Commit, Stage All Changes, Unstage All
+  Changes, Discard All Changes, Apply Stash, Pop Stash, Show Stashes and Show Reflog are commands
+  too, for the Command Palette or for keys of your own (none has a default keybinding). Merge
+  Branch picks a branch or a tag; Cherry-Pick picks a branch, then the commits the current branch
+  lacks; Check Out takes a tag or a commit, and branches stay with Switch Branch. They are listed
+  while a repository is open.
 
 ![The Switch Branch picker over the Lanefold graph, with recent branches first, and the branch in the status bar](https://gist.githubusercontent.com/gubenkoved/66fff765499dc9a41fddfc132bbf5861/raw/switch-branch.png)
 

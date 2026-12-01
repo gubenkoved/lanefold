@@ -122,16 +122,40 @@
         "icon": "$(graph)"
       },
       {
+        "command": "lanefold.showStashes",
+        "title": "Show Stashes",
+        "category": "Lanefold",
+        "icon": "$(list-unordered)"
+      },
+      {
+        "command": "lanefold.showReflog",
+        "title": "Show Reflog",
+        "category": "Lanefold",
+        "icon": "$(history)"
+      },
+      {
         "command": "lanefold.switchBranch",
         "title": "Switch Branch…",
         "category": "Lanefold",
         "icon": "$(git-branch)"
       },
       {
+        "command": "lanefold.checkout",
+        "title": "Check Out…",
+        "category": "Lanefold",
+        "icon": "$(target)"
+      },
+      {
         "command": "lanefold.createBranch",
         "title": "Create Branch…",
         "category": "Lanefold",
         "icon": "$(git-branch-create)"
+      },
+      {
+        "command": "lanefold.createTag",
+        "title": "Create Tag…",
+        "category": "Lanefold",
+        "icon": "$(tag)"
       },
       {
         "command": "lanefold.deleteBranch",
@@ -164,6 +188,18 @@
         "icon": "$(arrow-up)"
       },
       {
+        "command": "lanefold.merge",
+        "title": "Merge Branch…",
+        "category": "Lanefold",
+        "icon": "$(git-merge)"
+      },
+      {
+        "command": "lanefold.cherryPick",
+        "title": "Cherry-Pick…",
+        "category": "Lanefold",
+        "icon": "$(git-commit)"
+      },
+      {
         "command": "lanefold.rebase",
         "title": "Rebase…",
         "category": "Lanefold",
@@ -174,6 +210,30 @@
         "title": "Rebase Interactively…",
         "category": "Lanefold",
         "icon": "$(list-ordered)"
+      },
+      {
+        "command": "lanefold.commit",
+        "title": "Commit…",
+        "category": "Lanefold",
+        "icon": "$(check)"
+      },
+      {
+        "command": "lanefold.stageAll",
+        "title": "Stage All Changes",
+        "category": "Lanefold",
+        "icon": "$(add)"
+      },
+      {
+        "command": "lanefold.unstageAll",
+        "title": "Unstage All Changes",
+        "category": "Lanefold",
+        "icon": "$(remove)"
+      },
+      {
+        "command": "lanefold.discardAll",
+        "title": "Discard All Changes…",
+        "category": "Lanefold",
+        "icon": "$(discard)"
       },
       {
         "command": "lanefold.stash",
@@ -192,6 +252,18 @@
         "title": "Clean Working Tree…",
         "category": "Lanefold",
         "icon": "$(trash)"
+      },
+      {
+        "command": "lanefold.stashApply",
+        "title": "Apply Stash…",
+        "category": "Lanefold",
+        "icon": "$(git-stash-apply)"
+      },
+      {
+        "command": "lanefold.stashPop",
+        "title": "Pop Stash…",
+        "category": "Lanefold",
+        "icon": "$(git-stash-pop)"
       },
       {
         "command": "lanefold.compare",
@@ -366,6 +438,54 @@
         }
       ],
       "commandPalette": [
+        {
+          "command": "lanefold.showStashes",
+          "when": "lanefold.hasRepository"
+        },
+        {
+          "command": "lanefold.showReflog",
+          "when": "lanefold.hasRepository"
+        },
+        {
+          "command": "lanefold.checkout",
+          "when": "lanefold.hasRepository"
+        },
+        {
+          "command": "lanefold.createTag",
+          "when": "lanefold.hasRepository"
+        },
+        {
+          "command": "lanefold.merge",
+          "when": "lanefold.hasRepository"
+        },
+        {
+          "command": "lanefold.cherryPick",
+          "when": "lanefold.hasRepository"
+        },
+        {
+          "command": "lanefold.commit",
+          "when": "lanefold.hasRepository"
+        },
+        {
+          "command": "lanefold.stageAll",
+          "when": "lanefold.hasRepository"
+        },
+        {
+          "command": "lanefold.unstageAll",
+          "when": "lanefold.hasRepository"
+        },
+        {
+          "command": "lanefold.discardAll",
+          "when": "lanefold.hasRepository"
+        },
+        {
+          "command": "lanefold.stashApply",
+          "when": "lanefold.hasRepository"
+        },
+        {
+          "command": "lanefold.stashPop",
+          "when": "lanefold.hasRepository"
+        },
         {
           "command": "lanefold.blame.show",
           "when": "false"

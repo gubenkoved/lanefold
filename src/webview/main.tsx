@@ -7,6 +7,7 @@ import { App } from './App';
 import { connectHost } from './bridge/host';
 import { HostContext } from './hostContext';
 import { connectOperations, redo, undo, useOperations, whenActive } from './state/operations';
+import { connectPaletteCommands } from './state/paletteCommands';
 import {
   editorShowing,
   rebaseInteractively,
@@ -20,6 +21,7 @@ const host = connectHost();
 host.rpc.emit('ui.ready', {});
 void connectStore(host);
 connectOperations();
+connectPaletteCommands();
 
 // Undo and Redo from VS Code (the command palette, Ctrl+Z in the graph): while the history
 // editor shows, they step through its arrangement, as its own keys do; git's Undo waits.
