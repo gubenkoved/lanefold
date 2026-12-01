@@ -138,6 +138,22 @@ for (const theme of THEMES) {
       await audit(page, 'view options of a file history');
     });
 
+    test('the search box: its tips, the regular expression switch and a bad expression', async ({ page }) => {
+      await page.goto(harnessUrl({ repo: DEMO_REPO, theme }));
+      await expect(graphRow(page, 'Add dark mode toggle')).toBeVisible();
+      const search = page.getByRole('textbox', { name: /Search commits/ });
+      await search.focus();
+      await expect(page.getByRole('group', { name: 'Search operators' })).toContainText('changed:');
+      await audit(page, 'search tips');
+      await page.getByRole('button', { name: 'Use regular expressions' }).click();
+      await search.fill('changed:"cache\\.(get|set)"');
+      await expect(page.locator('label').filter({ has: search })).toContainText('1');
+      await audit(page, 'a search with regular expressions on');
+      await search.fill('changed:cache.(get');
+      await expect(page.getByRole('alert')).toContainText('is not a regular expression git can read');
+      await audit(page, 'a search git cannot read');
+    });
+
     test('menus, the review sheet and the history editor', async ({ page }) => {
       await page.goto(harnessUrl({ repo: copyDemo(), theme }));
       await graphRow(page, 'Add dark mode toggle').click({ button: 'right' });

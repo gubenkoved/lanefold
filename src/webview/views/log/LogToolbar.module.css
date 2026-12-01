@@ -58,8 +58,12 @@
   white-space: nowrap;
 }
 
+/*
+ * “No results”, “Error”: the theme's error red is too faint for text this small on an input's
+ * background (3.9:1 in Dark Modern), so some of the input's own colour is mixed in.
+ */
 .status[data-empty='true'] {
-  color: var(--vscode-errorForeground, var(--lf-error));
+  color: color-mix(in srgb, var(--lf-error) 62%, var(--lf-input-fg));
 }
 
 .searchActions {
@@ -86,6 +90,42 @@
 
 .miniButton:disabled {
   opacity: 0.4;
+}
+
+/* A switch in the box (regular expressions): pressed as VS Code's own input options are. */
+.toggle {
+  flex: 0 0 auto;
+}
+
+.toggle[aria-pressed='true'],
+.toggle[aria-pressed='true']:hover:not(:disabled) {
+  background: var(--vscode-inputOption-activeBackground, var(--lf-bg-muted));
+  color: var(--vscode-inputOption-activeForeground, var(--lf-fg));
+}
+
+/* High contrast themes give a pressed option no background: an edge shows it. */
+:global(body.vscode-high-contrast) .toggle[aria-pressed='true'],
+:global(body.vscode-high-contrast-light) .toggle[aria-pressed='true'] {
+  box-shadow: inset 0 0 0 1px var(--vscode-inputOption-activeBorder, var(--lf-focus));
+}
+
+/* Why the search could not run (an expression git cannot read): under the box, as VS Code does. */
+.searchError {
+  position: absolute;
+  top: calc(100% + 3px);
+  left: 0;
+  z-index: 50;
+  box-sizing: border-box;
+  width: max(100%, 300px);
+  padding: 4px 8px;
+  border: 1px solid var(--vscode-inputValidation-errorBorder, var(--lf-error));
+  border-radius: var(--lf-radius-sm);
+  background: var(--vscode-inputValidation-errorBackground, var(--lf-bg-overlay));
+  color: var(--vscode-inputValidation-errorForeground, var(--lf-fg));
+  font-size: var(--lf-text-sm);
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+  box-shadow: 0 4px 12px -4px var(--lf-shadow-color);
 }
 
 .hints {

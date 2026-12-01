@@ -19,8 +19,9 @@ import type {
 } from '../../shared/models';
 import { filePaths, revisions } from '../git/args';
 import { CatFileReader } from '../git/catFile';
+import { GitError } from '../git/errors';
 import { EarlierNames } from '../log/follow';
-import { searchArgs } from '../log/revList';
+import { badPattern, searchArgs } from '../log/revList';
 import { bodyOf, parseCommit, subjectOf, type RawCommit } from '../parsers/commit';
 import { COMMIT_STATS_FLAGS, COMMIT_STATS_LINES_FLAG, parseCommitStats } from '../parsers/commitStats';
 import { parseRawNumstat } from '../parsers/diff';
@@ -445,7 +446,8 @@ export class RepoData {
 
   /**
    * Commits in a view's scope matching a search. Plain text runs as two queries (message, author)
-   * whose results are merged; `truncated` reports that some query hit the limit.
+   * whose results are merged; `truncated` reports that some query hit the limit. A search for
+   * what commits changed reads every commit's changes: it can take long, and `signal` stops it.
    */
   async search(
     view: ViewConfig,
@@ -461,7 +463,12 @@ export class RepoData {
     if (!variants) return { shas: [], truncated: false };
     const outputs = await Promise.all(
       variants.map((args) => this.repo.git(args, { readOnly: true, label: 'Search', signal })),
-    );
+    ).catch((error: unknown) => {
+      // An expression git cannot read is the search's own mistake: told as such, with git's
+      // reason, not as a command that failed.
+      const reason = error instanceof GitError ? badPattern(error.stderr, query) : undefined;
+      throw reason ? Object.assign(new Error(reason), { code: 'badPattern' }) : error;
+    });
     const seen = new Set<string>();
     let truncated = false;
     for (const { stdout } of outputs) {

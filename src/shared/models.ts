@@ -446,6 +446,17 @@ export interface SearchQuery {
   readonly text?: string;
   readonly author?: string;
   readonly message?: string;
+  /**
+   * Text the commits added or removed: git's pickaxe (`-S`), which reads what every commit
+   * changed and so takes far longer than the rest. With `regex`, an expression that a line they
+   * added or removed matches (`-G`).
+   */
+  readonly changed?: string;
+  /**
+   * `text`, `message`, `author` and `changed` are extended regular expressions (as git reads
+   * them), not the words themselves. Either way, letter case does not matter.
+   */
+  readonly regex?: boolean;
   readonly paths?: readonly string[];
   /** Dates in any format git understands ("2024-01-01", "2 weeks ago"). */
   readonly after?: string;
@@ -458,11 +469,15 @@ export interface SearchResult {
   readonly truncated: boolean;
 }
 
-/** Parses "fix @alice file:src/ after:2024-01-01 message:login #abc" into a query. */
+/**
+ * Parses "fix @alice file:src/ after:2024-01-01 message:login changed:retry #abc" into a query.
+ * Whether its words are regular expressions is not written in it: the search box has a switch.
+ */
 export function parseSearch(input: string): SearchQuery & { readonly hash?: string } {
   const words: string[] = [];
   let author: string | undefined;
   let message: string | undefined;
+  let changed: string | undefined;
   let hash: string | undefined;
   let after: string | undefined;
   let before: string | undefined;
@@ -475,6 +490,7 @@ export function parseSearch(input: string): SearchQuery & { readonly hash?: stri
     const raw = match[0];
     if (key === 'author' || key === 'a') author = value;
     else if (key === 'message' || key === 'm' || key === 'msg') message = value;
+    else if (key === 'changed') changed = value || undefined;
     else if (key === 'file' || key === 'path' || key === 'f') paths.push(value);
     else if (key === 'after' || key === 'since') after = value;
     else if (key === 'before' || key === 'until') before = value;
@@ -488,6 +504,7 @@ export function parseSearch(input: string): SearchQuery & { readonly hash?: stri
     text: text || undefined,
     author,
     message,
+    changed,
     hash,
     paths: paths.length > 0 ? paths : undefined,
     after,

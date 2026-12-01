@@ -120,7 +120,11 @@ export function preloadTips(view: ViewConfig, refs: RefsSnapshot): string[] | un
   return [...tips];
 }
 
-/** Commits matching a search, newest first (`git log --format=%H …`), within a view's scope. */
+/**
+ * Commits matching a search, newest first (`git log --format=%H …`), within a view's scope.
+ * The words are taken as they are, or with `query.regex` as extended regular expressions;
+ * letter case never matters.
+ */
 export function searchArgs(
   view: ViewConfig,
   head: HeadInfo,
@@ -131,9 +135,19 @@ export function searchArgs(
 ): string[][] | undefined {
   const scoped = scopeArgs(view, head);
   if (!scoped) return undefined;
-  const base = ['log', '--format=%H', `--max-count=${limit}`, '--regexp-ignore-case', '--fixed-strings'];
+  const base = [
+    'log',
+    '--format=%H',
+    `--max-count=${limit}`,
+    '--regexp-ignore-case',
+    query.regex ? '--extended-regexp' : '--fixed-strings',
+  ];
   if (query.after) base.push(`--since=${query.after}`);
   if (query.before) base.push(`--until=${query.before}`);
+  // What the commits added or removed (the pickaxe): the text itself, or with `regex` lines that
+  // match it. git reads every commit's changes for it, as they are stored: no textconv filter
+  // of the repository's runs for a search. Attached to its option, the text is never one itself.
+  if (query.changed) base.push('--no-textconv', `${query.regex ? '-G' : '-S'}${query.changed}`);
   const paths = query.paths
     ? pathspecs(...query.paths)
     : [...pathspecs(...(view.paths ?? [])), ...(view.paths?.length ? names.map(exactPath) : [])];
@@ -147,6 +161,20 @@ export function searchArgs(
   const variants = [[...base, '--all-match', ...filters, `--grep=${query.text}`, ...tail]];
   if (!query.author) variants.push([...base, ...filters, `--author=${query.text}`, ...tail]);
   return variants;
+}
+
+/**
+ * Why git refused a search, when it could not read one of its regular expressions: the
+ * expression, with git's reason ("Unmatched ( or \("). Undefined for any other failure.
+ */
+export function badPattern(stderr: string, query: SearchQuery): string | undefined {
+  // A message's or an author's expression is named; the pickaxe's is not.
+  const named = /^fatal: (?:command line|header), '(.*)': (.+)$/m.exec(stderr);
+  const pickaxe = named ? null : /^fatal: invalid regex: (.+)$/m.exec(stderr);
+  const pattern = named?.[1] ?? (pickaxe ? query.changed : undefined);
+  const reason = named?.[2] ?? pickaxe?.[1];
+  if (pattern === undefined || !reason) return undefined;
+  return `‘${pattern}’ is not a regular expression git can read: ${reason.trim()}`;
 }
 
 /** The refs a 'head' or 'local' view shows besides its own (full names, never options). */

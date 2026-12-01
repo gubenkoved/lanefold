@@ -127,7 +127,7 @@ export function LogView({ tab, repoId, active }: LogViewProps) {
   const source = loaded?.model;
   // Read for the menus, which offer links to the code host as they open.
   useCodeHosts(repoId);
-  const search = useLogSearch(repoId, view, source, undefined, tab.search);
+  const search = useLogSearch(repoId, view, source, undefined, tab.search, !!tab.searchRegex);
   // A tab opened on a search (an author's commits) keeps it, as it changes, until it is cleared.
   useEffect(() => {
     if (tab.search === undefined || search.query === tab.search) return;
@@ -426,7 +426,10 @@ export function LogView({ tab, repoId, active }: LogViewProps) {
           inputRef: searchRef,
           text: search.text,
           onText: search.setText,
+          regex: !!tab.searchRegex,
+          onRegex: (regex) => useApp.getState().updateTab(tab.id, { searchRegex: regex || undefined }),
           pending: search.pending,
+          searching: search.searching,
           error: search.error,
           matches: search.matches,
           matchCount,

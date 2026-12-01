@@ -1,4 +1,4 @@
-import { useState, type RefObject } from 'react';
+import { useEffect, useId, useState, type RefObject } from 'react';
 import { followedPath, type RefScope, type ViewConfig } from '../../../shared/models';
 import { Icon } from '../../components/Icon';
 import { IconButton } from '../../components/IconButton';
@@ -31,15 +31,39 @@ const OPERATORS: readonly { token: string; label: string }[] = [
   { token: '#', label: 'hash' },
   { token: 'message:', label: 'message only' },
   { token: 'file:', label: 'touches path' },
+  { token: 'changed:', label: 'adds or removes text' },
   { token: 'after:', label: 'date' },
   { token: 'before:', label: 'date' },
 ];
+
+/** A search that takes longer than this says that it is still running (not only its icon). */
+const SEARCHING_AFTER_MS = 600;
+
+/** True once `active` has lasted `ms` without a break. */
+function useLasting(active: boolean, ms: number): boolean {
+  const [lasted, setLasted] = useState(false);
+  useEffect(() => {
+    if (!active) return;
+    const timer = setTimeout(() => setLasted(true), ms);
+    return () => {
+      clearTimeout(timer);
+      setLasted(false);
+    };
+  }, [active, ms]);
+  return active && lasted;
+}
 
 export interface SearchBoxProps {
   readonly inputRef: RefObject<HTMLInputElement | null>;
   readonly text: string;
   readonly onText: (text: string) => void;
+  /** The words are regular expressions (the switch in the box). */
+  readonly regex: boolean;
+  readonly onRegex: (regex: boolean) => void;
+  /** The query is being typed or run. */
   readonly pending: boolean;
+  /** git is running the search: said in words once it has lasted a moment. */
+  readonly searching: boolean;
   readonly error?: string;
   readonly matches?: SearchMatches;
   readonly matchCount: number;
@@ -52,7 +76,10 @@ export function SearchBox({
   inputRef,
   text,
   onText,
+  regex,
+  onRegex,
   pending,
+  searching,
   error,
   matches,
   matchCount,
@@ -62,7 +89,11 @@ export function SearchBox({
 }: SearchBoxProps) {
   // Focus anywhere in the box or its tips: Tab moves from the input to the tips, which stay.
   const [focused, setFocused] = useState(false);
+  const errorId = useId();
   const hasQuery = text.trim() !== '';
+  // What git answers in a moment only spins the icon; a search of what commits changed takes longer.
+  const lasting = useLasting(searching && hasQuery, SEARCHING_AFTER_MS);
+  const failed = hasQuery && !pending && !!error;
   let status: string | undefined;
   if (hasQuery && !pending) {
     if (error) status = 'Error';
@@ -71,7 +102,7 @@ export function SearchBox({
         matchCount === 0
           ? 'No results'
           : `${matchIndex >= 0 ? `${matchIndex + 1} of ` : ''}${matchCount.toLocaleString()}${matches.truncated ? '+' : ''}`;
-  }
+  } else if (lasting) status = 'Searching…';
   return (
     <div
       className={styles.searchWrap}
@@ -86,7 +117,9 @@ export function SearchBox({
           ref={inputRef}
           value={text}
           placeholder="Search commits"
-          aria-label="Search commits: text, @author, #hash, file:path, after:date"
+          aria-label="Search commits: text, @author, #hash, file:path, changed:text, after:date"
+          aria-invalid={failed || undefined}
+          aria-describedby={failed ? errorId : undefined}
           spellCheck={false}
           onChange={(event) => onText(event.target.value)}
           onKeyDown={(event) => {
@@ -100,8 +133,20 @@ export function SearchBox({
             event.preventDefault();
           }}
         />
+        <button
+          type="button"
+          className={`${styles.miniButton} ${styles.toggle}`}
+          aria-pressed={regex}
+          aria-label="Use regular expressions"
+          title="Use regular expressions: the text, message:, author: and changed: are then patterns"
+          // Clicked, it leaves the cursor in the box (from the keyboard it is a stop of its own).
+          onMouseDown={(event) => event.preventDefault()}
+          onClick={() => onRegex(!regex)}
+        >
+          <Icon name="regex" />
+        </button>
         {status ? (
-          <span className={styles.status} data-empty={matchCount === 0}>
+          <span className={styles.status} data-empty={!pending && matchCount === 0}>
             {status}
           </span>
         ) : null}
@@ -139,6 +184,11 @@ export function SearchBox({
           </span>
         ) : null}
       </label>
+      {failed ? (
+        <div id={errorId} className={styles.searchError} role="alert">
+          {error}
+        </div>
+      ) : null}
       {focused && !hasQuery ? (
         <div
           className={styles.hints}

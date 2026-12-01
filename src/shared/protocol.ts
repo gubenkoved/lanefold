@@ -186,7 +186,12 @@ export interface HostApi {
    * counting files: it is asked for with `lines` only.
    */
   'log.stats'(params: { repoId: string; shas: readonly string[]; lines?: boolean }): readonly CommitStats[];
-  /** Commits in a view's scope matching a search (newest first, capped at `limit`). */
+  /**
+   * Commits in a view's scope matching a search (newest first, capped at `limit`). A search for
+   * what commits changed (`query.changed`) reads every commit's changes: on a large repository
+   * it takes a while, and cancelling stops it. A regular expression git cannot read fails with
+   * the code 'badPattern' and a message that gives git's reason.
+   */
   'log.search'(params: {
     repoId: string;
     view: ViewConfig;

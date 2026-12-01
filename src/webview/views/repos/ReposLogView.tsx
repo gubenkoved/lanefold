@@ -149,7 +149,7 @@ export function ReposLogView({ tab, active }: ReposLogViewProps) {
 
   const loaded = useReposLogModel(repoIds, view, active, () => graphRef.current?.topRow ?? 0, label);
   const source = loaded?.model as ReposLogModel | undefined;
-  const search = useLogSearch(searchIds[0] ?? '', view, source, searchIds);
+  const search = useLogSearch(searchIds[0] ?? '', view, source, searchIds, '', !!tab.searchRegex);
   const [filterMode, setFilterMode] = usePersistentFlag('searchFilter', false);
   const filtered = useFilteredModel(source, search.matches, filterMode) as ReposLogModel | undefined;
   const model = filtered ?? source;
@@ -331,7 +331,10 @@ export function ReposLogView({ tab, active }: ReposLogViewProps) {
           inputRef: searchRef,
           text: search.text,
           onText: search.setText,
+          regex: !!tab.searchRegex,
+          onRegex: (regex) => useApp.getState().updateTab(tab.id, { searchRegex: regex || undefined }),
           pending: search.pending,
+          searching: search.searching,
           error: search.error,
           matches: search.matches,
           matchCount,

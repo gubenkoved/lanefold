@@ -13,12 +13,17 @@ export interface SearchMatches {
 
 const SEARCH_LIMIT = 5000;
 const DEBOUNCE_MS = 220;
+/** A search for what commits changed reads every commit: it waits for a longer pause in the typing. */
+const CONTENT_DEBOUNCE_MS = 500;
 
 /**
- * The log's search box: parses operators, asks git for message/author/path/date matches and
- * resolves hashes locally against the loaded history. Results refresh with the history.
+ * The log's search box: parses operators, asks git for message/author/path/date matches and for
+ * the commits that changed some text, and resolves hashes locally against the loaded history.
+ * Results refresh with the history. A search still running when the query changes, or when the
+ * view goes away, is cancelled (git is stopped).
  * `repoIds`: the repositories searched (a log of several finds the matches of every one).
  * `initialText`: the search the view opens with (it runs as soon as the history is loaded).
+ * `regex`: the words are regular expressions (the box's switch).
  */
 export function useLogSearch(
   repoId: string,
@@ -26,6 +31,7 @@ export function useLogSearch(
   source: LogModel | undefined,
   repoIds: readonly string[] = [repoId],
   initialText = '',
+  regex = false,
 ) {
   const host = useHost();
   const [text, setText] = useState(initialText);
@@ -34,20 +40,25 @@ export function useLogSearch(
 
   useEffect(() => {
     const trimmed = text.trim();
-    const timer = setTimeout(() => setDebounced(trimmed), trimmed ? DEBOUNCE_MS : 0);
+    const wait = !trimmed ? 0 : parseSearch(trimmed).changed ? CONTENT_DEBOUNCE_MS : DEBOUNCE_MS;
+    const timer = setTimeout(() => setDebounced(trimmed), wait);
     return () => clearTimeout(timer);
   }, [text]);
 
   const ready = !!source && phase === 'ready';
-  const key = debounced && ready ? `${source.id}\0${debounced}` : undefined;
+  // The same words are another search as regular expressions.
+  const asked = `${regex ? 'regex' : 'words'}\0${debounced}`;
+  const key = debounced && ready ? `${source.id}\0${asked}` : undefined;
   const result = useQuery<SearchMatches>(key, async (signal) => {
-    const { hash, ...query } = parseSearch(debounced);
+    const { hash, ...parsed } = parseSearch(debounced);
+    const query = { ...parsed, regex: regex || undefined };
     let shas: Set<string> | undefined;
     let truncated = false;
     const needsGit = !!(
       query.text ||
       query.author ||
       query.message ||
+      query.changed ||
       query.paths ||
       query.after ||
       query.before
@@ -88,9 +99,8 @@ export function useLogSearch(
   // While the same query runs again (the history reloaded), its last matches stay shown.
   const [last, setLast] = useState<{ query: string; matches: SearchMatches } | undefined>(undefined);
   const fresh = active && !result.loading ? result.data : undefined;
-  if (fresh && (last?.matches !== fresh || last.query !== debounced))
-    setLast({ query: debounced, matches: fresh });
-  const kept = active && last?.query === debounced ? last.matches : undefined;
+  if (fresh && (last?.matches !== fresh || last.query !== asked)) setLast({ query: asked, matches: fresh });
+  const kept = active && last?.query === asked ? last.matches : undefined;
   return {
     text,
     setText,
@@ -98,6 +108,8 @@ export function useLogSearch(
     query: active ? debounced : '',
     /** The query is being typed or run. */
     pending: text.trim() !== debounced || (active && result.loading) || (active && !ready),
+    /** git is running the search (for what commits changed, that takes a while). */
+    searching: active && result.loading,
     matches: fresh ?? kept,
     error: active ? result.error : undefined,
   };

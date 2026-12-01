@@ -66,6 +66,10 @@ test('the search tips are reached with Tab and put their operator in the box', a
   await searchBox(page).focus();
   const tips = page.getByRole('group', { name: 'Search operators' });
   await expect(tips).toBeVisible();
+  // The box's own switch comes first; the tips stay while focus is on it.
+  await page.keyboard.press('Tab');
+  await expect(page.getByRole('button', { name: 'Use regular expressions' })).toBeFocused();
+  await expect(tips).toBeVisible();
   await page.keyboard.press('Tab');
   await expect(tips.getByRole('button', { name: /author/ })).toBeFocused();
   await page.keyboard.press('Tab');
@@ -77,7 +81,8 @@ test('the search tips are reached with Tab and put their operator in the box', a
   // Past the last tip, Tab goes on to the toolbar (not to the page).
   await searchBox(page).fill('');
   await searchBox(page).focus();
-  for (let i = 0; i < 7; i++) await page.keyboard.press('Tab');
+  // The switch, the seven tips, then the toolbar.
+  for (let i = 0; i < 9; i++) await page.keyboard.press('Tab');
   await expect(page.getByRole('radio', { name: 'Highlight' })).toBeFocused();
   await expect(tips).toBeHidden();
 });

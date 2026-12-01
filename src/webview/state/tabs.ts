@@ -34,6 +34,8 @@ export interface TabModel {
   readonly stats?: Partial<StatsConfig>;
   /** Log tabs only: the search the tab opened with (an author's commits); kept until cleared. */
   readonly search?: string;
+  /** Log and "All repositories" tabs: their search box takes regular expressions (its switch). */
+  readonly searchRegex?: boolean;
 }
 
 export interface TabsState {
@@ -182,6 +184,11 @@ function validSearch(search: unknown): boolean {
   return search === undefined || (typeof search === 'string' && search.length <= MAX_TAB_SEARCH);
 }
 
+/** A switch a tab keeps (set, or never touched). */
+function validFlag(flag: unknown): boolean {
+  return flag === undefined || typeof flag === 'boolean';
+}
+
 function validCompare(compare: unknown): compare is CompareConfig {
   if (!compare || typeof compare !== 'object') return false;
   const { a, b, mode } = compare as Partial<CompareConfig>;
@@ -198,10 +205,11 @@ export function restoreTabs(value: unknown): TabsState | undefined {
       !!tab &&
       typeof tab.id === 'string' &&
       typeof tab.title === 'string' &&
-      ((tab.kind === 'log' && validView(tab.view) && validSearch(tab.search)) ||
+      ((tab.kind === 'log' && validView(tab.view) && validSearch(tab.search) && validFlag(tab.searchRegex)) ||
         (tab.kind === 'compare' && validCompare(tab.compare)) ||
         (tab.kind === 'repos' &&
           validReposView(tab.view) &&
+          validFlag(tab.searchRegex) &&
           (tab.hiddenRepos === undefined || isStringArray(tab.hiddenRepos))) ||
         tab.kind === 'console' ||
         tab.kind === 'stashes' ||

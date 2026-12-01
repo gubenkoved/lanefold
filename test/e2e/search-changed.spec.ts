@@ -1,0 +1,191 @@
+import { execFileSync } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
+import { readFileSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { expect, test, type Page } from '@playwright/test';
+import { harnessUrl } from './paths';
+import { copyDemo, git, graphRow, graphRows } from './support';
+
+const searchBox = (page: Page) => page.getByRole('textbox', { name: /Search commits/ });
+const regexSwitch = (page: Page) => page.getByRole('button', { name: 'Use regular expressions' });
+/** The search box as a whole: the input, its switch, its status and its buttons. */
+const box = (page: Page) => page.locator('label').filter({ has: searchBox(page) });
+
+/**
+ * A copy of the demo whose forecast client got a retry budget that was then raised and dropped:
+ * three commits on top of main, of which the middle one keeps the word and changes its line.
+ */
+function retryBudget(): string {
+  const repo = copyDemo({ stash: true });
+  const file = join(repo, 'src/forecast.ts');
+  const original = readFileSync(file, 'utf8');
+  const commit = (content: string, subject: string) => {
+    writeFileSync(file, content);
+    git(repo, 'commit', '-q', '-am', subject);
+  };
+  commit(`${original}export const retryBudget = 3;\n`, 'Add a retry budget');
+  commit(`${original}export const retryBudget = 5;\n`, 'Raise the retry budget');
+  commit(original, 'Drop the retry budget');
+  return repo;
+}
+
+async function open(page: Page, repo: string): Promise<void> {
+  await page.goto(harnessUrl({ repo }));
+  await expect(graphRow(page, 'Drop the retry budget')).toBeVisible();
+}
+
+test('changed: finds the commits that added or removed a text, highlighted or filtered', async ({ page }) => {
+  await open(page, retryBudget());
+
+  // The operator is among the tips, and goes into the box from there.
+  await searchBox(page).focus();
+  await page
+    .getByRole('group', { name: 'Search operators' })
+    .getByRole('button', { name: /changed:/ })
+    .click();
+  await expect(searchBox(page)).toHaveValue('changed:');
+  await expect(searchBox(page)).toBeFocused();
+
+  // Highlight: the two commits that added and removed the word; the one that raised it kept it.
+  await page.keyboard.type('retryBudget');
+  await expect(box(page)).toContainText('2');
+  await page.getByRole('button', { name: 'Next match' }).click();
+  await expect(box(page)).toContainText('1 of 2');
+  const details = page.getByRole('complementary', { name: 'Commit details' });
+  await expect(details.getByRole('heading', { name: 'Drop the retry budget' })).toBeVisible();
+  await page.getByRole('button', { name: 'Next match' }).click();
+  await expect(details.getByRole('heading', { name: 'Add a retry budget' })).toBeVisible();
+
+  // Filter: only they are left.
+  await page.getByRole('radio', { name: 'Filter' }).click();
+  await expect(graphRows(page)).toHaveCount(2);
+  await expect(graphRow(page, 'Raise the retry budget')).toBeHidden();
+
+  // Quoted, and with other operators.
+  await searchBox(page).fill('changed:"retryBudget = 5" message:drop');
+  await expect(graphRows(page)).toHaveCount(1);
+  await expect(graphRow(page, 'Drop the retry budget')).toBeVisible();
+  await searchBox(page).fill('changed:fetchForecast file:src/ @alice');
+  await expect(graphRows(page)).toHaveCount(1);
+  await expect(graphRow(page, 'Add forecast API client')).toBeVisible();
+  await searchBox(page).fill('changed:fetchForecast @bob');
+  await expect(page.getByRole('tabpanel').getByRole('grid')).toContainText('No commits match');
+});
+
+test('the regular expression switch: patterns in the text and in changed:, from the keyboard, kept with the tab', async ({
+  page,
+}) => {
+  await open(page, retryBudget());
+  await page.getByRole('radio', { name: 'Filter' }).click();
+
+  // As words, a pattern matches nothing.
+  await searchBox(page).fill('changed:"retryBudget = [0-9];$"');
+  await expect(page.getByRole('tabpanel').getByRole('grid')).toContainText('No commits match');
+  await expect(regexSwitch(page)).toHaveAttribute('aria-pressed', 'false');
+
+  // The switch is the stop after the box: Space presses it, and the cursor's place is its own.
+  await searchBox(page).focus();
+  await page.keyboard.press('Tab');
+  await expect(regexSwitch(page)).toBeFocused();
+  await page.keyboard.press('Space');
+  await expect(regexSwitch(page)).toHaveAttribute('aria-pressed', 'true');
+
+  // As a pattern, changed: matches lines: the commit that only raised the number too.
+  for (const subject of ['Drop the retry budget', 'Raise the retry budget', 'Add a retry budget'])
+    await expect(graphRow(page, subject)).toBeVisible();
+  await expect(graphRows(page)).toHaveCount(3);
+
+  // The text and message: are patterns as well.
+  await searchBox(page).fill('^(raise|drop) the');
+  await expect(graphRows(page)).toHaveCount(2);
+  await searchBox(page).fill('message:"budget$" changed:"= 5"');
+  await expect(graphRows(page)).toHaveCount(2);
+  await expect(graphRow(page, 'Add a retry budget')).toBeHidden();
+
+  // The tab keeps the switch.
+  await page.reload();
+  await expect(graphRow(page, 'Drop the retry budget')).toBeVisible();
+  await expect(regexSwitch(page)).toHaveAttribute('aria-pressed', 'true');
+  await searchBox(page).fill('^(raise|drop) the');
+  await expect(graphRows(page)).toHaveCount(2);
+
+  // Clicked, it leaves the cursor in the box; off again, the words are words.
+  await searchBox(page).focus();
+  await regexSwitch(page).click();
+  await expect(searchBox(page)).toBeFocused();
+  await expect(regexSwitch(page)).toHaveAttribute('aria-pressed', 'false');
+  await expect(page.getByRole('tabpanel').getByRole('grid')).toContainText('No commits match');
+});
+
+test('an expression git cannot read is told in the search box, not in a toast', async ({ page }) => {
+  await open(page, retryBudget());
+  await regexSwitch(page).click();
+  await searchBox(page).fill('changed:retry(Budget');
+  const reason = page.getByRole('alert');
+  await expect(reason).toHaveText(
+    '‘retry(Budget’ is not a regular expression git can read: Unmatched ( or \\(',
+  );
+  await expect(box(page)).toHaveAttribute('data-error', 'true');
+  await expect(box(page)).toContainText('Error');
+  await expect(searchBox(page)).toHaveAttribute('aria-invalid', 'true');
+  await expect(searchBox(page)).toHaveAccessibleDescription(/Unmatched \( or/);
+  await expect(page.getByRole('alert')).toHaveCount(1);
+  await expect(page.getByRole('status').getByRole('alert')).toHaveCount(0);
+  // The graph stays as it was.
+  await expect(graphRow(page, 'Add dark mode toggle')).toBeVisible();
+
+  // In the message and the author too.
+  await searchBox(page).fill('message:[');
+  await expect(reason).toContainText('‘[’ is not a regular expression git can read');
+  await searchBox(page).fill('@*bob');
+  await expect(reason).toContainText('‘*bob’ is not a regular expression git can read');
+
+  // Mended, or taken as words, the search runs and the error is gone.
+  await searchBox(page).fill('changed:retry(Budget)');
+  await expect(reason).toBeHidden();
+  await expect(box(page)).toHaveAttribute('data-error', 'false');
+  await expect(box(page)).toContainText('3');
+  await searchBox(page).fill('changed:retry(Budget');
+  await expect(reason).toBeVisible();
+  await regexSwitch(page).click();
+  await expect(reason).toBeHidden();
+  await expect(box(page)).toContainText('No results');
+});
+
+test('all repositories: changed: and the switch search every repository', async ({ page }) => {
+  const aurora = retryBudget();
+  const nimbus = join(dirname(aurora), 'nimbus');
+  execFileSync('git', ['init', '-q', '-b', 'main', nimbus]);
+  writeFileSync(join(nimbus, 'limits.go'), 'const retryBudget = 2\n');
+  git(nimbus, 'add', '-A');
+  git(nimbus, 'commit', '-q', '-m', 'Give requests a retry budget');
+  writeFileSync(join(nimbus, 'limits.go'), 'const retryBudget = 4\n');
+  git(nimbus, 'commit', '-q', '-am', 'Double the retry budget');
+  const params = new URLSearchParams({ theme: 'dark-modern', session: randomUUID() });
+  params.append('repo', aurora);
+  params.append('repo', nimbus);
+  await page.goto(`/?${params.toString()}`);
+  await page.getByRole('button', { name: 'New view' }).click();
+  await page.getByRole('menuitem', { name: /All repositories/ }).click();
+  await expect(graphRow(page, 'Double the retry budget')).toBeVisible();
+
+  // The commits of both repositories that added or removed the word.
+  await page.getByRole('radio', { name: 'Filter' }).click();
+  await searchBox(page).fill('changed:retryBudget');
+  await expect(graphRows(page)).toHaveCount(3);
+  for (const subject of ['Give requests a retry budget', 'Drop the retry budget', 'Add a retry budget'])
+    await expect(graphRow(page, subject)).toBeVisible();
+
+  // As a pattern: those that changed its line as well; highlighted, the others stay in view.
+  await regexSwitch(page).click();
+  await expect(graphRows(page)).toHaveCount(5);
+  await searchBox(page).fill('changed:"retryBudget = [45]"');
+  await expect(graphRows(page)).toHaveCount(3);
+  await page.getByRole('radio', { name: 'Highlight' }).click();
+  await expect(box(page)).toContainText('3');
+  await expect(graphRow(page, 'Add dark mode toggle')).toBeVisible();
+
+  // A bad pattern is told here too.
+  await searchBox(page).fill('changed:retry(');
+  await expect(page.getByRole('alert')).toContainText('‘retry(’ is not a regular expression git can read');
+});
