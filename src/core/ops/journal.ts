@@ -112,7 +112,13 @@ export function validJournal(value: unknown): Journal | undefined {
       (stash) =>
         record(stash) &&
         optional(stash.created, isObjectId) &&
-        optional(stash.removed, (removed) => record(removed) && isObjectId(removed.sha)),
+        optional(
+          stash.removed,
+          (removed) =>
+            record(removed) &&
+            isObjectId(removed.sha) &&
+            optional(removed.below, (below) => Number.isInteger(below) && (below as number) >= 0),
+        ),
     );
   const list = (x: unknown): x is JournalEntry[] => Array.isArray(x) && x.every(entry);
   if (!list(undo) || !list(redo)) return undefined;

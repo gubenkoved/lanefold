@@ -37,7 +37,7 @@ import { editStopCommit, runSplitStep } from '../rebase/split';
 import { removeBranchSettings, restoreBranchSettings } from '../repo/branchSettings';
 import type { RepoData } from '../repo/repoData';
 import type { Repository } from '../repo/repository';
-import { readStashList, stashAt, stashTop } from '../repo/stash';
+import { readStashList, readStashUntracked, restoreStash, stashAt, stashTop } from '../repo/stash';
 import { readSubmoduleConflicts, withSubmoduleConflicts } from '../repo/submodules';
 import { readWorktrees } from '../repo/worktrees';
 import { Emitter } from '../util/emitter';
@@ -831,7 +831,13 @@ export class RepoOperations {
     const hook = inSubmodule ? undefined : await this.hookRejection(plan.operation, failure);
     const reason = inSubmodule || hook?.message || (error ? describeGitFailure(error) : String(failure));
     // What the steps before the one that failed did, which git does not take back: said first.
-    const doneFirst = failedAt === undefined ? undefined : record.doneFirst?.[failedAt];
+    // (A branch from a stash is checked out before the stash's changes are brought back.)
+    const doneFirst =
+      plan.operation.kind === 'stashBranch' && after.branch === plan.operation.name && entry
+        ? `${plan.operation.name} was created and checked out, but the stash’s changes are not back (it stays on the list)`
+        : failedAt === undefined
+          ? undefined
+          : record.doneFirst?.[failedAt];
     return {
       status: 'failed',
       title: plan.title,
@@ -944,8 +950,15 @@ export class RepoOperations {
     const target = effect?.target;
     if (effect?.removes && target) {
       const list = await readStashList(this.repo);
+      // Where it was: above the stashes that were under it (the list is one shorter now).
       if (!list.some((stash) => stash.sha === target.sha))
-        return { removed: { sha: target.sha, subject: target.subject } };
+        return {
+          removed: {
+            sha: target.sha,
+            subject: target.subject,
+            below: Math.max(0, list.length - target.index),
+          },
+        };
     }
     return undefined;
   }
@@ -1328,7 +1341,7 @@ export class RepoOperations {
     try {
       if (files && entry.snapshot && headMoved(entry.after, entry.before)) {
         // Changes carried to another branch: go back, and they come back exactly as they were.
-        await this.switchBackExactly(entry, files, title);
+        await this.switchBackExactly(entry, files, title, await this.broughtUntracked(entry));
         done.push(`Back on ${entry.before.branch ?? short(entry.before.head)}, files restored`);
       } else if (files && entry.snapshot && diffRefStates(entry.after, entry.before).length > 0) {
         // Changes carried through a cherry-pick or revert: the branch goes back, and they too.
@@ -1349,7 +1362,7 @@ export class RepoOperations {
       if (removed && isObjectId(removed.sha)) {
         const list = await readStashList(this.repo);
         if (!list.some((stash) => stash.sha === removed.sha)) {
-          await this.repo.git(['stash', 'store', '-m', removed.subject, removed.sha], { label: title });
+          await restoreStash(this.repo, removed, title);
           done.push('stash back on the list');
         }
       }
@@ -1375,17 +1388,35 @@ export class RepoOperations {
   }
 
   /**
+   * The untracked files a branch from a stash brought with the stash's changes. Going back, the
+   * branch left may track files of those names: they are removed first (the files as they were
+   * before come back from the snapshot after).
+   */
+  private async broughtUntracked(entry: JournalEntry): Promise<readonly string[]> {
+    const stash = entry.kind === 'stashBranch' ? entry.stash?.removed : undefined;
+    return stash && isObjectId(stash.sha) ? readStashUntracked(this.repo, stash.sha) : [];
+  }
+
+  /**
    * Undoes an operation that carried uncommitted changes (a checkout, a cherry-pick): the files
    * (exactly as it left them, which the caller checked) are snapshotted, cleared, HEAD and the
    * refs go back, and the files come back exactly as they were before. Any failure puts things
    * back as they were.
    */
-  private async switchBackExactly(entry: JournalEntry, files: WorkState, title: string): Promise<void> {
+  private async switchBackExactly(
+    entry: JournalEntry,
+    files: WorkState,
+    title: string,
+    /** Untracked files the operation brought, which the switch back must not find in its way. */
+    brought: readonly string[] = [],
+  ): Promise<void> {
     const carried = await takeSnapshot(this.repo, title, this.journalId);
     const message = `lanefold: ${title}`;
     let switched = false;
     try {
       await this.repo.git(['reset', '--hard', '--quiet'], { label: title });
+      if (brought.length > 0)
+        await this.repo.git(['clean', '-f', '-q', ...filePaths(...brought)], { label: title });
       await moveRefs(this.repo, entry.after, entry.before, message);
       switched = true;
       await restoreExact(this.repo, entry.snapshot!, files);

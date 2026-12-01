@@ -58,6 +58,21 @@ describe('validJournal', () => {
     ).toBeUndefined();
   });
 
+  it('keeps where a removed stash was on the list, when that is a count', () => {
+    const removed = (below: unknown) => ({
+      undo: [{ ...entry, stash: { removed: { sha: SHA, subject: 'On main: x', below } } }],
+      redo: [],
+    });
+    expect(validJournal(removed(2))?.undo[0]?.stash?.removed).toEqual({
+      sha: SHA,
+      subject: 'On main: x',
+      below: 2,
+    });
+    // Journals written before positions were kept have none.
+    expect(validJournal(removed(undefined))?.undo).toHaveLength(1);
+    for (const below of [-1, 1.5, '2', null]) expect(validJournal(removed(below))).toBeUndefined();
+  });
+
   it('keeps the settings of deleted branches only for branch names, as pairs of text', () => {
     const settings = {
       'feature/x': [

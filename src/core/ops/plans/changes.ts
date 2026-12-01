@@ -505,14 +505,18 @@ export async function planApplyPatch(
 }
 
 /** "stash@{1} “message”", or "stash@{0} (WIP on main)" for git's own messages. */
-function stashLabel(entry: StashEntry): string {
+export function stashLabel(entry: StashEntry): string {
   const name = `stash@{${entry.index}}`;
   if (entry.generated) return `${name} (WIP on ${entry.branch ?? 'a detached HEAD'})`;
   const message = entry.message.length > 48 ? `${entry.message.slice(0, 47)}…` : entry.message;
   return `${name} “${message}”`;
 }
 
-async function findStash(ctx: PlanContext, sha: string, b: PlanBuilder): Promise<StashEntry | undefined> {
+export async function findStash(
+  ctx: PlanContext,
+  sha: string,
+  b: PlanBuilder,
+): Promise<StashEntry | undefined> {
   const entry = (await readStashList(ctx.repo)).find((stash) => stash.sha === sha);
   if (!entry) b.block('That stash is no longer on the stash list.');
   return entry;
@@ -652,7 +656,7 @@ export async function planStashDrop(
   const ref = `stash@{${entry.index}}`;
   b.command(['stash', 'drop', ref], `Remove ${ref} from the stash list.`);
   b.risk('Drops a stash');
-  b.notice('warning', 'Its changes are thrown away. Undo puts the stash back (at the top of the list).');
+  b.notice('warning', 'Its changes are thrown away. Undo puts the stash back where it was on the list.');
   b.stash = { target: { index: entry.index, sha: entry.sha, subject: entry.subject }, removes: true };
   return `Drop ${stashLabel(entry)}`;
 }

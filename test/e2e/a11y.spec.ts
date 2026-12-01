@@ -316,6 +316,22 @@ for (const theme of THEMES) {
       await audit(page, 'compare picker');
     });
 
+    test('stashes in the branches pane and on the graph, and a branch from one', async ({ page }) => {
+      await page.goto(harnessUrl({ repo: copyDemo({ stash: true }), theme }));
+      const tree = page.getByRole('complementary', { name: 'Branches' }).getByRole('tree');
+      await tree.getByRole('treeitem', { name: /^Stashes/ }).click();
+      await expect(tree.getByRole('treeitem', { name: /WIP on main/ })).toBeVisible();
+      const pill = graphRow(page, 'Add dark mode toggle').getByText('stash', { exact: true });
+      await expect(pill).toBeVisible();
+      await audit(page, 'stashes in the branches pane, a stash pill in the graph');
+      await pill.click({ button: 'right' });
+      await expect(page.getByRole('menu')).toBeVisible();
+      await audit(page, 'stash menu');
+      await page.getByRole('menuitem', { name: 'Branch from this stash…' }).click();
+      await expect(page.getByRole('dialog', { name: /^Create a branch from stash/ })).toBeVisible();
+      await audit(page, 'branch from a stash sheet');
+    });
+
     test('statistics, overall and for one author', async ({ page }) => {
       await page.goto(harnessUrl({ repo: DEMO_REPO, theme }));
       await page.getByRole('button', { name: 'New view' }).click();

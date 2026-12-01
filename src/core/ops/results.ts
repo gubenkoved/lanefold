@@ -84,6 +84,10 @@ export function stashMessage(operation: Operation, change: StashChange | undefin
         : 'Changes restored; the stash stays on the list.';
     case 'stashDrop':
       return 'Removed from the stash list.';
+    case 'stashBranch':
+      return change?.removed
+        ? 'Its changes are back there, uncommitted; the stash is off the list.'
+        : 'The stash stays on the list.';
     default:
       return undefined;
   }

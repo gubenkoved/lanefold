@@ -94,13 +94,17 @@ shows the git commands it will use, and every change it makes to the repository 
 - Clean the working tree after a review that lists what goes: untracked files, ignored ones too,
   or only those. Undo brings untracked files back; ignored ones are gone for good, and the review
   says so first.
-- Save, apply, pop and drop stashes.
+- Save, apply, pop and drop stashes, or start a branch from one (`git stash branch`): it begins at
+  the commit the stash was made on, with its changes back there. Undo puts a stash back where it
+  was on the list.
 
 ### Branches and remotes
 
-- A branches pane with folders, remotes, tags, favorites and ahead/behind counts. Its checkboxes
-  choose what the view shows: branches left out, or added to the current branch or to the ones
-  chosen.
+- A branches pane with folders, remotes, tags, stashes, favorites and ahead/behind counts. Its
+  checkboxes choose what the view shows: branches left out, or added to the current branch or to
+  the ones chosen.
+- Stashes show where they were made: the branches pane lists them with message, branch and age,
+  and the commit a stash was made on carries a stash pill in the graph. Both have the stash's menu.
 - Fetch, pull and push, with results in plain words. Force pushes, and deleting or renaming
   branches on a remote, always use `--force-with-lease`.
 - A pull does what git is set to do: fast-forward only (`pull.ff=only`), or a rebase or a merge
@@ -178,7 +182,7 @@ the one used last, brought forward. The panel opens only when there is neither.
 | Graph          | <kbd>↑</kbd> <kbd>↓</kbd> select, <kbd>←</kbd> <kbd>→</kbd> go to a child or the parent, <kbd>Enter</kbd> open the changes, <kbd>Shift</kbd>+<kbd>F10</kbd> menu, <kbd>F2</kbd> reword                                           |
 | Graph          | <kbd>Ctrl</kbd>+<kbd>F</kbd> or <kbd>/</kbd> search, <kbd>F3</kbd> next match, <kbd>Ctrl</kbd>+<kbd>C</kbd> copy hashes, <kbd>Ctrl</kbd>+<kbd>Z</kbd> undo, <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd> redo                   |
 | History editor | <kbd>P</kbd> pick, <kbd>R</kbd> reword, <kbd>E</kbd> edit, <kbd>I</kbd> split, <kbd>S</kbd> squash, <kbd>F</kbd> fixup, <kbd>D</kbd> drop, <kbd>Alt</kbd>+<kbd>↑</kbd> <kbd>↓</kbd> move, <kbd>Ctrl</kbd>+<kbd>Enter</kbd> apply |
-| Branches       | <kbd>Space</kbd> show or hide in the view, <kbd>Enter</kbd> go to the commit, <kbd>F2</kbd> rename, <kbd>Delete</kbd> delete                                                                                                     |
+| Branches       | <kbd>Space</kbd> show or hide in the view, <kbd>Enter</kbd> go to the commit (a stash: the one it was made on), <kbd>F2</kbd> rename, <kbd>Delete</kbd> delete (a stash: drop)                                                   |
 | Column heading | <kbd>←</kbd> <kbd>→</kbd> the next heading, <kbd>Alt</kbd>+<kbd>←</kbd> <kbd>→</kbd> move the column, <kbd>Shift</kbd>+<kbd>F10</kbd> menu, <kbd>↓</kbd> back to the commits                                                     |
 | Changed files  | <kbd>↑</kbd> <kbd>↓</kbd> move, <kbd>→</kbd> <kbd>←</kbd> show or hide a file's changes, <kbd>Shift</kbd>+<kbd>F10</kbd> menu                                                                                                    |
 | Tabs           | <kbd>Alt</kbd>+<kbd>←</kbd> <kbd>→</kbd> move, <kbd>F2</kbd> rename, <kbd>Delete</kbd> close                                                                                                                                     |

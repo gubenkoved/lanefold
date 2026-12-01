@@ -4,7 +4,14 @@ import { openMenu } from '../components/Menu';
 import { useApp } from '../state/store';
 import { useAnimationLevel, usePalette } from '../state/theme';
 import { columnMenuEntries, setGraphColumns, useGraphColumns } from './columnMenus';
-import { GraphView, type DragItem, type EmptyNote, type Highlight, type RowMark } from './GraphView';
+import {
+  GraphView,
+  type DragItem,
+  type EmptyNote,
+  type Highlight,
+  type RowMark,
+  type StashMark,
+} from './GraphView';
 import type { LogModel } from './logModel';
 
 export interface GraphPaneCallbacks {
@@ -13,6 +20,7 @@ export interface GraphPaneCallbacks {
   onOpen?(row: number): void;
   onHover?(row: number | undefined, rect: DOMRect | undefined): void;
   onRefClick?(ref: RefInfo, event: MouseEvent): void;
+  onStashClick?(sha: string, event: MouseEvent): void;
   onDrop?(item: DragItem, targetRow: number, clientX: number, clientY: number): void;
 }
 
@@ -23,6 +31,8 @@ export interface GraphPaneProps extends GraphPaneCallbacks {
   readonly highlight?: Highlight;
   /** Status chips on commits (an operation's progress). */
   readonly marks?: ReadonlyMap<string, RowMark>;
+  /** The commits stashes were made on: each carries a stash pill. */
+  readonly stashes?: ReadonlyMap<string, StashMark>;
   /** What to say when there are no rows, in place of the graph's own words. */
   readonly emptyNote?: EmptyNote;
   readonly className?: string;
@@ -37,6 +47,7 @@ export function GraphPane({
   animate,
   highlight,
   marks,
+  stashes,
   emptyNote,
   className,
   graphRef,
@@ -75,6 +86,7 @@ export function GraphPane({
         onOpen: (row) => callbacksRef.current.onOpen?.(row),
         onHover: (row, rect) => callbacksRef.current.onHover?.(row, rect),
         onRefClick: (ref, event) => callbacksRef.current.onRefClick?.(ref, event),
+        onStashClick: (sha, event) => callbacksRef.current.onStashClick?.(sha, event),
         // Only views where a drop does something let pills and commits be dragged.
         onDrop: callbacksRef.current.onDrop
           ? (item, row, x, y) => callbacksRef.current.onDrop?.(item, row, x, y)
@@ -107,6 +119,7 @@ export function GraphPane({
 
   useEffect(() => viewRef.current?.setHighlight(highlight), [highlight, model]);
   useEffect(() => viewRef.current?.setMarks(marks), [marks, model]);
+  useEffect(() => viewRef.current?.setStashes(stashes), [stashes, model]);
   useEffect(() => viewRef.current?.setEmptyNote(emptyNote), [emptyNote]);
 
   return <div ref={containerRef} className={className} />;

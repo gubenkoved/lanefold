@@ -54,6 +54,8 @@ export function actionLabel(operation: Operation): string {
       return operation.pop ? 'Pop' : 'Apply';
     case 'stashDrop':
       return 'Drop';
+    case 'stashBranch':
+      return 'Create branch';
     case 'discard':
     case 'discardLines':
       return 'Discard';

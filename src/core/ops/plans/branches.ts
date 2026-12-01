@@ -33,7 +33,7 @@ import { listOf } from './remotes';
 import { deleteOnRemote, remoteBranchTarget, remoteDeleteNotices, type RemoteBranchTarget } from './sync';
 
 /** Why a branch or tag name will not do, for the form field it was typed in. */
-function nameProblem(name: string, what: string): string | undefined {
+export function nameProblem(name: string, what: string): string | undefined {
   if (name === '') return `Enter a name for the ${what}.`;
   const error = validateRefName(name);
   return error && `${error}.`;
@@ -43,7 +43,7 @@ function nameProblem(name: string, what: string): string | undefined {
  * Uncommitted changes a switch from HEAD to `target` would overwrite, so git refuses it: tracked
  * files changed here that also differ there, and untracked files the target has.
  */
-async function changesInTheWay(ctx: PlanContext, target: string): Promise<string[]> {
+export async function changesInTheWay(ctx: PlanContext, target: string): Promise<string[]> {
   const tree = ctx.workingTree;
   if (!ctx.head.sha || tree.staged + tree.unstaged + tree.untracked === 0) return [];
   const options = { readOnly: true, background: true, label: 'Changes in the way' } as const;

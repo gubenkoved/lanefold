@@ -4,28 +4,22 @@ import { absoluteTime, relativeLong, relativeTime } from '../../../shared/time';
 import { errorText } from '../../bridge/errorText';
 import { EmptyState } from '../../components/EmptyState';
 import { Icon } from '../../components/Icon';
-import { openMenu } from '../../components/Menu';
 import { Splitter, usePersistentSize } from '../../components/Splitter';
 import { toast } from '../../components/Toast';
 import { useHost } from '../../hostContext';
 import { runOperation, useOperations } from '../../state/operations';
 import { useQuery, useRepoVersion } from '../../state/queries';
+import { selectStash, useStashSelection } from '../../state/stashes';
 import { showInLog, useApp } from '../../state/store';
 import { useFocusWhenShown } from '../../state/viewFocus';
 import { openAllDiffs } from '../log/diffActions';
 import { FileList, totals, TreeToggle } from '../log/FileList';
 import { commitFileEntries, fileMenu } from '../log/fileMenus';
 import { STACK_BELOW, useElementWidth } from '../log/LogView';
-import { ActionButton, copyWithToast, ErrorLine, LoadingLine, Section } from '../log/parts';
+import { ActionButton, ErrorLine, LoadingLine, Section } from '../log/parts';
+import { applyStash as apply, branchFromStash, dropStash as drop, openStashMenu } from './stashMenus';
+import { restoresIndex, stashRef, stashTitle } from './stashText';
 import styles from './StashesView.module.css';
-
-/** "stash@{2}". */
-export const stashRef = (entry: StashEntry) => `stash@{${entry.index}}`;
-
-/** What a stash is called in lists: its message, or "WIP on main" for git's own messages. */
-export function stashTitle(entry: StashEntry): string {
-  return entry.generated ? `WIP on ${entry.branch ?? 'a detached HEAD'}` : entry.message;
-}
 
 /** For git's own messages, the subject of the commit it was made on ("Fix the thing"). */
 function baseSubject(entry: StashEntry): string | undefined {
@@ -37,55 +31,8 @@ function stashSubtitle(entry: StashEntry): string | undefined {
   return entry.generated ? `${entry.base.slice(0, 8)} ${baseSubject(entry)}` : undefined;
 }
 
-/**
- * Whether applying restores which changes were staged: the person's choice, else yes when the
- * stash goes back onto the commit it was made on (where that always applies cleanly).
- */
-function restoresIndex(entry: StashEntry, head: string | undefined, choice: boolean | undefined): boolean {
-  return choice ?? (!!head && head === entry.base);
-}
-
-function apply(entry: StashEntry, options: { pop?: boolean; index?: boolean } = {}): void {
-  void runOperation({ kind: 'stashApply', stash: entry.sha, pop: options.pop, index: options.index });
-}
-
-function drop(entry: StashEntry): void {
-  void runOperation({ kind: 'stashDrop', stash: entry.sha });
-}
-
 function stashMenu(entry: StashEntry, x: number, y: number, index: boolean): void {
-  openMenu({ x, y }, [
-    { kind: 'header', label: stashRef(entry) },
-    {
-      id: 'apply',
-      label: 'Apply',
-      icon: 'git-stash-apply',
-      hint: `git stash apply${index ? ' --index' : ''}`,
-      onSelect: () => apply(entry, { index }),
-    },
-    {
-      id: 'pop',
-      label: 'Pop (apply and remove)',
-      icon: 'git-stash-pop',
-      hint: `git stash pop${index ? ' --index' : ''}`,
-      onSelect: () => apply(entry, { pop: true, index }),
-    },
-    { kind: 'separator' },
-    {
-      id: 'base',
-      label: 'Show the commit it was made on',
-      icon: 'go-to-file',
-      onSelect: () => showInLog(useApp.getState().activeRepoId ?? '', entry.base),
-    },
-    {
-      id: 'copy',
-      label: 'Copy stash hash',
-      icon: 'copy',
-      onSelect: () => void copyWithToast(entry.sha, 'stash hash'),
-    },
-    { kind: 'separator' },
-    { id: 'drop', label: 'Drop…', icon: 'trash', danger: true, onSelect: () => drop(entry) },
-  ]);
+  openStashMenu({ x, y }, entry, { index, where: 'stashes' });
 }
 
 function StashRow({
@@ -211,6 +158,14 @@ function StashDetailsPane({
             onClick={() => apply(entry, { pop: true, index })}
           />
           <ActionButton
+            icon="git-branch-create"
+            label="Branch…"
+            collapsible
+            disabled={!!running}
+            title="Start a branch at the commit it was made on, with these changes there"
+            onClick={() => branchFromStash(entry)}
+          />
+          <ActionButton
             icon="trash"
             label="Drop…"
             disabled={!!running}
@@ -313,7 +268,8 @@ export function StashesView({ repoId, active }: StashesViewProps) {
     host.rpc.call('repo.workingTree', { repoId }),
   );
   // The selected stash, and where it was: when it leaves the list, its neighbour takes its place.
-  const [selection, setSelection] = useState<{ sha: string; index: number }>();
+  // (Kept outside the view: the branches pane and the graph open it on a stash.)
+  const selection = useStashSelection((state) => state.byRepo[repoId]);
   const [restoreIndex, setRestoreIndex] = useState<Record<string, boolean>>({});
   const head = useApp((state) => state.heads[repoId]?.sha);
   /** Every way of applying a stash (button, Enter, double-click, menu) restores the index alike. */
@@ -337,6 +293,8 @@ export function StashesView({ repoId, active }: StashesViewProps) {
   // (with no stashes, the button that makes one, when there is something to stash).
   useFocusWhenShown('stashes', active && !!list.data, () => {
     (listRef.current ?? rootElement.current?.querySelector<HTMLElement>('button:not(:disabled)'))?.focus();
+    // Opened on a stash further down the list: it is in sight.
+    listRef.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest' });
     return true;
   });
 
@@ -344,7 +302,7 @@ export function StashesView({ repoId, active }: StashesViewProps) {
   const selected =
     entries.find((entry) => entry.sha === selection?.sha) ??
     entries[Math.min(selection?.index ?? 0, entries.length - 1)];
-  const select = (entry: StashEntry) => setSelection({ sha: entry.sha, index: entry.index });
+  const select = (entry: StashEntry) => selectStash(repoId, entry);
   const tree = workingTree.data;
   const dirty = !!tree && tree.staged + tree.unstaged + tree.untracked > 0;
   const stashChanges = () =>

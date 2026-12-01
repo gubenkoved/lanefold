@@ -39,6 +39,10 @@ describe('the verbs of operations', () => {
     expect(actionLabel({ kind: 'push', force: true })).toBe('Force push');
     expect(actionLabel({ kind: 'push' })).toBe('Push');
     expect(actionLabel({ kind: 'stashApply', stash: A, pop: true })).toBe('Pop');
+    expect(actionLabel({ kind: 'stashBranch', stash: A, name: 'x' })).toBe('Create branch');
+    expect(pastTense('Create branch x from stash@{1} “Half done”')).toBe(
+      'Created branch x from stash@{1} “Half done”',
+    );
     expect(actionLabel({ kind: 'commit', message: '', amend: true })).toBe('Amend');
     expect(actionLabel({ kind: 'bisectMark', verdict: 'good' })).toBe('Mark good');
     expect(actionLabel({ kind: 'updateSubmodules', init: true })).toBe('Initialize');

@@ -40,6 +40,8 @@ export interface GraphViewCallbacks {
   /** Pointer rests on a row (undefined when it leaves). */
   onHover(row: number | undefined, rect: DOMRect | undefined): void;
   onRefClick?(ref: RefInfo, event: MouseEvent): void;
+  /** The stash pill of a commit was clicked, or its menu asked for (a `contextmenu` event). */
+  onStashClick?(sha: string, event: MouseEvent): void;
   /** A branch/tag pill or the selected commits were dropped on a row. */
   onDrop?(item: DragItem, targetRow: number, clientX: number, clientY: number): void;
   /**
@@ -92,6 +94,12 @@ export interface RowMark {
   readonly icon: string;
   readonly tone: 'done' | 'current' | 'pending' | 'good' | 'bad' | 'muted';
   readonly title?: string;
+}
+
+/** The stashes made on a commit, as its row says so: how many, and their names for the tooltip. */
+export interface StashMark {
+  readonly count: number;
+  readonly title: string;
 }
 
 export interface Highlight {
@@ -443,6 +451,19 @@ export class GraphView {
   }
 
   private marks: ReadonlyMap<string, RowMark> | undefined;
+
+  /**
+   * The commits stashes were made on, keyed by object ID: each carries a stash pill after its
+   * branches and tags. No row is added and no lane moves: the stashes themselves are not drawn.
+   */
+  setStashes(stashes: ReadonlyMap<string, StashMark> | undefined): void {
+    if (stashes === this.stashes) return;
+    this.stashes = stashes;
+    this.contentVersion++;
+    this.invalidate();
+  }
+
+  private stashes: ReadonlyMap<string, StashMark> | undefined;
 
   setHighlight(highlight: Highlight | undefined): void {
     this.highlight = highlight;
@@ -1195,8 +1216,11 @@ export class GraphView {
         pills.push(pill);
       }
     }
+    // The stashes made here have a pill of their own kind, after the refs' (it always shows).
+    const stashed = this.stashes?.get(slot.shownSha);
+    const stashPill = stashed ? this.stashPill(slot.shownSha, stashed) : undefined;
     // As many whole pills as fit (measured, not laid out), then "+N" for the rest.
-    const budget = this.refsBudget();
+    const budget = this.refsBudget() - (stashPill ? this.pillWidth(stashPill) + 4 : 0);
     let shown = 0;
     let used = 0;
     for (const pill of pills) {
@@ -1217,6 +1241,26 @@ export class GraphView {
         .join('\n');
       slot.refs.append(...pills.slice(0, shown), more);
     } else slot.refs.append(...pills);
+    if (stashPill) slot.refs.append(stashPill);
+  }
+
+  /** The pill of the stashes made on a commit: one pill, with their number when several were. */
+  private stashPill(sha: string, stashed: StashMark): HTMLSpanElement {
+    const pill = el('span', `${styles.pill} ${styles.pillStash}`);
+    const label = el('span', styles.pillText!);
+    label.textContent = stashed.count === 1 ? 'stash' : `${stashed.count} stashes`;
+    pill.append(icon('git-stash'), label);
+    pill.title = stashed.title;
+    pill.addEventListener('click', (event) => this.callbacks.onStashClick?.(sha, event));
+    // A right click opens the stash's menu, not its commit's.
+    pill.addEventListener('contextmenu', (event) => {
+      if (!this.callbacks.onStashClick) return;
+      event.preventDefault();
+      event.stopPropagation();
+      this.setHover(-1);
+      this.callbacks.onStashClick(sha, event);
+    });
+    return pill;
   }
 
   /** Pixels the ref pills of a row may take (the message column caps them at 62%). */

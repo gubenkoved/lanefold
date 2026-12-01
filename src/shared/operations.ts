@@ -178,6 +178,12 @@ export type Operation =
   /** Remove a stash from the list (Undo puts it back). */
   | { readonly kind: 'stashDrop'; readonly stash: string }
   /**
+   * Start a branch from a stash (`stash` is its commit): the branch is created at the commit the
+   * stash was made on and checked out, the stash's changes come back there, and the stash leaves
+   * the list (`git stash branch`).
+   */
+  | { readonly kind: 'stashBranch'; readonly stash: string; readonly name: string }
+  /**
    * Throw away uncommitted changes to files (unstaged edits; untracked files are deleted). A
    * snapshot is taken first, so Undo brings them back.
    */
@@ -496,8 +502,12 @@ export interface WorkState {
 export interface StashChange {
   /** The stash it made (Undo removes it again). */
   readonly created?: string;
-  /** A stash it removed, with its reflog subject (Undo puts it back on the list). */
-  readonly removed?: { readonly sha: string; readonly subject: string };
+  /**
+   * A stash it removed, with its reflog subject (Undo puts it back on the list). `below`: how
+   * many older stashes the list held under it, which is where Undo puts it back (on top, when
+   * not known).
+   */
+  readonly removed?: { readonly sha: string; readonly subject: string; readonly below?: number };
 }
 
 export interface JournalEntry {

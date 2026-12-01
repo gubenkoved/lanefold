@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react';
-import type { RefInfo, ViewConfig, WorktreeInfo } from '../../../shared/models';
-import { relativeLong } from '../../../shared/time';
+import type { RefInfo, StashEntry, ViewConfig, WorktreeInfo } from '../../../shared/models';
+import { absoluteTime, relativeLong, relativeTime } from '../../../shared/time';
 import { Icon } from '../../components/Icon';
 import { openMenu, type MenuEntry } from '../../components/Menu';
 import type { LogModel } from '../../graph/logModel';
@@ -9,7 +9,11 @@ import { toggleFavorite, useFavoriteRefs } from '../../state/favorites';
 import { runOperation } from '../../state/operations';
 import { useQuery, useRepoVersion } from '../../state/queries';
 import { addRemote, useRemotes } from '../../state/remotes';
+import { showStash } from '../../state/stashes';
+import { showStashes } from '../../state/store';
 import type { TabModel } from '../../state/tabs';
+import { dropStash, openStashMenu } from '../stash/stashMenus';
+import { restoresIndex, stashRef, stashSummary, stashTitle } from '../stash/stashText';
 import { updateView } from './LogToolbar';
 import { copyWithToast, useCommitColor, useModelVersion } from './parts';
 import { deleteGoneEntries, fetchRemote, removeRemote, renameRemote, showRemoteMenu } from './remoteMenu';
@@ -22,6 +26,10 @@ import styles from './BranchesPane.module.css';
 /** Refs listed per section before "N more" (a filter finds the rest). */
 const SECTION_LIMIT = 300;
 const COLLAPSED_KEY = 'lanefold.branches.collapsed';
+/** The section of the stash list, after the refs' sections. */
+const STASHES = 'stashes';
+/** Kept with what is folded once the Stashes section is known: until then, it starts folded. */
+const STASHES_KNOWN = 'known:stashes';
 
 interface TreeNode {
   readonly name: string;
@@ -55,6 +63,8 @@ type Row =
       readonly label: string;
       readonly depth: number;
     }
+  /** A stash: on the stash list, not a ref (no view shows or hides it). */
+  | { readonly type: 'stash'; readonly id: string; readonly stash: StashEntry; readonly depth: number }
   | { readonly type: 'more'; readonly id: string; readonly count: number; readonly depth: number }
   /** A remote without remote branches here: never fetched. */
   | { readonly type: 'unfetched'; readonly id: string; readonly remote: string; readonly depth: number }
@@ -78,17 +88,21 @@ interface Section {
 function loadCollapsed(): Set<string> {
   try {
     const stored = JSON.parse(localStorage.getItem(COLLAPSED_KEY) ?? 'null') as unknown;
-    if (Array.isArray(stored))
-      return new Set(stored.filter((item): item is string => typeof item === 'string'));
+    if (Array.isArray(stored)) {
+      const collapsed = new Set(stored.filter((item): item is string => typeof item === 'string'));
+      // Saved before there was a Stashes section: it starts folded, as it does the first time.
+      if (!collapsed.has(STASHES_KNOWN)) collapsed.add(STASHES);
+      return collapsed;
+    }
   } catch {
     // Defaults below.
   }
-  return new Set(['tags']);
+  return new Set(['tags', STASHES]);
 }
 
 function saveCollapsed(collapsed: ReadonlySet<string>): void {
   try {
-    localStorage.setItem(COLLAPSED_KEY, JSON.stringify([...collapsed]));
+    localStorage.setItem(COLLAPSED_KEY, JSON.stringify([...new Set([...collapsed, STASHES_KNOWN])]));
   } catch {
     // Not persisted; fine.
   }
@@ -116,8 +130,20 @@ function countRefs(node: TreeNode): number {
   return count;
 }
 
+/** Whether a stash matches the filter: by its message, the branch it was made on, or its name. */
+function stashMatches(stash: StashEntry, needle: string): boolean {
+  return [stashTitle(stash), stash.message, stash.branch ?? '', stashRef(stash)].some((text) =>
+    text.toLowerCase().includes(needle),
+  );
+}
+
 /** The rows on screen: expanded sections and folders, or flat matches while filtering. */
-function visibleRows(sections: readonly Section[], collapsed: ReadonlySet<string>, filter: string): Row[] {
+function visibleRows(
+  sections: readonly Section[],
+  collapsed: ReadonlySet<string>,
+  filter: string,
+  stashes: readonly StashEntry[],
+): Row[] {
   const rows: Row[] = [];
   const needle = filter.trim().toLowerCase();
   // "Add remote…" comes after the remotes, before the tags (not while filtering).
@@ -191,6 +217,30 @@ function visibleRows(sections: readonly Section[], collapsed: ReadonlySet<string
       rows.push({ type: 'more', id: `${section.id}:more`, count: refs.length - shown, depth: 1 });
   }
   if (!addRemotePlaced) rows.push(ADD_REMOTE_ROW);
+  // The stash list comes last, and only when it holds something.
+  const listed = needle ? stashes.filter((stash) => stashMatches(stash, needle)) : stashes;
+  if (listed.length > 0) {
+    const expanded = needle !== '' || !collapsed.has(STASHES);
+    rows.push({
+      type: 'section',
+      id: STASHES,
+      label: 'Stashes',
+      icon: 'git-stash',
+      count: listed.length,
+      expanded,
+    });
+    if (expanded) {
+      for (const stash of listed.slice(0, SECTION_LIMIT))
+        rows.push({ type: 'stash', id: `${STASHES}:${stash.sha}`, stash, depth: 1 });
+      if (listed.length > SECTION_LIMIT)
+        rows.push({
+          type: 'more',
+          id: `${STASHES}:more`,
+          count: listed.length - SECTION_LIMIT,
+          depth: 1,
+        });
+    }
+  }
   return rows;
 }
 
@@ -332,13 +382,63 @@ function RefRow({
   );
 }
 
+/** A stash's row: its message, the branch it was made on and its age. */
+function StashRow({
+  row,
+  focused,
+  selected,
+  onClick,
+  onOpen,
+  onMenu,
+}: {
+  row: Extract<Row, { type: 'stash' }>;
+  focused: boolean;
+  /** The commit it was made on is selected in the graph. */
+  selected: boolean;
+  onClick: () => void;
+  onOpen: () => void;
+  onMenu: (event: MouseEvent<HTMLElement>) => void;
+}) {
+  const { stash } = row;
+  return (
+    <div
+      id={`branch-row-${row.id}`}
+      role="treeitem"
+      aria-level={row.depth + 1}
+      aria-selected={selected}
+      className={styles.row}
+      data-focused={focused}
+      style={{ paddingLeft: 6 + row.depth * 12 }}
+      title={stashSummary(stash)}
+      onClick={onClick}
+      onDoubleClick={onOpen}
+      onContextMenu={(event) => {
+        event.preventDefault();
+        onMenu(event);
+      }}
+    >
+      <Icon name="git-stash" className={styles.refIcon} />
+      <span className={styles.name}>{stashTitle(stash)}</span>
+      {/* git's own message names the branch already ("WIP on main"). */}
+      {stash.branch && !stash.generated ? <span className={styles.stashBranch}>{stash.branch}</span> : null}
+      <span className={styles.stashAge} title={absoluteTime(stash.time)}>
+        {relativeTime(stash.time)}
+      </span>
+    </div>
+  );
+}
+
 export interface BranchesPaneProps {
   readonly repoId: string;
   readonly tab: TabModel;
   readonly model: LogModel | undefined;
+  /** The stash list (newest first), for its section; undefined until it is read. */
+  readonly stashes?: readonly StashEntry[];
   /** Commits selected in the graph (their refs are marked). */
   readonly selection: readonly string[];
   readonly onReveal: (ref: RefInfo) => void;
+  /** Goes to a commit in the graph (the one a stash was made on). */
+  readonly onRevealCommit: (sha: string) => void;
   /** Opens a ref's menu, with entries for this pane. */
   readonly onMenu: (
     ref: RefInfo,
@@ -397,7 +497,16 @@ function worktreeMenu(repoId: string, tree: WorktreeInfo, x: number, y: number, 
   ]);
 }
 
-export function BranchesPane({ repoId, tab, model, selection, onReveal, onMenu }: BranchesPaneProps) {
+export function BranchesPane({
+  repoId,
+  tab,
+  model,
+  stashes,
+  selection,
+  onReveal,
+  onRevealCommit,
+  onMenu,
+}: BranchesPaneProps) {
   useModelVersion(model);
   const host = useHost();
   const version = useRepoVersion(host.rpc, repoId);
@@ -473,7 +582,10 @@ export function BranchesPane({ repoId, tab, model, selection, onReveal, onMenu }
     return list;
   }, [refs, favorites, configuredRemotes]);
 
-  const rows = useMemo(() => visibleRows(sections, collapsed, filter), [sections, collapsed, filter]);
+  const rows = useMemo(
+    () => visibleRows(sections, collapsed, filter, stashes ?? []),
+    [sections, collapsed, filter, stashes],
+  );
   const checkedOutElsewhere = useMemo(
     () =>
       new Map(
@@ -562,6 +674,10 @@ export function BranchesPane({ repoId, tab, model, selection, onReveal, onMenu }
 
   const rowElement = (row: Row) => document.getElementById(`branch-row-${row.id}`);
 
+  /** A stash's menu, as it is everywhere, with the way to the Stashes tab. */
+  const stashMenu = (stash: StashEntry, anchor: Element | { x: number; y: number }) =>
+    openStashMenu(anchor, stash, { index: restoresIndex(stash, head?.sha), where: 'branches' });
+
   const moveFocus = (index: number) => {
     const row = rows[Math.max(0, Math.min(rows.length - 1, index))];
     if (!row) return;
@@ -600,6 +716,7 @@ export function BranchesPane({ repoId, tab, model, selection, onReveal, onMenu }
       if (!refShown(view, row.ref).fixed) toggleShown(row.ref);
     } else if (event.key === 'Enter' || event.key === ' ') {
       if (row.type === 'ref') onReveal(row.ref);
+      else if (row.type === 'stash') onRevealCommit(row.stash.base);
       else if (row.type === 'unfetched') fetchRemote(row.remote);
       else if (row.type === 'addRemote') addRemote(configuredRemotes);
       else if (expandable) toggle(row.id);
@@ -614,6 +731,14 @@ export function BranchesPane({ repoId, tab, model, selection, onReveal, onMenu }
         { currentTarget: element, clientX: rect?.left ?? 0, clientY: rect?.bottom ?? 0 },
         extraEntries(row.ref),
       );
+    } else if (
+      row.type === 'stash' &&
+      (event.key === 'ContextMenu' || (event.key === 'F10' && event.shiftKey))
+    ) {
+      // From the keyboard, at the row (its first entry active).
+      stashMenu(row.stash, rowElement(row) ?? { x: 0, y: 0 });
+    } else if (row.type === 'stash' && event.key === 'Delete') {
+      dropStash(row.stash);
     } else if (row.type === 'ref' && event.key === 'F2' && row.ref.kind === 'branch') {
       void runOperation({ kind: 'renameBranch', from: row.ref.short, to: row.ref.short });
     } else if (row.type === 'ref' && event.key === 'Delete' && !row.ref.isHead) {
@@ -669,11 +794,12 @@ export function BranchesPane({ repoId, tab, model, selection, onReveal, onMenu }
             } else if (event.key === 'ArrowDown') {
               event.preventDefault();
               treeRef.current?.focus();
-              const first = rows.find((row) => row.type === 'ref');
+              const first = rows.find((row) => row.type === 'ref' || row.type === 'stash');
               if (first) setFocus(first.id);
             } else if (event.key === 'Enter') {
-              const first = rows.find((row) => row.type === 'ref');
+              const first = rows.find((row) => row.type === 'ref' || row.type === 'stash');
               if (first?.type === 'ref') onReveal(first.ref);
+              else if (first?.type === 'stash') onRevealCommit(first.stash.base);
             }
           }}
         />
@@ -715,6 +841,25 @@ export function BranchesPane({ repoId, tab, model, selection, onReveal, onMenu }
                   toggleShown(row.ref);
                 }}
                 onToggleFavorite={() => toggleFavorite(repoId, row.ref.name)}
+              />
+            );
+          }
+          if (row.type === 'stash') {
+            return (
+              <StashRow
+                key={row.id}
+                row={row}
+                focused={index === focusIndex && focus !== undefined}
+                selected={selected.has(row.stash.base)}
+                onClick={() => {
+                  setFocus(row.id);
+                  onRevealCommit(row.stash.base);
+                }}
+                onOpen={() => showStash(row.stash)}
+                onMenu={(event) => {
+                  setFocus(row.id);
+                  stashMenu(row.stash, { x: event.clientX, y: event.clientY });
+                }}
               />
             );
           }
@@ -837,6 +982,21 @@ export function BranchesPane({ repoId, tab, model, selection, onReveal, onMenu }
                   }}
                 >
                   <Icon name="repo-fetch" />
+                </button>
+              ) : null}
+              {isSection && row.id === STASHES ? (
+                <button
+                  type="button"
+                  className={styles.sectionAction}
+                  tabIndex={-1}
+                  title="Show the stash list, with what each stash holds"
+                  aria-label="Show the stash list"
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    showStashes();
+                  }}
+                >
+                  <Icon name="list-unordered" />
                 </button>
               ) : null}
               {isSection && row.id === 'tags' && remoteNames.length > 0 ? (

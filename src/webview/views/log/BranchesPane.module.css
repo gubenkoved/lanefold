@@ -354,6 +354,24 @@
   font-size: 12px;
 }
 
+/* After a stash's message: the branch it was made on (a long name is cut), and its age. */
+.stashBranch,
+.stashAge {
+  flex: 0 0 auto;
+  color: var(--lf-fg-muted);
+  font-size: var(--lf-text-xs);
+}
+
+.stashBranch {
+  max-width: 38%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.stashAge {
+  font-variant-numeric: tabular-nums;
+}
+
 .worktrees {
   flex: 0 0 auto;
   max-height: 40%;

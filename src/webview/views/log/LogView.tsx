@@ -11,12 +11,15 @@ import { useOperations } from '../../state/operations';
 import { operationMarks } from './marks';
 import { requestReveal, takeReveal, useReveal } from '../../state/reveal';
 import { startRewrite, useRewrite } from '../../state/rewrite';
+import { showStash, useStashes } from '../../state/stashes';
 import type { TabModel } from '../../state/tabs';
 import { useApp } from '../../state/store';
 import { usePalette } from '../../state/theme';
 import { focusWhenShown, useFocusWhenShown } from '../../state/viewFocus';
 import { editableHistory } from '../rewrite/entryPoints';
 import { HistoryEditor } from '../rewrite/HistoryEditor';
+import { openStashesMenu } from '../stash/stashMenus';
+import { stashesByCommit, stashMarks } from '../stash/stashText';
 import { BranchesPane } from './BranchesPane';
 import { DetailsPane } from './DetailsPane';
 import { HoverCard, type HoverTarget } from './HoverCard';
@@ -166,6 +169,11 @@ export function LogView({ tab, repoId, active }: LogViewProps) {
   // What an operation in progress is doing to which commits, as chips on their rows.
   const opState = useOperations((state) => state.opState);
   const marks = useMemo(() => operationMarks(opState), [opState]);
+  // The stash list (read once, when it changes): a section of the branches pane, and a pill on
+  // each commit a stash was made on.
+  const stashes = useStashes(repoId);
+  const stashesAt = useMemo(() => stashesByCommit(stashes), [stashes]);
+  const stashPills = useMemo(() => stashMarks(stashesAt), [stashesAt]);
   const highlight = useMemo<Highlight | undefined>(() => {
     if (pinned) return { shas: new Set(pinned.shas), mode: 'highlight' };
     if (search.matches && !filterMode) return { shas: search.matches.shas, mode: 'highlight' };
@@ -442,7 +450,9 @@ export function LogView({ tab, repoId, active }: LogViewProps) {
                 repoId={repoId}
                 tab={tab}
                 model={source}
+                stashes={stashes}
                 selection={selection}
+                onRevealCommit={reveal}
                 onReveal={(ref) => {
                   if (graphRef.current?.goTo(ref.target)) return;
                   const history = { label: 'Show its history', run: () => openHistoryTab(ref.short) };
@@ -485,6 +495,7 @@ export function LogView({ tab, repoId, active }: LogViewProps) {
           animate
           highlight={highlight}
           marks={marks}
+          stashes={stashPills}
           emptyNote={emptyNote}
           graphRef={graphRef}
           label={`${tab.title} history`}
@@ -504,6 +515,15 @@ export function LogView({ tab, repoId, active }: LogViewProps) {
             setHover(undefined);
             const ctx = context();
             if (ctx) showRefMenu(ctx, ref, event);
+          }}
+          onStashClick={(sha, event) => {
+            setHover(undefined);
+            const there = stashesAt?.get(sha);
+            if (!there?.length) return;
+            // A click opens the newest of them in the Stashes tab; a right click, their menu.
+            if (event.type === 'contextmenu')
+              openStashesMenu({ x: event.clientX, y: event.clientY }, there, source?.refs.head.sha);
+            else showStash(there[0]!);
           }}
           onDrop={(item, row, x, y) => {
             const ctx = context();

@@ -57,6 +57,7 @@ import {
 } from './plans/remotes';
 import { planAmendInto, planRewrite } from './plans/rewrite';
 import { planStartSplit } from './plans/split';
+import { planStashBranch } from './plans/stashes';
 import {
   planAddSubmodule,
   planDeinitSubmodules,
@@ -393,6 +394,9 @@ export async function planOperation(ctx: PlanContext, operation: Operation): Pro
       break;
     case 'stashDrop':
       title = await planStashDrop(ctx, operation, b);
+      break;
+    case 'stashBranch':
+      title = await planStashBranch(ctx, operation, b);
       break;
     case 'fetch':
       title = await planFetch(ctx, operation, b);

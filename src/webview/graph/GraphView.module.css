@@ -303,6 +303,25 @@
   color: var(--lf-fg-muted);
 }
 
+/*
+ * The stashes made on a commit: not a ref, so not a ref's shape or a lane's colour. A squared
+ * tab in the colour git gives uncommitted changes, with a dotted edge (it points at nothing).
+ */
+.pillStash {
+  --c: var(--lf-modified);
+  flex-shrink: 0;
+  min-width: auto;
+  border-radius: var(--lf-radius-xs);
+  border-style: dotted;
+  border-color: color-mix(in srgb, var(--c) 70%, transparent);
+  background: transparent;
+  color: var(--lf-fg);
+}
+
+.pillStash:hover {
+  background: color-mix(in srgb, var(--c) 18%, transparent);
+}
+
 .pillTracking {
   padding-right: 3px;
 }

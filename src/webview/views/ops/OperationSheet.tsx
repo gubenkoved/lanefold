@@ -145,6 +145,7 @@ function fieldNames(operation: Operation): readonly string[] {
   switch (operation.kind) {
     case 'createBranch':
     case 'createTag':
+    case 'stashBranch':
       return ['name'];
     case 'setIdentity':
       return ['name', 'email'];
@@ -841,6 +842,19 @@ function Fields({
             </>
           )}
         </>
+      );
+    case 'stashBranch':
+      return (
+        <TextField
+          label="Branch name"
+          value={operation.name}
+          placeholder="feature/my-change"
+          autoFocus
+          error={errors.name}
+          onChange={(name) =>
+            editSheet({ ...operation, name: name.trim() === name ? name : name.replace(/\s/g, '-') })
+          }
+        />
       );
     case 'applyPatch':
       return (
