@@ -27,6 +27,12 @@ export function checkRefName(value: unknown): string {
   return value;
 }
 
+/** Text someone typed (what to look for), `max` characters of it at most. */
+export function checkText(value: unknown, max: number): string {
+  if (typeof value !== 'string') throw new Error(`Not text: ${String(value)}.`);
+  return value.slice(0, max);
+}
+
 /** A full object ID (a commit's hash, as git prints it). */
 export function checkObjectId(value: unknown): string {
   if (!isObjectId(value)) throw new Error(`Not an object ID: ${String(value)}.`);

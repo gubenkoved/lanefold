@@ -27,6 +27,8 @@ import type {
   StashEntry,
   SubmoduleInfo,
   TagDetails,
+  TreeEntry,
+  TreeMatches,
   ViewConfig,
   WorkingTreeSummary,
   WorktreeChanges,
@@ -240,6 +242,17 @@ export interface HostApi {
    * looked at; it gives up after a while, and cancelling stops it.
    */
   'signature.verify'(params: { repoId: string; kind: 'commit' | 'tag'; object: string }): SignatureStatus;
+  /**
+   * The entries of one folder as of a commit: `tree` is the commit (for its top folder) or a
+   * folder's own tree, as the entry for it names it. One folder at a time, however large the
+   * repository.
+   */
+  'tree.list'(params: { repoId: string; tree: string }): readonly TreeEntry[];
+  /**
+   * The files of a commit whose name holds `query` (whose path does, when the query has a “/”),
+   * anywhere in its tree: at most `limit` of them, found in one pass that cancelling stops.
+   */
+  'tree.find'(params: { repoId: string; commit: string; query: string; limit?: number }): TreeMatches;
   /** The commits as a patch (git format-patch, oldest first), for the clipboard. */
   'patch.text'(params: { repoId: string; shas: readonly string[] }): string;
   /** Saves the commits as a patch file where the person chooses; the path, or null if cancelled. */

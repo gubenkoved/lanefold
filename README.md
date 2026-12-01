@@ -23,6 +23,9 @@ shows the git commands it will use, and every change it makes to the repository 
   options keeps a tab to the one name.
 - Details for one commit, two commits or a selection, with changed files that open in VS Code's
   diff editor. A commit's details list the branches and tags that contain it.
+- A commit's details switch between the files it changed and all its files: a folder tree as of
+  that commit, read one folder at a time, with a box that finds files by name anywhere in it. Any
+  file opens as it was then, and can be compared with the working tree or restored.
 - A tag says what it is: resting on its pill in the graph, or on its row in the branches pane,
   shows who tagged, when, and the message. A commit's details tell the same of the tags at it; a
   lightweight tag says that it is one.

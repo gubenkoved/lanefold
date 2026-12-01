@@ -1,0 +1,99 @@
+/* Every file of a commit: the filter box in the section's heading, and the tree's own marks. */
+.filter {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex: 0 1 190px;
+  min-width: 90px;
+  height: 22px;
+  padding: 0 6px;
+  border: 1px solid var(--lf-input-border);
+  border-radius: var(--lf-radius-sm);
+  background: var(--lf-input-bg);
+}
+
+.filter:focus-within {
+  border-color: var(--lf-focus);
+}
+
+.filterIcon {
+  flex: 0 0 auto;
+  color: var(--lf-fg-muted);
+  font-size: 13px;
+}
+
+.filterInput {
+  flex: 1 1 auto;
+  min-width: 0;
+  border: none;
+  background: transparent;
+  color: var(--lf-input-fg);
+  font: inherit;
+  font-size: var(--lf-text-sm);
+  outline: none;
+}
+
+.filterInput::placeholder {
+  color: var(--lf-input-placeholder);
+}
+
+/* A line about a folder: it is being read, or could not be. */
+.note {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 24px;
+  padding-right: 10px;
+  color: var(--lf-fg-muted);
+  font-size: var(--lf-text-sm);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.retry {
+  flex: none;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--lf-link);
+  font-size: var(--lf-text-sm);
+  cursor: pointer;
+}
+
+.retry:hover {
+  text-decoration: underline;
+}
+
+/* A folder that holds files the commit changed. */
+.changedInside {
+  flex: 0 0 auto;
+  width: 6px;
+  height: 6px;
+  margin: 0 5px;
+  border-radius: 50%;
+  background: var(--lf-modified);
+}
+
+/* What a file is when it is no plain file (a symbolic link). */
+.what {
+  flex: 0 0 auto;
+  color: var(--lf-fg-muted);
+  font-size: var(--lf-text-xs);
+}
+
+/* More files match than are listed. */
+.more {
+  padding: 6px 12px 10px;
+  color: var(--lf-fg-muted);
+  font-size: var(--lf-text-xs);
+}
+
+.visuallyHidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}

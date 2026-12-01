@@ -39,6 +39,7 @@ import { compareRewrite, rewritePairDetails } from '../repo/rewriteCompare';
 import { verifySignature } from '../repo/signature';
 import { linkedRepositoryFolder, readSubmoduleConflicts, readSubmodules } from '../repo/submodules';
 import { readTagDetails } from '../repo/tags';
+import { findInTree, listTree, TREE_MATCH_LIMIT } from '../repo/tree';
 import { readWorktrees } from '../repo/worktrees';
 import { checkLineCounting, checkStatsQuery, checkStatsScope, StatsService } from '../stats/repoStats';
 import { DisposableStore, Emitter, type Disposable } from '../util/emitter';
@@ -52,6 +53,7 @@ import {
   checkRefName,
   checkRev,
   checkRewriteTarget,
+  checkText,
   checkWebUrl,
 } from './params';
 import { BackgroundFetch } from './backgroundFetch';
@@ -576,6 +578,15 @@ export class Backend implements Disposable {
           this.repo(repoId),
           checkOneOf(kind, SIGNED_KINDS, 'commit'),
           checkObjectId(object),
+          signal,
+        ),
+      'tree.list': ({ repoId, tree }, { signal }) => listTree(this.repo(repoId), checkObjectId(tree), signal),
+      'tree.find': ({ repoId, commit, query, limit }, { signal }) =>
+        findInTree(
+          this.repo(repoId),
+          checkObjectId(commit),
+          checkText(query, 400),
+          checkCount(limit, 5000, TREE_MATCH_LIMIT),
           signal,
         ),
       'reflog.list': ({ repoId, limit }) => readReflog(this.repo(repoId), checkCount(limit, 5000)),

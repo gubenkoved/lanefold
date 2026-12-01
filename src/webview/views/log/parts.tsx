@@ -182,7 +182,10 @@ export function RefPills({ refs }: { refs: readonly RefInfo[] }) {
   );
 }
 
-/** A titled block in the details pane, with optional count and actions. */
+/**
+ * A titled block in the details pane, with optional count and actions. In place of a title, a
+ * control that chooses what the block shows names it as well.
+ */
 export function Section({
   title,
   count,
@@ -190,7 +193,7 @@ export function Section({
   actions,
   children,
 }: {
-  title: string;
+  title: ReactNode;
   count?: number;
   stats?: { additions: number; deletions: number };
   actions?: ReactNode;
@@ -199,7 +202,7 @@ export function Section({
   return (
     <section className={styles.section}>
       <header className={styles.sectionHeader}>
-        <span className={styles.sectionTitle}>{title}</span>
+        {typeof title === 'string' ? <span className={styles.sectionTitle}>{title}</span> : title}
         {count !== undefined ? <span className={styles.count}>{count}</span> : null}
         {stats && (stats.additions > 0 || stats.deletions > 0) ? (
           <span className={styles.stats}>

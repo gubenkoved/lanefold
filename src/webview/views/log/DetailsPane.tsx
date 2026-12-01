@@ -41,6 +41,7 @@ import {
 import { SignatureLine } from './Signature';
 import { SubmoduleFileActions } from './submodules';
 import { TagNotes } from './TagCard';
+import { FilesSwitch, TreeBrowser, TreeFilter, useFilesChoice } from './TreeBrowser';
 import { worktreeFileEntries } from './worktreeFileMenu';
 import styles from './DetailsPane.module.css';
 
@@ -289,11 +290,15 @@ function CommitDetailsView({ repoId, model, sha, onReveal, scope }: DetailsPaneP
   );
   const current = details.data?.sha === sha ? details.data : undefined;
   const meta = current ?? model.metaOf(sha);
+  const shown = useFilesChoice();
+  const [fileFilter, setFileFilter] = useState('');
   if (!meta) return details.error ? <ErrorLine error={details.error} /> : <LoadingLine />;
   const base = current?.diffBase;
   const files = current?.files ?? [];
   const stats = totals(files);
   const isMerge = meta.parents.length > 1;
+  // Every file as of the commit, in place of those it changed.
+  const allFiles = shown === 'all';
   return (
     <div className={styles.scroll}>
       <CommitHeader
@@ -316,25 +321,39 @@ function CommitDetailsView({ repoId, model, sha, onReveal, scope }: DetailsPaneP
         </Notice>
       ) : null}
       <Section
-        title="Changes"
-        count={current ? files.length : undefined}
-        stats={current ? stats : undefined}
+        title={<FilesSwitch />}
+        count={current && !allFiles ? files.length : undefined}
+        stats={current && !allFiles ? stats : undefined}
         actions={
-          <>
-            <TreeToggle />
-            <ActionButton
-              icon="diff-multiple"
-              label="Open all"
-              title="Open all changes in a multi-file diff"
-              disabled={files.length === 0}
-              onClick={() =>
-                openAllDiffs(host.rpc, repoId, `${shortSha(sha)} ${meta.subject}`, files, base, sha)
-              }
-            />
-          </>
+          allFiles ? (
+            <TreeFilter value={fileFilter} onChange={setFileFilter} />
+          ) : (
+            <>
+              <TreeToggle />
+              <ActionButton
+                icon="diff-multiple"
+                label="Open all"
+                title="Open all changes in a multi-file diff"
+                disabled={files.length === 0}
+                onClick={() =>
+                  openAllDiffs(host.rpc, repoId, `${shortSha(sha)} ${meta.subject}`, files, base, sha)
+                }
+              />
+            </>
+          )
         }
       >
-        {current ? (
+        {allFiles ? (
+          <TreeBrowser
+            repoId={repoId}
+            sha={sha}
+            base={base}
+            changed={files}
+            query={fileFilter}
+            model={model}
+            scope={scope}
+          />
+        ) : current ? (
           <FileList
             files={files}
             emptyText="This commit changes no files."

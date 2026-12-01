@@ -421,6 +421,32 @@ for (const theme of THEMES) {
       await audit(page, 'a signed tag’s card');
     });
 
+    test('all files of a commit: the tree, a file’s menu and the filter', async ({ page }) => {
+      await page.goto(harnessUrl({ repo: copyDemo({ stash: true }), theme }));
+      const details = page.getByRole('complementary', { name: 'Commit details' });
+      await expect(async () => {
+        await graphRow(page, 'Add dark mode toggle').click();
+        await expect(details.getByRole('heading', { name: 'Add dark mode toggle' })).toBeVisible({
+          timeout: 2000,
+        });
+      }).toPass();
+      await details.getByRole('radio', { name: 'All files' }).click();
+      const tree = details.getByRole('list', { name: 'All files of this commit' });
+      await tree.getByRole('button', { name: /^src/ }).click();
+      await expect(tree.getByRole('button', { name: /^theme\.ts/ })).toBeVisible();
+      await audit(page, 'all files of a commit');
+      await tree.getByRole('button', { name: /^theme\.ts/ }).click({ button: 'right' });
+      await expect(page.getByRole('menuitem', { name: 'Open this version' })).toBeVisible();
+      await audit(page, 'the menu of a file in the tree');
+      await page.keyboard.press('Escape');
+      await details.getByRole('textbox', { name: 'Find a file by name' }).fill('.ts');
+      await expect(details.getByRole('list', { name: /match/ })).toBeVisible();
+      await audit(page, 'files found by name');
+      await details.getByRole('textbox', { name: 'Find a file by name' }).fill('no such file');
+      await expect(details).toContainText('No file of this commit has');
+      await audit(page, 'no file found by name');
+    });
+
     test('stashes, reflog, console and compare views', async ({ page }) => {
       await page.goto(harnessUrl({ repo: copyDemo(), theme }));
       await expect(graphRow(page, 'Add dark mode toggle')).toBeVisible();

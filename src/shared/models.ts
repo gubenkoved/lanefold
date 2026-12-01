@@ -224,6 +224,31 @@ export interface CommitDetails extends CommitMeta {
   readonly files: readonly ChangedFile[];
 }
 
+/** What an entry of a commit's tree is (a submodule: a commit of another repository). */
+export type TreeEntryKind = 'file' | 'folder' | 'symlink' | 'submodule';
+
+/** One entry of a commit's tree, as of that commit: changed by it or not. */
+export interface TreeEntry {
+  /**
+   * Its path from the folder that was listed: its name there, or, where a whole tree was
+   * searched, its path from the root.
+   */
+  readonly path: string;
+  readonly kind: TreeEntryKind;
+  /** The object it names: a file's contents, a folder's own tree, the commit a submodule records. */
+  readonly oid: string;
+  /** A file git marks as executable. */
+  readonly executable?: boolean;
+}
+
+/** The files of a commit's tree found by name. */
+export interface TreeMatches {
+  /** The files that match (never folders), with their paths from the root, in git's order. */
+  readonly entries: readonly TreeEntry[];
+  /** More files match than are listed here. */
+  readonly truncated: boolean;
+}
+
 export interface CompareSummary {
   readonly a: string;
   readonly b: string;
