@@ -433,6 +433,19 @@ export class GraphView {
     }
   }
 
+  /**
+   * A selection made now takes over from one still being carried over from the previous model:
+   * resolved a frame later, that one would replace it without a word to the listeners, and the
+   * details would be of one commit while the graph marks another. What a toggled row or a range
+   * adds to is the carried-over selection, as far as its commits are here.
+   */
+  private settleSelection(): void {
+    if (!this.pendingSelection || !this.model) return;
+    this.selected = this.model.rowsOf(this.pendingSelection);
+    this.pendingSelection = undefined;
+    this.selectionRenamed = false;
+  }
+
   setOptions(options: GraphViewOptions): void {
     const densityChanged = options.density !== this.options.density;
     const columnsChanged = options.columns !== this.options.columns;
@@ -510,6 +523,7 @@ export class GraphView {
   /** Selects commits by SHA (e.g. restoring a selection after a refresh). */
   setSelection(shas: readonly string[], focusSha?: string): void {
     if (!this.model) return;
+    this.pendingSelection = undefined;
     this.selected = this.model.rowsOf(shas);
     if (focusSha) {
       const row = this.selected.get(focusSha) ?? this.model.rowOf(focusSha);
@@ -1973,6 +1987,7 @@ export class GraphView {
 
   private selectSingle(row: number): void {
     if (!this.model) return;
+    this.settleSelection();
     this.selected = new Map([[this.model.sha(row), row]]);
     this.anchorRow = this.focusRow = row;
     this.emitSelection();
@@ -1980,6 +1995,7 @@ export class GraphView {
 
   private toggle(row: number): void {
     if (!this.model) return;
+    this.settleSelection();
     const sha = this.model.sha(row);
     if (this.selected.has(sha)) this.selected.delete(sha);
     else this.selected.set(sha, row);
@@ -1989,6 +2005,7 @@ export class GraphView {
 
   private selectRange(from: number, to: number, additive: boolean, moveAnchor = false): void {
     if (!this.model) return;
+    this.settleSelection();
     const next = additive ? new Map(this.selected) : new Map<string, number>();
     const [a, b] = from <= to ? [from, to] : [to, from];
     for (let row = a; row <= b; row++) next.set(this.model.sha(row), row);
@@ -2056,6 +2073,7 @@ export class GraphView {
         this.callbacks.onOpen(this.focusRow);
         break;
       case 'Escape':
+        this.settleSelection();
         if (this.selected.size === 0) return;
         this.selected.clear();
         this.emitSelection();
