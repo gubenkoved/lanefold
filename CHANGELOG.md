@@ -1,5 +1,232 @@
 # Changelog
 
+## 0.6.0
+
+- Ignore from the menu of an untracked file: the file, its folder or every file with its
+  extension, for everyone (`.gitignore`) or only in this clone (`.git/info/exclude`). The rule is
+  anchored and escaped as gitignore needs, and never written twice.
+- Stop tracking a file or folder (`git rm --cached`), from the menu of a tracked file, the
+  Explorer, or Stop Tracking… in the Command Palette. It stays on disk and is staged as deleted.
+  - It is added to `.gitignore` too, unless that is unticked or a rule covers it already.
+  - Undo puts the index back and takes the line out again.
+- Clean the working tree (`git clean`), from the header of the untracked files or Clean Working
+  Tree… in the Command Palette. The review lists what would be deleted and chooses untracked
+  files, ignored ones too, or only ignored ones.
+  - Undo brings untracked files back. Ignored files are not saved first, and the review says so
+    before anything runs.
+- More options in the commit form, folded until opened and back to none after each commit: skip
+  the hooks (`--no-verify`), another author (`--author`), co-authors, an empty commit
+  (`--allow-empty`) and, when amending, Make me the author (`--reset-author`).
+  - The authors of recent commits are offered for the author and the co-authors.
+  - Co-authors are written as `Co-authored-by` lines at the end of the message, nobody twice.
+- When a hook refuses a commit, Lanefold says which hook, shows all it printed in the commit form,
+  and names Skip hooks. It showed the first line the hook printed, and nothing that told a hook
+  had refused.
+- The menu of an uncommitted file has what the buttons on its row do: Open file, Stage or Unstage,
+  Discard changes…, and Mark resolved for a conflict. The menu key and Shift+F10 open a file's
+  menu from the keyboard.
+- A pull follows how git is set to pull: fast-forward only where `pull.ff` is `only`; else a
+  rebase or a merge, as the branch's own `branch.<name>.rebase` says, then `pull.rebase`. It was a
+  rebase for a branch with commits of its own and a fast-forward otherwise, whatever git was set
+  to.
+  - The review names the setting that decided (“As git is set to: pull.rebase”), and another way
+    can be chosen there.
+  - With none of them set, a pull does as before: forward only, or a rebase that is reviewed first
+    when the branch has commits of its own.
+  - The Pull button, Pull in a branch's menu and Lanefold: Pull ask for the same pull.
+- Pull into main… in a remote branch's menu (it names the current branch) pulls that branch into
+  it (`git pull <remote> <branch>`): fetched first, then merged or rebased as the review has it,
+  with conflicts predicted. With nothing set in git, it is a merge, which rewrites nothing; a
+  rebase that would move commits the branch's upstream already has says that publishing them needs
+  a force push.
+- Push to another branch… in a branch's menu pushes it under another name on a remote.
+  - The review has the remote (where there are several) and the name, offers the remote's branches
+    as the name is typed, and says whether the push creates the branch or moves one that is there.
+  - A branch to create is only ever created: if someone pushed one of that name since the last
+    fetch, git refuses. One with commits the branch lacks is replaced only by a force push, with
+    its lease.
+  - The branch keeps its upstream unless the review is told to change it.
+- Push main up to here… in a commit's menu (it names the branch) pushes the branch's commits up to
+  that one and keeps the newer ones local. The review and the confirmation count both.
+- `lanefold.fetch.interval` fetches in the background: once a repository's last fetch (by Lanefold
+  or anything else) is that many minutes old, its remotes are fetched again. Off by default.
+  - It never asks for a password or a passphrase: where it would have to, it fails quietly and
+    tries again an interval later.
+  - It waits while an operation is in progress or being reviewed, and an operation that starts
+    stops it.
+  - It brings remote branches, not tags, so it cannot make an Undo refuse; tags come with a fetch
+    you ask for.
+  - It shows in the Git Console as a background command, and says nothing else.
+- A file's history follows the file across renames. It stopped at the commit that gave the file
+  its name: everything the file was before was missing.
+  - The history goes on under the names the file had before, in one connected graph. Its label
+    says “and 2 earlier names”, with the names in its tooltip.
+  - It opens as fast as before. git looks for the earlier names meanwhile, and the history grows
+    when it finds some; they are remembered until the repository changes.
+  - Follow renames in View options switches it off for a tab, which remembers that.
+  - A commit's changed files mark the file under the name it had there, and a search of the
+    history covers the earlier names.
+  - A rename that a merge commit made itself is followed too. A file that started as a copy of
+    another is not followed into that one's history.
+  - The history of a file whose name reads as a pattern (`[id].tsx`) is that file's alone. It took
+    in the files the pattern matches.
+- Stashes are in sight where the work is. The branches pane has a Stashes section, folded until
+  opened and gone when there are none: each row shows the stash's message, the branch it was made
+  on and its age, Enter goes to the commit it was made on, and the pane's filter finds stashes
+  too.
+  - In the graph, the commit a stash was made on carries a stash pill, with a count when several
+    were made there. Its tooltip names them, and a click opens the Stashes tab on the newest.
+  - The rows and the pill have the stash's menu: Apply, Pop, Drop…, Branch from this stash… and
+    Show in Stashes.
+- Branch from this stash… (`git stash branch`) creates a branch at the commit the stash was made
+  on, checks it out, brings the stash's changes back there and takes it off the list. Uncommitted
+  changes in its way block it, with the files named. Undo deletes the branch, goes back and puts
+  the stash back.
+- Search finds commits by what they changed: `changed:retry` lists the commits that added or
+  removed the text (`git log -S`). It takes quotes (`changed:"foo bar"`) and combines with the
+  other operators (`changed:retry file:src/ @alice`).
+  - git reads every commit's changes for it. On a large repository that takes a while: the search
+    box says that it is still searching, and the search stops when the query changes or the tab
+    closes.
+- A switch in the search box reads the search as regular expressions: the text, `message:` and
+  `author:` are patterns, and `changed:` matches the lines commits added or removed
+  (`git log -G`). The tab remembers it.
+  - An expression git cannot read is told under the search box, with git's reason.
+- A merge, cherry-pick or revert can stop before committing: the result is left staged, to look
+  over or adjust.
+  - A merge stays in progress (`--no-commit`, with `--no-ff`: a fast-forward would leave nothing
+    to stop before), and the banner or the commit box concludes or aborts it. A squash leaves its
+    changes staged instead of committing them.
+  - A cherry-pick or revert (`-n`) leaves the changes of all its commits staged with nothing in
+    progress, and Undo takes them out again. After a conflict it says which commits were not
+    applied.
+  - It is in the review of each: under More options for a merge, as Stop before committing for a
+    cherry-pick or revert. What needs a commit is off there, with the reason: the “(cherry picked
+    from commit …)” note, and carrying uncommitted changes over.
+- An action chosen from a menu with Shift held (a click, or Shift+Enter) is reviewed first, even
+  when it would run at once. That is where the options of a cherry-pick or revert of one commit
+  are.
+- More options in the review of a merge: whose lines to keep where both sides changed the same
+  ones (`-X ours`, `-X theirs`), named by their branches. Conflicts are predicted with the choice
+  (git 2.44), and a warning says that the other side's lines are dropped unseen.
+- Histories with no commit in common can be merged (`--allow-unrelated-histories`). The review
+  says that this is what stops the merge and offers Merge anyway, only then.
+- A branch can be compared with what it was before it was rewritten. After a rebase, a history
+  edit, an amend or a force push, the Compare tab lists the commits before and after in pairs
+  (`git range-diff`) and says what became of each: unchanged, changed, message only, author only,
+  added or dropped.
+  - Selecting a pair shows what differs: the message, line by line, and the files whose changes
+    differ. A file opens as the old commit's change to it against the new commit's, side by side.
+    A commit only one side has shows its own changes.
+  - Only each side's own commits are compared, so the commits of a newer target are not listed as
+    added. They are told by what the operation replayed the branch onto, else by the branch's
+    upstream or the main branch, else by where the two part, and the view says which.
+  - It opens from Compare with before in the toast of a rebase, history edit, amend, Amend into or
+    pull that rebased; from Compare main with what it was here on a reflog entry (it names the
+    branch); from Compare with origin/main as a rewrite on a branch that is ahead of and behind
+    its upstream; and from As a rewrite in any Compare tab.
+  - Sides of more than 200 commits are compared by their newest 200, and merge commits are left
+    out: the view says so.
+- A tag says what it is. Resting on its pill in the graph, or on its row in the branches pane
+  (with the pointer or the arrow keys), shows who tagged, when, and its message. A commit's
+  details tell the same of each tag at the commit.
+  - A lightweight tag says that it is one.
+  - git is asked a tag at a time, when the tag is looked at.
+- A tag can be moved to another commit: drag its pill there, or choose Move to… in its menu. The
+  move is always reviewed first.
+  - An annotated tag is made again at the new commit with its message, and with you as the tagger:
+    the review says so, and that a signature does not come along.
+  - The review warns of commits only the tag held, and that a remote and other people's clones
+    keep the old tag.
+  - Undo puts back the tag that was there, not a new one like it.
+- Fetch tags (`git fetch --tags`) is in each remote's menu and in the new menu of the Tags
+  section, next to Push all tags. A tag that differs here from the remote's is kept and named; the
+  rest is fetched.
+- A signed commit's details check its signature and say the outcome where the “signed” badge was:
+  signed by whom; with a key that is not trusted here; with a signature or a key that has expired,
+  or a key that was revoked; a bad signature, shown as a problem; or why it cannot be checked.
+  - No allowed signers file for SSH signatures, a key that is not in the key ring and a missing
+    gpg read as “cannot be checked”, with the reason, never as an error.
+  - Only the selected commit is checked, never the rows of the graph. The check stops when the
+    selection moves on, and gives up after ten seconds.
+  - A signed tag is checked the same way, where its details show.
+- A commit's details list all its files, not only those it changed: the file section has a Changed
+  / All files switch.
+  - All files is the folder tree as of the commit, read a folder at a time as folders are opened.
+  - A file opens as it was in the commit. Its menu compares it with the working tree, shows its
+    history, restores it and copies its path.
+  - Files the commit changed carry their status, and the folders that hold them a dot. A submodule
+    shows as the commit it records.
+  - A box finds files by name anywhere in the tree (by path once a “/” is typed), up to 500 of
+    them.
+- The reflog view shows the reflog of any local or remote branch that has one, not only HEAD's. A
+  button names whose reflog it is and opens the list of them; a branch's menu has Reflog of this
+  branch.
+  - A branch's entries read in plain words, as HEAD's do: created from, reset, rebased onto,
+    fetched (fast-forward, or rewritten on the remote), pushed. Lost commits are marked and
+    recovered the same way.
+  - The tab remembers the branch it shows.
+- Find lost commits… in the reflog view finds what no reflog remembers: dropped stashes and the
+  commits of branches deleted long ago. It runs when asked to, says first that git reads the whole
+  object store for it (`git fsck`), and can be cancelled.
+  - What it finds is listed newest first, dropped stashes told apart from other commits, each with
+    its changes.
+  - New branch here… keeps a commit. Put back on the stash list (`git stash store`) restores a
+    dropped stash, and Undo takes it off again.
+- Everyday operations are commands in the Command Palette, to run from there or to bind to keys:
+  Merge Branch…, Cherry-Pick…, Create Tag…, Check Out…, Commit…, Stage All Changes, Unstage All
+  Changes, Discard All Changes…, Apply Stash…, Pop Stash…, Show Stashes and Show Reflog. They go
+  to the Lanefold view in use, open the review the menus open, and are undone the same way.
+  - Merge Branch… picks a branch or a tag, recently used branches first. Cherry-Pick… picks a
+    branch, then its commits that the current branch lacks, with boxes to tick; a hash can be
+    typed instead. Check Out… lists tags and recent commits and takes any revision; branches stay
+    with Switch Branch….
+  - Apply Stash… and Pop Stash… list the stashes with their message, branch and age. With one
+    stash there is no picker.
+  - Commit… selects the uncommitted changes and puts the cursor in the message box. Stage All
+    Changes and Unstage All Changes say how many files they took, and leave focus where it is
+    while Lanefold is on screen.
+  - These commands are listed only while a repository is open, and have no default keybindings.
+- Clone Repository… has options, after the URL: include submodules (`--recurse-submodules`), only
+  the latest commit (`--depth 1`; the history can be fetched later), and only one branch
+  (`--branch`, `--single-branch`), picked from the branches the remote has, or typed when they
+  cannot be listed. With none chosen it clones as before.
+  - When a submodule cannot be cloned, Lanefold says the repository was cloned without all of its
+    submodules, and why, and offers to open it. It said the clone failed.
+- A bisect can be decided by a command (`git bisect run`): it exits with 0 for a good commit, 125
+  for one it cannot test, anything else up to 127 for a bad one.
+  - It is typed when the bisect starts, or from Run a command to decide… in its banner. A command
+    line works as typed, quotes and pipes included; earlier commands are offered, never run
+    unasked.
+  - The banner says that it is running and how far the bisect is, and stops it: the bisect stays
+    in progress where it was. The command's output is in the Git Console.
+  - A command that cannot be run says so, and leaves the bisect in progress.
+- Run a git command from the Git Console, for what Lanefold has no button for. The console has an
+  input line with `git` in front: Enter runs what is typed, and ↑ and ↓ bring back the commands
+  typed in that repository before.
+  - It runs as an operation: a snapshot of the uncommitted changes first, then Undo and Redo for
+    the branches, tags and files it changed. A command that changed nothing leaves nothing to
+    undo; what it changed elsewhere (a remote, git's settings) stays, as after a push.
+  - A command that only reads (`status`, `log`, `show`, `diff`, `blame`, `grep` and their like)
+    just runs: no snapshot, nothing to undo, and it does not wait for an operation in progress. In
+    doubt a command gets the whole safety net, also with `-c`, `--output` or `grep -O`.
+  - There is no shell. Quotes and backslashes work as in one; a pipe, redirection, `&&`, a
+    variable or an unquoted `*` is refused where it was typed, with the reason.
+  - There is no terminal. Where git would open an editor it stops and says to pass `-m` or to use
+    Lanefold's own button. The output is the command's console entry, opened, up to 256 KB; a long
+    command is cancelled from there.
+  - A command that stops on a conflict hands over to the banner, and one typed while git is
+    stopped is a step of that operation.
+  - Run Git Command… is a new command in the Command Palette.
+- Undo puts a dropped or popped stash back where it was on the stash list. It went on top.
+- A git command cancelled before it started no longer stays “running” in the Git Console, and a
+  cancelled command is over once git exits, even if a program it started is still running.
+- In the reflog, a pull that names where it pulls from reads as a pull.
+- A click on a box or button of the commit form is no longer lost in a short panel, where the form
+  scrolled from under the pointer as it took focus.
+- Easier to read: the badge of a destructive review on its tint, and “No results” in the search
+  box, whose reds were too faint in Dark Modern and Light Modern.
+
 ## 0.5.0
 
 - Merge commits no longer stop a rebase. As git does, it replays the commits they brought in one
