@@ -37,6 +37,11 @@ export interface GitFeatures {
   readonly catFileMailmap: boolean;
   /** `git status --show-stash` in porcelain v2 output. */
   readonly statusShowStash: boolean;
+  /**
+   * `git bisect run` checks a command that exits with 126 or 127 against a good commit, and
+   * stops when it cannot be run at all (older git takes every commit for bad).
+   */
+  readonly bisectRunChecksCommand: boolean;
 }
 
 export const MIN_SUPPORTED_GIT: Readonly<Pick<GitVersion, 'major' | 'minor' | 'patch'>> = {
@@ -85,6 +90,7 @@ export function featuresFor(version: GitVersion): GitFeatures {
     reflogList: versionAtLeast(version, 2, 45),
     catFileMailmap: versionAtLeast(version, 2, 38),
     statusShowStash: versionAtLeast(version, 2, 35),
+    bisectRunChecksCommand: versionAtLeast(version, 2, 36),
   };
 }
 

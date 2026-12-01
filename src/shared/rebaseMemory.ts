@@ -15,7 +15,10 @@ export interface RebaseMemory {
   /** The revision each branch was last rebased onto. */
   readonly targets: Readonly<Record<string, string>>;
   readonly options: RememberedOptions;
-  /** Commands run after each commit, the latest first: offered when one is typed, never run unasked. */
+  /**
+   * Commands run after each commit (or to decide a bisect), the latest first: offered when one
+   * is typed, never run unasked.
+   */
   readonly execHistory: readonly string[];
 }
 
@@ -80,6 +83,19 @@ export function rememberRebase(
     execHistory: command
       ? [command, ...memory.execHistory.filter((other) => other !== command)].slice(0, MAX_COMMANDS)
       : memory.execHistory,
+  };
+}
+
+/**
+ * The memory after a command was run for something else than a rebase (to decide a bisect): it
+ * is offered wherever a command is typed, like those run after each commit.
+ */
+export function rememberCommand(memory: RebaseMemory, command: string): RebaseMemory {
+  const typed = command.trim();
+  if (!typed) return memory;
+  return {
+    ...memory,
+    execHistory: [typed, ...memory.execHistory.filter((other) => other !== typed)].slice(0, MAX_COMMANDS),
   };
 }
 

@@ -83,6 +83,8 @@ export function actionLabel(operation: Operation): string {
       return 'Start bisecting';
     case 'bisectMark':
       return operation.verdict === 'skip' ? 'Skip' : `Mark ${operation.verdict}`;
+    case 'bisectRun':
+      return 'Run';
     case 'addWorktree':
       return 'Create worktree';
     case 'removeWorktree':

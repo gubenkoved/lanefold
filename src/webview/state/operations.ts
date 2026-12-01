@@ -3,7 +3,7 @@ import type { Operation, OperationPlan, OperationResult, OpState, UndoInfo } fro
 import { errorText } from '../bridge/errorText';
 import { toast } from '../components/Toast';
 import { hostRpc, useApp } from './store';
-import { noteRebase, withRebaseMemory } from './rebaseMemory';
+import { noteCommand, noteRebase, primeRebaseMemory, withRebaseMemory } from './rebaseMemory';
 import { reviewFirstAsked } from './reviewFirst';
 import { compareWithBefore } from './rewriteCompare';
 
@@ -62,6 +62,7 @@ const FORM_KINDS = new Set<Operation['kind']>([
   'clean',
   'stashBranch',
   'bisectStart',
+  'bisectRun',
   'addWorktree',
   'applyPatch',
   'addRemote',
@@ -308,6 +309,7 @@ export async function runOperation(asked: Operation, options: RunOptions = {}): 
   if (!repoId) return;
   // A second click while the first is still planning or running: that one is already on it.
   if (inFlight.has(repoId) || useOperations.getState().sheet?.running) return;
+  if (waitsForCommand(repoId)) return;
   // A rebase starts with the options chosen last time, where it sets none itself. (Reading them
   // takes a moment the first time: a second click meanwhile is the same request.)
   let operation = asked;
@@ -321,6 +323,8 @@ export async function runOperation(asked: Operation, options: RunOptions = {}): 
     }
   }
   const form = needsForm(operation);
+  // Its form offers the commands run before: they are read ahead.
+  if (operation.kind === 'bisectStart' || operation.kind === 'bisectRun') primeRebaseMemory(repoId);
   if (form || review) {
     openSheet(repoId, operation, form);
     sheetDone = options.onDone;
@@ -474,6 +478,11 @@ export async function confirmSheet(): Promise<void> {
     useOperations.setState({ sheet: { ...sheet, attempts: (sheet.attempts ?? 0) + 1 } });
     return;
   }
+  const command = decidingCommand(sheet.operation, sheet.plan);
+  if (command !== undefined) {
+    void decideBisect(sheet, sheet.plan, command);
+    return;
+  }
   useOperations.setState({ sheet: { ...sheet, busy: true, running: true, held: undefined } });
   try {
     const result = await execute(sheet.repoId, sheet.plan.id, sheet.operation.kind);
@@ -496,19 +505,100 @@ export async function confirmSheet(): Promise<void> {
   }
 }
 
+/** The command a plan has decide a bisect (`git bisect run`), if it runs one. */
+function decidingCommand(operation: Operation, planned: OperationPlan): string | undefined {
+  // (A bisect that starts with one suspect is over at once: its command is not run.)
+  if (!planned.commands.some(({ args }) => args[0] === 'bisect' && args[1] === 'run')) return undefined;
+  const command =
+    operation.kind === 'bisectRun'
+      ? operation.command
+      : operation.kind === 'bisectStart'
+        ? operation.run
+        : undefined;
+  return command?.trim() || undefined;
+}
+
+/** Repositories in which a command started here is deciding a bisect. */
+const deciding = new Set<string>();
+
+/**
+ * Whether a command is deciding a bisect in a repository. Nothing else starts there meanwhile (it
+ * would only wait for the command to end): this says so, and that the command is stopped first.
+ */
+function waitsForCommand(repoId: string): boolean {
+  // Started from this view, or (for the repository shown) as the backend says.
+  const running =
+    deciding.has(repoId) || (repoId === activeRepo() && !!useOperations.getState().opState?.bisect?.running);
+  if (running)
+    toast('A command is deciding the bisect', {
+      detail: 'Stop the command first, from the banner: the bisect stays in progress.',
+      group: 'operation',
+    });
+  return running;
+}
+
+/**
+ * Runs a plan whose command decides a bisect. It takes as long as the command takes, on commit
+ * after commit, so the sheet does not wait for it: the banner says how far it is and stops it,
+ * and the result is reported when it comes. Nothing else starts in that repository meanwhile;
+ * the other repositories go on as usual (it is not one of the operations done in a moment,
+ * which buttons everywhere wait for).
+ */
+async function decideBisect(sheet: SheetState, planned: OperationPlan, command: string): Promise<void> {
+  const { repoId, operation } = sheet;
+  const done = sheetDone;
+  closeSheet();
+  deciding.add(repoId);
+  // The banner of a bisect in progress shows it at once; the backend then says how far it is.
+  useOperations.setState(({ opState }) =>
+    repoId === activeRepo() && opState?.bisect
+      ? {
+          opState: {
+            ...opState,
+            running: planned.title,
+            bisect: { ...opState.bisect, running: { command } },
+          },
+        }
+      : {},
+  );
+  let result: OperationResult | undefined;
+  try {
+    result = await hostRpc().call('op.execute', { repoId, planId: planned.id });
+    // A command that ran is offered the next time one is typed (one that could not run is not).
+    if (result.status === 'done' || result.status === 'stopped') noteCommand(repoId, command);
+    report(result, () => openSheet(repoId, operation, sheet.form), repoId, operation);
+  } catch (error) {
+    toast('Could not run the command', { kind: 'error', detail: errorText(error) });
+  } finally {
+    deciding.delete(repoId);
+    void refreshOpState(repoId);
+  }
+  if (result) done?.(result, operation);
+}
+
+/** Stops the command deciding a bisect: the bisect stays in progress where it was. */
+export async function stopDeciding(repoId = activeRepo()): Promise<void> {
+  if (!repoId) return;
+  try {
+    await hostRpc().call('bisect.stop', { repoId });
+  } catch (error) {
+    toast('Could not stop the command', { kind: 'error', detail: errorText(error) });
+  }
+}
+
 /**
  * Undoes the last operation of a repository (the active one by default); with `entryId`, only
  * if that is still the last one.
  */
 export async function undo(entryId?: string, repoId = activeRepo()): Promise<void> {
-  if (!repoId) return;
+  if (!repoId || waitsForCommand(repoId)) return;
   const result = await hostRpc().call('op.undo', { repoId, entryId });
   report(result, undefined, repoId);
 }
 
 /** Redoes what was last undone in a repository (the active one by default). */
 export async function redo(repoId = activeRepo()): Promise<void> {
-  if (!repoId) return;
+  if (!repoId || waitsForCommand(repoId)) return;
   const result = await hostRpc().call('op.redo', { repoId });
   report(result, undefined, repoId);
 }

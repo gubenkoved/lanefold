@@ -22,7 +22,7 @@ import type { BranchSettings } from '../repo/branchSettings';
 import type { SplitStep } from '../rebase/split';
 import type { Repository } from '../repo/repository';
 import type { StopRecord } from './opState';
-import { planBisectMark, planBisectStart } from './plans/bisect';
+import { planBisectMark, planBisectRun, planBisectStart } from './plans/bisect';
 import {
   planCheckout,
   planCreateBranch,
@@ -179,6 +179,11 @@ export interface PlanRecord {
    * failure says so first.
    */
   readonly doneFirst?: Readonly<Record<number, string>>;
+  /**
+   * A command that decides a bisect, and the planned command (by index) that runs it on commit
+   * after commit (`git bisect run`): that one takes as long as it takes, and can be stopped.
+   */
+  readonly bisectRun?: { readonly index: number; readonly command: string };
 }
 
 /** How a stash operation changes the stash list (journaled so Undo can reverse it). */
@@ -251,6 +256,8 @@ export class PlanBuilder {
   branchSettings: Record<string, BranchSettings> | undefined;
   /** See PlanRecord.doneFirst. */
   readonly doneFirst: Record<number, string> = {};
+  /** See PlanRecord.bisectRun. */
+  bisectRun: PlanRecord['bisectRun'];
 
   command(
     args: string[],
@@ -305,8 +312,8 @@ export async function planOperation(ctx: PlanContext, operation: Operation): Pro
   const control = isControl(operation);
   // Committing the parts of a commit being split is how that history edit goes on.
   const splitPart = operation.kind === 'commit' && !!ctx.opState.split?.opened;
-  // Marking commits is how a bisect goes on: it needs one in progress.
-  const bisectStep = operation.kind === 'bisectMark';
+  // Marking commits is how a bisect goes on, by hand or by a command: it needs one in progress.
+  const bisectStep = operation.kind === 'bisectMark' || operation.kind === 'bisectRun';
   // Settings, not history: fine whatever git is in the middle of (a merge cannot be concluded
   // before git knows who you are).
   const settings = operation.kind === 'setIdentity';
@@ -455,6 +462,9 @@ export async function planOperation(ctx: PlanContext, operation: Operation): Pro
     case 'bisectMark':
       title = await planBisectMark(ctx, operation, b);
       break;
+    case 'bisectRun':
+      title = planBisectRun(ctx, operation, b);
+      break;
     case 'deleteRemoteTag':
       title = await planDeleteRemoteTag(ctx, operation, b);
       break;
@@ -546,5 +556,6 @@ export async function planOperation(ctx: PlanContext, operation: Operation): Pro
     outcome: b.outcome,
     branchSettings: b.branchSettings,
     doneFirst: Object.keys(b.doneFirst).length > 0 ? b.doneFirst : undefined,
+    bisectRun: b.bisectRun,
   };
 }

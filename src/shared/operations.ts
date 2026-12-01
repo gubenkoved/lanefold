@@ -303,10 +303,25 @@ export type Operation =
       /** Push the branch's commits up to this one only; the newer ones stay local. */
       readonly upTo?: string;
     }
-  /** Start finding the commit that introduced a bug: `bad` has it, the `good` commits do not. */
-  | { readonly kind: 'bisectStart'; readonly bad: string; readonly good: readonly string[] }
+  /**
+   * Start finding the commit that introduced a bug: `bad` has it, the `good` commits do not.
+   * With `run`, that command decides right away (see `bisectRun`).
+   */
+  | {
+      readonly kind: 'bisectStart';
+      readonly bad: string;
+      readonly good: readonly string[];
+      readonly run?: string;
+    }
   /** Tell bisect how a commit (default: the one checked out) behaves. */
   | { readonly kind: 'bisectMark'; readonly verdict: 'good' | 'bad' | 'skip'; readonly commit?: string }
+  /**
+   * Let a command decide for the bisect in progress (`git bisect run`): a shell runs it on each
+   * commit git checks out, and how it exits marks the commit: 0 good, 125 cannot be tested
+   * (skip), anything else up to 127 bad. It runs until the first bad commit is found, the
+   * command cannot be run, or it is stopped; the bisect then stays in progress where it is.
+   */
+  | { readonly kind: 'bisectRun'; readonly command: string }
   /**
    * Check a branch out in a new working tree (a separate folder sharing this repository):
    * an existing `branch`, or a `newBranch` created at `at`.
@@ -747,6 +762,8 @@ export interface BisectState {
   readonly firstBadSubject?: string;
   /** Where `git bisect reset` returns to (a branch name or commit). */
   readonly start?: string;
+  /** A command is deciding right now (`git bisect run`): it can be stopped. */
+  readonly running?: { readonly command: string };
 }
 
 export interface UndoInfo {

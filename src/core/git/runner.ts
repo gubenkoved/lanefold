@@ -1,4 +1,5 @@
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
+import { join } from 'node:path';
 import { performance } from 'node:perf_hooks';
 import { redactCredentials } from '../../shared/shell';
 import { featuresFor, type GitBinary, type GitFeatures } from './binary';
@@ -59,6 +60,11 @@ export interface GitRunOptions {
    * but de-emphasized there and logged at trace level in the output channel.
    */
   readonly background?: boolean;
+  /**
+   * The command runs other programs for as long as they take (`git bisect run`): cancelling it
+   * stops those too, not git alone (they would go on behind its back).
+   */
+  readonly withChildren?: boolean;
 }
 
 export interface GitResult<T = string> {
@@ -101,6 +107,31 @@ export interface GitRunnerOptions {
 }
 
 let nextCommandId = 1;
+
+/** How long programs a cancelled command ran get to end by themselves before they are killed. */
+const STOP_GRACE_MS = 3000;
+
+/**
+ * Stops git and the programs it started (`force`: without leaving them a say). POSIX signals
+ * the process group git leads; Windows has none to signal, and ends the process tree.
+ */
+function stopWithChildren(child: ChildProcessWithoutNullStreams, grouped: boolean, force: boolean): void {
+  const pid = child.pid;
+  if (pid === undefined) return;
+  try {
+    if (grouped) process.kill(-pid, force ? 'SIGKILL' : 'SIGTERM');
+    else if (process.platform === 'win32') {
+      // By its full path: a bare name would be looked up in the repository's folder first.
+      const taskkill = join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'taskkill.exe');
+      spawn(taskkill, ['/pid', String(pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore' }).on(
+        'error',
+        () => child.kill(),
+      );
+    } else child.kill(force ? 'SIGKILL' : 'SIGTERM');
+  } catch {
+    // Gone already.
+  }
+}
 
 /** Spawns git (never through a shell) and reports every command to the listener. */
 export class GitRunner {
@@ -229,11 +260,14 @@ export class GitRunner {
         return;
       }
 
+      // A process group of its own (where there are such) can be stopped as a whole.
+      const grouped = !!opts.withChildren && process.platform !== 'win32';
       const child = spawn(this.binary.path, [...BASE_CONFIG_ARGS, ...opts.args], {
         cwd: opts.cwd,
         env: this.buildEnv(opts),
         windowsHide: true,
         stdio: ['pipe', 'pipe', 'pipe'],
+        detached: grouped,
       });
 
       let stderr = '';
@@ -241,10 +275,17 @@ export class GitRunner {
       const keepTail = !opts.readOnly;
       let cancelled = false;
       let settled = false;
+      let unstoppable: ReturnType<typeof setTimeout> | undefined;
 
       const onAbort = () => {
         cancelled = true;
-        child.kill();
+        if (!opts.withChildren) {
+          child.kill();
+          return;
+        }
+        stopWithChildren(child, grouped, false);
+        // A program that ignores the request keeps the output open, and git's exit unseen.
+        unstoppable = setTimeout(() => stopWithChildren(child, grouped, true), STOP_GRACE_MS);
       };
       opts.signal?.addEventListener('abort', onAbort, { once: true });
 
@@ -265,6 +306,7 @@ export class GitRunner {
         if (settled) return;
         settled = true;
         opts.signal?.removeEventListener('abort', onAbort);
+        clearTimeout(unstoppable);
         const durationMs = performance.now() - t0;
         stderr = redactCredentials(stderr);
         stdoutTail = redactCredentials(stdoutTail);
@@ -284,9 +326,11 @@ export class GitRunner {
       child.on('error', (error) => finish(null, error));
       child.on('close', (code) => finish(code));
       // Stopped: it is over once git is gone. A process git started may outlive it and keep its
-      // output open (a remote helper waiting for the network): nothing it prints is used.
+      // output open (a remote helper waiting for the network): nothing it prints is used. Where
+      // the programs git started are stopped with it, it is over once they are gone too (the
+      // output closes then): one that ignores the request is still to be killed.
       child.on('exit', (code) => {
-        if (cancelled) finish(code);
+        if (cancelled && !opts.withChildren) finish(code);
       });
 
       if (opts.stdin !== undefined) child.stdin.end(opts.stdin);

@@ -344,6 +344,12 @@ export interface HostApi {
   /** The operation git is in the middle of (merge, rebase, …), with its conflicts. */
   'repo.opState'(params: { repoId: string }): OpState;
   /**
+   * Stops the command deciding a bisect (`OpState.bisect.running`), with the programs it
+   * started: the bisect stays in progress where it was, and the `op.execute` that ran the
+   * command answers. `stopped` is false when none was running.
+   */
+  'bisect.stop'(params: { repoId: string }): { stopped: boolean };
+  /**
    * The commits a history edit after `base` covers (oldest first); undefined without commits.
    * With `onto`, the commits a rebase onto it replays: those it lacks, or only those after
    * `start` (else after `base`, when given), and the range says onto what — unless HEAD already

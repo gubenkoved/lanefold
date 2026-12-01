@@ -4,6 +4,7 @@ import {
   NO_REBASE_MEMORY,
   parseRebaseMemory,
   rebaseMemoryKey,
+  rememberCommand,
   rememberRebase,
   withRemembered,
   type RebaseMemory,
@@ -68,6 +69,14 @@ export function noteRebase(
 ): void {
   void load(repoId).then((memory) => store(repoId, rememberRebase(memory, rebase)));
   useRebaseMemory.setState({ applied: undefined });
+}
+
+/**
+ * A command was run to decide a bisect: it is offered the next time a command is typed, for a
+ * bisect or a rebase.
+ */
+export function noteCommand(repoId: string, command: string): void {
+  void load(repoId).then((memory) => store(repoId, rememberCommand(memory, command)));
 }
 
 /** Forgets what was remembered of a repository's rebases. */

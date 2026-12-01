@@ -6,7 +6,7 @@ import { Icon } from '../../components/Icon';
 import { toast } from '../../components/Toast';
 import { shortSha } from '../../graph/format';
 import { useHost } from '../../hostContext';
-import { refreshOpState, runOperation, useOperations } from '../../state/operations';
+import { refreshOpState, runOperation, stopDeciding, useOperations } from '../../state/operations';
 import type { RevealShow } from '../../state/reveal';
 import { showInLog, useApp } from '../../state/store';
 import { SubmoduleConflictRow } from './SubmoduleConflict';
@@ -138,7 +138,8 @@ export function describeOperation(state: OpState): { icon: string; title: string
       }
       return {
         icon: 'search',
-        title: 'Bisecting',
+        // A command deciding it is named: it goes on by itself.
+        title: bisect?.running ? `Bisecting with ${quoted(bisect.running.command, 60)}` : 'Bisecting',
         detail: bisect
           ? [
               `${bisect.remaining} suspect${bisect.remaining === 1 ? '' : 's'}`,
@@ -223,8 +224,9 @@ export function OpBanner() {
   const host = useHost();
   const state = useOperations((s) => s.opState);
   const repoId = useApp((s) => s.activeRepoId);
-  // While Lanefold itself runs the operation, git's state files are only mid-flight.
-  const visible = !!state?.kind && !state.running && !!repoId;
+  // While Lanefold itself runs the operation, git's state files are only mid-flight: but for a
+  // command deciding a bisect, which goes from commit to commit until it is through or stopped.
+  const visible = !!state?.kind && (!state.running || !!state.bisect?.running) && !!repoId;
   // One step at a time: a second click while the first runs does nothing.
   const starting = useOperations((s) => !!s.starting || !!s.running);
 
@@ -236,11 +238,12 @@ export function OpBanner() {
 
   // A new stop (conflicts, say) takes focus when nothing else has it: after the history editor
   // or a sheet that started it closes, focus would otherwise fall to the page. So does what is
-  // left once a file is resolved (its row, which had focus, is gone).
+  // left once a file is resolved (its row, which had focus, is gone), and the way to stop a
+  // command that started deciding a bisect (the button that started it is gone too).
   const bannerRef = useRef<HTMLElement>(null);
   const stop =
     visible && state
-      ? `${state.kind}:${state.commit ?? ''}:${state.step ?? ''}:${state.conflicts.length}`
+      ? `${state.kind}:${state.commit ?? ''}:${state.step ?? ''}:${state.conflicts.length}:${state.bisect?.running ? 'deciding' : ''}`
       : undefined;
   useEffect(() => {
     if (!stop) return;
@@ -307,6 +310,8 @@ export function OpBanner() {
               state.changes.staged + state.changes.unstaged > 0;
             // `git am` (without --3way) stops with nothing applied when a patch does not fit.
             const notApplied = patchNotApplied(state);
+            // A command is deciding the bisect right now: it can only be stopped.
+            const deciding = state.kind === 'bisect' ? state.bisect?.running : undefined;
             return (
               <div className={styles.inner}>
                 <div className={styles.head}>
@@ -331,6 +336,10 @@ export function OpBanner() {
                     <span className={styles.count}>could not apply</span>
                   ) : failedExec ? (
                     <span className={styles.count}>command failed</span>
+                  ) : deciding ? (
+                    <span className={styles.busy} title={deciding.command}>
+                      <Icon name="loading" spin /> running
+                    </span>
                   ) : state.kind !== 'bisect' && !state.editStop && !split ? (
                     <span className={styles.ready}>
                       <Icon name="pass" /> ready to continue
@@ -414,7 +423,17 @@ export function OpBanner() {
                         {failedExec ? 'Go on without it' : 'Skip'}
                       </button>
                     ) : null}
-                    {state.kind === 'bisect' && !state.bisect?.firstBad ? (
+                    {deciding ? (
+                      <button
+                        type="button"
+                        className={styles.primary}
+                        title="Stop the command, and the programs it started: the bisect stays in progress at the commit it was testing"
+                        onClick={() => void stopDeciding(repoId)}
+                      >
+                        <Icon name="debug-stop" /> Stop the command
+                      </button>
+                    ) : null}
+                    {state.kind === 'bisect' && !state.bisect?.firstBad && !deciding ? (
                       <>
                         <button
                           type="button"
@@ -443,6 +462,15 @@ export function OpBanner() {
                         >
                           Skip
                         </button>
+                        <button
+                          type="button"
+                          className={styles.secondary}
+                          title="Have a command test the commits and mark them, until the first bad one is found (git bisect run)"
+                          disabled={starting}
+                          onClick={() => void runOperation({ kind: 'bisectRun', command: '' })}
+                        >
+                          <Icon name="terminal" /> Run a command to decide…
+                        </button>
                       </>
                     ) : null}
                     {state.kind === 'bisect' && state.bisect?.firstBad ? (
@@ -454,19 +482,22 @@ export function OpBanner() {
                         Show it
                       </button>
                     ) : null}
-                    <button
-                      type="button"
-                      className={styles.secondary}
-                      title={
-                        state.kind === 'bisect'
-                          ? 'Go back to where the bisect started (git bisect reset)'
-                          : undefined
-                      }
-                      disabled={starting}
-                      onClick={() => void runOperation({ kind: 'abort' }, { review: conflicts.length > 0 })}
-                    >
-                      {state.kind === 'bisect' ? 'Stop bisecting' : 'Abort'}
-                    </button>
+                    {/* The command is stopped first: the bisect is then stopped like any other. */}
+                    {deciding ? null : (
+                      <button
+                        type="button"
+                        className={styles.secondary}
+                        title={
+                          state.kind === 'bisect'
+                            ? 'Go back to where the bisect started (git bisect reset)'
+                            : undefined
+                        }
+                        disabled={starting}
+                        onClick={() => void runOperation({ kind: 'abort' }, { review: conflicts.length > 0 })}
+                      >
+                        {state.kind === 'bisect' ? 'Stop bisecting' : 'Abort'}
+                      </button>
+                    )}
                   </span>
                 </div>
                 {failedStep ? (

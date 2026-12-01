@@ -88,6 +88,15 @@
   font-size: var(--lf-text-xs);
 }
 
+/* A command is deciding a bisect: it goes on by itself until it is through, or stopped. */
+.busy {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--lf-fg-muted);
+  font-size: var(--lf-text-xs);
+}
+
 .spacer {
   flex: 1 1 auto;
 }

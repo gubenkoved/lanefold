@@ -366,6 +366,9 @@ export class Backend implements Disposable {
           : undefined,
       });
       ops.onDidChange((undo) => this.broadcast('op.changed', { repoId, undo }));
+      // A long operation got further (a command deciding a bisect went on to another commit):
+      // views show how far it is, while what else changes on the way is held back until it is over.
+      ops.onDidProgress(() => this.broadcast('repo.changed', { repoId, kinds: ['opState', 'head'] }));
       this.repoOps.set(repoId, ops);
     }
     return ops;
@@ -652,6 +655,7 @@ export class Backend implements Disposable {
       'op.undoInfo': ({ repoId }) => this.ops(repoId).undoInfo,
 
       'repo.opState': ({ repoId }) => this.ops(repoId).opState(),
+      'bisect.stop': ({ repoId }) => ({ stopped: this.ops(repoId).stopBisectRun() }),
       'rewrite.range': ({ repoId, base, onto, start }) =>
         this.ops(repoId).rewriteRange(
           base,

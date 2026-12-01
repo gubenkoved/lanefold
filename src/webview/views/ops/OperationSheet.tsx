@@ -129,6 +129,9 @@ const CLEAN_SCOPES: { value: CleanScope; label: string; detail: string }[] = [
     detail: 'Only what an ignore rule covers; untracked files stay.',
   },
 ];
+/** How a command decides a bisect, said under the field it is typed in. */
+const BISECT_COMMAND =
+  'Run in the repository’s folder on each commit git checks out (git bisect run). How it exits marks the commit: 0 good, 125 skipped (it cannot be tested), anything else up to 127 bad.';
 
 /** What a plan says about a field: why its value will not do (or, on an untouched form, what it needs). */
 interface FieldError {
@@ -158,7 +161,9 @@ function fieldNames(operation: Operation): readonly string[] {
     case 'addSubmodule':
       return ['url', 'path', 'branch'];
     case 'bisectStart':
-      return ['bad', 'good'];
+      return ['bad', 'good', 'run'];
+    case 'bisectRun':
+      return ['command'];
     case 'merge':
       return ['allowUnrelated'];
     case 'addRemote':
@@ -982,7 +987,33 @@ function Fields({
             error={errors.good}
             onChange={(good) => editSheet({ ...operation, good: good.split(/\s+/).filter(Boolean) })}
           />
+          {/* Never filled in unasked: a command runs only when one is typed here. */}
+          <TextField
+            label="Command to decide with"
+            value={operation.run ?? ''}
+            placeholder="Optional — npm test"
+            hint={`Leave it empty to mark the commits yourself. ${BISECT_COMMAND}`}
+            error={errors.run}
+            suggestions={commands}
+            onChange={(run) => {
+              const { run: _run, ...rest } = operation;
+              editSheet(run ? { ...rest, run } : rest);
+            }}
+          />
         </>
+      );
+    case 'bisectRun':
+      return (
+        <TextField
+          label="Command"
+          value={operation.command}
+          placeholder="npm test"
+          autoFocus
+          hint={BISECT_COMMAND}
+          error={errors.command}
+          suggestions={commands}
+          onChange={(command) => editSheet({ ...operation, command })}
+        />
       );
     case 'revert':
       return (

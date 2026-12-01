@@ -331,6 +331,30 @@ for (const theme of THEMES) {
       await audit(page, 'cherry-pick sheet, stopping before committing');
     });
 
+    test('a bisect that a command decides: its form, and the banner while it runs', async ({ page }) => {
+      const repo = copyDemo({ stash: 'including untracked' });
+      await page.goto(harnessUrl({ repo, theme }));
+      await graphRow(page, 'Add dark mode toggle').click();
+      await graphRow(page, 'Polish dashboard layout').click({ modifiers: ['Control'] });
+      await graphRow(page, 'Polish dashboard layout').click({ button: 'right' });
+      await page.getByRole('menuitem', { name: /Find the commit that broke it/ }).click();
+      const sheet = page.getByRole('dialog');
+      await expect(sheet).toContainText('git bisect start');
+      await audit(page, 'bisect sheet, with its command field');
+      await sheet.getByRole('button', { name: 'Start bisecting' }).click();
+      const banner = page.getByRole('region', { name: 'Operation in progress' });
+      await banner.getByRole('button', { name: 'Run a command to decide…' }).click();
+      await sheet.getByLabel('Command', { exact: true }).fill('sleep 300');
+      await expect(sheet).toContainText('git bisect run sh -c');
+      await audit(page, 'sheet of a command that decides a bisect');
+      await sheet.getByRole('button', { name: 'Run', exact: true }).click();
+      await expect(banner.getByRole('button', { name: 'Stop the command' })).toBeVisible();
+      await audit(page, 'banner of a bisect a command is deciding');
+      await banner.getByRole('button', { name: 'Stop the command' }).click();
+      await expect(banner.getByRole('button', { name: 'Good' })).toBeEnabled();
+      await audit(page, 'banner of a bisect, with the way to run a command');
+    });
+
     test('links to the code host: the hash card, and links in a message', async ({ page }) => {
       const repo = copyDemo();
       git(repo, 'remote', 'set-url', 'origin', 'git@github.com:acme/aurora.git');

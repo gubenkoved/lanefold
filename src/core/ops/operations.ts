@@ -42,6 +42,7 @@ import { readSubmoduleConflicts, withSubmoduleConflicts } from '../repo/submodul
 import { readWorktrees } from '../repo/worktrees';
 import { Emitter } from '../util/emitter';
 import { plural } from '../util/wording';
+import { bisectRunEnded, saysStep } from './bisectRun';
 import {
   JOURNAL_LIMIT,
   type JournalStore,
@@ -111,6 +112,9 @@ import { pastTense } from './verbs';
 
 const PLAN_TTL_MS = 15 * 60_000;
 
+/** How often, at most, a long operation says that it got further (views reload what they show). */
+const PROGRESS_MS = 1000;
+
 const LOCK_WAIT_MS = 2000;
 
 export interface RepoOperationsOptions {
@@ -141,6 +145,7 @@ const NOT_JOURNALED = new Set<OperationKind>([
   // Bisect walks HEAD over commits to test; stopping it returns to where it started.
   'bisectStart',
   'bisectMark',
+  'bisectRun',
   // Worktrees are folders: Undo cannot sensibly delete or recreate them.
   'addWorktree',
   'removeWorktree',
@@ -193,6 +198,15 @@ export class RepoOperations {
   private readonly onDidChangeEmitter = new Emitter<UndoInfo>();
   /** Fires when the journal changes (labels for Undo/Redo). */
   readonly onDidChange = this.onDidChangeEmitter.event;
+  /** The command deciding a bisect right now (`git bisect run`), and the way to stop it. */
+  private deciding: { readonly command: string; readonly stop: AbortController } | undefined;
+  private progress: { last: number; timer?: ReturnType<typeof setTimeout> } = { last: 0 };
+  private readonly onDidProgressEmitter = new Emitter<void>();
+  /**
+   * Fires while an operation that takes long gets further (a command deciding a bisect went on
+   * to another commit): `opState()` then says how far it is.
+   */
+  readonly onDidProgress = this.onDidProgressEmitter.event;
 
   constructor(
     private readonly repo: Repository,
@@ -216,7 +230,13 @@ export class RepoOperations {
     const read = await this.withStopReason(
       await withSubmoduleConflicts(this.repo, await readOpState(this.repo)),
     );
-    if (running) return { ...read, running };
+    if (running) {
+      // A command deciding a bisect: how far it is shows, and it can be stopped.
+      const deciding = this.deciding;
+      return deciding && read.bisect
+        ? { ...read, running, bisect: { ...read.bisect, running: { command: deciding.command } } }
+        : { ...read, running };
+    }
     if (!read.kind && this.pending) await this.enqueue(() => this.settlePending());
     const started = await this.startedHere(read);
     const state = started ? { ...read, started } : read;
@@ -483,6 +503,11 @@ export class RepoOperations {
         for (const [index, command] of (record.commands ?? plan.commands).entries()) {
           const stdin = command.pipe ? output : record.stdin?.[index];
           const run = async (args: readonly string[]) => {
+            // A command that decides a bisect runs for as long as it takes, and can be stopped.
+            if (record.bisectRun?.index === index) {
+              await this.decide(record.bisectRun.command, args, env, plan.title);
+              return Buffer.alloc(0);
+            }
             const result = await this.repo.gitBuffer(args, { env, label: plan.title, stdin });
             printed.push(result.stderr);
             return result.stdout;
@@ -564,6 +589,10 @@ export class RepoOperations {
       return result.status === 'done' ? { ...result, outcome: pastTense(plan.title) } : result;
     }
     const [after, stateAfter] = await Promise.all([readRefState(this.repo), readOpState(this.repo)]);
+    // A command that stopped deciding a bisect (stopped, or one git could not go on with): the
+    // bisect is in progress where it was, not an operation that stopped half-way.
+    if (failure && record.bisectRun && failedAt === record.bisectRun.index && stateAfter.kind === 'bisect')
+      return bisectRunEnded(plan.title, record.bisectRun.command, failure, stateAfter.bisect);
     if (!failure && !stateAfter.kind && stagedBefore.length > 0)
       await restageAfterAutostash(this.repo, stagedBefore, before.head, after.head, plan.title).catch(
         () => undefined,
@@ -940,6 +969,59 @@ export class RepoOperations {
     } catch {
       return undefined;
     }
+  }
+
+  /**
+   * Runs the command that decides a bisect on commit after commit (`git bisect run`), until it
+   * is through, fails or is stopped. What it prints goes to the Git Console, not into memory: a
+   * test suite prints a lot, on every commit.
+   */
+  private async decide(
+    command: string,
+    args: readonly string[],
+    env: Record<string, string>,
+    label: string,
+  ): Promise<void> {
+    const stop = new AbortController();
+    this.deciding = { command, stop };
+    this.progressed();
+    try {
+      await this.repo.gitStream(
+        args,
+        // Git says when it goes on to the next commit.
+        (chunk) => {
+          if (saysStep(chunk.toString('utf8'))) this.progressed();
+        },
+        { env, label, signal: stop.signal, withChildren: true },
+      );
+    } finally {
+      this.deciding = undefined;
+      clearTimeout(this.progress.timer);
+      this.progress = { last: 0 };
+    }
+  }
+
+  /** Says that the operation running got further: at once, then at most once a second. */
+  private progressed(): void {
+    const wait = this.progress.last + PROGRESS_MS - Date.now();
+    if (wait <= 0) {
+      this.progress.last = Date.now();
+      this.onDidProgressEmitter.fire();
+    } else
+      this.progress.timer ??= setTimeout(() => {
+        this.progress = { last: Date.now() };
+        this.onDidProgressEmitter.fire();
+      }, wait);
+  }
+
+  /**
+   * Stops the command deciding a bisect, with the programs it started: the bisect stays in
+   * progress at the commit it was testing. False when none is running.
+   */
+  stopBisectRun(): boolean {
+    const deciding = this.deciding;
+    deciding?.stop.abort();
+    return deciding !== undefined;
   }
 
   /** The stash a plan that carries changes made before git stopped (on top since `before`). */
@@ -1548,6 +1630,9 @@ export class RepoOperations {
   }
 
   dispose(): void {
+    // Nothing would be left to stop it, or to say how it ended.
+    this.stopBisectRun();
+    this.onDidProgressEmitter.dispose();
     this.onDidChangeEmitter.dispose();
     this.plans.clear();
   }

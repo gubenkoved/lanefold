@@ -6,7 +6,8 @@ import type { RowMark } from '../../graph/GraphView';
  * and pending commits; the commit being merged or picked; a bisect's verdicts so far.
  */
 export function operationMarks(state: OpState | undefined): ReadonlyMap<string, RowMark> | undefined {
-  if (!state?.kind || state.running) return undefined;
+  // (While a command decides a bisect, its verdicts so far show as they come.)
+  if (!state?.kind || (state.running && !state.bisect?.running)) return undefined;
   const marks = new Map<string, RowMark>();
   const conflicted = state.conflicts.length > 0;
   switch (state.kind) {

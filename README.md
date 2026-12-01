@@ -195,6 +195,10 @@ shows the git commands it will use, and every change it makes to the repository 
   card, contributors, the most changed files and folders, languages and line counts (for the
   latest 20,000 commits, or for every commit).
 - Worktrees, submodules, visual bisect, patches, clone and init.
+- A bisect can be decided by a command (`git bisect run`), typed when it starts or from its
+  banner: it is run on each commit git checks out, and how it exits marks the commit good (0),
+  skipped (125) or bad. The banner says how far it is and stops it, and what the command printed
+  is in the Git Console.
 - Clone Repository asks what to bring along: the submodules too, only the latest commit (the
   history can be fetched later), or only one branch, picked from the branches the remote has.
 - Recovery: the reflog of HEAD or of any local or remote branch, in plain words, with the commits
