@@ -58,9 +58,12 @@ const PATHSPEC_MAGIC = /[*?[\]\\]|^:/;
  * file can never touch other files.
  */
 export function filePaths(...paths: readonly string[]): string[] {
-  return paths.length === 0
-    ? []
-    : ['--', ...paths.map((path) => (PATHSPEC_MAGIC.test(path) ? `:(literal)${path}` : path))];
+  return paths.length === 0 ? [] : ['--', ...paths.map(exactPath)];
+}
+
+/** One exact file path as a pathspec (see {@link filePaths}), to go after a `--`. */
+export function exactPath(path: string): string {
+  return PATHSPEC_MAGIC.test(path) ? `:(literal)${path}` : path;
 }
 
 export { formatCommand, quoteShellArg } from '../../shared/shell';

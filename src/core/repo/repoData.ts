@@ -1,3 +1,4 @@
+import { followedPath } from '../../shared/models';
 import type {
   ChangedFile,
   CommitDetails,
@@ -18,6 +19,7 @@ import type {
 } from '../../shared/models';
 import { filePaths, revisions } from '../git/args';
 import { CatFileReader } from '../git/catFile';
+import { EarlierNames } from '../log/follow';
 import { searchArgs } from '../log/revList';
 import { bodyOf, parseCommit, subjectOf, type RawCommit } from '../parsers/commit';
 import { COMMIT_STATS_FLAGS, COMMIT_STATS_LINES_FLAG, parseCommitStats } from '../parsers/commitStats';
@@ -81,7 +83,12 @@ export class RepoData {
     { readonly epoch: number; readonly result: Promise<unknown> }
   >();
 
-  constructor(readonly repo: Repository) {}
+  /** The names files had before they were renamed, for the histories that follow them. */
+  readonly earlierNames: EarlierNames;
+
+  constructor(readonly repo: Repository) {
+    this.earlierNames = new EarlierNames(repo);
+  }
 
   private catFile(): CatFileReader {
     this.reader ??= new CatFileReader(this.repo.runner, this.repo.root, {
@@ -184,6 +191,7 @@ export class RepoData {
   /** The repository changed (the watcher saw it, or an operation ran): reads in flight may be stale. */
   changed(): void {
     this.epoch++;
+    this.earlierNames.changed();
   }
 
   /**
@@ -446,7 +454,10 @@ export class RepoData {
     limit = 2000,
     signal?: AbortSignal,
   ): Promise<SearchResult> {
-    const variants = searchArgs(view, head, query, limit);
+    // A file's history is searched as it is shown: under the names the file had before, too.
+    const file = view.follow === false ? undefined : followedPath(view);
+    const names = file === undefined ? [] : this.earlierNames.recall(view, head, file).names;
+    const variants = searchArgs(view, head, query, limit, names);
     if (!variants) return { shas: [], truncated: false };
     const outputs = await Promise.all(
       variants.map((args) => this.repo.git(args, { readOnly: true, label: 'Search', signal })),

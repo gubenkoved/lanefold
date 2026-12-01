@@ -80,6 +80,7 @@ export class LogModel {
 
   protected logId: number | undefined;
   protected readonly buffered: TopologyChunk[] = [];
+  private readonly bufferedNames: { readonly logId: number; readonly names: readonly string[] }[] = [];
   private refsBySha = new Map<string, RefInfo[]>();
   /** Bumped when refs change (for render caches). */
   refsVersion = 0;
@@ -118,6 +119,7 @@ export class LogModel {
       this.unsubscribe.push(
         rpc.on('log.chunk', (chunk) => this.onChunk(chunk)),
         rpc.on('log.end', (end) => this.onEnd(end)),
+        rpc.on('log.names', (names) => this.onNames(names)),
       );
     }
   }
@@ -133,6 +135,7 @@ export class LogModel {
     model.pendingMeta = source.pendingMeta;
     model.inflightMeta = source.inflightMeta;
     model.workingTree = source.workingTree;
+    model.earlierNames = source.earlierNames;
     model.topology = filterTopology(source.topology, keep);
     model.topology.complete = true;
     model.setRefs(source.refs);
@@ -168,6 +171,19 @@ export class LogModel {
   /** The host started from recently active refs only; see {@link missingRefs}. */
   partial = false;
 
+  /**
+   * In the history of one file: the names it had before that this log includes, the latest
+   * first (undefined in any other view, a folder's history included).
+   */
+  earlierNames: readonly string[] | undefined;
+  /** git is still looking for the file's earlier names. */
+  namesPending = false;
+  /**
+   * The earlier names git found when they are not the ones this log includes: the view opens
+   * the log again for them (see LogLoader).
+   */
+  namesFound: readonly string[] | undefined;
+
   /** Starts loading. Resolves once the host accepted the request (rows keep streaming in). */
   async open(options: { complete?: boolean } = {}): Promise<void> {
     mark(`log-open:${this.id}`);
@@ -184,6 +200,8 @@ export class LogModel {
       mark(`log-opened:${this.id}`);
       this.logId = result.logId;
       this.partial = !!result.partial;
+      this.earlierNames = result.file?.names;
+      this.namesPending = !!result.file?.pending;
       this.workingTree = result.workingTree;
       this.topology = new GraphTopology(result.oidBytes);
       this.setRefs(result.refs);
@@ -191,6 +209,7 @@ export class LogModel {
       this.phase = result.empty ? 'ready' : 'streaming';
       if (result.empty) this.topology.complete = true;
       for (const chunk of this.buffered.splice(0)) this.onChunk(chunk);
+      for (const names of this.bufferedNames.splice(0)) this.onNames(names);
       this.notify();
     } catch (error) {
       this.phase = 'error';
@@ -323,6 +342,21 @@ export class LogModel {
       }
       this.notify();
     }
+  }
+
+  /** git is done looking for the earlier names of the file this log is the history of. */
+  private onNames(event: { readonly logId: number; readonly names: readonly string[] }): void {
+    if (this.logId === undefined) {
+      this.bufferedNames.push(event);
+      return;
+    }
+    if (event.logId !== this.logId || !this.earlierNames) return;
+    this.namesPending = false;
+    const same =
+      event.names.length === this.earlierNames.length &&
+      event.names.every((name, index) => name === this.earlierNames![index]);
+    if (!same) this.namesFound = event.names;
+    this.notify();
   }
 
   protected onEnd(end: LogEnd): void {
@@ -640,7 +674,8 @@ export class LogModel {
     for (const off of this.unsubscribe) off();
     if (this.metaTimer) clearTimeout(this.metaTimer);
     this.statsLoader?.dispose();
-    if (this.logId !== undefined && this.phase === 'streaming') {
+    // git may still be looking for a file's earlier names after its history is in.
+    if (this.logId !== undefined && (this.phase === 'streaming' || this.namesPending)) {
       void this.rpc.call('log.close', { logId: this.logId }).catch(() => undefined);
     }
     this.listeners.clear();

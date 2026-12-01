@@ -8,7 +8,7 @@ import {
   type ViewConfig,
 } from '../../shared/models';
 import { OBJECT_ID } from '../../shared/oid';
-import { assertRevision, pathspecs } from '../git/args';
+import { assertRevision, exactPath, filePaths, pathspecs } from '../git/args';
 
 export interface RevListQuery {
   /** Full git argument list, or `undefined` when the view has nothing to show (e.g. unborn HEAD). */
@@ -23,12 +23,20 @@ export interface RevListQuery {
  *
  * `tips` (object IDs) replaces the ref options of the 'all' and 'local' scopes: the log can
  * start from the recently active refs, which lets git stream at once (see `preloadTips`).
+ *
+ * `names`: the names the view's one file had before it was renamed (see follow.ts). The log is
+ * limited to them too, so that it goes on, connected, where the file was called otherwise.
+ * `exact`: the view's path is known to be a file, so it names that file alone (never a pattern).
  */
 export function revListArgs(
   view: ViewConfig,
   head: HeadInfo,
   defaultOrder: LogOrder,
-  options: { readonly tips?: readonly string[] } = {},
+  options: {
+    readonly tips?: readonly string[];
+    readonly names?: readonly string[];
+    readonly exact?: boolean;
+  } = {},
 ): RevListQuery {
   const order = view.order ?? defaultOrder;
   if (view.lines) return lineHistoryArgs(view, head, order);
@@ -47,7 +55,11 @@ export function revListArgs(
     args.push(...scoped);
   }
   // Path limiting: git rewrites parents so the graph of matching commits stays connected.
-  if (view.paths && view.paths.length > 0) args.push(...pathspecs(...view.paths));
+  if (view.paths && view.paths.length > 0)
+    args.push(
+      ...(options.exact ? filePaths(...view.paths) : pathspecs(...view.paths)),
+      ...(options.names ?? []).map(exactPath),
+    );
   return { args, stdin };
 }
 
@@ -114,13 +126,18 @@ export function searchArgs(
   head: HeadInfo,
   query: SearchQuery,
   limit: number,
+  /** The earlier names of the view's file (see `revListArgs`): its history is searched under them too. */
+  names: readonly string[] = [],
 ): string[][] | undefined {
   const scoped = scopeArgs(view, head);
   if (!scoped) return undefined;
   const base = ['log', '--format=%H', `--max-count=${limit}`, '--regexp-ignore-case', '--fixed-strings'];
   if (query.after) base.push(`--since=${query.after}`);
   if (query.before) base.push(`--until=${query.before}`);
-  const tail = [...scoped, ...pathspecs(...(query.paths ?? view.paths ?? []))];
+  const paths = query.paths
+    ? pathspecs(...query.paths)
+    : [...pathspecs(...(view.paths ?? [])), ...(view.paths?.length ? names.map(exactPath) : [])];
+  const tail = [...scoped, ...paths];
   // git ANDs --author with --grep, ORs repeated --grep (unless --all-match) and ORs repeated --author.
   const filters: string[] = [];
   if (query.author) filters.push(`--author=${query.author}`);
@@ -145,7 +162,7 @@ function excludes(view: ViewConfig, prefix: string): string[] {
 }
 
 /** The revision arguments selecting a view's refs, or undefined when nothing can match. */
-function scopeArgs(view: ViewConfig, head: HeadInfo): string[] | undefined {
+export function scopeArgs(view: ViewConfig, head: HeadInfo): string[] | undefined {
   const args: string[] = [];
   const revisions: string[] = [];
   const scope = view.scope;

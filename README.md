@@ -18,6 +18,9 @@ shows the git commands it will use, and every change it makes to the repository 
 - Views as tabs: all branches, the current branch, local branches or the branches you choose;
   file, folder and line history; comparisons between two refs; stashes, the reflog and
   statistics.
+- A file's history follows the file across renames: it goes on under the names the file had
+  before, in one connected graph, and its label says how many there were. Follow renames in View
+  options keeps a tab to the one name.
 - Details for one commit, two commits or a selection, with changed files that open in VS Code's
   diff editor. A commit's details list the branches and tags that contain it.
 - Search by text, author (`@name`), hash (`#1a2b3c`), path (`file:`), message (`message:`) and

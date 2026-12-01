@@ -1,5 +1,5 @@
 import { useState, type RefObject } from 'react';
-import type { RefScope, ViewConfig } from '../../../shared/models';
+import { followedPath, type RefScope, type ViewConfig } from '../../../shared/models';
 import { Icon } from '../../components/Icon';
 import { IconButton } from '../../components/IconButton';
 import { openMenu, type MenuEntry } from '../../components/Menu';
@@ -200,23 +200,32 @@ export function LogStats({ model, shown }: { model: LogModel | undefined; shown?
 }
 
 /** What a file, folder or line history view is limited to, with a button to lift the limit. */
-function LimitChip({ tab }: { tab: TabModel }) {
+function LimitChip({ tab, model }: { tab: TabModel; model: LogModel | undefined }) {
+  useModelVersion(model);
   const view = tab.view!;
   const lines = view.lines;
   const paths = view.paths ?? [];
   if (!lines && paths.length === 0) return null;
+  // A file's history goes on under the names the file had before it was renamed.
+  const names = lines ? [] : (model?.earlierNames ?? []);
+  const looking = !lines && !!model?.namesPending;
   const label = lines
     ? `${lines.path}:${lines.start === lines.end ? lines.start : `${lines.start}–${lines.end}`}`
     : paths.length === 1
       ? paths[0]!
       : `${paths[0]} +${paths.length - 1}`;
+  const note = names.length > 0 ? `and ${names.length} earlier name${names.length === 1 ? '' : 's'}` : '';
+  const command = `git log -- ${[...paths, ...names].join(' ')}`;
   const title = lines
     ? `Commits that changed these lines (git log -L${lines.start},${lines.end}:${lines.path})`
-    : `Commits that touch ${paths.join(', ')} (git log -- ${paths.join(' ')})`;
+    : names.length > 0
+      ? `Commits that touch ${paths[0]}, also under the names it had before: ${names.join(', ')} (${command})`
+      : `Commits that touch ${paths.join(', ')} (${command})${looking ? '. Looking for the names it had before…' : ''}`;
   return (
     <span className={styles.limit} title={title}>
-      <Icon name={lines ? 'list-selection' : 'history'} />
+      <Icon name={looking ? 'loading' : lines ? 'list-selection' : 'history'} spin={looking} />
       <span className={styles.chipLabel}>{label}</span>
+      {note ? <span className={styles.limitNote}>{note}</span> : null}
       <button
         type="button"
         className={styles.limitClear}
@@ -324,6 +333,9 @@ export function LogToolbar({
   const optionsMenu = (anchor: Element) => {
     const set = (patch: Partial<ViewConfig>) => updateView(tab, { ...view, ...patch });
     const order = view.order ?? useApp.getState().settings.logOrder;
+    const file = followedPath(view);
+    const opened = source && source.phase !== 'opening' && followedPath(source.view) === file;
+    const folder = opened && source.earlierNames === undefined;
     openMenu(anchor, [
       { kind: 'header', label: 'Order' },
       {
@@ -355,6 +367,18 @@ export function LogToolbar({
         checked: !!view.noMerges,
         onSelect: () => set({ noMerges: !view.noMerges }),
       },
+      // One file's history only: left out once the host said that the path is a folder.
+      ...(file !== undefined && !folder
+        ? [
+            {
+              id: 'follow',
+              label: 'Follow renames',
+              hint: 'The history goes on under the names the file had before',
+              checked: view.follow !== false,
+              onSelect: () => set({ follow: view.follow === false ? undefined : false }),
+            } satisfies MenuEntry,
+          ]
+        : []),
       // The same in every view; the headings' own menu also moves them.
       { kind: 'separator' },
       { kind: 'header', label: 'Columns' },
@@ -364,7 +388,7 @@ export function LogToolbar({
     ]);
   };
 
-  const optionsActive = !!(view.firstParent || view.noMerges || view.order);
+  const optionsActive = !!(view.firstParent || view.noMerges || view.order || view.follow === false);
 
   return (
     <div className={styles.toolbar}>
@@ -424,7 +448,7 @@ export function LogToolbar({
         <span className={styles.chipLabel}>{viewLabel(view)}</span>
         <Icon name="chevron-down" className={styles.chevron} />
       </button>
-      <LimitChip tab={tab} />
+      <LimitChip tab={tab} model={source} />
       <IconButton
         icon="settings"
         label="View options"

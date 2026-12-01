@@ -161,10 +161,13 @@ function SelectionHint({ model, compact }: { model: LogModel; compact?: boolean 
 
 // ---- one commit -----------------------------------------------------------------------------
 
-/** In a file, folder or line history view: whether a changed file is (in) what the view follows. */
+/**
+ * In a file, folder or line history view: whether a changed file is (in) what the view follows.
+ * A file followed across renames is the one under the name it had in the commit.
+ */
 function followed(model: LogModel): ((file: ChangedFile) => boolean) | undefined {
   const view = model.view;
-  const paths = view.lines ? [view.lines.path] : (view.paths ?? []);
+  const paths = view.lines ? [view.lines.path] : [...(view.paths ?? []), ...(model.earlierNames ?? [])];
   if (paths.length === 0) return undefined;
   return (file) =>
     paths.some(

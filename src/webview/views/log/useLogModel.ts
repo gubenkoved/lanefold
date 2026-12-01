@@ -31,6 +31,7 @@ export class LogLoader {
   /** Set once a fast partial load turned out to miss refs: always load everything from then on. */
   private needsComplete = false;
   private stopCompletenessCheck: (() => void) | undefined;
+  private stopNamesCheck: (() => void) | undefined;
   active = true;
 
   constructor(
@@ -64,6 +65,11 @@ export class LogLoader {
     const needed = this.topRow() + 300;
     const covers = () => next.phase === 'ready' || next.phase === 'error' || next.topology.rowCount >= needed;
     const show = () => {
+      // The file had earlier names this log leaves out: the one that includes them is shown instead.
+      if (next.namesFound) {
+        this.load(animate);
+        return;
+      }
       // A fast reload that missed old refs (after a commit far newer than the rest) would hide
       // their branches until the complete one came: wait for that one instead.
       if (next.missingRefs().length === 0) this.swap(next, animate);
@@ -74,7 +80,7 @@ export class LogLoader {
     };
     const timer = setTimeout(show, SWAP_TIMEOUT_MS);
     const unsubscribe = next.subscribe(() => {
-      if (covers()) show();
+      if (covers() || next.namesFound) show();
     });
     this.stopWaiting = () => {
       clearTimeout(timer);
@@ -93,6 +99,26 @@ export class LogLoader {
     // The graph captures what it needs from the old model synchronously when it switches.
     if (previous) setTimeout(() => previous.dispose(), 0);
     this.watchCompleteness(next);
+    this.watchNames(next);
+  }
+
+  /**
+   * A file's history opens under the names known for it; git looks for its earlier names
+   * meanwhile. When it finds others (a first time, or after a rename), the log is opened again,
+   * and the host then opens it with them.
+   */
+  private watchNames(model: LogModel): void {
+    this.stopNamesCheck?.();
+    this.stopNamesCheck = undefined;
+    const check = () => {
+      // Still opening, or git still looking: wait.
+      if (!model.namesFound && (model.phase === 'opening' || model.namesPending)) return false;
+      this.stopNamesCheck?.();
+      this.stopNamesCheck = undefined;
+      if (model.namesFound && model === this.displayed) this.load(true);
+      return true;
+    };
+    if (!check()) this.stopNamesCheck = model.subscribe(() => void check());
   }
 
   /** After a partial load, reloads everything if some ref's commits did not come with it. */
@@ -195,6 +221,7 @@ export class LogLoader {
     clearTimeout(this.changeTimer);
     this.stopWaiting?.();
     this.stopCompletenessCheck?.();
+    this.stopNamesCheck?.();
     this.pending?.dispose();
     this.displayed?.dispose();
   }

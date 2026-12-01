@@ -224,6 +224,13 @@
   white-space: nowrap;
 }
 
+/* “and 2 earlier names”: said in full, the path gives way first. */
+.limitNote {
+  flex: 0 0 auto;
+  color: var(--lf-fg-muted);
+  white-space: nowrap;
+}
+
 .chevron {
   font-size: 12px;
   color: var(--lf-fg-muted);
@@ -253,6 +260,11 @@
 
 :global(html[data-lt640]) .searchWrap {
   min-width: 96px;
+}
+
+/* The path keeps the room there is (the earlier names stay in the tooltip). */
+:global(html[data-lt640]) .limitNote {
+  display: none;
 }
 
 /* The scope shrinks to its icon (its name stays in the tooltip, and for screen readers). */

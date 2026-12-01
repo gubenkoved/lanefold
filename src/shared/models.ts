@@ -381,6 +381,11 @@ export interface ViewConfig {
   /** Limit history to commits touching these paths (git keeps the graph connected). */
   readonly paths?: readonly string[];
   /**
+   * The history of one file (a single path that is not a folder) goes on under the names the
+   * file had before it was renamed. `false` keeps to the path as it is; on when not said.
+   */
+  readonly follow?: boolean;
+  /**
    * Refs (full names) left out of an 'all' or 'local' view: their pills, and commits only they
    * reach.
    */
@@ -413,6 +418,17 @@ export function isLineRange(value: unknown): value is LineRange {
     start! >= 1 &&
     end! >= start!
   );
+}
+
+/**
+ * The path of a view that is the history of one path and may follow it across renames (line
+ * history aside: git follows that itself). A folder is not followed, and only git can tell that
+ * a path is one unless it ends in a slash: see `LogOpenResult.file`.
+ */
+export function followedPath(view: ViewConfig): string | undefined {
+  if (view.lines || view.paths?.length !== 1) return undefined;
+  const path = view.paths[0]!;
+  return path === '' || path.endsWith('/') ? undefined : path;
 }
 
 /** The uncommitted-changes row belongs in views of the whole working tree only. */

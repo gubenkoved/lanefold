@@ -150,15 +150,17 @@ function isStringArray(value: unknown): value is string[] {
 
 function validView(view: unknown): view is ViewConfig {
   if (!view || typeof view !== 'object') return false;
-  const { hidden, extra, paths, lines } = view as {
+  const { hidden, extra, paths, follow, lines } = view as {
     hidden?: unknown;
     extra?: unknown;
     paths?: unknown;
+    follow?: unknown;
     lines?: unknown;
   };
   if (hidden !== undefined && !isStringArray(hidden)) return false;
   if (extra !== undefined && !(isStringArray(extra) && extra.every(isHideableRef))) return false;
   if (paths !== undefined && !isStringArray(paths)) return false;
+  if (follow !== undefined && typeof follow !== 'boolean') return false;
   if (lines !== undefined && !isLineRange(lines)) return false;
   const scope = (view as ViewConfig).scope as unknown;
   if (!scope || typeof scope !== 'object') return false;

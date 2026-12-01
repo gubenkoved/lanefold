@@ -54,6 +54,19 @@ export interface LogOpenResult {
    * commits are missing mean the view must be reopened with `complete: true`.
    */
   readonly partial?: boolean;
+  /** Only when the view is the history of one file (not of a folder, nor of lines). */
+  readonly file?: FileHistoryNames;
+}
+
+/** The names a file had before it was renamed, as far as its history follows them. */
+export interface FileHistoryNames {
+  /**
+   * The earlier names the log includes besides the view's path, the latest first. None while
+   * they are not known yet, when the file was never renamed, or when the view does not follow.
+   */
+  readonly names: readonly string[];
+  /** git is still looking for them: a `log.names` event follows. */
+  readonly pending: boolean;
 }
 
 export interface LogEnd {
@@ -390,6 +403,11 @@ export interface HostEvents {
   'app.resync': Record<string, never>;
   'log.chunk': TopologyChunk;
   'log.end': LogEnd;
+  /**
+   * The earlier names of the file a log is the history of, now that git looked for them (see
+   * `LogOpenResult.file`). When they are not the ones the log includes, the view opens it again.
+   */
+  'log.names': { readonly logId: number; readonly names: readonly string[] };
   /** The operation journal changed (labels for Undo/Redo). */
   'op.changed': { readonly repoId: string; readonly undo: UndoInfo };
   /** How far a statistics read is (commits read, lines counted). */

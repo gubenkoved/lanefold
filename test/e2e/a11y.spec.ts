@@ -119,6 +119,25 @@ for (const theme of THEMES) {
       await audit(page, 'two commits compared');
     });
 
+    test('a file’s history across renames, and its view options', async ({ page }) => {
+      const repo = copyDemo({ stash: true });
+      git(repo, 'mv', 'src/forecast.ts', 'src/weather.ts');
+      git(repo, 'commit', '-q', '-m', 'Rename the forecast client to weather');
+      await page.goto(harnessUrl({ repo, theme }));
+      await graphRow(page, 'Rename the forecast client to weather').click();
+      const details = page.getByRole('complementary', { name: 'Commit details' });
+      await details.getByRole('button', { name: /weather\.ts/ }).click({ button: 'right' });
+      await page.getByRole('menuitem', { name: 'History of this file' }).click();
+      await expect(page.getByTitle(/^Commits that touch src\/weather\.ts/)).toContainText(
+        'and 1 earlier name',
+      );
+      await expect(graphRow(page, 'Add forecast API client')).toBeVisible();
+      await audit(page, 'file history with an earlier name');
+      await page.getByRole('button', { name: 'View options' }).click();
+      await expect(page.getByRole('menuitemcheckbox', { name: 'Follow renames' })).toBeVisible();
+      await audit(page, 'view options of a file history');
+    });
+
     test('menus, the review sheet and the history editor', async ({ page }) => {
       await page.goto(harnessUrl({ repo: copyDemo(), theme }));
       await graphRow(page, 'Add dark mode toggle').click({ button: 'right' });

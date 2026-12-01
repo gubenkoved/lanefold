@@ -1,7 +1,7 @@
 import { parseRebaseMemory, rebaseMemoryKey } from '../../shared/rebaseMemory';
 import { readRebaseTargets, type RebaseTargets } from '../repo/branchChoices';
 import { readFile } from 'node:fs/promises';
-import { viewShowsWorkingTree, type GitInfo, type RepoChangeKind } from '../../shared/models';
+import { followedPath, viewShowsWorkingTree, type GitInfo, type RepoChangeKind } from '../../shared/models';
 import { ignorePattern } from '../../shared/ignore';
 import { isObjectId } from '../../shared/oid';
 import type { HostApi, HostEvents, WebviewApi, WebviewEvents } from '../../shared/protocol';
@@ -10,6 +10,7 @@ import type { ConsoleLog } from '../console/consoleLog';
 import { filePaths } from '../git/args';
 import { isSupportedVersion } from '../git/binary';
 import type { GitRunner } from '../git/runner';
+import { pathKind, viewTip } from '../log/follow';
 import { LogEngine, type LogStream } from '../log/logEngine';
 import { preloadTips, revListArgs } from '../log/revList';
 import { validJournal } from '../ops/journal';
@@ -428,12 +429,26 @@ export class Backend implements Disposable {
         const data = this.data(repoId);
         // Metadata requests follow right after the first rows.
         data.warmUp();
-        const [refs, workingTree] = await Promise.all([
+        // The history of one path follows it across renames when it is a file: git says which.
+        const path = followedPath(view);
+        const [refs, workingTree, kind] = await Promise.all([
           data.refs({ shared: true }),
           data.workingTree({ shared: true }).catch(() => undefined),
+          path === undefined ? undefined : pathKind(repo, viewTip(view), path),
         ]);
+        const file = kind === 'folder' ? undefined : path;
+        // The names remembered for it open the log; git looks for them again meanwhile, when the
+        // repository changed since (the log itself never waits for that).
+        const known =
+          file !== undefined && view.follow !== false
+            ? data.earlierNames.recall(view, refs.head, file)
+            : undefined;
         const tips = complete ? undefined : preloadTips(view, refs);
-        const query = revListArgs(view, refs.head, platform.getSettings().logOrder, { tips });
+        const query = revListArgs(view, refs.head, platform.getSettings().logOrder, {
+          tips,
+          names: known?.names,
+          exact: kind === 'file',
+        });
         const oidBytes = repo.objectFormat === 'sha256' ? 32 : 20;
         let streams = this.logStreams.get(endpoint);
         if (!streams) this.logStreams.set(endpoint, (streams = new Map()));
@@ -448,13 +463,19 @@ export class Backend implements Disposable {
         if (!query.args && !(showsChanges && !head)) {
           const logId = -Date.now();
           queueMicrotask(() => endpoint.emit('log.end', { logId, rowCount: 0, durationMs: 0 }));
-          return { logId, oidBytes, refs, workingTree, empty: true };
+          const none = file === undefined ? undefined : { names: [], pending: false };
+          return { logId, oidBytes, refs, workingTree, empty: true, file: none };
         }
         const owned = streams;
         const zeros = '0'.repeat(oidBytes * 2);
         // During a merge the changes become a merge commit: the incoming commits are its parents too.
         const parents = showsChanges && head ? [head, ...(await mergeHeads(repo))] : [];
         const prefix = showsChanges ? `${[zeros, ...parents].join(' ')}\n` : '';
+        // The log stays open until git is also done looking for the file's names.
+        let running = 1;
+        const done = () => {
+          if (--running === 0) owned.delete(stream.logId);
+        };
         const stream = this.logEngine.open(
           repo,
           // Nothing to list but the changes: rev-list with no starting points prints nothing.
@@ -462,15 +483,42 @@ export class Backend implements Disposable {
           {
             onChunk: (chunk) => endpoint.emit('log.chunk', chunk),
             onEnd: (info) => {
-              owned.delete(stream.logId);
+              done();
               endpoint.emit('log.end', { logId: stream.logId, ...info });
             },
           },
           prefix,
           query.args ? query.stdin : '',
         );
-        owned.set(stream.logId, stream);
-        return { logId: stream.logId, oidBytes, refs, workingTree, empty: false, partial: !!tips };
+        const looking = known && !known.fresh ? new AbortController() : undefined;
+        if (known && looking) {
+          running++;
+          const names = (found: readonly string[]) =>
+            endpoint.emit('log.names', { logId: stream.logId, names: found });
+          void data.earlierNames
+            .read(view, refs.head, file!, { mayExist: kind === 'file', signal: looking.signal })
+            .then(names, () => {
+              // Closed with the log: nobody waits. Any other failure leaves the log as it opened.
+              if (!looking.signal.aborted) names(known.names);
+            })
+            .finally(done);
+        }
+        owned.set(stream.logId, {
+          logId: stream.logId,
+          cancel: () => {
+            stream.cancel();
+            looking?.abort();
+          },
+        });
+        return {
+          logId: stream.logId,
+          oidBytes,
+          refs,
+          workingTree,
+          empty: false,
+          partial: !!tips,
+          file: file === undefined ? undefined : { names: known?.names ?? [], pending: !!looking },
+        };
       },
       'log.close': ({ logId }) => {
         const streams = this.logStreams.get(endpoint);
