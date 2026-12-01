@@ -76,10 +76,11 @@ describe('reflog (real git)', () => {
       await test.addRemote('origin', remote);
       await test.git('push', '-q', '-u', 'origin', 'main');
       const pushed = await test.rev('HEAD');
-      // Rewritten on the remote behind this clone's back, then fetched.
+      // Rewritten on the remote behind this clone's back, then fetched. The remote takes the
+      // commit itself: a push from here, even to its path, moves origin/main too (git 2.56).
       await test.git('commit', '-q', '--amend', '-m', 'one, rewritten elsewhere');
       const rewritten = await test.rev('HEAD');
-      await test.git('push', '-q', '--force', remote.path, 'main:main');
+      await remote.git('fetch', '-q', test.path, '+main:main');
       await test.git('reset', '-q', '--hard', pushed);
       await test.git('fetch', '-q', 'origin');
 

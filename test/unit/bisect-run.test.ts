@@ -64,6 +64,15 @@ describe('a command that decides a bisect', () => {
     expect(message('sh: 1: ./check: Permission denied\nerror: bogus exit code 126 for good revision\n')).toBe(
       `“npm test” cannot be run: the shell found it, but could not execute it (it exits with 126 on a good commit too). ${WHERE}`,
     );
+    // git 2.55 and later quote the word.
+    expect(message("sh: 1: npm: not found\nerror: bogus exit code 127 for 'good' revision\n")).toBe(
+      `“npm test” cannot be run: the shell did not find the command (it exits with 127 on a good commit too). ${WHERE}`,
+    );
+    expect(
+      message("sh: 1: ./check: Permission denied\nerror: bogus exit code 126 for 'good' revision\n"),
+    ).toBe(
+      `“npm test” cannot be run: the shell found it, but could not execute it (it exits with 126 on a good commit too). ${WHERE}`,
+    );
     expect(
       message(
         'error: bisect run cannot continue any more\n',

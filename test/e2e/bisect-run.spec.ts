@@ -62,7 +62,8 @@ test('a command decides a bisect in progress, to its result; the next bisect is 
   const toast = page.getByRole('status');
   await expect(toast).toContainText(`Ran “${CHECK}”`);
   await expect(toast).toContainText('“Update dependencies” is the first bad commit');
-  expect(git(repo, 'bisect', 'log')).toContain('# first bad commit');
+  // git 2.55 and later write it as "# first 'bad' commit".
+  expect(git(repo, 'bisect', 'log')).toMatch(/# first '?bad'? commit/);
 
   // What the command printed is in the Git Console.
   await page.getByRole('tab', { name: /Console/ }).click();

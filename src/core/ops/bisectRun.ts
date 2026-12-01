@@ -43,8 +43,9 @@ export function bisectRunEnded(
   const output = error ? `${error.stderr}\n${error.stdout}` : '';
   // 128 and above: the command crashed or was killed, which says nothing about the commit.
   const crashed = /bisect run failed: exit code (-?\d+) from .* is < 0 or >= 128/.exec(output);
-  // 126 and 127 on a good commit too: the shell could not run it at all.
-  const bogus = /bogus exit code (126|127) for good revision/.exec(output);
+  // 126 and 127 on a good commit too: the shell could not run it at all. (git 2.55 and later
+  // put the word in quotes: "for 'good' revision".)
+  const bogus = /bogus exit code (126|127) for '?good'? revision/.exec(output);
   const reason = crashed
     ? `“${command}” exited with ${crashed[1]}, which says neither good nor bad: 128 and above mean the command crashed or was killed.`
     : bogus
