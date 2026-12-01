@@ -193,6 +193,8 @@ export class TestRepo {
   }
 
   async dispose(): Promise<void> {
-    await rm(this.root, { recursive: true, force: true });
+    // git may still be writing as it ends (a file the removal then finds in a folder it had
+    // emptied): the removal tries again.
+    await rm(this.root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   }
 }

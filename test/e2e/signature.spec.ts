@@ -84,9 +84,14 @@ test('a signed tag’s signature is checked where the tag’s details show', asy
   await page.goto(harnessUrl({ repo }));
   await expect(graphRow(page, 'Add dark mode toggle')).toBeVisible();
 
-  await graphRow(page, 'Polish dashboard layout').getByText('v2.0.0', { exact: true }).hover();
   const card = page.getByRole('tooltip');
-  await expect(card).toContainText('Aurora 2.0, signed');
+  // Rows that still come in redraw the pill under a pointer at rest, and its card with it: the
+  // pointer goes there again then.
+  await expect(async () => {
+    await page.mouse.move(0, 0);
+    await graphRow(page, 'Polish dashboard layout').getByText('v2.0.0', { exact: true }).hover();
+    await expect(card).toContainText('Aurora 2.0, signed', { timeout: 3000 });
+  }).toPass();
   await expect(card).toContainText('Signed by releases@aurora.dev');
   // Its message, without the signature's own lines.
   await expect(card).not.toContainText('BEGIN SSH SIGNATURE');
