@@ -1,0 +1,78 @@
+/* The commits of a rebase, to choose where it starts: replayed above the line, left out below. */
+.list {
+  display: flex;
+  flex-direction: column;
+  max-height: 184px;
+  margin-top: 2px;
+  overflow-y: auto;
+  border: 1px solid var(--lf-hairline);
+  border-radius: var(--lf-radius-sm);
+  background: var(--lf-bg);
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 0 0 auto;
+  height: 23px;
+  padding: 0 8px;
+  font-size: var(--lf-text-sm);
+  cursor: pointer;
+  /* The line under the commit the rebase starts at: straight, edge to edge. */
+  border-bottom: 2px solid transparent;
+}
+
+.row:hover {
+  background: var(--lf-hover);
+}
+
+.row:focus-visible {
+  outline: 1px solid var(--lf-focus);
+  outline-offset: -1px;
+}
+
+.row[data-start] {
+  border-bottom-color: var(--lf-accent);
+}
+
+.row[data-out] {
+  color: var(--lf-fg-muted);
+}
+
+.row[data-out] .subject {
+  text-decoration: line-through;
+  text-decoration-color: var(--lf-fg-faint);
+}
+
+.sha {
+  flex: 0 0 auto;
+  font-family: var(--lf-mono);
+  font-size: var(--lf-text-xs);
+  color: var(--lf-fg-muted);
+}
+
+.subject {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mark {
+  flex: 0 0 auto;
+  font-size: var(--lf-text-xs);
+  color: var(--lf-fg-muted);
+}
+
+.row[data-start] .mark {
+  color: var(--lf-accent);
+}
+
+.more {
+  flex: 0 0 auto;
+  padding: 3px 8px;
+  font-size: var(--lf-text-xs);
+  color: var(--lf-fg-muted);
+}

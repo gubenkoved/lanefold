@@ -9,7 +9,9 @@ import {
   initialArrangement,
   normalizeRewrite,
   pickAll,
+  refitArrangement,
   rewriteProblem,
+  type RebaseStart,
   type RewriteAction,
   type RewriteCommit,
   type RewriteEntry,
@@ -148,6 +150,8 @@ export interface StartOptions {
    * it lacks (`base` is not read).
    */
   readonly onto?: string;
+  /** With `onto`: where the rebase starts (without it, where the branch and `onto` part). */
+  readonly start?: RebaseStart;
   /** Arranges the initial plan (everything picked, oldest first) for a quick action. */
   readonly arrange?: (entries: RewriteEntry[], range: RewriteRange) => RewriteEntry[];
   /** Commits to select (and focus the first of). */
@@ -169,7 +173,12 @@ export async function startRewrite(options: StartOptions): Promise<void> {
   }
   let range: RewriteRange | undefined;
   try {
-    range = await hostRpc().call('rewrite.range', { repoId, base: options.base, onto: options.onto });
+    range = await hostRpc().call('rewrite.range', {
+      repoId,
+      base: options.base,
+      onto: options.onto,
+      start: options.start,
+    });
   } catch (error) {
     toast('Could not read the history', { kind: 'error', detail: errorText(error) });
     return;
@@ -329,11 +338,77 @@ export function resetArrangement(): void {
   arrange((_, session) => initialArrangement(session.range), { updateRefs: false });
 }
 
-/** Opens the editor to rebase the current branch onto `onto`, its commits ready to arrange. */
-export function rebaseInteractively(onto: string): Promise<void> {
+/**
+ * Opens the editor to rebase the current branch onto `onto`, its commits ready to arrange: those
+ * `onto` lacks, or with `start` only those after it.
+ */
+export function rebaseInteractively(onto: string, start?: RebaseStart): Promise<void> {
   // Asked for from anywhere (a review sheet, the command palette): the editor shows in a log tab.
   showLogTab();
-  return startRewrite({ base: null, onto });
+  return startRewrite({ base: null, onto, start });
+}
+
+/**
+ * Leaves `sha` and the commits before it out of the rebase: it starts after `sha`. What was
+ * arranged for the commits that stay is kept.
+ */
+export function startAfter(sha: string): Promise<void> {
+  return restart({ kind: 'after', rev: sha });
+}
+
+/** Brings back the older commits a later start left out: the rebase replays all its target lacks. */
+export function includeLeftOut(): Promise<void> {
+  return restart({ kind: 'all' });
+}
+
+/** Reads the rebase's commits again for another start, keeping the arrangement of those that stay. */
+async function restart(start: RebaseStart): Promise<void> {
+  const session = current();
+  const onto = session?.range.onto;
+  if (!session || session.applying || !onto) return;
+  let range: RewriteRange | undefined;
+  try {
+    range = await hostRpc().call('rewrite.range', {
+      repoId: session.repoId,
+      base: null,
+      onto: onto.rev,
+      start,
+    });
+  } catch (error) {
+    toast('The rebase cannot start there', { kind: 'error', detail: errorText(error) });
+    return;
+  }
+  const latest = current();
+  if (!latest || latest.id !== session.id || latest.applying) return;
+  if (!range || range.tooMany || range.commits.length === 0) {
+    toast(
+      range?.tooMany ? `That is ${range.tooMany.toLocaleString()} commits` : 'The rebase cannot start there',
+      {
+        kind: 'error',
+        detail: range?.tooMany ? 'Too many to arrange here.' : 'No commit would be left to replay.',
+      },
+    );
+    return;
+  }
+  const stays = new Set(range.commits.map((commit) => commit.sha));
+  const known = new Set(latest.range.commits.map((commit) => commit.sha));
+  const fit = (entries: readonly RewriteEntry[]) => refitArrangement(entries, range, known);
+  const selection = latest.selection.filter((sha) => stays.has(sha));
+  const newest = range.commits.at(-1)!.sha;
+  const next: RewriteSession = {
+    ...latest,
+    range,
+    entries: fit(latest.entries),
+    past: latest.past.map((step) => ({ ...step, entries: fit(step.entries) })),
+    future: latest.future.map((step) => ({ ...step, entries: fit(step.entries) })),
+    selection: selection.length > 0 ? selection : [newest],
+    focus: latest.focus && stays.has(latest.focus) ? latest.focus : newest,
+    editing: latest.editing && stays.has(latest.editing) ? latest.editing : undefined,
+    planning: true,
+    simulating: true,
+  };
+  useRewrite.setState({ session: next });
+  schedule(next);
 }
 
 /** Sets the action of commits; rewording opens the message editor prefilled. */

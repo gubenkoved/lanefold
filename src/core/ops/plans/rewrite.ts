@@ -15,7 +15,14 @@ import {
   validateRewrite,
 } from '../../../shared/rewrite';
 import { revisions } from '../../git/args';
-import { MAX_REWRITE_COMMITS, readRange, readRewriteRange, simulateAmendInto } from '../../rebase/rewrite';
+import {
+  MAX_REWRITE_COMMITS,
+  readRange,
+  readRewriteRange,
+  simulateAmendInto,
+  type Range,
+} from '../../rebase/rewrite';
+import { startName, StartProblem } from '../../rebase/setup';
 import type { PlanBuilder, PlanContext } from '../planner';
 import {
   commitName,
@@ -26,6 +33,7 @@ import {
   findRef,
   flattenedMerges,
   isAncestor,
+  noteLeftOut,
   parentsOf,
   plural,
   resolveCommit,
@@ -200,7 +208,7 @@ export async function planRewrite(
     return title;
   }
   let base: string | null = null;
-  // A rebase starts where the branch and its target part: the range says where.
+  // A rebase starts where the branch and its target part, or after `op.base`: the range says where.
   if (op.onto === undefined && op.base !== null) {
     const resolved = await resolveCommit(ctx.repo, op.base);
     if (!resolved) {
@@ -213,7 +221,15 @@ export async function planRewrite(
     }
     base = resolved;
   }
-  const range = await readRange(ctx.repo, base, op.onto);
+  let range: Range | undefined;
+  try {
+    range = await readRange(ctx.repo, op.onto === undefined ? base : op.base, op.onto);
+  } catch (error) {
+    // Where the rebase was asked to start cannot be a start.
+    if (!(error instanceof StartProblem)) throw error;
+    b.block(error.message);
+    return title;
+  }
   if (!range) {
     b.block('There is no history to edit yet.');
     return title;
@@ -262,7 +278,13 @@ export async function planRewrite(
   const groups = groupRewrite(entries);
   const keep = from > 0 ? original[from - 1]! : base;
   // The commits that change: what the last commit that stays (or the target) does not hold.
-  const since = from > 0 ? keep : (target?.sha ?? base);
+  const start = range.rebase?.start;
+  // The start by the name of a branch there, when it has one.
+  const startBranch =
+    start &&
+    ctx.refs.refs.find((ref) => ref.kind === 'branch' && !ref.isHead && ref.target === start.sha)?.short;
+  const startLabel = start ? (startBranch ?? startName(ctx.refs, start.sha)) : '';
+  const since = from > 0 ? keep : target && !start ? target.sha : base;
   const rewrittenRevs = since ? [head, `^${since}`] : [head];
   const rewritten = original.length - from;
   const rewrittenSet = new Set(original.slice(from));
@@ -310,13 +332,25 @@ export async function planRewrite(
     args.push('--no-autostash');
   }
   if (target) {
-    // Naming the target is enough: git replays what the target lacks, the commits arranged here
-    // (the sequence editor refuses anything else), and every commit when they share no history.
-    args.push('--reapply-cherry-picks', '--end-of-options', op.onto!);
+    args.push('--reapply-cherry-picks');
     flags.push([
       '--reapply-cherry-picks',
       'take the commits exactly as arranged: git leaves none out on its own for being there already',
     ]);
+    if (start) {
+      // Named by its branch, that branch must not have moved by the time git reads it.
+      if (startBranch) b.pinned.push({ rev: startBranch, sha: start.sha });
+      args.push('--onto', op.onto!, '--end-of-options', startBranch ?? start.sha);
+      flags.push([
+        '--onto',
+        `replay onto ${label} only the commits after ${startLabel}, not the older ones ${label} lacks`,
+      ]);
+    } else {
+      // Naming the target is enough: git replays what the target lacks, the commits arranged
+      // here (the sequence editor refuses anything else), and every commit when they share no
+      // history.
+      args.push('--end-of-options', op.onto!);
+    }
   } else if (base) args.push('--end-of-options', base);
   else {
     args.push('--root');
@@ -364,6 +398,13 @@ export async function planRewrite(
     }
   }
   if (target && range.merges > 0) b.notice('warning', flattenedMerges(range.merges));
+  if (target && start)
+    await noteLeftOut(ctx, b, {
+      leftOut: range.rebase?.leftOut ?? 0,
+      start: start.sha,
+      label: startLabel,
+      target: target.sha,
+    });
   const edits = groups.filter((group) => group.head.action === 'edit').length;
   if (edits > 0) {
     b.notice(

@@ -9,6 +9,7 @@ import type {
   PlanNotice,
   RefChange,
   RefState,
+  RebasePreview,
   RewritePreview,
 } from '../../shared/operations';
 import type { RewriteEntry } from '../../shared/rewrite';
@@ -177,6 +178,8 @@ export class PlanBuilder {
   conflicts: OperationPlan['conflicts'];
   rewrite: RewriteExecution | undefined;
   rewritePreview: RewritePreview | undefined;
+  /** A plain rebase: its commits and where it starts, for the review. */
+  rebasePreview: RebasePreview | undefined;
   restorePaths: string[] | undefined;
   exactUndo = false;
   stash: StashEffect | undefined;
@@ -448,6 +451,7 @@ export async function planOperation(ctx: PlanContext, operation: Operation): Pro
     blocked: b.blocked || undefined,
     carryOver: b.carryOver,
     rewrite: b.rewritePreview,
+    rebase: b.rebasePreview,
     needsRemote: b.needsRemote || undefined,
     action: b.action ?? actionLabel(operation),
     risk: b.destructive ? b.risks.join(' · ') || 'Rewrites or discards' : undefined,

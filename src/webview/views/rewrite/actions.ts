@@ -5,7 +5,7 @@
 
 import type { RewriteAction } from '../../../shared/rewrite';
 import { openMenu, type MenuAnchor } from '../../components/Menu';
-import { select, setAction, useRewrite } from '../../state/rewrite';
+import { select, setAction, startAfter, useRewrite } from '../../state/rewrite';
 
 export const ACTIONS: Record<
   RewriteAction,
@@ -56,9 +56,10 @@ export function openActionMenu(anchor: MenuAnchor, sha: string): void {
   if (!session || !entry) return;
   const targets = session.selection.includes(sha) ? session.selection : [sha];
   if (!session.selection.includes(sha)) select(sha);
-  openMenu(
-    anchor,
-    ACTION_ORDER.map((action) => ({
+  // A rebase can start later: after this commit, as it was in the history (not as arranged).
+  const newest = session.range.commits.at(-1)?.sha === sha;
+  openMenu(anchor, [
+    ...ACTION_ORDER.map((action) => ({
       id: action,
       label: ACTIONS[action].label,
       icon: ACTIONS[action].icon,
@@ -68,5 +69,19 @@ export function openActionMenu(anchor: MenuAnchor, sha: string): void {
       danger: action === 'drop',
       onSelect: () => setAction(targets, action),
     })),
-  );
+    ...(session.range.onto
+      ? [
+          { kind: 'separator' as const },
+          {
+            id: 'start-after',
+            label: 'Leave out this commit and older ones',
+            icon: 'exclude',
+            hint: 'Start the rebase after it',
+            disabled: newest,
+            reason: newest ? 'No commit would be left to replay' : undefined,
+            onSelect: () => void startAfter(sha),
+          },
+        ]
+      : []),
+  ]);
 }

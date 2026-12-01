@@ -491,8 +491,12 @@ export class Backend implements Disposable {
       'op.undoInfo': ({ repoId }) => this.ops(repoId).undoInfo,
 
       'repo.opState': ({ repoId }) => this.ops(repoId).opState(),
-      'rewrite.range': ({ repoId, base, onto }) =>
-        this.ops(repoId).rewriteRange(base, onto === undefined ? undefined : checkRev(onto)),
+      'rewrite.range': ({ repoId, base, onto, start }) =>
+        this.ops(repoId).rewriteRange(
+          base,
+          onto === undefined ? undefined : checkRev(onto),
+          start?.kind === 'after' ? { kind: 'after', rev: checkRev(start.rev) } : start,
+        ),
       'rewrite.simulate': ({ repoId, base, onto, entries }, { signal }) =>
         this.ops(repoId).simulate(base, entries, signal, onto === undefined ? undefined : checkRev(onto)),
       // Taking a side rewrites the file only: it stays conflicted (restorable with its markers)

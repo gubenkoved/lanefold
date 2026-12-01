@@ -29,7 +29,7 @@ import type {
   WorktreeInfo,
 } from './models';
 import type { Operation, OperationPlan, OperationResult, OpState, UndoInfo } from './operations';
-import type { RewriteEntry, RewriteRange, RewriteSimulation } from './rewrite';
+import type { RebaseStart, RewriteEntry, RewriteRange, RewriteSimulation } from './rewrite';
 import type {
   LanguageStats,
   LineCount,
@@ -254,11 +254,16 @@ export interface HostApi {
   'repo.opState'(params: { repoId: string }): OpState;
   /**
    * The commits a history edit after `base` covers (oldest first); undefined without commits.
-   * With `onto`, the commits a rebase onto it replays: those after the merge base (`base` is
-   * not read), and the range says onto what — unless HEAD already contains `onto`, which leaves
-   * an ordinary edit of the commits after it.
+   * With `onto`, the commits a rebase onto it replays: those it lacks, or only those after
+   * `start` (else after `base`, when given), and the range says onto what — unless HEAD already
+   * contains `onto` in a straight line, which leaves an ordinary edit of the commits after it.
    */
-  'rewrite.range'(params: { repoId: string; base: string | null; onto?: string }): RewriteRange | undefined;
+  'rewrite.range'(params: {
+    repoId: string;
+    base: string | null;
+    onto?: string;
+    start?: RebaseStart;
+  }): RewriteRange | undefined;
   /** Dry-runs a history edit with `git merge-tree`: which steps would conflict or become empty. */
   'rewrite.simulate'(params: {
     repoId: string;

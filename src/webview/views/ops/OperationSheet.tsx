@@ -18,6 +18,7 @@ import { addRemote } from '../../state/remotes';
 import { rebaseInteractively } from '../../state/rewrite';
 import { folderFromUrl, openLinkedRepository } from '../log/submodules';
 import styles from './OperationSheet.module.css';
+import { RebaseStartField } from './RebaseStart';
 
 const RESET_MODES: { value: ResetMode; label: string; detail: string }[] = [
   {
@@ -290,6 +291,15 @@ function Fields({
   errors: FieldErrors;
 }) {
   switch (operation.kind) {
+    case 'rebase':
+      // Something to choose from: more than one commit, or a start that leaves some out.
+      return plan?.rebase && (plan.rebase.total > 1 || plan.rebase.start) ? (
+        <RebaseStartField
+          operation={operation}
+          preview={plan.rebase}
+          onChange={(start) => editSheet({ ...operation, start })}
+        />
+      ) : null;
     case 'checkout':
       return <CarryOver operation={operation} plan={plan} what="switch" />;
     case 'deleteBranch':
@@ -992,9 +1002,9 @@ export function OperationSheet() {
                     type="button"
                     title="Open the commits in the history editor: drop, squash or reorder them, then rebase"
                     onClick={() => {
-                      const { onto } = sheet.operation as Extract<Operation, { kind: 'rebase' }>;
+                      const { onto, start } = sheet.operation as Extract<Operation, { kind: 'rebase' }>;
                       closeSheet();
-                      void rebaseInteractively(onto);
+                      void rebaseInteractively(onto, start);
                     }}
                   >
                     <Icon name="list-ordered" /> Arrange commits first…

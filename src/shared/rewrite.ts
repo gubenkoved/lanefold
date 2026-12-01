@@ -54,6 +54,39 @@ export interface RewriteOnto {
   readonly sha: string;
 }
 
+/** Where a rebase starts: the commits after it are replayed. Without one, Lanefold picks. */
+export type RebaseStart =
+  /** Everything the target lacks: git's own choice. */
+  | { readonly kind: 'all' }
+  /** Only the commits `rev` lacks: `git rebase --onto <target> <rev>`. */
+  | { readonly kind: 'after'; readonly rev: string };
+
+/** A commit a rebase could start after, offered by what names it. */
+export interface StartChoice {
+  readonly sha: string;
+  /** What names it: a branch, else a short hash. */
+  readonly rev: string;
+  readonly kind: 'branch' | 'remote' | 'fork-point' | 'was' | 'commit';
+  /** How many commits are replayed when the rebase starts after it. */
+  readonly replayed: number;
+  /** Why it is offered. */
+  readonly why?: string;
+}
+
+/** How the commits of a rebase are bounded: where they start, and where else they could. */
+export interface RebaseSetup {
+  /** Where the branch and its target part (`null`: they share no history). */
+  readonly mergeBase: string | null;
+  /** The commit the rebase starts after, when that is not where they part. */
+  readonly start?: { readonly sha: string; readonly rev: string };
+  /** Commits the target lacks that are left out, being older than the start. */
+  readonly leftOut: number;
+  /** Why Lanefold picked this start, when nobody asked for one. */
+  readonly auto?: string;
+  /** Other commits to start after, oldest first. */
+  readonly starts: readonly StartChoice[];
+}
+
 /** The commits after `base` up to HEAD, oldest first. */
 export interface RewriteRange {
   readonly base: string | null;
@@ -61,10 +94,13 @@ export interface RewriteRange {
   readonly branch?: string;
   /**
    * A rebase: the commits are replayed onto this commit instead of `base` (which is then where
-   * the branch left its history, the merge base). They are the same commit when the branch
-   * holds the target and merges after it are laid out in a straight line.
+   * the branch left its history, the merge base, or a later commit chosen to start after: see
+   * `rebase`). They are the same commit when the branch holds the target and merges after it
+   * are laid out in a straight line.
    */
   readonly onto?: RewriteOnto;
+  /** Rebasing: where the commits start (`base`) among those the target lacks. */
+  readonly rebase?: RebaseSetup;
   /** Rebasing: commits whose changes `onto` already has (same patch), as git's own rebase leaves out. */
   readonly alreadyThere?: readonly string[];
   readonly commits: readonly RewriteCommit[];
@@ -382,6 +418,33 @@ export function initialArrangement(range: {
     sha: commit.sha,
     action: there.has(commit.sha) ? 'drop' : 'pick',
   }));
+}
+
+/**
+ * An arrangement carried over to another range of the same history: a rebase that starts later,
+ * or earlier again. Commits no longer in the range go, those new to it come in as an edit opens
+ * them (`known`: the commits the arrangement was made for), older than the rest, and a fold left
+ * without the commit it folded into becomes a commit of its own.
+ */
+export function refitArrangement(
+  entries: readonly RewriteEntry[],
+  range: {
+    readonly commits: readonly { readonly sha: string }[];
+    readonly alreadyThere?: readonly string[];
+  },
+  known: ReadonlySet<string>,
+): RewriteEntry[] {
+  const stays = new Set(range.commits.map((commit) => commit.sha));
+  const added = initialArrangement({
+    commits: range.commits.filter((commit) => !known.has(commit.sha)),
+    alreadyThere: range.alreadyThere,
+  });
+  const fitted = [...added, ...entries.filter((entry) => stays.has(entry.sha))];
+  const first = fitted.findIndex((entry) => entry.action !== 'drop');
+  const oldest = fitted[first];
+  if (oldest && (oldest.action === 'squash' || oldest.action === 'fixup'))
+    fitted[first] = { sha: oldest.sha, action: 'pick' };
+  return fitted;
 }
 
 /**

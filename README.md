@@ -48,6 +48,10 @@ shows the git commands it will use, and every change it makes to the repository 
 - Rebase onto another branch in the same editor: the commits that branch lacks are listed to
   drop, squash or reorder before they are replayed. Those it already has as other commits start
   out dropped, which helps after an upstream was rewritten.
+- A rebase can start after any commit, not only where the branch and its target part
+  (`git rebase --onto`): the review lists the commits and names the branches the branch was built
+  on, and the editor leaves older commits out or brings them back. This is how a branch stacked
+  on another one is moved without replaying the commits that are not its own.
 - Merge commits do not stop a rebase. As git does, it replays the commits they brought in one
   after another, in a straight line, and the review says so before anything runs. A branch that
   merged its target is rebased onto it the same way.

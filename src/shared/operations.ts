@@ -4,7 +4,7 @@
  */
 
 import type { LineSelection } from './hunks';
-import type { RewriteEntry } from './rewrite';
+import type { RebaseSetup, RebaseStart, RewriteEntry } from './rewrite';
 
 export type ResetMode = 'soft' | 'mixed' | 'keep' | 'hard';
 export type MergeStrategy = 'auto' | 'no-ff' | 'ff-only' | 'squash';
@@ -84,7 +84,12 @@ export type Operation =
       readonly message?: string;
     }
   /** Replay the current branch onto another commit. */
-  | { readonly kind: 'rebase'; readonly onto: string }
+  | {
+      readonly kind: 'rebase';
+      readonly onto: string;
+      /** Where to start: without it, after where the branch and `onto` part. */
+      readonly start?: RebaseStart;
+    }
   /**
    * Edit the history of the current branch after `base` (interactive rebase): reorder, squash,
    * fix up, reword, stop to edit, or drop commits. `entries` lists every commit of base..HEAD
@@ -95,8 +100,9 @@ export type Operation =
       /** The commit the edited history starts after; `null` edits from the root commit. */
       readonly base: string | null;
       /**
-       * Rebase as well: replay the arranged commits onto this revision. The edited history then
-       * starts where the branch and this revision part (their merge base), whatever `base` says.
+       * Rebase as well: replay the arranged commits onto this revision. `base` is then the commit
+       * the rebase starts after, among those this revision lacks; `null`: where the branch and
+       * this revision part (their merge base).
        */
       readonly onto?: string;
       readonly entries: readonly RewriteEntry[];
@@ -312,6 +318,8 @@ export interface OperationPlan {
   readonly carryOver?: { readonly files: readonly string[] };
   /** History editing: what git will be told to do, and what comes out. */
   readonly rewrite?: RewritePreview;
+  /** A plain rebase: its commits and where it starts. */
+  readonly rebase?: RebasePreview;
   /** Blocked because the repository has no remote: adding one is the way on. */
   readonly needsRemote?: boolean;
   /** What the button that runs it says (“Delete branch”, “Force push”). */
@@ -329,6 +337,20 @@ export interface OperationPlan {
   readonly remoteBranch?: string;
   /** A rename: the remote of {@link remoteBranch} (“origin”). */
   readonly upstreamRemote?: string;
+}
+
+/** A rebase's commits, for choosing where it starts: the review shows them. */
+export interface RebasePreview extends RebaseSetup {
+  /** The commits the target lacks, newest first; `out`: older than the start, left out. */
+  readonly commits: readonly {
+    readonly sha: string;
+    readonly subject: string;
+    /** Its first parent: starting after it makes this commit the oldest one replayed. */
+    readonly parent?: string;
+    readonly out?: true;
+  }[];
+  /** How many the target lacks (more than `commits` holds, for a long branch). */
+  readonly total: number;
 }
 
 export interface RewritePreview {

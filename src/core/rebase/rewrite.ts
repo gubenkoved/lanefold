@@ -2,11 +2,14 @@ import { randomUUID } from 'node:crypto';
 import { rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import type { RefsSnapshot } from '../../shared/models';
 import {
   groupRewrite,
   groupMessage,
   groupTip,
   layoutTodo,
+  type RebaseSetup,
+  type RebaseStart,
   type RewriteCommit,
   type RewriteEntry,
   type RewriteRange,
@@ -18,6 +21,7 @@ import { revisions } from '../git/args';
 import { INTERNAL_IDENTITY } from '../git/identity';
 import { resolveCommit } from '../git/queries';
 import type { Repository } from '../repo/repository';
+import { resolveStart, startChoices, startName } from './setup';
 
 /** The most commits the history editor takes at once. */
 export const MAX_REWRITE_COMMITS = 1000;
@@ -120,41 +124,76 @@ async function readCommits(
 /** Beyond this many commits on the target's side, they are not compared patch by patch. */
 const MAX_COMPARED_COMMITS = 2000;
 
+/** What a rebase range is read with, besides its target. */
+export interface RebaseRangeOptions {
+  /** Where to start; without it, after where the branch and the target part. */
+  readonly start?: RebaseStart;
+  /** The repository's refs: with them, the range names the branches it could start after. */
+  readonly refs?: RefsSnapshot;
+  readonly limit?: number;
+}
+
 /**
  * The commits a rebase of HEAD onto `onto` replays: those `onto` lacks (every commit, when they
- * share no history), with the ones it already has as other commits marked. When HEAD already
- * contains `onto` and its commits after it are a straight line, there is nothing to move: the
- * range is an ordinary edit of those commits (no `onto`). With a merge among them the rebase
- * lays them out in a straight line, as git does. Throws when `onto` names no commit.
+ * share no history), or only those after a chosen start, with the ones `onto` already has as
+ * other commits marked. When HEAD already contains `onto` and its commits after it are a
+ * straight line, there is nothing to move: the range is an ordinary edit of those commits (no
+ * `onto`). With a merge among them the rebase lays them out in a straight line, as git does.
+ * Throws when `onto` names no commit, or the start cannot be one (a {@link StartProblem}).
  */
 export async function readRebaseRange(
   repo: Repository,
   onto: string,
-  limit = MAX_REWRITE_COMMITS,
+  options: RebaseRangeOptions = {},
 ): Promise<Range | undefined> {
   const head = await repo.head();
   if (!head.sha) return undefined;
   const sha = await resolveCommit(repo, onto);
   if (!sha) throw new Error(`${displayRev(onto)} is not a commit.`);
-  const merged = await repo.git(['merge-base', ...revisions(head.sha, sha)], {
-    readOnly: true,
-    background: true,
-    label: 'Where the branches part',
-    okExitCodes: [0, 1],
+  const resolved = await resolveStart(repo, head.sha, sha, options.start, {
+    branch: head.branch ?? 'HEAD',
+    target: displayRev(onto),
   });
-  const base = merged.stdout.trim() || null;
-  // Read from the target, as git does: with several merge bases, one of them does not bound it.
-  const range = await readCommits(repo, base, sha, limit);
-  if (!range || (base === sha && range.merges === 0)) return range;
+  const { mergeBase, base } = resolved;
+  // Read from what git is given, the target or the commit to start after: with several merge
+  // bases, one of them does not bound the range.
+  const range = await readCommits(
+    repo,
+    base,
+    resolved.start ? base : sha,
+    options.limit ?? MAX_REWRITE_COMMITS,
+  );
+  if (!range || (!resolved.start && mergeBase === sha && range.merges === 0)) return range;
   const target = { rev: onto, sha };
+  const rebase: RebaseSetup = {
+    mergeBase,
+    start: resolved.start && {
+      sha: base!,
+      rev: startName(options.refs, base!, resolved.start.sha === base ? resolved.start.rev : undefined),
+    },
+    leftOut: resolved.leftOut,
+    starts: options.refs ? await startChoices(repo, options.refs, head.sha, sha) : [],
+  };
   // What HEAD holds already has none of its commits as another commit.
-  if (range.commits.length === 0 || base === sha) return { ...range, onto: target };
-  return { ...range, onto: target, alreadyThere: await alreadyThere(repo, sha, head.sha) };
+  if (range.commits.length === 0 || mergeBase === sha) return { ...range, onto: target, rebase };
+  return { ...range, onto: target, rebase, alreadyThere: await alreadyThere(repo, sha, head.sha) };
 }
 
-/** The range of a history edit: a rebase onto `onto` when given, else the commits after `base`. */
-export function readRange(repo: Repository, base: string | null, onto?: string): Promise<Range | undefined> {
-  return onto ? readRebaseRange(repo, onto) : readRewriteRange(repo, base);
+/**
+ * The range of a history edit: the commits after `base`, or with `onto` those a rebase onto it
+ * replays. There `base` is the commit to start after (`null`: where the two part), unless
+ * `options.start` says where.
+ */
+export function readRange(
+  repo: Repository,
+  base: string | null,
+  onto?: string,
+  options: RebaseRangeOptions = {},
+): Promise<Range | undefined> {
+  if (!onto) return readRewriteRange(repo, base);
+  const start: RebaseStart | undefined =
+    options.start ?? (base !== null ? { kind: 'after', rev: base } : undefined);
+  return readRebaseRange(repo, onto, { ...options, start });
 }
 
 /** Commits of `head` whose changes `onto` already has, as another commit with the same patch. */

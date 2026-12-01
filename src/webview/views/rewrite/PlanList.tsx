@@ -425,14 +425,20 @@ export function BaseRow({
   color,
   model,
   onInclude,
+  onIncludeLeftOut,
 }: {
   session: RewriteSession;
   color: string;
   model?: LogModel;
   /** Widens the edit to start after `base` instead. */
   onInclude: (base: string | null) => void;
+  /** Brings back the older commits a rebase leaves out by starting later. */
+  onIncludeLeftOut: () => void;
 }) {
   const onto = session.range.onto;
+  // A rebase that starts later than where the branch and its target part.
+  const start = onto ? session.range.rebase?.start : undefined;
+  const leftOut = session.range.rebase?.leftOut ?? 0;
   // A rebase sits on its target; an edit in place, on the commit it starts after.
   const base = onto?.sha ?? session.range.base;
   const meta = base ? (model?.source ?? model)?.metaOf(base) : undefined;
@@ -459,7 +465,17 @@ export function BaseRow({
           <>
             Replayed onto <span className={styles.baseSubject}>{displayRev(onto.rev)}</span>{' '}
             <code>{shortSha(onto.sha)}</code>{' '}
-            {subject ? <span className={styles.baseSubject}>{subject}</span> : null}
+            {/* Where it starts matters more than the target's subject: the row has one line. */}
+            {subject && !start ? <span className={styles.baseSubject}>{subject}</span> : null}
+            {start ? (
+              <>
+                {' '}
+                <span className={styles.unchanged}>
+                  — starts after {start.rev}
+                  {leftOut > 0 ? `: ${leftOut} older commit${leftOut === 1 ? '' : 's'} left out` : ''}
+                </span>
+              </>
+            ) : null}
           </>
         ) : base ? (
           <>
@@ -486,6 +502,17 @@ export function BaseRow({
         >
           <Icon name="add" />
           {older.added === 1 ? `Include ${shortSha(base)}` : `Include ${older.added} older commits`}
+        </button>
+      ) : null}
+      {start && !session.applying ? (
+        <button
+          type="button"
+          className={styles.textButton}
+          title={`Replay every commit ${displayRev(onto!.rev)} lacks: the rebase starts where the two part again`}
+          onClick={onIncludeLeftOut}
+        >
+          <Icon name="add" />
+          {leftOut === 1 ? 'Include it' : 'Include them'}
         </button>
       ) : null}
     </div>

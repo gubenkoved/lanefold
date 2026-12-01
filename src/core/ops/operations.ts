@@ -15,7 +15,7 @@ import type {
   UndoInfo,
   WorkState,
 } from '../../shared/operations';
-import type { RewriteEntry, RewriteRange, RewriteSimulation } from '../../shared/rewrite';
+import type { RebaseStart, RewriteEntry, RewriteRange, RewriteSimulation } from '../../shared/rewrite';
 import { filePaths } from '../git/args';
 import { GitError } from '../git/errors';
 import { resolveCommit } from '../git/queries';
@@ -264,8 +264,13 @@ export class RepoOperations {
    * The commits a history edit after `base` would cover (for the editor); with `onto`, those a
    * rebase onto it replays.
    */
-  rewriteRange(base: string | null, onto?: string): Promise<RewriteRange | undefined> {
-    return readRange(this.repo, base, onto);
+  async rewriteRange(
+    base: string | null,
+    onto?: string,
+    start?: RebaseStart,
+  ): Promise<RewriteRange | undefined> {
+    // A rebase's range names the branches it could start after instead.
+    return readRange(this.repo, base, onto, onto ? { start, refs: await this.data.refs() } : {});
   }
 
   /** Dry-runs a history edit: which step would conflict or become empty. */

@@ -4,11 +4,18 @@
  */
 
 import { isObjectId } from '../../../shared/oid';
-import type { Operation, OperationPlan } from '../../../shared/operations';
-import { initialArrangement } from '../../../shared/rewrite';
+import type { Operation, OperationPlan, RebasePreview } from '../../../shared/operations';
+import { initialArrangement, type RebaseStart } from '../../../shared/rewrite';
 import { revisions } from '../../git/args';
 import { readRebaseRange, SimulationCache, simulateRewrite } from '../../rebase/rewrite';
-import { rebaseConfig } from '../../rebase/setup';
+import {
+  rebaseConfig,
+  resolveStart,
+  startChoices,
+  startName,
+  StartProblem,
+  type ResolvedStart,
+} from '../../rebase/setup';
 import type { Repository } from '../../repo/repository';
 import type { PlanBuilder, PlanContext } from '../planner';
 import {
@@ -20,6 +27,7 @@ import {
   dirtyCount,
   flattenedMerges,
   isAncestor,
+  noteLeftOut,
   oldestFirst,
   parentsOf,
   plural,
@@ -302,23 +310,42 @@ export async function planRebase(
   const head = ctx.head.sha;
   const name = ctx.head.branch ?? 'HEAD';
   const label = await sourceLabel(ctx, op.onto, onto);
+  const title = `Rebase ${name} onto ${label}`;
   if (!head) b.block('Check out a branch with commits first.', { final: true });
   if (!onto) {
     b.block(`${label} is not a commit.`, { final: true });
-    return `Rebase ${name} onto ${label}`;
+    return title;
   }
   if (!ctx.head.branch) b.notice('info', 'HEAD is detached: the rebased commits will belong to no branch.');
-  const contained = !!head && (await isAncestor(ctx.repo, onto, head));
-  const merges = head ? await count(ctx.repo, ['--merges', ...revisions(head, `^${onto}`)]) : 0;
+  // Where it starts: after where the branch and the target part, or after a commit chosen for it.
+  let resolved: ResolvedStart | undefined;
+  if (head) {
+    const names = { branch: name, target: label };
+    try {
+      resolved = await resolveStart(ctx.repo, head, onto, op.start, names);
+    } catch (error) {
+      if (!(error instanceof StartProblem)) throw error;
+      b.block(error.message);
+      // The review still shows the commits, to choose another start from.
+      resolved = await resolveStart(ctx.repo, head, onto, undefined, names);
+    }
+  }
+  const start = resolved?.start;
+  const startLabel = start ? startName(ctx.refs, start.sha, start.rev) : '';
+  // What git is told to leave out: the start as it was asked for, else the target.
+  const since = start?.sha ?? onto;
+  const contained = !start && !!head && (await isAncestor(ctx.repo, onto, head));
+  const merges = head ? await count(ctx.repo, ['--merges', ...revisions(head, `^${since}`)]) : 0;
   // Git lays the commits of merged branches out in a straight line, unless told to keep merges.
   const flattens = merges > 0 && !(await rebaseConfig(ctx.repo)).rebaseMerges;
   // A branch that holds the target stays as it is, unless merges after it are to be laid out.
   if (contained && !flattens) {
     b.block(`${name} already contains ${label}: there is nothing to rebase.`, { final: true });
-    return `Rebase ${name} onto ${label}`;
+    return title;
   }
   b.pinned.push({ rev: op.onto, sha: onto });
-  const replay = head ? await count(ctx.repo, ['--no-merges', ...revisions(head, `^${onto}`)]) : 0;
+  if (start) b.pinned.push(start);
+  const replay = head ? await count(ctx.repo, ['--no-merges', ...revisions(head, `^${since}`)]) : 0;
   const args = ['rebase'];
   const flags: [string, string][] = [];
   if (ctx.repo.runner.features.rebaseUpdateRefs) {
@@ -334,11 +361,20 @@ export async function planRebase(
   } else {
     args.push('--no-autostash');
   }
+  if (start) {
+    args.push('--onto', op.onto, start.rev);
+    flags.push([
+      '--onto',
+      `replay onto ${label} only the commits after ${startLabel}, not the older ones ${label} lacks`,
+    ]);
+  } else args.push(op.onto);
   b.command(
-    [...args, op.onto],
-    contained
-      ? `Replay the ${plural(replay, 'commit')} of ${name} after ${label} in a straight line, one by one.`
-      : `Replay the ${replay} commit${replay === 1 ? '' : 's'} of ${name} on top of ${label}, one by one.`,
+    args,
+    start
+      ? `Replay the ${plural(replay, 'commit')} of ${name} after ${startLabel} on top of ${label}, one by one.`
+      : contained
+        ? `Replay the ${plural(replay, 'commit')} of ${name} after ${label} in a straight line, one by one.`
+        : `Replay the ${replay} commit${replay === 1 ? '' : 's'} of ${name} on top of ${label}, one by one.`,
     flags,
   );
   if (replay > 0) {
@@ -352,29 +388,107 @@ export async function planRebase(
     if (head) await warnIfPublished(ctx, b, head, onto);
   }
   if (flattens) b.notice('warning', flattenedMerges(merges));
-  if (head) {
+  if (start && resolved)
+    await noteLeftOut(ctx, b, {
+      leftOut: resolved.leftOut,
+      start: resolved.base!,
+      label: startLabel,
+      target: onto,
+    });
+  if (head && resolved) {
     // Replayed one by one, a conflict that a merge resolved comes back: merging the two tips
     // would not show it.
     const prediction = flattens
-      ? await predictReplay(ctx.repo, op.onto)
-      : await predictConflicts(ctx.repo, head, onto);
+      ? await predictReplay(ctx.repo, op.onto, op.start)
+      : start
+        ? await predictConflicts(ctx.repo, onto, head, resolved.base!)
+        : await predictConflicts(ctx.repo, head, onto);
     if (prediction?.predicted) b.conflicts = prediction;
+    b.rebasePreview = await rebasePreview(ctx, head, onto, resolved, startLabel);
   }
   b.changes.push({
     ref: ctx.head.branch ? `refs/heads/${ctx.head.branch}` : 'HEAD',
     from: head,
     ...(replay === 0 ? { to: onto } : { toNew: `${replay} rebased commit${replay === 1 ? '' : 's'}` }),
   });
-  return `Rebase ${name} onto ${label}`;
+  return title;
+}
+
+/** How many of a rebase's commits its review lists, to choose where it starts. */
+const MAX_PREVIEW = 200;
+
+/** The commits the target lacks, newest first, with those the start leaves out marked. */
+async function rebasePreview(
+  ctx: PlanContext,
+  head: string,
+  onto: string,
+  resolved: ResolvedStart,
+  startLabel: string,
+): Promise<RebasePreview> {
+  const options = { readOnly: true, background: true, label: 'Commits to rebase' } as const;
+  const lacking = revisions(head, `^${onto}`);
+  const [starts, total, listed, replayed] = await Promise.all([
+    startChoices(ctx.repo, ctx.refs, head, onto),
+    count(ctx.repo, ['--no-merges', ...lacking]),
+    ctx.repo.git(
+      [
+        'log',
+        '--no-merges',
+        '--topo-order',
+        '-z',
+        `--max-count=${MAX_PREVIEW}`,
+        '--format=%H%x00%P%x00%s',
+        ...lacking,
+      ],
+      options,
+    ),
+    resolved.start
+      ? ctx.repo
+          .git(
+            [
+              'rev-list',
+              '--no-merges',
+              `--max-count=${MAX_PREVIEW}`,
+              ...revisions(head, `^${resolved.start.sha}`),
+            ],
+            options,
+          )
+          .then((result) => new Set(result.stdout.split('\n').filter(Boolean)))
+      : undefined,
+  ]);
+  const fields = listed.stdout.split('\0');
+  const commits: RebasePreview['commits'][number][] = [];
+  for (let i = 0; i + 2 < fields.length; i += 3) {
+    const sha = fields[i]!.trim();
+    const parent = fields[i + 1]!.split(' ').find(Boolean);
+    commits.push({
+      sha,
+      subject: fields[i + 2]!,
+      ...(parent ? { parent } : {}),
+      ...(replayed && !replayed.has(sha) ? { out: true as const } : {}),
+    });
+  }
+  return {
+    mergeBase: resolved.mergeBase,
+    start: resolved.start && { sha: resolved.base!, rev: startLabel },
+    leftOut: resolved.leftOut,
+    starts,
+    commits,
+    total,
+  };
 }
 
 /**
  * The conflicts of a rebase that lays merges out in a straight line: its commits replayed one by
  * one, as the history editor's dry run does, without those git leaves out on its own.
  */
-async function predictReplay(repo: Repository, onto: string): Promise<OperationPlan['conflicts']> {
+async function predictReplay(
+  repo: Repository,
+  onto: string,
+  start: RebaseStart | undefined,
+): Promise<OperationPlan['conflicts']> {
   try {
-    const range = await readRebaseRange(repo, onto);
+    const range = await readRebaseRange(repo, onto, { start });
     if (!range?.onto || range.tooMany) return undefined;
     const simulation = await simulateRewrite(repo, range, initialArrangement(range), new SimulationCache());
     if (!simulation.supported) return undefined;

@@ -21,6 +21,7 @@ import {
   editMessage,
   foldCommits,
   holdApply,
+  includeLeftOut,
   includeOlder,
   isArranged,
   isDirty,
@@ -464,6 +465,9 @@ export function HistoryEditor({ session, model, color }: HistoryEditorProps) {
               model={model}
               onInclude={(base) =>
                 void includeOlder(base).then(() => listRef.current?.focus({ preventScroll: true }))
+              }
+              onIncludeLeftOut={() =>
+                void includeLeftOut().then(() => listRef.current?.focus({ preventScroll: true }))
               }
             />
             <DragHint />

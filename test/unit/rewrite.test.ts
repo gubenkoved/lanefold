@@ -6,6 +6,7 @@ import {
   defaultGroupMessage,
   firstChange,
   firstRewritten,
+  refitArrangement,
   foldInto,
   groupMessage,
   groupRewrite,
@@ -187,6 +188,39 @@ describe('rewrite model', () => {
     // From the very first commit: it has no parent, and nothing to be replayed onto.
     const root = chain.map((commit, i) => (i === 0 ? { ...commit, parents: [] } : commit));
     expect(firstRewritten(picks(), { base: null, commits: root })).toBe(5);
+  });
+
+  it('carries an arrangement over when a rebase starts later, or earlier again', () => {
+    const arranged: RewriteEntry[] = [
+      { sha: 'a', action: 'pick' },
+      { sha: 'c', action: 'fixup' },
+      { sha: 'b', action: 'drop' },
+      { sha: 'd', action: 'reword', message: 'D, reworded' },
+      { sha: 'e', action: 'pick' },
+    ];
+    const all = new Set(shas);
+    const range = (list: string[]) => ({ commits: list.map((sha) => ({ sha })) });
+    // Starting after "b": a and b go; c had folded into a, and is a commit of its own again.
+    const later = refitArrangement(arranged, range(['c', 'd', 'e']), all);
+    expect(later).toEqual([
+      { sha: 'c', action: 'pick' },
+      { sha: 'd', action: 'reword', message: 'D, reworded' },
+      { sha: 'e', action: 'pick' },
+    ]);
+    // A fold that still has a commit below it stays a fold.
+    expect(refitArrangement(arranged, range(['a', 'c', 'd', 'e']), all).map((entry) => entry.action)).toEqual(
+      ['pick', 'fixup', 'reword', 'pick'],
+    );
+    // Earlier again: what comes back is older than the rest, picked, or dropped when the target
+    // has it; what was arranged stays.
+    const back = refitArrangement(later, { ...range(shas), alreadyThere: ['a'] }, new Set(['c', 'd', 'e']));
+    expect(back.map((entry) => `${entry.action} ${entry.sha}`)).toEqual([
+      'drop a',
+      'pick b',
+      'pick c',
+      'reword d',
+      'pick e',
+    ]);
   });
 
   it('starts a rebase without the commits its target already has', () => {

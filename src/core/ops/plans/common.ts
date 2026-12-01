@@ -93,6 +93,38 @@ export function flattenedMerges(merges: number): string {
   return `${plural(merges, 'merge commit')} ${merges === 1 ? 'is' : 'are'} among the commits to replay. A rebase leaves merges out: the commits they brought in follow one another in a straight line, and what a merge itself changed (a conflict resolved there, say) is not replayed.`;
 }
 
+/**
+ * Says that a rebase starting after `start` leaves older commits of the branch out, and how many
+ * of them no other branch holds: those go with the rebase (Undo brings them back).
+ */
+export async function noteLeftOut(
+  ctx: PlanContext,
+  b: PlanBuilder,
+  options: {
+    readonly leftOut: number;
+    /** The commit the rebase starts after, and how it is named. */
+    readonly start: string;
+    readonly label: string;
+    /** The commit rebased onto. */
+    readonly target: string;
+  },
+): Promise<void> {
+  const { leftOut } = options;
+  if (leftOut === 0) return;
+  const name = ctx.head.branch ?? 'HEAD';
+  const lost = await orphanedBy(ctx.repo, options.start, ctx.head.branch, [options.target]);
+  const text = `The rebase starts after ${options.label}: ${plural(leftOut, 'older commit')} of ${name} ${leftOut === 1 ? 'is' : 'are'} left out.`;
+  if (lost === 0) {
+    b.notice('info', text);
+    return;
+  }
+  b.orphaned = lost;
+  b.notice(
+    'warning',
+    `${text} ${lost === leftOut && lost === 1 ? 'It is' : lost === leftOut ? 'They are' : `${lost} of them are`} on no other branch or tag; Undo puts ${name} back.`,
+  );
+}
+
 /** Files git would stop on: `git merge-tree --write-tree` (git ≥ 2.38), never touches the tree. */
 export async function predictConflicts(
   repo: Repository,
