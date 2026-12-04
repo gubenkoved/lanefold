@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.0.1
+
+- On Windows, a file as staged (or as of HEAD or a branch), open in an editor or a diff, updates
+  when the repository changes: staging it from a terminal, say. It kept what it first showed.
+- On Windows, the folder of a worktree shows as Windows writes it (`C:\work\app-fix`), in messages
+  and review sheets. It showed with forward slashes.
+- A submodule whose URL is a folder on this machine is no longer said to fetch from another URL
+  than `.gitmodules` gives when the two only spell that folder differently (a drive letter's
+  case, the slashes).
+
 ## 1.0.0
 
 Lanefold is no longer a preview.
