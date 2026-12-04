@@ -433,7 +433,12 @@ describe('submodules (real git)', () => {
     expect(relative.startsWith('../')).toBe(true);
     await test.git('submodule', 'add', '-q', '--', relative, 'libs/again');
     expect((await readSubmodules(repo)).find((submodule) => submodule.path === 'libs/again')).toEqual(
-      expect.objectContaining({ url: lib.path, settingsUrl: undefined, state: 'upToDate' }),
+      // In git's form, as git writes it to the settings (forward slashes on Windows too).
+      expect.objectContaining({
+        url: lib.path.split(sep).join('/'),
+        settingsUrl: undefined,
+        state: 'upToDate',
+      }),
     );
   });
 

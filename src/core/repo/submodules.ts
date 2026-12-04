@@ -1,6 +1,6 @@
 import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { isAbsolute, join } from 'node:path';
 import type { ChangedFile, SubmoduleInfo, SubmoduleState } from '../../shared/models';
 import type { OpState, SubmoduleConflict } from '../../shared/operations';
 import { redactCredentials } from '../../shared/shell';
@@ -94,6 +94,13 @@ async function readSubmoduleSettings(repo: Repository) {
 /** A URL as compared: forward slashes, no trailing one. */
 const comparable = (url: string) => url.replace(/\\/g, '/').replace(/\/+$/, '');
 
+/**
+ * Whether two URLs name one repository: folders on this machine as folders (`c:\work\lib` from
+ * an editor and `C:/work/lib` from git are one on Windows), anything else as text.
+ */
+const sameUrl = (a: string, b: string) =>
+  isAbsolute(a) && isAbsolute(b) ? paths.same(a, b) : comparable(a) === comparable(b);
+
 /** The repository's submodules: declared, recorded in the index, and how their folders stand. */
 export async function readSubmodules(repo: Repository): Promise<SubmoduleInfo[]> {
   const declared = await readGitmodules(repo);
@@ -147,7 +154,7 @@ export async function readSubmodules(repo: Repository): Promise<SubmoduleInfo[]>
               : 'upToDate';
       const url = entry.url ? (resolveSubmoduleUrl(entry.url, settings.base) ?? entry.url) : undefined;
       // .gitmodules changed the URL since: fetches use the old one until it is synced.
-      const stale = settingsUrl && url && comparable(settingsUrl) !== comparable(url);
+      const stale = settingsUrl && url && !sameUrl(settingsUrl, url);
       return {
         name: entry.name,
         path,
