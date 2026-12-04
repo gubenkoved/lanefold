@@ -203,12 +203,7 @@ describe('bisect by running a command (real git)', () => {
     }
   }
 
-  // Not on Windows (yet): there, a program the command started can outlive Stop. Git for
-  // Windows' shell starts it through a process that ends at once, so it is out of the process
-  // tree taskkill ends, and it keeps git's output open: the run ends only when it does.
-  const itOffWindows = it.skipIf(process.platform === 'win32');
-
-  itOffWindows('can be stopped midway: the bisect stays where it was, and the command is gone', async () => {
+  it('can be stopped midway: the bisect stays where it was, and the command is gone', async () => {
     await start();
     const tested = await test.rev('HEAD');
     // Takes its time (far longer than the test waits). Not as the shell's last command, which it

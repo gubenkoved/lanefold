@@ -1,7 +1,35 @@
+import { readFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { GitError } from '../../src/core/git/errors';
-import type { GitCommandEnd, GitCommandStart } from '../../src/core/git/runner';
+import { RUN_MARK, type GitCommandEnd, type GitCommandStart } from '../../src/core/git/runner';
 import { TestRepo } from '../fixtures/repoBuilder';
+
+/**
+ * A shell command that writes the shell's process number to `file` (Git for Windows' shell
+ * numbers its processes apart: there, the number Windows knows).
+ */
+const sayPid = (file: string) =>
+  process.platform === 'win32' ? `cat /proc/$$/winpid > ${file}` : `echo $$ > ${file}`;
+
+/** The process number written to `file`, once it is there. */
+async function pidIn(file: string): Promise<number> {
+  for (let waited = 0; ; waited += 50) {
+    const pid = Number((await readFile(file, 'utf8').catch(() => '')).trim());
+    if (pid > 0) return pid;
+    expect(waited, `${file} should be written by now`).toBeLessThan(20_000);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
+}
+
+function alive(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 describe('GitRunner (real git)', () => {
   let repo: TestRepo | undefined;
@@ -151,6 +179,58 @@ describe('GitRunner (real git)', () => {
       .catch((e: unknown) => e);
     expect((never as GitError).kind).toBe('cancelled');
     expect(ended.find((event) => event.label === 'Never')).toMatchObject({ cancelled: true, exitCode: null });
+  });
+
+  it('stops the programs a cancelled command started with it, and those they started', async () => {
+    repo = await TestRepo.create();
+    const controller = new AbortController();
+    // A shell the command starts, running a program: on Windows, both are out of git's process
+    // tree (Git for Windows' shell starts them through a process that ends at once).
+    const pending = repo.runner.run({
+      cwd: repo.path,
+      args: ['-c', `alias.slow=!sh -c '${sayPid('.git/inner-pid')}; sleep 300; :'; :`, 'slow'],
+      signal: controller.signal,
+      withChildren: true,
+    });
+    const inner = await pidIn(join(repo.path, '.git', 'inner-pid'));
+    controller.abort();
+    expect(((await pending.catch((e: unknown) => e)) as GitError).kind).toBe('cancelled');
+    for (let waited = 0; alive(inner); waited += 50) {
+      expect(waited, 'the shell should be gone by now').toBeLessThan(10_000);
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    }
+  });
+
+  it('is done once a cancelled command is killed, whatever survives that', async () => {
+    repo = await TestRepo.create();
+    const controller = new AbortController();
+    // Out of the stop's reach (a session of its own; on Windows, without the run's mark and with
+    // its parent gone), and keeps git's output open for longer than the run is waited for.
+    const survive = [
+      'use POSIX; exit if fork; setsid;',
+      'my $pid = $$; if (open my $w, "<", "/proc/$$/winpid") { $pid = <$w>; chomp $pid }',
+      'open my $out, ">", ".git/survivor-pid"; print $out $pid; close $out;',
+      'sleep 30',
+    ].join(' ');
+    const pending = repo.runner.run({
+      cwd: repo.path,
+      args: ['-c', `alias.slow=!env -u ${RUN_MARK} perl -e '${survive}'; sleep 300; :`, 'slow'],
+      signal: controller.signal,
+      withChildren: true,
+    });
+    const survivor = await pidIn(join(repo.path, '.git', 'survivor-pid'));
+    try {
+      controller.abort();
+      expect(((await pending.catch((e: unknown) => e)) as GitError).kind).toBe('cancelled');
+      // Not waited for.
+      expect(alive(survivor)).toBe(true);
+    } finally {
+      try {
+        process.kill(survivor, 'SIGKILL');
+      } catch {
+        // Gone already.
+      }
+    }
   });
 
   it('keeps a typed command’s output from the start, and its last lines as for any command', async () => {

@@ -1,5 +1,7 @@
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
-import { join } from 'node:path';
+import { randomUUID } from 'node:crypto';
+import { existsSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { performance } from 'node:perf_hooks';
 import { StringDecoder } from 'node:string_decoder';
 import { redactCredentials } from '../../shared/shell';
@@ -125,25 +127,102 @@ let nextCommandId = 1;
 const STOP_GRACE_MS = 3000;
 
 /**
- * Stops git and the programs it started (`force`: without leaving them a say). POSIX signals
- * the process group git leads; Windows has none to signal, and ends the process tree.
+ * On Windows, the environment variable that marks the programs a run started (with a value of
+ * its own). Git for Windows' shell starts a program through a process that ends at once, so the
+ * program is out of git's process tree; the mark finds it all the same.
  */
-function stopWithChildren(child: ChildProcessWithoutNullStreams, grouped: boolean, force: boolean): void {
+export const RUN_MARK = 'LANEFOLD_RUN';
+
+/**
+ * A bash script (for the shell Git for Windows runs commands in) that lists, by the numbers
+ * Windows knows them by, the shell's processes whose environment holds `$LANEFOLD_FIND`, and
+ * those they started (a program can drop the mark).
+ */
+const FIND_MARKED = `
+declare -A parent marked
+for dir in /proc/[0-9]*; do
+  pid=\${dir#/proc/}
+  read -r ppid < "$dir/ppid" || continue
+  parent[$pid]=$ppid
+  while IFS= read -r -d '' entry; do
+    if [ "$entry" = "$LANEFOLD_FIND" ]; then marked[$pid]=1; break; fi
+  done < "$dir/environ"
+done
+more=1
+while [ -n "$more" ]; do
+  more=
+  for pid in "\${!parent[@]}"; do
+    if [ -z "\${marked[$pid]}" ] && [ -n "\${marked[\${parent[$pid]:-0}]}" ]; then marked[$pid]=1; more=1; fi
+  done
+done
+for pid in "\${!marked[@]}"; do
+  read -r winpid < "/proc/$pid/winpid" && echo "$winpid"
+done
+`;
+
+/** The bash of the shell git runs commands in (Git for Windows, MSYS2), from git's own path. */
+function shellOf(git: string): string | undefined {
+  for (let dir = dirname(git), up = 0; up < 4; dir = dirname(dir), up++) {
+    const bash = join(dir, 'usr', 'bin', 'bash.exe');
+    if (existsSync(bash)) return bash;
+  }
+  return undefined;
+}
+
+/** The Windows numbers of the shell's processes marked `mark` (see {@link RUN_MARK}), and of their children. */
+function findMarked(git: string, mark: string): Promise<string[]> {
+  const bash = shellOf(git);
+  if (!bash) return Promise.resolve([]);
+  return new Promise((resolve) => {
+    const env: NodeJS.ProcessEnv = { ...process.env, LANEFOLD_FIND: `${RUN_MARK}=${mark}` };
+    delete env.BASH_ENV;
+    // The script comes on its input: Windows' quoting of a command line has no say in it.
+    const finder = spawn(bash, [], {
+      env,
+      windowsHide: true,
+      stdio: ['pipe', 'pipe', 'ignore'],
+      timeout: 10_000,
+    });
+    let out = '';
+    finder.stdout.on('data', (chunk: Buffer) => (out += chunk.toString('utf8')));
+    finder.on('error', () => resolve([]));
+    finder.on('close', () => resolve(out.split(/\s+/).filter((pid) => /^\d+$/.test(pid))));
+    finder.stdin.on('error', () => undefined);
+    finder.stdin.end(FIND_MARKED);
+  });
+}
+
+/** Ends a Windows process and the processes it started (its tree), by force. */
+function endTree(pid: string) {
+  // By its full path: a bare name would be looked up in the repository's folder first.
+  const taskkill = join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'taskkill.exe');
+  return spawn(taskkill, ['/pid', pid, '/T', '/F'], { windowsHide: true, stdio: 'ignore' });
+}
+
+/**
+ * Stops git and the programs it started (`force`: without leaving them a say). POSIX signals the
+ * process group git leads. Windows has none to signal, and ends process trees, by force: git's,
+ * and those of the programs that carry the run's mark (`windows`), wherever they are.
+ */
+function stopWithChildren(
+  child: ChildProcessWithoutNullStreams,
+  force: boolean,
+  windows: { git: string; mark: string } | undefined,
+): void {
   const pid = child.pid;
   if (pid === undefined) return;
-  try {
-    if (grouped) process.kill(-pid, force ? 'SIGKILL' : 'SIGTERM');
-    else if (process.platform === 'win32') {
-      // By its full path: a bare name would be looked up in the repository's folder first.
-      const taskkill = join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'taskkill.exe');
-      spawn(taskkill, ['/pid', String(pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore' }).on(
-        'error',
-        () => child.kill(),
-      );
-    } else child.kill(force ? 'SIGKILL' : 'SIGTERM');
-  } catch {
-    // Gone already.
+  if (!windows) {
+    try {
+      process.kill(-pid, force ? 'SIGKILL' : 'SIGTERM');
+    } catch {
+      // Gone already.
+    }
+    return;
   }
+  endTree(String(pid)).on('error', () => child.kill());
+  void findMarked(windows.git, windows.mark).then((pids) => {
+    for (const marked of pids) endTree(marked).on('error', () => undefined);
+  });
 }
 
 /** Spawns git (never through a shell) and reports every command to the listener. */
@@ -284,11 +363,16 @@ export class GitRunner {
         return;
       }
 
-      // A process group of its own (where there are such) can be stopped as a whole.
+      // A process group of its own (where there are such) can be stopped as a whole. Windows has
+      // none: what git starts there carries a mark of the run instead.
       const grouped = !!opts.withChildren && process.platform !== 'win32';
+      const windows =
+        opts.withChildren && !grouped ? { git: this.binary.path, mark: randomUUID() } : undefined;
+      const env = this.buildEnv(opts);
+      if (windows) env[RUN_MARK] = windows.mark;
       const child = spawn(this.binary.path, [...BASE_CONFIG_ARGS, ...opts.args], {
         cwd: opts.cwd,
-        env: this.buildEnv(opts),
+        env,
         windowsHide: true,
         stdio: ['pipe', 'pipe', 'pipe'],
         detached: grouped,
@@ -304,6 +388,10 @@ export class GitRunner {
       let cancelled = false;
       let settled = false;
       let unstoppable: ReturnType<typeof setTimeout> | undefined;
+      /** Its programs were killed (or were to be): nothing is waited for after that. */
+      let forced = false;
+      /** git's exit code, once git has exited (`null`: ended by a signal). */
+      let exited: { code: number | null } | undefined;
 
       const onAbort = () => {
         cancelled = true;
@@ -311,9 +399,13 @@ export class GitRunner {
           child.kill();
           return;
         }
-        stopWithChildren(child, grouped, false);
+        stopWithChildren(child, false, windows);
         // A program that ignores the request keeps the output open, and git's exit unseen.
-        unstoppable = setTimeout(() => stopWithChildren(child, grouped, true), STOP_GRACE_MS);
+        unstoppable = setTimeout(() => {
+          forced = true;
+          stopWithChildren(child, true, windows);
+          if (exited) leave(exited.code);
+        }, STOP_GRACE_MS);
       };
       opts.signal?.addEventListener('abort', onAbort, { once: true });
 
@@ -367,18 +459,23 @@ export class GitRunner {
         }
       };
 
+      /** Over without waiting for git's output to close, which a program git started may hold open. */
+      const leave = (code: number | null) => {
+        finish(code);
+        child.stdout.destroy();
+        child.stderr.destroy();
+      };
+
       child.on('error', (error) => finish(null, error));
       child.on('close', (code) => finish(code));
       // Stopped: it is over once git is gone. A process git started may outlive it and keep its
       // output open (a remote helper waiting for the network, an alias running a program):
       // nothing it prints is used, and nobody waits for it. Where the programs git started are
-      // stopped with it, it is over once they are gone too (the output closes then): one that
-      // ignores the request is still to be killed.
+      // stopped with it, it is over once they are gone too (the output closes then), or once
+      // they are killed: one that survives even that (out of reach) is not waited for.
       child.on('exit', (code) => {
-        if (!cancelled || opts.withChildren) return;
-        finish(code);
-        child.stdout.destroy();
-        child.stderr.destroy();
+        exited = { code };
+        if (cancelled && (!opts.withChildren || forced)) leave(code);
       });
 
       if (opts.stdin !== undefined) child.stdin.end(opts.stdin);
