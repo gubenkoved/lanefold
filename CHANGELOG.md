@@ -1,5 +1,33 @@
 # Changelog
 
+## 1.0.0
+
+Lanefold is no longer a preview.
+
+- Tags show whether the remotes have them, as branches show what is not pushed. Git keeps no copy
+  of a remote's tags, so Lanefold reads them (`git ls-remote --tags`) when it talks to the remote
+  anyway: after a fetch, a pull or a push, background fetches included. It never asks for a
+  password for it, and keeps what it read.
+  - A tag no remote has shows ↑ on its row and its pill, and the Tags heading counts them. A tag a
+    remote has another of (moved here or there) shows a warning.
+  - A tag's card says what each remote has of it, as of when its tags were read.
+  - Its menu offers Push to a remote that lacks it, Delete from one that has it, and Replace on…
+    one that has another: a reviewed push with `--force-with-lease`. Push to and Delete from were
+    offered for every remote, whatever it had.
+  - Pushing every tag names those it sends and those git will not replace. Deleting or moving a
+    tag here names the remotes that keep theirs. A push with nothing to send, or a delete with
+    nothing to delete, says so.
+- Open file, in the menu of a file in a commit's details, a range or a selection of commits, a
+  comparison, a stash, the reflog and a rewrite comparison, opens the file as it is now. A file
+  that is not there any more (renamed or deleted since, or on another branch only) says so.
+- A commit selected while the graph changes its history (a reload, the search filter going on or
+  off) stays selected. The selection made before could take its place a frame later, while the
+  details showed the new one.
+- A change to git's settings (a branch's upstream, say) that came while the log was reloading
+  shows at once. It showed after the next change.
+- Bisect by a command reads what git 2.55 and later print: a command that cannot be run says so
+  with these too.
+
 ## 0.6.0
 
 - Ignore from the menu of an untracked file: the file, its folder or every file with its
