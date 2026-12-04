@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.3
+
+- In the history editor, a commit's card in the result resizes at once when its message grows or
+  shrinks (a new line, Done), instead of being drawn stretched or squashed on the way; the cards
+  above it no longer slide when the message box closes.
+
 ## 1.0.2
 
 - On Windows, Stop in a bisect's banner ends the programs its command started (a build, a test
