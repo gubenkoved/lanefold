@@ -243,3 +243,41 @@ test('rewording in a short bottom panel shows the whole message box, ready to ty
   await expect(message).toBeInViewport({ ratio: 1 });
   await expect(historyEditor(page).getByRole('button', { name: 'Done' })).toBeInViewport({ ratio: 1 });
 });
+
+test('a result card being reworded resizes without stretching, and the cards above stay put', async ({
+  page,
+}) => {
+  await page.goto(harnessUrl());
+  await graphRow(page, 'Update dependencies').click({ button: 'right' });
+  await page.getByRole('menuitem', { name: /^Reword/ }).click();
+  const message = historyEditor(page).getByRole('textbox', { name: 'Commit message' });
+  await expect(message).toBeFocused();
+  // Every frame, the transforms the result cards are drawn with (their glides write them).
+  await historyEditor(page)
+    .getByRole('complementary', { name: 'Result' })
+    .evaluate((pane) => {
+      // The test project has no DOM types: the page's own, typed as far as needed.
+      const scope = globalThis as unknown as {
+        __cardTransforms?: string[];
+        requestAnimationFrame(callback: () => void): void;
+      };
+      const seen: string[] = (scope.__cardTransforms = []);
+      const sample = () => {
+        for (const [index, card] of [...pane.lastElementChild!.children].entries()) {
+          const transform = (card as unknown as { style: { transform: string } }).style.transform;
+          if (transform && transform !== 'none') seen.push(`card ${index}: ${transform}`);
+        }
+        scope.requestAnimationFrame(sample);
+      };
+      sample();
+    });
+  // New lines grow the message box (and the card); Done shrinks it again, and scrolls the list.
+  await message.press('End');
+  for (let line = 0; line < 4; line++) await message.press('Enter');
+  await historyEditor(page).getByRole('button', { name: 'Done' }).click();
+  await expect(message).toBeHidden();
+  await page.waitForTimeout(500);
+  expect(await page.evaluate(() => (globalThis as { __cardTransforms?: string[] }).__cardTransforms)).toEqual(
+    [],
+  );
+});

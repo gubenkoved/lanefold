@@ -69,7 +69,9 @@ export function ResultPane({
       {pane === 'git' ? (
         <GitPane session={session} />
       ) : (
-        <div className={styles.results}>
+        // layoutScroll: the cards' places are measured against this list's scroll, so a scroll
+        // (closing a message editor scrolls it back) is not taken for the cards moving.
+        <motion.div className={styles.results} layoutScroll>
           <AnimatePresence initial={false}>
             {results.map((result, position) => (
               <ResultCard
@@ -104,7 +106,7 @@ export function ResultPane({
                   : 'Every commit is dropped.'}
             </div>
           ) : null}
-        </div>
+        </motion.div>
       )}
     </aside>
   );
@@ -184,7 +186,9 @@ const ResultCard = memo(function ResultCard({
 
   return (
     <motion.div
-      layout={animate}
+      // Only its place glides: a layout animation of its size would stretch what it shows
+      // (scaled from the old height) whenever it grows or shrinks, as when a message is edited.
+      layout={animate ? 'position' : false}
       className={styles.card}
       data-focused={focused || undefined}
       data-problem={problem ? '' : undefined}
