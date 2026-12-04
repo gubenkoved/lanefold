@@ -1222,7 +1222,8 @@ export class GraphView {
             : `${ref.short} (local only)`;
           if (ahead || behind) {
             const badge = el('span', styles.pillUpstream!);
-            badge.textContent = `${ahead ? `↑${ahead}` : ''}${ahead && behind ? ' ' : ''}${behind ? `↓${behind}` : ''}`;
+            if (ahead) badge.append(syncMark('up', ahead));
+            if (behind) badge.append(syncMark('down', behind));
             pill.append(badge);
           }
         }
@@ -1240,7 +1241,7 @@ export class GraphView {
         const mark = tagMark(ref);
         if (mark) {
           const badge = el('span', styles.pillUpstream!);
-          if (mark.kind === 'onlyHere') badge.textContent = '↑';
+          if (mark.kind === 'onlyHere') badge.append(syncMark('up'));
           else badge.append(icon('warning'));
           pill.append(badge);
           pill.title += ` · ${mark.title}`;
@@ -2114,6 +2115,14 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, className: string): H
 
 /** Room kept for the "+N" pill. */
 const MORE_PILL_WIDTH = 34;
+
+/** An ahead or behind mark in a pill: a small vector arrow and its count (none for a bare mark). */
+function syncMark(direction: 'up' | 'down', count?: number): HTMLSpanElement {
+  const mark = el('span', styles.pillSync!);
+  mark.append(icon(direction === 'up' ? 'arrow-small-up' : 'arrow-small-down'));
+  if (count !== undefined) mark.append(String(count));
+  return mark;
+}
 
 function icon(name: string): HTMLSpanElement {
   const span = document.createElement('span');

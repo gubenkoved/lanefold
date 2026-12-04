@@ -218,6 +218,12 @@
   white-space: nowrap;
 }
 
+.commits .between:global(.codicon) {
+  font-size: 14px;
+  vertical-align: -3px;
+  margin: 0 2px;
+}
+
 .path:hover:not(:disabled) {
   text-decoration: underline;
 }

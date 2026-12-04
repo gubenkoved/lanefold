@@ -98,8 +98,8 @@ test('shows the commits a submodule change brings, in the submodule', async ({ p
   await page.goto(harnessUrl({ repo: app }));
   await graphRow(page, 'Move lib to step 3').click();
   const details = page.getByRole('complementary', { name: 'Commit details' });
-  const change = details.getByRole('button', { name: /lib/ }).filter({ hasText: '→' });
-  await expect(change).toContainText(`${short(commits[0]!)} → ${short(commits[2]!)}`);
+  const change = details.getByRole('button', { name: /lib/ }).filter({ hasText: ' to ' });
+  await expect(change).toContainText(`${short(commits[0]!)} to ${short(commits[2]!)}`);
 
   await change.click({ button: 'right' });
   await page.getByRole('menuitem', { name: 'Show the commits in lib' }).click();
@@ -119,7 +119,7 @@ test('the working tree shows the submodule’s other commit, ready to stage', as
   await graphRow(page, 'Uncommitted changes').click();
   const details = page.getByRole('complementary', { name: 'Commit details' });
   const item = details.getByRole('listitem').filter({ hasText: 'lib' }).first();
-  await expect(item).toContainText(`${short(commits[2]!)} → ${short(commits[1]!)}`);
+  await expect(item).toContainText(`${short(commits[2]!)} to ${short(commits[1]!)}`);
   await item.hover();
   await item.getByRole('button', { name: 'Stage' }).click();
   await expect.poll(() => git(app, 'diff', '--cached', '--name-only')).toBe('libs/lib');
@@ -195,7 +195,7 @@ test('a conflicted submodule offers each side’s commit, never a text merge', a
   await page.goto(harnessUrl({ repo: app }));
   const banner = page.getByRole('region', { name: 'Operation in progress' });
   const item = banner.getByRole('listitem').filter({ hasText: 'libs/lib' });
-  await expect(item).toContainText(`${short(ours)} ↔ ${short(theirs)}`);
+  await expect(item).toContainText(`${short(ours)} and ${short(theirs)}`);
   await expect(item.getByRole('button', { name: 'Keep main’s commit' })).toBeEnabled();
   await expect(item.getByRole('button', { name: /conflict markers/ })).toHaveCount(0);
 

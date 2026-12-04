@@ -102,7 +102,7 @@ export class StatusBar implements vscode.Disposable {
       );
     } else {
       const name = status.branch ?? (status.sha ? short(status.sha) : 'no commits yet');
-      const counts = `${status.ahead > 0 ? ` ↑${status.ahead}` : ''}${status.behind > 0 ? ` ↓${status.behind}` : ''}`;
+      const counts = `${status.ahead > 0 ? ` $(arrow-up)${status.ahead}` : ''}${status.behind > 0 ? ` $(arrow-down)${status.behind}` : ''}`;
       this.item.text = `$(${status.branch ? 'git-branch' : 'git-commit'}) ${name}${counts}`;
       this.item.backgroundColor = undefined;
       this.item.command = { command: 'lanefold.switchBranch', title: 'Switch Branch' };

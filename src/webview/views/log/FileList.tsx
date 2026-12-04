@@ -96,15 +96,24 @@ function DiffBar({ file, scale }: { file: ChangedFile; scale: number }) {
 function SubmoduleRange({ change, conflicted }: { change: SubmoduleChange; conflicted: boolean }) {
   const { from, to, modified, untracked } = change;
   const range =
-    from && to
-      ? from === to
-        ? shortSha(to)
-        : `${shortSha(from)} → ${shortSha(to)}`
-      : to
-        ? `new at ${shortSha(to)}`
-        : from
-          ? `was ${shortSha(from)}`
-          : '';
+    from && to ? (
+      from === to ? (
+        shortSha(to)
+      ) : (
+        <span>
+          {shortSha(from)}
+          <Icon name="arrow-small-right" className={styles.inlineArrow} />
+          <span className="visually-hidden"> to </span>
+          {shortSha(to)}
+        </span>
+      )
+    ) : to ? (
+      `new at ${shortSha(to)}`
+    ) : from ? (
+      `was ${shortSha(from)}`
+    ) : (
+      ''
+    );
   const inside = [modified ? 'edited' : '', untracked ? 'new' : ''].filter(Boolean).join(' and ');
   const title = [
     conflicted
@@ -342,7 +351,8 @@ const FileRow = memo(function FileRow({
       <span className={styles.name}>{name}</span>
       {file.oldPath && file.status === 'R' ? (
         <span className={styles.renamedFrom}>
-          ← {splitPath(file.oldPath).dir === dir ? splitPath(file.oldPath).name : file.oldPath}
+          <Icon name="arrow-small-left" className={styles.inlineArrow} />
+          {splitPath(file.oldPath).dir === dir ? splitPath(file.oldPath).name : file.oldPath}
         </span>
       ) : null}
       {showDir && dir ? <span className={styles.dir}>{dir}</span> : <span className={styles.flex} />}

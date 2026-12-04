@@ -257,11 +257,12 @@ test('a tag not pushed, or one its remote has another of, is marked; its menu of
   const nightly = tree.getByRole('treeitem', { name: 'nightly' });
   const released = tree.getByRole('treeitem', { name: 'v1.0.0' });
   await expect(nightly).toBeVisible();
-  await expect(tags).not.toContainText('↑');
+  const toPush = (row: typeof tags) => row.locator('[data-sync="up"]');
+  await expect(toPush(tags)).toHaveCount(0);
   await fetchOrigin();
-  await expect(tags).toContainText('↑1');
-  await expect(nightly).toContainText('↑');
-  await expect(released).not.toContainText('↑');
+  await expect(toPush(tags)).toHaveAttribute('title', /^1 tag is only here/);
+  await expect(toPush(nightly)).toHaveCount(1);
+  await expect(toPush(released)).toHaveCount(0);
   await nightly.hover();
   await expect(page.getByRole('tooltip')).toContainText('Only here: not on origin yet');
   await released.hover();
@@ -281,8 +282,8 @@ test('a tag not pushed, or one its remote has another of, is marked; its menu of
   await expect(page.getByText('origin does not have nightly')).toBeVisible();
   await menu.getByRole('menuitem', { name: 'Push to origin' }).click();
   await expect(page.getByRole('status')).toContainText('nightly is on origin now');
-  await expect(nightly).not.toContainText('↑');
-  await expect(tags).not.toContainText('↑');
+  await expect(toPush(nightly)).toHaveCount(0);
+  await expect(toPush(tags)).toHaveCount(0);
 
   // Moved on origin meanwhile: the next fetch tells, and the tag here replaces origin's.
   git(origin, 'tag', '-f', 'nightly', 'main');

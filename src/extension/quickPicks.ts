@@ -25,8 +25,8 @@ export function age(seconds: number): string {
 
 export function item(choice: BranchChoice): BranchItem {
   const counts = [
-    choice.ahead ? `↑${choice.ahead}` : '',
-    choice.behind ? `↓${choice.behind}` : '',
+    choice.ahead ? `$(arrow-up)${choice.ahead}` : '',
+    choice.behind ? `$(arrow-down)${choice.behind}` : '',
     choice.gone ? 'upstream gone' : '',
   ]
     .filter(Boolean)

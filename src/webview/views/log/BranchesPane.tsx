@@ -4,6 +4,7 @@ import { tagMark, tagOnlyHere } from '../../../shared/tagMarks';
 import { absoluteTime, relativeLong, relativeTime } from '../../../shared/time';
 import { Icon } from '../../components/Icon';
 import { openMenu, type MenuEntry } from '../../components/Menu';
+import { SyncCount } from '../../components/SyncCount';
 import type { LogModel } from '../../graph/logModel';
 import { useHost } from '../../hostContext';
 import { toggleFavorite, useFavoriteRefs } from '../../state/favorites';
@@ -374,20 +375,20 @@ function RefRow({
       ) : null}
       {ref.gone ? <Icon name="warning" className={styles.gone} title={`${ref.upstream} is gone`} /> : null}
       {mark?.kind === 'differs' ? <Icon name="warning" className={styles.gone} title={mark.title} /> : null}
-      {mark?.kind === 'onlyHere' ? (
-        <span className={styles.ahead} title={mark.title}>
-          ↑
-        </span>
-      ) : null}
+      {mark?.kind === 'onlyHere' ? <SyncCount direction="up" title={mark.title} /> : null}
       {ref.ahead ? (
-        <span className={styles.ahead} title={`${ref.ahead} commit${ref.ahead === 1 ? '' : 's'} to push`}>
-          ↑{ref.ahead}
-        </span>
+        <SyncCount
+          direction="up"
+          count={ref.ahead}
+          title={`${ref.ahead} commit${ref.ahead === 1 ? '' : 's'} to push`}
+        />
       ) : null}
       {ref.behind ? (
-        <span className={styles.behind} title={`${ref.behind} commit${ref.behind === 1 ? '' : 's'} to pull`}>
-          ↓{ref.behind}
-        </span>
+        <SyncCount
+          direction="down"
+          count={ref.behind}
+          title={`${ref.behind} commit${ref.behind === 1 ? '' : 's'} to pull`}
+        />
       ) : null}
       <span className={styles.rowActions}>
         <button
@@ -1039,12 +1040,11 @@ export function BranchesPane({
               <span className={styles.name}>{row.label}</span>
               <span className={styles.count}>{row.count}</span>
               {isSection && row.id === 'tags' && tagsOnlyHere > 0 ? (
-                <span
-                  className={styles.ahead}
+                <SyncCount
+                  direction="up"
+                  count={tagsOnlyHere}
                   title={`${tagsOnlyHere} ${tagsOnlyHere === 1 ? 'tag is' : 'tags are'} only here: on no remote yet`}
-                >
-                  ↑{tagsOnlyHere}
-                </span>
+                />
               ) : null}
               {isSection && row.id === 'local' && head && !head.unborn ? (
                 <button

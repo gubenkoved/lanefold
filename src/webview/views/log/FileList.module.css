@@ -87,6 +87,13 @@
   font-size: var(--lf-text-xs);
 }
 
+/* A small vector arrow inside a line of text: a rename's old name, a submodule's move. */
+.inlineArrow:global(.codicon) {
+  font-size: 14px;
+  vertical-align: -3px;
+  margin: 0 1px 0 -2px;
+}
+
 .dir {
   flex: 1 1 auto;
   min-width: 0;

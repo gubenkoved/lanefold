@@ -347,6 +347,19 @@
   background: color-mix(in srgb, #000 16%, transparent);
 }
 
+/* Ahead / behind: a small vector arrow hugging its count, in the pill's own text colour. */
+.pillSync {
+  display: inline-flex;
+  align-items: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.pill .pillUpstream .pillSync :global(.codicon) {
+  color: inherit;
+  font-size: 15px;
+  margin: 0 -3px 0 -4px;
+}
+
 .pillMore {
   --c: var(--lf-fg-muted);
   flex-shrink: 0;

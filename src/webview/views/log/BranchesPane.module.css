@@ -186,21 +186,6 @@
   color: var(--lf-fg-muted);
 }
 
-.ahead,
-.behind {
-  flex: 0 0 auto;
-  font-size: var(--lf-text-xs);
-  font-variant-numeric: tabular-nums;
-}
-
-.ahead {
-  color: var(--lf-added-text);
-}
-
-.behind {
-  color: var(--lf-modified);
-}
-
 .gone {
   flex: 0 0 auto;
   color: var(--lf-warning);

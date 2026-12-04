@@ -93,7 +93,10 @@ export function SubmoduleConflictRow({
         {path}
       </button>
       <span className={styles.commits}>
-        {shortSha(ours) || 'removed'} ↔ {shortSha(theirs) || 'removed'}
+        {shortSha(ours) || 'removed'}
+        <Icon name="arrow-both" className={styles.between} />
+        <span className="visually-hidden"> and </span>
+        {shortSha(theirs) || 'removed'}
       </span>
       <span className={styles.actions}>
         <button

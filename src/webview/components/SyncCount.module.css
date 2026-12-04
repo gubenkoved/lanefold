@@ -1,0 +1,27 @@
+.sync {
+  position: relative;
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  font-size: var(--lf-text-xs);
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+
+/* arrow-small sits in the middle of its 16px box with room around it: trim that so the count hugs it. */
+.sync .arrow {
+  font-size: 16px;
+  margin: 0 -4px 0 -5px;
+}
+
+.count {
+  margin-left: 2px;
+}
+
+.up {
+  color: var(--lf-added-text);
+}
+
+.down {
+  color: var(--lf-modified);
+}
