@@ -448,12 +448,19 @@ export function TreeBrowser({ repoId, sha, base, changed, query, model, scope }:
     }
     const links = fileLinkEntries({ rpc: host.rpc, repoId, model }, file, sha, base);
     // What a changed file's menu has, where it makes sense for a file as of the commit.
-    const kept = new Set(['open-at', 'compare-worktree', 'restore', 'changes-elsewhere']);
-    const entries = commitFileEntries(repoId, { ...file, status: 'M' }, sha, base, scope).filter(
-      (entry) => entry.kind === 'separator' || ('id' in entry && kept.has(entry.id)),
-    );
+    const kept = new Set(['open-file', 'open-at', 'compare-worktree', 'restore', 'changes-elsewhere']);
+    const [openFile, openAt, compare, ...rest] = commitFileEntries(
+      repoId,
+      { ...file, status: 'M' },
+      sha,
+      base,
+      scope,
+    ).filter((entry) => entry.kind === 'separator' || ('id' in entry && kept.has(entry.id)));
     openMenu({ x: event.clientX, y: event.clientY }, [
-      ...entries.slice(0, 2),
+      // The row opens the file as of the commit: that comes first, then the file as it is now.
+      openAt!,
+      openFile!,
+      compare!,
       ...(row.change
         ? ([
             {
@@ -472,7 +479,7 @@ export function TreeBrowser({ repoId, sha, base, changed, query, model, scope }:
         onSelect: () => (scope ? scope.openHistory(row.path) : openFileHistoryTab(row.path, sha)),
       },
       ...(links ? [links.open] : []),
-      ...entries.slice(2),
+      ...rest,
       { kind: 'separator' },
       {
         id: 'copy-path',

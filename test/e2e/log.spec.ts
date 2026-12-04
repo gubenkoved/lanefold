@@ -72,6 +72,39 @@ test('two selected commits compare; a range shows its combined changes', async (
   await expect(details.getByRole('button', { name: /recent\.ts/ })).toBeVisible();
 });
 
+test('a changed file opens as it is now, from a commit or a range; one not in the working tree says so', async ({
+  page,
+}) => {
+  await open(page);
+  const details = page.getByRole('complementary', { name: 'Commit details' });
+  const menu = page.getByRole('menu');
+  const items = menu.getByRole('menuitem');
+
+  await graphRow(page, 'Update dependencies').click();
+  await details.getByRole('button', { name: /forecast\.ts/ }).click({ button: 'right' });
+  // Between the changes the row opens and the version of the commit.
+  await expect(items.nth(0)).toHaveText('Open changes');
+  await expect(items.nth(1)).toHaveText('Open file');
+  await expect(items.nth(2)).toHaveText('Open this version');
+  await items.nth(1).hover();
+  await expect(page.getByText('As it is now, in the working tree', { exact: true })).toBeVisible();
+  await items.nth(1).click();
+  await expect
+    .poll(async () => (await openedDiffs(page)).at(-1))
+    .toMatchObject({ title: 'open src/forecast.ts', right: 'WORKTREE:src/forecast.ts' });
+
+  // The range's file is on feature/search only: the checked-out branch has no such file.
+  await graphRow(page, 'Show recent searches').click();
+  await graphRow(page, 'Add city search box').click({ modifiers: ['Shift'] });
+  await expect(details).toContainText('3 commits selected');
+  await details.getByRole('button', { name: /recent\.ts/ }).click({ button: 'right' });
+  await menu.getByRole('menuitem', { name: 'Open file' }).click();
+  await expect(page.getByRole('alert').filter({ hasText: 'Could not open the file' })).toContainText(
+    'src/recent.ts is not in the working tree',
+  );
+  expect((await openedDiffs(page)).at(-1)).toMatchObject({ title: 'open src/forecast.ts' });
+});
+
 test('search highlights matches and can filter the graph down to them', async ({ page }) => {
   await open(page);
   const search = page.getByRole('textbox', { name: /Search commits/ });

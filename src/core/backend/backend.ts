@@ -1,6 +1,7 @@
 import { parseRebaseMemory, rebaseMemoryKey } from '../../shared/rebaseMemory';
 import { readRebaseTargets, type RebaseTargets } from '../repo/branchChoices';
-import { readFile } from 'node:fs/promises';
+import { readFile, stat } from 'node:fs/promises';
+import { resolve } from 'node:path';
 import { isReadOnlyGitCommand, parseCommandLine } from '../../shared/commandLine';
 import { followedPath, viewShowsWorkingTree, type GitInfo, type RepoChangeKind } from '../../shared/models';
 import { ignorePattern } from '../../shared/ignore';
@@ -82,6 +83,24 @@ async function mergeHeads(repo: Repository): Promise<string[]> {
   } catch {
     return [];
   }
+}
+
+/**
+ * The file is in the working tree, to open: one listed in a commit, a compare or a stash may have
+ * been renamed or deleted since, or be on another branch only. A path outside the repository is
+ * left to the platform, which refuses any path that is not a file of it.
+ */
+async function assertWorkingTreeFile(repo: Repository, file: string): Promise<void> {
+  const full = resolve(repo.root, file);
+  if (paths.relativeInside(repo.root, full) === undefined) return;
+  const found = await stat(full).then(
+    (stats) => stats.isFile(),
+    () => false,
+  );
+  if (!found)
+    throw new Error(
+      `${file} is not in the working tree: it was renamed or deleted, or is on another branch only.`,
+    );
 }
 
 export interface BackendOptions {
@@ -836,7 +855,11 @@ export class Backend implements Disposable {
           await applyToIndex(repo, patch, true, 'Unstage lines');
         });
       },
-      'file.open': ({ repoId, path, rev }) => platform.openFile(this.repo(repoId), path, rev),
+      'file.open': async ({ repoId, path, rev }) => {
+        const repo = this.repo(repoId);
+        if (rev === undefined) await assertWorkingTreeFile(repo, checkFilePath(path));
+        await platform.openFile(repo, path, rev);
+      },
       'stats.get': (params, { signal }) =>
         this.stats.for(this.repo(params?.repoId)).get(checkStatsQuery(params), signal),
       'stats.countLines': ({ repoId, scope, lines, refresh }, { signal }) =>

@@ -22,7 +22,7 @@ import { CommitBox } from './CommitBox';
 import { ContainedIn, useContainedIn } from './ContainedIn';
 import { openAllDiffs, openFileDiff, sideLabel } from './diffActions';
 import { FileAction, FileList, totals, TreeToggle, type MenuPoint } from './FileList';
-import { commitFileEntries, fileMenu, type FileMenuScope } from './fileMenus';
+import { commitFileEntries, fileMenu, openFileEntry, type FileMenuScope } from './fileMenus';
 import { HashCard } from './HashCard';
 import { useInlineDiffs } from './InlineDiff';
 import {
@@ -861,7 +861,13 @@ function CompareDetails({
             emptyText="No differences."
             onOpen={(file) => openFileDiff(host.rpc, repoId, file, base, target)}
             onContextMenu={(file, event) =>
-              fileMenu(file, event, () => openFileDiff(host.rpc, repoId, file, base, target), [], scope)
+              fileMenu(
+                file,
+                event,
+                () => openFileDiff(host.rpc, repoId, file, base, target),
+                [openFileEntry(repoId, file.path)],
+                scope,
+              )
             }
           />
         ) : summary.error ? (
@@ -1069,7 +1075,7 @@ function CumulativeDetails({ repoId, model, selection, onReveal, scope }: Detail
                   linear
                     ? openFileDiff(host.rpc, repoId, file, base, target!)
                     : openScatteredFile(file, event),
-                [],
+                [openFileEntry(repoId, file.path)],
                 scope,
               )
             }

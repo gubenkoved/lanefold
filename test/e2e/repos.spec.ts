@@ -93,6 +93,13 @@ test('all repositories in one graph: markers, details from each, filter, Show in
       ),
     )
     .toBe(true);
+  // A file opens as it is now in its own repository's working tree: that only reads.
+  await graphRow(page, 'Log slow requests').click();
+  await details.getByRole('button', { name: /log\.go/ }).click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'Open file' }).click();
+  await expect
+    .poll(async () => (await openedDiffs(page)).at(-1))
+    .toMatchObject({ repo: expect.stringMatching(/\/nimbus$/), right: 'WORKTREE:log.go' });
   await graphRow(page, 'Update dependencies').click();
   await expect(details.getByRole('button', { name: 'Show in aurora' })).toBeVisible();
   await expect(details.getByRole('button', { name: /package\.json/ })).toBeVisible();

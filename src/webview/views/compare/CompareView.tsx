@@ -24,7 +24,7 @@ import { useFocusWhenShown } from '../../state/viewFocus';
 import { DetailsPane } from '../log/DetailsPane';
 import { openAllDiffs, openFileDiff } from '../log/diffActions';
 import { FileList, totals, TreeToggle } from '../log/FileList';
-import { fileMenu } from '../log/fileMenus';
+import { fileMenu, openFileEntry } from '../log/fileMenus';
 import { openCompareTab, showRefMenu, showRowMenu } from '../log/logMenus';
 import { STACK_BELOW, useElementWidth } from '../log/LogView';
 import { ActionButton, ErrorLine, LoadingLine, Section } from '../log/parts';
@@ -416,6 +416,7 @@ export function CompareView({ tab, repoId, active }: CompareViewProps) {
                     onOpen={(file) => openFileDiff(host.rpc, repoId, file, base, b)}
                     onContextMenu={(file, event) =>
                       fileMenu(file, event, () => openFileDiff(host.rpc, repoId, file, base, b), [
+                        openFileEntry(repoId, file.path),
                         {
                           id: 'open-at',
                           label: `Open it as in ${revLabel(b)}`,

@@ -76,8 +76,8 @@ export class HarnessPlatform implements Platform {
     return true;
   }
 
-  async openFile(_repo: Repository, path: string, rev?: string): Promise<void> {
-    this.openedDiffs.push({ title: `open ${path}`, right: `${rev ?? 'WORKTREE'}:${path}` });
+  async openFile(repo: Repository, path: string, rev?: string): Promise<void> {
+    this.openedDiffs.push({ repo: repo.root, title: `open ${path}`, right: `${rev ?? 'WORKTREE'}:${path}` });
   }
 
   /** Files the webview saved (the harness writes them to a temporary folder). */

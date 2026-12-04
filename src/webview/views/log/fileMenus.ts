@@ -1,5 +1,7 @@
 import type { ChangedFile } from '../../../shared/models';
+import { errorText } from '../../bridge/errorText';
 import { openMenu, type MenuEntry } from '../../components/Menu';
+import { toast } from '../../components/Toast';
 import { shortSha } from '../../graph/format';
 import { runOperation } from '../../state/operations';
 import { hostRpc } from '../../state/store';
@@ -22,7 +24,28 @@ export interface FileMenuScope {
 }
 
 /** File entries that only read: they are offered for any repository's commits. */
-const READ_ONLY_ENTRIES = new Set(['open-at', 'compare-worktree']);
+const READ_ONLY_ENTRIES = new Set(['open-file', 'open-at', 'compare-worktree']);
+
+/**
+ * Opens the file as it is now: the working-tree file, in an editor that changes it. `gone` is why
+ * there is none, when that is known here; otherwise the host says so (renamed or deleted since).
+ */
+export function openFileEntry(repoId: string, path: string, gone?: string): MenuEntry {
+  return {
+    id: 'open-file',
+    label: 'Open file',
+    icon: 'go-to-file',
+    hint: 'As it is now, in the working tree',
+    disabled: gone !== undefined,
+    reason: gone,
+    onSelect: () =>
+      void hostRpc()
+        .call('file.open', { repoId, path })
+        .catch((error: unknown) =>
+          toast('Could not open the file', { kind: 'error', detail: errorText(error) }),
+        ),
+  };
+}
 
 /**
  * The context menu of a file in a list of changes: open it, plus `extra`, history and paths, and
@@ -128,6 +151,7 @@ export function commitFileEntries(
   const deleted = file.status === 'D';
   const paths = file.oldPath ? [file.path, file.oldPath] : [file.path];
   const entries: MenuEntry[] = [
+    openFileEntry(repoId, file.path),
     {
       id: 'open-at',
       label: deleted ? 'Open the deleted version' : 'Open this version',

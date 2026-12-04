@@ -1,7 +1,7 @@
 import type { ChangedFile } from '../../../shared/models';
 import type { MenuEntry } from '../../components/Menu';
 import { runOperation } from '../../state/operations';
-import { hostRpc } from '../../state/store';
+import { openFileEntry } from './fileMenus';
 import { ignoreEntry, stopTrackingEntry } from './ignoreMenu';
 
 /** The lists of uncommitted changes a file can be in. */
@@ -29,17 +29,7 @@ export function worktreeFileEntries(
   const { path } = file;
   const gone = file.status === 'D';
   const entries: MenuEntry[] = [
-    {
-      id: 'open-file',
-      label: 'Open file',
-      icon: 'go-to-file',
-      disabled: gone,
-      reason: 'It is deleted: there is no file to open',
-      onSelect: () =>
-        void hostRpc()
-          .call('file.open', { repoId, path })
-          .catch(() => undefined),
-    },
+    openFileEntry(repoId, path, gone ? 'It is deleted: there is no file to open' : undefined),
     { kind: 'separator' },
   ];
   if (group === 'conflicts') {

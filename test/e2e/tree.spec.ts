@@ -172,6 +172,7 @@ test('a file’s menu opens, compares, shows history, restores and copies its pa
   const menu = page.getByRole('menu');
   for (const name of [
     'Open this version',
+    'Open file',
     'Compare with the working tree',
     'Open its changes in this commit',
     'History of this file',
@@ -179,6 +180,8 @@ test('a file’s menu opens, compares, shows history, restores and copies its pa
     'Copy path',
   ])
     await expect(menu.getByRole('menuitem', { name, exact: true })).toBeVisible();
+  // The row opens the version of the commit: the file as it is now comes next.
+  await expect(menu.getByRole('menuitem').nth(1)).toHaveText('Open file');
   // What applies to a change only is not offered for a file as of the commit.
   await expect(menu.getByRole('menuitem', { name: /Revert this change|Apply this change/ })).toHaveCount(0);
   await menu.getByRole('menuitem', { name: 'Compare with the working tree' }).click();
