@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.0.2
+
+- On Windows, Stop in a bisect's banner ends the programs its command started (a build, a test
+  run), as it does elsewhere. They kept running, and the banner said the command was running
+  until they were done.
+- A bisect command stopped from its banner ends within a few seconds even if a program it started
+  is out of reach (one in a session of its own, say): the banner no longer waits for it.
+
 ## 1.0.1
 
 - On Windows, a file as staged (or as of HEAD or a branch), open in an editor or a diff, updates
