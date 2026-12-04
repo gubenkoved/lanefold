@@ -2,6 +2,7 @@ import * as path from 'node:path';
 import * as vscode from 'vscode';
 import { patchBytes, readFileChange } from '../core/repo/commitChanges';
 import type { Repository } from '../core/repo/repository';
+import { paths } from '../core/util/paths';
 import type { DiffSide } from '../shared/models';
 import { displayRev, isObjectId } from '../shared/oid';
 
@@ -143,9 +144,21 @@ export class RevisionFileSystem implements vscode.FileSystemProvider, vscode.Dis
 
   private repoChanged(repoId: string): void {
     this.versions.set(repoId, Math.max(Date.now(), (this.versions.get(repoId) ?? 0) + 1));
-    const changed = [...this.watched.values()].filter((entry) => entry.repo === repoId);
-    if (changed.length > 0)
-      this.emitter.fire(changed.map(({ uri }) => ({ type: vscode.FileChangeType.Changed, uri })));
+    // The documents of the repository's moving revisions: those VS Code watches, and those open,
+    // as VS Code names them. On Windows it watches a URI as it was opened (/D:/…) but names the
+    // document with the drive letter in lower case (/d:/…), and this file system tells case apart.
+    // Kept apart by path and query: toString() writes every drive letter in lower case.
+    const changed = new Map<string, vscode.Uri>();
+    const add = (uri: vscode.Uri, repo: string) => {
+      if (paths.same(repo, repoId)) changed.set(`${uri.path}?${uri.query}`, uri);
+    };
+    for (const entry of this.watched.values()) add(entry.uri, entry.repo);
+    for (const { uri } of vscode.workspace.textDocuments) {
+      const query = readQuery(uri);
+      if (query && !IMMUTABLE_REV.test(query.rev)) add(uri, query.repo);
+    }
+    if (changed.size > 0)
+      this.emitter.fire([...changed.values()].map((uri) => ({ type: vscode.FileChangeType.Changed, uri })));
   }
 
   /** Changes with the repository (0 for object IDs, which never change). */
