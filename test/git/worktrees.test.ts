@@ -7,7 +7,7 @@ import type { RepoOperations } from '../../src/core/ops/operations';
 import type { Repository } from '../../src/core/repo/repository';
 import { readWorktrees } from '../../src/core/repo/worktrees';
 import { openOps, type OpsHarness } from '../fixtures/opsHarness';
-import { TestRepo } from '../fixtures/repoBuilder';
+import { removeTemp, TestRepo } from '../fixtures/repoBuilder';
 
 describe('worktrees (real git)', () => {
   let test: TestRepo;
@@ -27,7 +27,7 @@ describe('worktrees (real git)', () => {
 
   afterEach(async () => {
     await dispose();
-    await rm(outside, { recursive: true, force: true });
+    await removeTemp(outside);
   });
 
   it('checks a branch out in a new folder, lists it, and removes it again', async () => {

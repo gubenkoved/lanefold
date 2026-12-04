@@ -7,7 +7,7 @@ import type { Repository } from '../../src/core/repo/repository';
 import type { Operation, OperationResult } from '../../src/shared/operations';
 import type { RewriteEntry } from '../../src/shared/rewrite';
 import { openOps, REBASE_SCRIPT, type OpsHarness } from '../fixtures/opsHarness';
-import { ALICE, BOB, TestRepo } from '../fixtures/repoBuilder';
+import { ALICE, ANY_FILE_NAME, BOB, TestRepo } from '../fixtures/repoBuilder';
 
 describe('splitting a commit in a history edit (real git)', () => {
   let test: TestRepo;
@@ -620,13 +620,15 @@ describe('splitting a commit in a history edit (real git)', () => {
   });
 
   it('stages a long list of exact paths from stdin', async () => {
-    await test.write('*.txt', 'star\n');
+    // A name that, read as a pattern, matches c.txt too (Windows has no names with a star).
+    const pattern = ANY_FILE_NAME ? '*.txt' : '[c].txt';
+    await test.write(pattern, 'star\n');
     await test.write('b.txt', 'b\n');
     await test.write('c.txt', 'c\n');
-    const { args, stdin } = literalPathArgs(['*.txt', 'b.txt'], 10);
+    const { args, stdin } = literalPathArgs([pattern, 'b.txt'], 10);
     expect(args).toEqual(['--pathspec-from-file=-', '--pathspec-file-nul']);
     await repo.git(['add', '-A', ...args], { stdin });
-    expect((await test.git('diff', '--cached', '--name-only')).split('\n')).toEqual(['*.txt', 'b.txt']);
-    expect(literalPathArgs(['*.txt', 'b.txt'])).toEqual({ args: ['--', ':(literal)*.txt', 'b.txt'] });
+    expect((await test.git('diff', '--cached', '--name-only')).split('\n')).toEqual([pattern, 'b.txt']);
+    expect(literalPathArgs([pattern, 'b.txt'])).toEqual({ args: ['--', `:(literal)${pattern}`, 'b.txt'] });
   });
 });

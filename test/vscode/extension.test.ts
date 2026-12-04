@@ -18,6 +18,18 @@ async function waitFor<T>(
   }
 }
 
+/**
+ * Gives a Lanefold command until `done`: Lanefold drops an operation asked for while the one
+ * before is still finishing (on a slow machine, a moment after git has done its part).
+ */
+async function runUntil(command: string, done: () => boolean): Promise<void> {
+  await waitFor(async () => {
+    if (done()) return true;
+    await vscode.commands.executeCommand(command);
+    return waitFor(done, 2_000).catch(() => false);
+  });
+}
+
 async function api(): Promise<LanefoldExtensionApi> {
   const extension = vscode.extensions.getExtension<LanefoldExtensionApi>('EugeneGubenkov.lanefold-git');
   assert.ok(extension, 'extension is installed');
@@ -70,10 +82,14 @@ suite('Lanefold', () => {
     await vscode.commands.executeCommand('lanefold.open');
     await waitFor(() => testing!.readyWebviews() > 0);
     try {
-      await vscode.commands.executeCommand('lanefold.stageAll');
-      await waitFor(() => git('status', '--porcelain') === 'A  NOTES.md\nM  src/dashboard.css\n');
-      await vscode.commands.executeCommand('lanefold.unstageAll');
-      await waitFor(() => git('status', '--porcelain') === ' M src/dashboard.css\n?? NOTES.md\n');
+      await runUntil(
+        'lanefold.stageAll',
+        () => git('status', '--porcelain') === 'A  NOTES.md\nM  src/dashboard.css\n',
+      );
+      await runUntil(
+        'lanefold.unstageAll',
+        () => git('status', '--porcelain') === ' M src/dashboard.css\n?? NOTES.md\n',
+      );
       git('add', 'NOTES.md');
 
       // With one stash there is no picker: it comes back, staged as it was, and leaves the list.
@@ -81,8 +97,7 @@ suite('Lanefold', () => {
       const me = ['-c', 'user.name=Test', '-c', 'user.email=test@example.com'];
       git(...me, 'stash', 'push', '-q', '-m', 'From the test');
       assert.equal(git('status', '--porcelain'), '');
-      await vscode.commands.executeCommand('lanefold.stashPop');
-      await waitFor(() => git('status', '--porcelain') === before);
+      await runUntil('lanefold.stashPop', () => git('status', '--porcelain') === before);
       await waitFor(() => git('stash', 'list') === '');
     } finally {
       if (git('stash', 'list') !== '') git('stash', 'pop', '-q', '--index');

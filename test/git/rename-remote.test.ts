@@ -1,12 +1,12 @@
 import { execFileSync } from 'node:child_process';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { RepoOperations } from '../../src/core/ops/operations';
 import type { Operation, OperationPlan } from '../../src/shared/operations';
 import { openOps, type OpsHarness } from '../fixtures/opsHarness';
-import { TestRepo } from '../fixtures/repoBuilder';
+import { removeTemp, TestRepo } from '../fixtures/repoBuilder';
 
 describe('renaming a branch on its remote too (real git)', () => {
   let remote: TestRepo;
@@ -46,7 +46,7 @@ describe('renaming a branch on its remote too (real git)', () => {
   afterEach(async () => {
     await dispose();
     await remote.dispose();
-    await rm(otherDir, { recursive: true, force: true });
+    await removeTemp(otherDir);
   });
 
   const said = (plan: OperationPlan, level?: string) =>

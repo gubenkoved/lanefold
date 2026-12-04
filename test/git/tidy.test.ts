@@ -12,7 +12,7 @@ import { Repository } from '../../src/core/repo/repository';
 import { ignorePattern } from '../../src/shared/ignore';
 import type { RpcMessage, RpcTransport } from '../../src/shared/rpc';
 import { openOps, type OpsHarness } from '../fixtures/opsHarness';
-import { TestRepo } from '../fixtures/repoBuilder';
+import { ANY_FILE_NAME, TestRepo } from '../fixtures/repoBuilder';
 
 /** A webview as the backend sees it: it calls methods. */
 class View implements RpcTransport {
@@ -72,7 +72,8 @@ describe('ignore, stop tracking and clean (real git)', () => {
     plan.notices.find((notice) => notice.level === 'danger')?.text;
 
   describe('ignore rules', () => {
-    it('ignores exactly the file named, whatever characters its name has', async () => {
+    // Windows has no names with a star, a question mark, a backslash or a trailing space.
+    it.runIf(ANY_FILE_NAME)('ignores exactly the file named, whatever characters its name has', async () => {
       const names = [
         'notes/[draft] what?.md',
         'we*ird.log',

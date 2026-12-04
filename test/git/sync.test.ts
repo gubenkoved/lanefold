@@ -1,6 +1,6 @@
 import { request as httpRequest, type ClientRequest } from 'node:http';
 import { execFileSync } from 'node:child_process';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -8,7 +8,7 @@ import { GitRunner } from '../../src/core/git/runner';
 import { AskpassServer, askpassKind } from '../../src/core/ipc/askpass';
 import type { RepoOperations } from '../../src/core/ops/operations';
 import { openOps, type OpsHarness } from '../fixtures/opsHarness';
-import { BOB, TestRepo, testGitBinary } from '../fixtures/repoBuilder';
+import { BOB, removeTemp, testGitBinary, TestRepo } from '../fixtures/repoBuilder';
 
 describe('fetch, pull and push (real git)', () => {
   let remote: TestRepo;
@@ -45,7 +45,7 @@ describe('fetch, pull and push (real git)', () => {
   afterEach(async () => {
     await dispose();
     await remote.dispose();
-    await rm(otherDir, { recursive: true, force: true });
+    await removeTemp(otherDir);
   });
 
   /** Another commit pushed to origin/main from the other clone. */

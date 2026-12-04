@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { RepoOperations } from '../../src/core/ops/operations';
 import { openOps, type OpsHarness } from '../fixtures/opsHarness';
-import { TestRepo } from '../fixtures/repoBuilder';
+import { ANY_FILE_NAME, TestRepo } from '../fixtures/repoBuilder';
 
 describe('commit and discard (real git)', () => {
   let test: TestRepo;
@@ -94,24 +94,26 @@ describe('commit and discard (real git)', () => {
   });
 
   it('discards exactly the named file, even when its name looks like a pattern', async () => {
-    await test.commit('styles', { files: { '*.css': 'star\n', 'site.css': 'site\n' } });
-    await test.write('*.css', 'star edited\n');
+    // A name that, read as a pattern, matches site.css too (Windows has no names with a star).
+    const pattern = ANY_FILE_NAME ? '*.css' : '[s]ite.css';
+    await test.commit('styles', { files: { [pattern]: 'star\n', 'site.css': 'site\n' } });
+    await test.write(pattern, 'star edited\n');
     await test.write('site.css', 'site edited\n');
     await test.write('[draft].md', 'new\n');
     await test.write('d.md', 'also new\n');
-    const plan = await ops.plan({ kind: 'discard', paths: ['*.css', '[draft].md'] });
+    const plan = await ops.plan({ kind: 'discard', paths: [pattern, '[draft].md'] });
     expect(plan.commands.map((c) => c.args)).toEqual([
-      ['restore', '--worktree', '--', ':(literal)*.css'],
+      ['restore', '--worktree', '--', `:(literal)${pattern}`],
       ['clean', '-f', '-q', '--', ':(literal)[draft].md'],
     ]);
     expect((await ops.execute(plan.id)).status).toBe('done');
-    expect(await read('*.css')).toBe('star\n');
+    expect(await read(pattern)).toBe('star\n');
     expect(await read('site.css')).toBe('site edited\n');
     expect(existsSync(join(test.path, '[draft].md'))).toBe(false);
     expect(await read('d.md')).toBe('also new\n');
 
     expect((await ops.undo()).status).toBe('done');
-    expect(await read('*.css')).toBe('star edited\n');
+    expect(await read(pattern)).toBe('star edited\n');
     expect(await read('[draft].md')).toBe('new\n');
   });
 

@@ -166,8 +166,11 @@ describe('searching for what commits changed (real git)', () => {
         () => undefined,
         (error: Error & { code?: string }) => ({ message: error.message, code: error.code }),
       );
+    // git's reason, in the words of the system's regular expressions (macOS has other words).
     expect(await failure({ regex: true, changed: 'retry(' })).toEqual({
-      message: '‘retry(’ is not a regular expression git can read: Unmatched ( or \\(',
+      message: expect.stringMatching(
+        /^‘retry\(’ is not a regular expression git can read: (Unmatched \( or \\\(|parentheses not balanced)$/,
+      ),
       code: 'badPattern',
     });
     expect(await failure({ regex: true, message: 'fix [' })).toMatchObject({
@@ -225,7 +228,7 @@ describe('a search over RPC (real git)', () => {
     const failure = await search({ regex: true, changed: 'limit = (' }).catch((error: unknown) => error);
     expect(failure).toBeInstanceOf(RpcError);
     expect(failure).toMatchObject({
-      message: '‘limit = (’ is not a regular expression git can read: Unmatched ( or \\(',
+      message: expect.stringMatching(/^‘limit = \(’ is not a regular expression git can read: \S/),
       code: 'badPattern',
     });
 

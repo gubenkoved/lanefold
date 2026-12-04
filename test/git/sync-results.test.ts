@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { chmod, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { chmod, mkdtemp, writeFile } from 'node:fs/promises';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -10,7 +10,7 @@ import { RepoData } from '../../src/core/repo/repoData';
 import { Repository } from '../../src/core/repo/repository';
 import type { OperationResult } from '../../src/shared/operations';
 import { openOps, type OpsHarness } from '../fixtures/opsHarness';
-import { TestRepo } from '../fixtures/repoBuilder';
+import { removeTemp, TestRepo } from '../fixtures/repoBuilder';
 
 describe('what fetch, pull and push did (real git)', () => {
   let remote: TestRepo;
@@ -56,7 +56,7 @@ describe('what fetch, pull and push did (real git)', () => {
   afterEach(async () => {
     await dispose();
     await remote.dispose();
-    await rm(otherDir, { recursive: true, force: true });
+    await removeTemp(otherDir);
   });
 
   it('a fetch says which remote branches came, moved or went, and the new commits and tags', async () => {
@@ -180,7 +180,7 @@ describe('signing in to a remote (real git, a local server)', () => {
   afterEach(async () => {
     server.close();
     await test?.dispose();
-    await rm(scripts, { recursive: true, force: true });
+    await removeTemp(scripts);
   });
 
   async function fetchWith(askpass: string): Promise<OperationResult> {

@@ -4,18 +4,17 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { Repository } from '../../src/core/repo/repository';
 import { findInTree, listTree } from '../../src/core/repo/tree';
 import type { TreeEntry } from '../../src/shared/models';
-import { TestRepo } from '../fixtures/repoBuilder';
+import { ANY_FILE_NAME, TestRepo } from '../fixtures/repoBuilder';
 
-/** Names git stores as they are, however odd (none that Windows cannot have in a folder). */
+/** Names git stores as they are, however odd (on Windows, none that it cannot have in a folder). */
 const ODD = [
   'with space.txt',
   '-dash',
   'ünï “quoted”.txt',
-  '*.css',
   '[draft].md',
-  ':colon',
   '#hash',
   '$HOME',
+  ...(ANY_FILE_NAME ? ['*.css', ':colon'] : []),
 ];
 
 describe('a commit’s tree (real git)', () => {
@@ -155,9 +154,13 @@ describe('a commit’s tree (real git)', () => {
   });
 
   it('finds odd names, submodules and executables as what they are', async () => {
-    expect((await findInTree(repo, head, '*.css')).entries.map((entry) => entry.path)).toEqual([
-      'odd names/*.css',
+    expect((await findInTree(repo, head, '[draft]')).entries.map((entry) => entry.path)).toEqual([
+      'odd names/[draft].md',
     ]);
+    if (ANY_FILE_NAME)
+      expect((await findInTree(repo, head, '*.css')).entries.map((entry) => entry.path)).toEqual([
+        'odd names/*.css',
+      ]);
     expect((await findInTree(repo, head, 'ÜNÏ')).entries.map((entry) => entry.path)).toEqual([
       'odd names/ünï “quoted”.txt',
     ]);

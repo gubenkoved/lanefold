@@ -8,7 +8,7 @@ import { compareRewrite, rewritePairDetails, type RewriteTarget } from '../../sr
 import type { RewriteComparison } from '../../src/shared/models';
 import type { OperationResult } from '../../src/shared/operations';
 import { openOps, REBASE_SCRIPT, type OpsHarness } from '../fixtures/opsHarness';
-import { BOB, TestRepo } from '../fixtures/repoBuilder';
+import { ANY_FILE_NAME, BOB, TestRepo } from '../fixtures/repoBuilder';
 
 /** Eight lines; `changed` replaces some of them (by index). */
 const lines = (changed: Record<number, string> = {}) =>
@@ -512,9 +512,11 @@ describe('comparing a branch with what it was before a rewrite (real git)', () =
     });
 
     it('reads odd files: spaces and quotes in names, renames, binary contents', async () => {
+      // Windows has no names with double quotes.
+      const quoted = ANY_FILE_NAME ? 'sp ace "q".txt' : "sp ace 'q'.txt";
       const odd = await test.commit('odd files', {
         files: {
-          'sp ace "q".txt': 'x\n',
+          [quoted]: 'x\n',
           'bin.dat': 'a\0b',
           'ünï.txt': 'ü\n',
         },
@@ -525,11 +527,7 @@ describe('comparing a branch with what it was before a rewrite (real git)', () =
       await test.git('commit', '-qm', 'rename and binary');
       const renamed = await test.rev('HEAD');
       const [first, second] = await readCommitChanges(repo, [odd, renamed]);
-      expect(first!.files.map((change) => change.file.path).sort()).toEqual([
-        'bin.dat',
-        'sp ace "q".txt',
-        'ünï.txt',
-      ]);
+      expect(first!.files.map((change) => change.file.path).sort()).toEqual(['bin.dat', quoted, 'ünï.txt']);
       expect(
         second!.files.map((change) => [change.file.status, change.file.oldPath, change.file.path]),
       ).toEqual([
@@ -542,7 +540,7 @@ describe('comparing a branch with what it was before a rewrite (real git)', () =
       expect(second!.files[1]!.patch).toBe(
         'diff --git a/two.txt b/renamed two.txt\nrename from two.txt\nrename to renamed two.txt\n',
       );
-      expect((await readFileChange(repo, odd, 'sp ace "q".txt'))?.file.status).toBe('A');
+      expect((await readFileChange(repo, odd, quoted))?.file.status).toBe('A');
     });
 
     it('reads commits without changes of their own: an empty one, a merge, and the first commit whole', async () => {

@@ -16,7 +16,7 @@ import { readWorktrees } from '../../src/core/repo/worktrees';
 import type { Operation, OperationPlan } from '../../src/shared/operations';
 import type { RpcMessage, RpcTransport } from '../../src/shared/rpc';
 import { openOps, type OpsHarness } from '../fixtures/opsHarness';
-import { TestRepo } from '../fixtures/repoBuilder';
+import { removeTemp, TestRepo } from '../fixtures/repoBuilder';
 
 /**
  * Modern git refuses to clone submodules over the file transport unless allowed: the fixtures
@@ -78,7 +78,7 @@ describe('submodules (real git)', () => {
       clonedOps.dispose();
       clonedData.dispose();
     });
-    cleanup.push(() => rm(folder, { recursive: true, force: true }));
+    cleanup.push(() => removeTemp(folder));
     return { path, ops: clonedOps };
   }
 
@@ -471,9 +471,17 @@ describe('submodules (real git)', () => {
       (await clone.ops.plan({ kind: 'updateSubmodules', paths: ['libs/lib'], init: true })).id,
     );
     expect(result.status).toBe('failed');
-    expect(result.message).toBe(
-      `Could not clone libs/lib from ${missing}: repository '${missing}' does not exist. Check its URL in .gitmodules (then sync it).`,
-    );
+    // git's reason, in its words (git for Windows takes a missing folder for no repository).
+    const reasons = [
+      `repository '${missing}' does not exist`,
+      `'${missing}' does not appear to be a git repository`,
+    ];
+    expect(
+      reasons.map(
+        (reason) =>
+          `Could not clone libs/lib from ${missing}: ${reason}. Check its URL in .gitmodules (then sync it).`,
+      ),
+    ).toContain(result.message);
     const cloned = (await Repository.open(test.runner, clone.path))!;
     expect(await readSubmodules(cloned)).toEqual([expect.objectContaining({ state: 'missing' })]);
   });

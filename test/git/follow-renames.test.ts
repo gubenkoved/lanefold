@@ -12,7 +12,7 @@ import { GraphTopology, type TopologyChunk } from '../../src/shared/graph/topolo
 import type { SearchResult, ViewConfig } from '../../src/shared/models';
 import type { LogOpenResult } from '../../src/shared/protocol';
 import type { RpcMessage, RpcTransport } from '../../src/shared/rpc';
-import { TestRepo } from '../fixtures/repoBuilder';
+import { ANY_FILE_NAME, TestRepo } from '../fixtures/repoBuilder';
 
 /** A webview as the backend sees it: calls methods and collects events. */
 class View implements RpcTransport {
@@ -237,7 +237,8 @@ describe('file history across renames (real git)', () => {
     expect(await readEarlierNames(repo, HEAD, 'lib/c d.txt')).toEqual(['b.txt', 'a.txt']);
   });
 
-  it('follows names git would read as patterns, exactly', async () => {
+  // Windows has no names with a star or a colon.
+  it.runIf(ANY_FILE_NAME)('follows names git would read as patterns, exactly', async () => {
     test = await TestRepo.create();
     await test.commit('add', { files: { 'pages/[id].txt': text(), 'pages/i.txt': 'i\n' } });
     await test.git('mv', 'pages/[id].txt', 'pages/*.txt');

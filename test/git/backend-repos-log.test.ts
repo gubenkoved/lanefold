@@ -10,7 +10,7 @@ import { GraphTopology, type TopologyChunk } from '../../src/shared/graph/topolo
 import type { ViewConfig } from '../../src/shared/models';
 import type { LogEnd, ReposLogOpenResult } from '../../src/shared/protocol';
 import type { RpcMessage, RpcTransport } from '../../src/shared/rpc';
-import { TestRepo } from '../fixtures/repoBuilder';
+import { removeTemp, TestRepo } from '../fixtures/repoBuilder';
 
 /** A webview as the backend sees it: calls methods and collects events. */
 class View implements RpcTransport {
@@ -189,7 +189,7 @@ describe('the log of several repositories (real git)', () => {
       { sha: detached, parents: [m1], repo: 0 },
       { sha: m1, parents: [], repo: 0 },
     ]);
-    await rm(folder, { recursive: true, force: true });
+    await removeTemp(folder);
   });
 
   it('reports a repository whose history cannot be read, and shows the others', async () => {

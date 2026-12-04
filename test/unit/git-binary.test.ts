@@ -1,6 +1,6 @@
 import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { delimiter, join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
   featuresFor,
@@ -62,18 +62,20 @@ describe('versionAtLeast / features', () => {
 describe('findOnPath', () => {
   it('finds git on PATH as an absolute path, never in relative PATH entries', () => {
     const dir = mkdtempSync(join(tmpdir(), 'lanefold-path-'));
+    // On this machine's terms: Windows finds a program by its extension.
+    const git = process.platform === 'win32' ? 'git.exe' : 'git';
     try {
       const bin = join(dir, 'bin');
       mkdirSync(bin);
       for (const folder of [dir, bin]) {
-        writeFileSync(join(folder, 'git'), '#!/bin/sh\n');
-        chmodSync(join(folder, 'git'), 0o755);
+        writeFileSync(join(folder, git), '#!/bin/sh\n');
+        chmodSync(join(folder, git), 0o755);
       }
       // "." (the repository, when git runs there) comes first but does not count.
-      const env = { PATH: ['.', '', bin].join(':') };
-      expect(findOnPath('git', env, 'linux')).toBe(join(bin, 'git'));
-      expect(findOnPath('git', { PATH: '.' }, 'linux')).toBeUndefined();
-      expect(findOnPath('nope', env, 'linux')).toBeUndefined();
+      const env = { PATH: ['.', '', bin].join(delimiter) };
+      expect(findOnPath('git', env)).toBe(join(bin, git));
+      expect(findOnPath('git', { PATH: '.' })).toBeUndefined();
+      expect(findOnPath('nope', env)).toBeUndefined();
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

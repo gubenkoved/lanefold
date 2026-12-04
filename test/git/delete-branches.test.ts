@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { RepoOperations } from '../../src/core/ops/operations';
 import type { Operation, OperationPlan } from '../../src/shared/operations';
 import { openOps, type OpsHarness } from '../fixtures/opsHarness';
-import { TestRepo } from '../fixtures/repoBuilder';
+import { removeTemp, TestRepo } from '../fixtures/repoBuilder';
 
 describe('deleting several branches at once (real git)', () => {
   let remote: TestRepo;
@@ -58,7 +58,7 @@ describe('deleting several branches at once (real git)', () => {
   afterEach(async () => {
     await dispose();
     await remote.dispose();
-    await rm(outside, { recursive: true, force: true });
+    await removeTemp(outside);
   });
 
   const said = (plan: OperationPlan, level?: string) =>

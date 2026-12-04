@@ -1,11 +1,11 @@
 import { execFileSync } from 'node:child_process';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { OperationPlan, PlanNotice } from '../../src/shared/operations';
 import { openOps, REBASE_SCRIPT, type OpsHarness } from '../fixtures/opsHarness';
-import { TestRepo } from '../fixtures/repoBuilder';
+import { removeTemp, TestRepo } from '../fixtures/repoBuilder';
 
 /** The notice that blocks a plan. */
 const blocking = (plan: OperationPlan): PlanNotice | undefined =>
@@ -167,7 +167,7 @@ describe('what review sheets say (real git)', () => {
       await test.git('worktree', 'add', '-q', join(folder, 'feature'), 'feature');
     });
 
-    afterEach(() => rm(folder, { recursive: true, force: true }));
+    afterEach(() => removeTemp(folder));
 
     it('is not checked out, moved or deleted here: its worktree is the way on', async () => {
       const where = join(folder, 'feature');
@@ -213,7 +213,7 @@ describe('pulling with a rebase (real git)', () => {
   afterEach(async () => {
     await h.dispose();
     await remote.dispose();
-    await rm(otherDir, { recursive: true, force: true });
+    await removeTemp(otherDir);
   });
 
   it('with nothing incoming yet, says what may happen and is no rewrite', async () => {

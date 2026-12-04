@@ -4,6 +4,12 @@ import { dirname, join } from 'node:path';
 import { findGit, type GitBinary } from '../../src/core/git/binary';
 import { GitRunner, type GitRunnerOptions } from '../../src/core/git/runner';
 
+/**
+ * Whether file names may hold the characters Windows keeps out of them (`* ? " : < > |`, a
+ * backslash, a trailing space): git for Windows refuses such names too, on disk and in the index.
+ */
+export const ANY_FILE_NAME = process.platform !== 'win32';
+
 /** First commit timestamp of every fixture repo (2024-01-01T00:00:00Z). */
 export const FIXTURE_EPOCH = 1_704_067_200;
 
@@ -193,8 +199,19 @@ export class TestRepo {
   }
 
   async dispose(): Promise<void> {
-    // git may still be writing as it ends (a file the removal then finds in a folder it had
-    // emptied): the removal tries again.
-    await rm(this.root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+    await removeTemp(this.root);
   }
+}
+
+/**
+ * Removes a test's temp folder. git may still be writing as it ends (a file the removal then
+ * finds in a folder it had emptied): the removal tries again. On Windows, a program that has not
+ * quite ended, or that a test left running on purpose, keeps its folder: it stays.
+ */
+export async function removeTemp(path: string): Promise<void> {
+  await rm(path, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }).catch(
+    (error: NodeJS.ErrnoException) => {
+      if (!(process.platform === 'win32' && (error.code === 'EBUSY' || error.code === 'EPERM'))) throw error;
+    },
+  );
 }

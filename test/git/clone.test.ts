@@ -1,5 +1,5 @@
 import { existsSync } from 'node:fs';
-import { mkdir, mkdtemp, readFile, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -14,7 +14,7 @@ import {
   remoteBranchesArgs,
   type CloneOptions,
 } from '../../src/core/repo/clone';
-import { TestRepo } from '../fixtures/repoBuilder';
+import { removeTemp, TestRepo } from '../fixtures/repoBuilder';
 
 /**
  * Modern git refuses to clone submodules over the file transport unless allowed: the fixtures
@@ -57,7 +57,7 @@ describe('clone (real git)', () => {
   });
 
   afterEach(async () => {
-    await rm(work, { recursive: true, force: true });
+    await removeTemp(work);
     await app.dispose();
     await lib.dispose();
   });
