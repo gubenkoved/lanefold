@@ -20,6 +20,12 @@ describe('file paths compared as VS Code compares them', () => {
     expect(pathRules('linux').relativeInside('/home/ann/repo', '/home/ann/repo/a/b.md')).toBe('a/b.md');
   });
 
+  it('a path git writes is shown in the platform’s own form', () => {
+    expect(pathRules('win32').native('C:/Work/Repo-wt/feature')).toBe('C:\\Work\\Repo-wt\\feature');
+    expect(pathRules('win32').native('//server/share/repo')).toBe('\\\\server\\share\\repo');
+    expect(pathRules('linux').native('/home/ann/repo')).toBe('/home/ann/repo');
+  });
+
   it('a folder is only a prefix at a separator, and the root contains everything', () => {
     const linux = pathRules('linux');
     expect(linux.relativeInside('/repo', '/repository/a')).toBeUndefined();

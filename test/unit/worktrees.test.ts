@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { parseWorktrees } from '../../src/core/repo/worktrees';
+import { paths } from '../../src/core/util/paths';
 
 describe('parseWorktrees', () => {
   const records = [
@@ -21,8 +22,19 @@ describe('parseWorktrees', () => {
       .replace(/\n/g, '\0');
     for (const stdout of [z, lines]) {
       expect(parseWorktrees(stdout, '/work/app-fix')).toEqual([
-        expect.objectContaining({ path: '/work/app', branch: 'main', main: true, current: false }),
-        expect.objectContaining({ path: '/work/app-fix', locked: 'moving', main: false, current: true }),
+        // In the platform's own form (\work\app on Windows).
+        expect.objectContaining({
+          path: paths.native('/work/app'),
+          branch: 'main',
+          main: true,
+          current: false,
+        }),
+        expect.objectContaining({
+          path: paths.native('/work/app-fix'),
+          locked: 'moving',
+          main: false,
+          current: true,
+        }),
       ]);
     }
   });

@@ -12,7 +12,7 @@ export function parseWorktrees(stdout: string, ...currentRoots: string[]): Workt
   let record: Record<string, string> = {};
   const flush = () => {
     if (record.worktree !== undefined) {
-      const path = record.worktree;
+      const path = paths.native(record.worktree);
       worktrees.push({
         path,
         head: record.HEAD,

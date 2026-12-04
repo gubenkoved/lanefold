@@ -12,6 +12,8 @@ export interface PathRules {
    * when it is not inside. The result keeps the case of `file`.
    */
   relativeInside(folder: string, file: string): string | undefined;
+  /** A path as git writes it (`C:/Work/Repo` on Windows) in the platform's own form, to show. */
+  native(value: string): string;
 }
 
 export function pathRules(platform: NodeJS.Platform): PathRules {
@@ -33,6 +35,7 @@ export function pathRules(platform: NodeJS.Platform): PathRules {
   return {
     same: (a, b) => relativeInside(a, b) === '',
     relativeInside,
+    native: (value) => (platform === 'win32' ? value.replace(/\//g, '\\') : value),
   };
 }
 
