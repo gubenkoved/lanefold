@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.4
+
+- The ahead and behind counts on branches, the mark on tags not pushed yet, and the arrows of a
+  renamed file or a moved submodule are drawn as icons instead of text arrows, in the branches
+  pane, the graph, the status bar and the branch picker.
+
 ## 1.0.3
 
 - In the history editor, a commit's card in the result resizes at once when its message grows or
