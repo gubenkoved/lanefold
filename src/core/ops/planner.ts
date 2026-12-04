@@ -18,6 +18,7 @@ import type {
 } from '../../shared/operations';
 import type { RewriteEntry } from '../../shared/rewrite';
 import type { Range, RebaseScript } from '../rebase/rewrite';
+import type { RemoteTags } from '../repo/remoteTags';
 import type { BranchSettings } from '../repo/branchSettings';
 import type { SplitStep } from '../rebase/split';
 import type { Repository } from '../repo/repository';
@@ -93,6 +94,8 @@ export interface PlanContext {
   readonly rebaseScript?: RebaseScript;
   /** The changed files, read on demand (only some plans need them). */
   readonly worktreeChanges: () => Promise<WorktreeChanges>;
+  /** What the remotes have of tags, as Lanefold last read it (none known when absent). */
+  readonly remoteTags?: RemoteTags;
   /** What git left when the operation in progress stopped (if Lanefold ran it). */
   readonly stop?: StopRecord;
   /** The operation Lanefold started that git stopped in (a history edit, a pull…). */

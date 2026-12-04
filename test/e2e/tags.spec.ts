@@ -237,3 +237,68 @@ test('Fetch tags, from a remote’s menu and from the Tags section’s', async (
   expect(git(repo, 'rev-parse', 'refs/tags/later')).toBe(apart);
   expect(git(repo, 'rev-parse', 'refs/tags/apart')).toBe(git(repo, 'rev-parse', 'main'));
 });
+
+test('a tag not pushed, or one its remote has another of, is marked; its menu offers what applies', async ({
+  page,
+}) => {
+  const { repo, origin } = withOwnRemote();
+  git(repo, 'tag', 'nightly', 'v0.1.0^{commit}');
+  await open(page, repo);
+  const tree = branchesPane(page).getByRole('tree');
+  const tags = tree.getByRole('treeitem', { name: /^Tags/ });
+  const fetchOrigin = async () => {
+    const section = tree.getByRole('treeitem', { name: /^origin\s*\d/ });
+    await section.hover();
+    await section.getByRole('button', { name: 'Fetch origin' }).click();
+  };
+
+  // Until origin's tags are read (with a fetch), nothing is said of them.
+  await tags.click();
+  const nightly = tree.getByRole('treeitem', { name: 'nightly' });
+  const released = tree.getByRole('treeitem', { name: 'v1.0.0' });
+  await expect(nightly).toBeVisible();
+  await expect(tags).not.toContainText('↑');
+  await fetchOrigin();
+  await expect(tags).toContainText('↑1');
+  await expect(nightly).toContainText('↑');
+  await expect(released).not.toContainText('↑');
+  await nightly.hover();
+  await expect(page.getByRole('tooltip')).toContainText('Only here: not on origin yet');
+  await released.hover();
+  await expect(page.getByRole('tooltip')).toContainText('On origin');
+
+  // A tag origin has: nothing to push. One it lacks: nothing to delete there.
+  await released.click({ button: 'right' });
+  let menu = page.getByRole('menu', { name: 'Tag v1.0.0' });
+  await expect(menu.getByRole('menuitem', { name: 'Push to origin' })).toBeDisabled();
+  await expect(menu.getByRole('menuitem', { name: 'Delete from origin…' })).toBeEnabled();
+  await page.keyboard.press('Escape');
+  await nightly.click({ button: 'right' });
+  menu = page.getByRole('menu', { name: 'Tag nightly' });
+  const deleteThere = menu.getByRole('menuitem', { name: 'Delete from origin…' });
+  await expect(deleteThere).toBeDisabled();
+  await deleteThere.hover();
+  await expect(page.getByText('origin does not have nightly')).toBeVisible();
+  await menu.getByRole('menuitem', { name: 'Push to origin' }).click();
+  await expect(page.getByRole('status')).toContainText('nightly is on origin now');
+  await expect(nightly).not.toContainText('↑');
+  await expect(tags).not.toContainText('↑');
+
+  // Moved on origin meanwhile: the next fetch tells, and the tag here replaces origin's.
+  git(origin, 'tag', '-f', 'nightly', 'main');
+  await fetchOrigin();
+  await expect(nightly.getByTitle('origin has another nightly')).toBeVisible();
+  await nightly.click({ button: 'right' });
+  await page
+    .getByRole('menu', { name: 'Tag nightly' })
+    .getByRole('menuitem', { name: 'Replace on origin…' })
+    .click();
+  const sheet = page.getByRole('dialog', { name: 'Replace tag nightly on origin' });
+  await expect(sheet).toContainText(
+    'Everyone who fetched nightly from origin keeps the old one: git does not replace a tag someone already has.',
+  );
+  await sheet.getByRole('button', { name: 'Replace', exact: true }).click();
+  await expect(page.getByRole('status')).toContainText('nightly on origin is the one here now');
+  expect(git(origin, 'rev-parse', 'refs/tags/nightly')).toBe(git(repo, 'rev-parse', 'refs/tags/nightly'));
+  await expect(nightly.getByTitle('origin has another nightly')).toHaveCount(0);
+});

@@ -1049,19 +1049,40 @@ export function showRefMenu(
           }),
       },
       { kind: 'separator' },
-      ...remotes.map((remote): MenuEntry => ({
-        id: `push-${remote}`,
-        label: `Push to ${remote}`,
-        icon: 'cloud-upload',
-        hint: `git push ${remote} refs/tags/${ref.short}`,
-        onSelect: () => void runOperation({ kind: 'pushTag', name: ref.short, remote }),
-      })),
+      // What each remote has of the tag (as its tags were last read; unknown: both are offered).
+      ...remotes.map((remote): MenuEntry =>
+        ref.remotes?.[remote] === 'other'
+          ? {
+              id: `replace-${remote}`,
+              label: `Replace on ${remote}…`,
+              icon: 'cloud-upload',
+              hint: `git push ${remote} --force-with-lease refs/tags/${ref.short}`,
+              danger: true,
+              // Always reviewed: those who fetched the old one keep it.
+              onSelect: () =>
+                void runOperation(
+                  { kind: 'pushTag', name: ref.short, remote, replace: true },
+                  { review: true },
+                ),
+            }
+          : {
+              id: `push-${remote}`,
+              label: `Push to ${remote}`,
+              icon: 'cloud-upload',
+              hint: `git push ${remote} refs/tags/${ref.short}`,
+              disabled: ref.remotes?.[remote] === 'same',
+              reason: `${remote} has ${ref.short} already`,
+              onSelect: () => void runOperation({ kind: 'pushTag', name: ref.short, remote }),
+            },
+      ),
       ...remotes.map((remote): MenuEntry => ({
         id: `delete-remote-${remote}`,
         label: `Delete from ${remote}…`,
         icon: 'cloud',
         hint: `git push ${remote} --delete refs/tags/${ref.short}`,
         danger: true,
+        disabled: ref.remotes?.[remote] === 'none',
+        reason: `${remote} does not have ${ref.short}`,
         onSelect: () => void runOperation({ kind: 'deleteRemoteTag', name: ref.short, remote }),
       })),
       {

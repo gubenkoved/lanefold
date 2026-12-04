@@ -1,9 +1,10 @@
 import { computePosition, flip, offset, shift, type Placement } from '@floating-ui/dom';
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
-import type { RefInfo, TagDetails } from '../../../shared/models';
+import type { RefInfo, TagDetails, TagRemoteInfo } from '../../../shared/models';
+import { names } from '../../../shared/tagMarks';
 import type { HostRpc } from '../../bridge/host';
 import { Icon } from '../../components/Icon';
-import { absoluteTime, relativeLong } from '../../graph/format';
+import { absoluteTime, relativeLong, shortSha } from '../../graph/format';
 import { useHost } from '../../hostContext';
 import { useQuery, type QueryState } from '../../state/queries';
 import { Avatar } from './parts';
@@ -44,13 +45,71 @@ function fetchTagDetails(rpc: HostRpc, repoId: string, tag: RefInfo): Promise<Ta
 }
 
 /**
- * What an annotated tag says about itself (its tagger, date and message), asked for when the tag
- * is looked at. A lightweight tag has nothing to read: git is not asked.
+ * What an annotated tag says about itself (its tagger, date and message), and what the remotes
+ * have of a tag, asked for when the tag is looked at. A lightweight tag the remotes' tags say
+ * nothing of (none's are known) has nothing to read: the host is not asked.
  */
 export function useTagDetails(repoId: string, tag: RefInfo | undefined): QueryState<TagDetails> {
   const { rpc } = useHost();
-  return useQuery<TagDetails>(tag?.annotated ? `${repoId}\0${refId(tag)}` : undefined, () =>
-    fetchTagDetails(rpc, repoId, tag!),
+  return useQuery<TagDetails>(
+    tag && (tag.annotated || tag.remotes) ? `${repoId}\0${refId(tag)}` : undefined,
+    () => fetchTagDetails(rpc, repoId, tag!),
+  );
+}
+
+/**
+ * Where a tag is, of the remotes whose tags are known, and as of when: in one line when no remote
+ * has it (made here, not pushed); else a line for each remote.
+ */
+function TagRemotes({ name, remotes }: { name: string; remotes: readonly TagRemoteInfo[] }) {
+  const asOf = (at: number) => (
+    <span className={styles.muted} title={absoluteTime(at / 1000)}>
+      as of {relativeLong(at / 1000)}
+    </span>
+  );
+  if (remotes.every((remote) => remote.has === 'none')) {
+    const shown = remotes.map((remote) => remote.remote);
+    return (
+      <div className={styles.remotes}>
+        <div className={styles.remote}>
+          <Icon name="arrow-up" className={styles.onlyHere} />
+          <span>
+            {shown.length === 1
+              ? `Only here: not on ${shown[0]} yet`
+              : `Only here: on none of ${names(shown)}`}
+          </span>
+          {asOf(Math.min(...remotes.map((remote) => remote.at)))}
+        </div>
+      </div>
+    );
+  }
+  return (
+    <div className={styles.remotes}>
+      {remotes.map((remote) => (
+        <div key={remote.remote} className={styles.remote}>
+          {remote.has === 'same' ? (
+            <>
+              <Icon name="cloud" />
+              <span>On {remote.remote}</span>
+            </>
+          ) : remote.has === 'other' ? (
+            <>
+              <Icon name="warning" className={styles.differs} />
+              <span>
+                {remote.remote} has another {name}
+                {remote.commit ? `, on ${shortSha(remote.commit)}` : ''}
+              </span>
+            </>
+          ) : (
+            <>
+              <Icon name="circle-slash" />
+              <span>Not on {remote.remote}</span>
+            </>
+          )}
+          {asOf(remote.at)}
+        </div>
+      ))}
+    </div>
   );
 }
 
@@ -82,6 +141,7 @@ export function TagSummary({
   const query = useTagDetails(repoId, tag);
   const [all, setAll] = useState(false);
   const data = query.data?.annotated && query.data.name === tagName(tag) ? query.data : undefined;
+  const remotes = query.data?.name === tagName(tag) ? query.data.remotes : undefined;
   const message = data?.message ? clip(data.message, all ? Infinity : lines) : undefined;
   // The tag's own date, known before its details are (an annotated tag's ref carries it).
   const time = data?.time ?? (tag.annotated ? tag.date : undefined);
@@ -141,6 +201,7 @@ export function TagSummary({
           ) : null}
         </>
       )}
+      {remotes && remotes.length > 0 ? <TagRemotes name={tagName(tag)} remotes={remotes} /> : null}
     </div>
   );
 }

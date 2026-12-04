@@ -38,12 +38,13 @@ import { formatPatches, patchFileName } from '../repo/patches';
 import { readLostCommits } from '../repo/lostCommits';
 import { readReflog, readReflogRefs } from '../repo/reflog';
 import type { RepositoryRegistry } from '../repo/registry';
+import { RemoteTags } from '../repo/remoteTags';
 import { RepoData } from '../repo/repoData';
 import type { Repository } from '../repo/repository';
 import { compareRewrite, rewritePairDetails } from '../repo/rewriteCompare';
 import { verifySignature } from '../repo/signature';
 import { linkedRepositoryFolder, readSubmoduleConflicts, readSubmodules } from '../repo/submodules';
-import { readTagDetails } from '../repo/tags';
+import { readTag } from '../repo/tags';
 import { findInTree, listTree, TREE_MATCH_LIMIT } from '../repo/tree';
 import { readWorktrees } from '../repo/worktrees';
 import { checkLineCounting, checkStatsQuery, checkStatsScope, StatsService } from '../stats/repoStats';
@@ -124,6 +125,8 @@ export class Backend implements Disposable {
   private gitError: string | undefined;
   private readonly logEngine: LogEngine;
   private readonly repoData = new Map<string, RepoData>();
+  /** What the remotes have of tags, per repository (its worktrees share it: by common git dir). */
+  private readonly remoteTags = new Map<string, RemoteTags>();
   private readonly repoOps = new Map<string, RepoOperations>();
   /** Repositories running an operation: changes seen meanwhile, broadcast once it is over. */
   private readonly held = new Map<string, Set<RepoChangeKind>>();
@@ -151,6 +154,11 @@ export class Backend implements Disposable {
   private readonly backgroundFetch = new BackgroundFetch({
     repositories: () => this.options.registry.all,
     quiet: (repo) => this.quiet(repo),
+    // It fetched: what the remotes have of tags is read too, as after a fetch asked for.
+    fetched: (repo) =>
+      void this.remoteTagsOf(repo)
+        .refresh(repo)
+        .catch(() => undefined),
   });
 
   constructor(private readonly options: BackendOptions) {
@@ -168,6 +176,12 @@ export class Backend implements Disposable {
             this.repoOps.delete(id);
           }
         }
+        for (const [commonDir, tags] of this.remoteTags) {
+          if (!registry.all.some((repo) => repo.commonDir === commonDir)) {
+            tags.dispose();
+            this.remoteTags.delete(commonDir);
+          }
+        }
         this.stats.retain((id) => registry.get(id) !== undefined);
         this.broadcast('repos.changed', this.reposPayload());
       }),
@@ -175,7 +189,8 @@ export class Backend implements Disposable {
     this.store.add(
       registry.onDidChangeRepo(({ repo, kinds }) => {
         this.repoData.get(repo.id)?.changed();
-        this.stats.changed(repo.id);
+        // What the remotes have of tags is no history.
+        if ([...kinds].some((kind) => kind !== 'remoteTags')) this.stats.changed(repo.id);
         // While an operation runs, git's intermediate states are not worth reloading for.
         const held = this.held.get(repo.id);
         if (held) for (const kind of kinds) held.add(kind);
@@ -368,10 +383,33 @@ export class Backend implements Disposable {
   private data(repoId: string): RepoData {
     let data = this.repoData.get(repoId);
     if (!data) {
-      data = new RepoData(this.repo(repoId));
+      const repo = this.repo(repoId);
+      data = new RepoData(repo, this.remoteTagsOf(repo));
       this.repoData.set(repoId, data);
     }
     return data;
+  }
+
+  /**
+   * What the remotes of a repository have of tags, kept in the workspace's storage; when it
+   * changes, the views of the repository (and of its other worktrees) show it.
+   */
+  private remoteTagsOf(repo: Repository): RemoteTags {
+    let tags = this.remoteTags.get(repo.commonDir);
+    if (!tags) {
+      const { platform, registry } = this.options;
+      const key = `remoteTags:${repo.commonDir}`;
+      tags = new RemoteTags({
+        load: () => platform.storageGet(key),
+        save: (value) => void platform.storageSet(key, value),
+      });
+      tags.onDidChange(() => {
+        for (const other of registry.all)
+          if (other.commonDir === repo.commonDir) registry.notifyChange(other.id, ['remoteTags']);
+      });
+      this.remoteTags.set(repo.commonDir, tags);
+    }
+    return tags;
   }
 
   private ops(repoId: string): RepoOperations {
@@ -632,10 +670,11 @@ export class Backend implements Disposable {
         this.data(repoId).refsContaining(checkObjectId(sha), signal),
       'commit.authors': ({ repoId }, { signal }) => readRecentAuthors(this.repo(repoId), signal),
       'tag.details': async ({ repoId, name }, { signal }) => {
-        const details = await readTagDetails(this.repo(repoId), checkRefName(name), signal);
-        if (!details)
-          throw Object.assign(new Error(`There is no tag named ${name}.`), { code: 'badRevision' });
-        return details;
+        const repo = this.repo(repoId);
+        const tag = await readTag(repo, checkRefName(name), signal);
+        if (!tag) throw Object.assign(new Error(`There is no tag named ${name}.`), { code: 'badRevision' });
+        const remotes = this.remoteTagsOf(repo).describe(name, tag.object);
+        return remotes.length > 0 ? { ...tag.details, remotes } : tag.details;
       },
       'signature.verify': ({ repoId, kind, object }, { signal }) =>
         verifySignature(
@@ -875,6 +914,8 @@ export class Backend implements Disposable {
     this.logEngine.dispose();
     for (const data of this.repoData.values()) data.dispose();
     this.repoData.clear();
+    for (const tags of this.remoteTags.values()) tags.dispose();
+    this.remoteTags.clear();
     for (const running of this.typed.values()) for (const controller of running) controller.abort();
     this.typed.clear();
     for (const ops of this.repoOps.values()) ops.dispose();

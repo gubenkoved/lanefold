@@ -5,24 +5,9 @@
  */
 
 import { stat } from 'node:fs/promises';
-import { remoteNames } from '../git/queries';
+import { NO_PROMPT_CONFIG, NO_PROMPT_ENV, remoteNames } from '../git/queries';
 import type { Repository } from '../repo/repository';
 import type { Disposable } from '../util/emitter';
-
-/**
- * Environment under which neither git, nor ssh, nor a credential helper asks for anything: a
- * fetch that needs a password, a passphrase or a host key confirmed fails instead.
- */
-export const NO_PROMPT_ENV: Readonly<Record<string, string>> = {
-  GIT_TERMINAL_PROMPT: '0',
-  // Set, but to nothing: git then runs no askpass program (Lanefold's included).
-  GIT_ASKPASS: '',
-  SSH_ASKPASS: '',
-  // OpenSSH 8.4 and later: never an askpass program, not its default one either.
-  SSH_ASKPASS_REQUIRE: 'never',
-  // Git Credential Manager: no window of its own.
-  GCM_INTERACTIVE: 'never',
-};
 
 /**
  * Fetches every remote of a repository without asking anyone for anything (see
@@ -44,7 +29,7 @@ export async function fetchQuietly(repo: Repository, signal?: AbortSignal): Prom
     // A name set by hand that git would read as an option: not fetched.
     if (remote.startsWith('-')) continue;
     try {
-      await repo.git(['-c', 'core.askPass=', 'fetch', '--no-tags', remote], {
+      await repo.git([...NO_PROMPT_CONFIG, 'fetch', '--no-tags', remote], {
         env: NO_PROMPT_ENV,
         signal,
         background: true,
@@ -70,6 +55,8 @@ export interface BackgroundFetchOptions {
    * in progress, none being reviewed.
    */
   readonly quiet: (repo: Repository) => boolean | Promise<boolean>;
+  /** A repository was fetched (all its remotes, or some: the others failed), and not stopped. */
+  readonly fetched?: (repo: Repository) => void;
   /** The time, in milliseconds (tests move it). */
   readonly now?: () => number;
 }
@@ -152,6 +139,7 @@ export class BackgroundFetch implements Disposable {
       this.running = undefined;
       // Stopped for an operation: due again once that is over, whatever git left of its try.
       if (controller.signal.aborted && !this.disposed) this.stopped.add(key);
+      else if (!this.disposed) this.options.fetched?.(repo);
     }
   }
 

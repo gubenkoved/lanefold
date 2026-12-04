@@ -30,6 +30,11 @@ export class LogLoader {
   private disposed = false;
   /** Set once a fast partial load turned out to miss refs: always load everything from then on. */
   private needsComplete = false;
+  /**
+   * The refs changed in place (settings, what the remotes have of tags) while a reload was on its
+   * way: the one it shows may have read them before, so they are read again once it shows.
+   */
+  private refsAgain = false;
   private stopCompletenessCheck: (() => void) | undefined;
   private stopNamesCheck: (() => void) | undefined;
   active = true;
@@ -98,6 +103,10 @@ export class LogLoader {
     this.onSwap({ model: next, animate });
     // The graph captures what it needs from the old model synchronously when it switches.
     if (previous) setTimeout(() => previous.dispose(), 0);
+    if (this.refsAgain) {
+      this.refsAgain = false;
+      void this.refreshRefs(next);
+    }
     this.watchCompleteness(next);
     this.watchNames(next);
   }
@@ -153,7 +162,9 @@ export class LogLoader {
     }
     const kinds = new Set(this.changedKinds);
     this.changedKinds.clear();
+    // Settings, or what the remotes have of tags: the refs say so, the history stays.
     const settings = kinds.delete('config');
+    const remoteTags = kinds.delete('remoteTags');
     const onlyWorkingTree = [...kinds].every((kind) => kind === 'index' || kind === 'worktree');
     // A reload reads the refs anew too.
     if (!onlyWorkingTree || !this.displayed) {
@@ -161,7 +172,7 @@ export class LogLoader {
       return;
     }
     if (kinds.size > 0) void this.refreshWorkingTree(this.displayed);
-    if (settings) void this.refreshRefs(this.displayed);
+    if (settings || remoteTags) void this.refreshRefs(this.displayed);
   }
 
   /**
@@ -171,7 +182,13 @@ export class LogLoader {
   private async refreshRefs(model: LogModel): Promise<void> {
     try {
       const refs = await this.rpc.call('repo.refs', { repoId: this.repoId });
-      if (this.disposed || model !== this.displayed) return;
+      if (this.disposed) return;
+      // A reload is on its way, or showed meanwhile: its refs are read again once it shows.
+      if (model !== this.displayed || this.pending) {
+        if (this.pending) this.refsAgain = true;
+        else if (this.displayed) void this.refreshRefs(this.displayed);
+        return;
+      }
       const was = new Map(model.refs.refs.map((ref) => [ref.name, ref.target]));
       const same =
         refs.head.sha === model.refs.head.sha &&

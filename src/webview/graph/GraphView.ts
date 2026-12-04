@@ -1,4 +1,5 @@
 import type { AnimationLevel, CommitStats, Density, RefInfo } from '../../shared/models';
+import { tagMark } from '../../shared/tagMarks';
 import {
   COLUMN_HEADINGS,
   COLUMN_IDS,
@@ -1235,6 +1236,15 @@ export class GraphView {
       } else if (ref.kind === 'tag') {
         const pill = this.pill(ref.short, 'tag', `${styles.pill} ${styles.pillTag}`, color, onColor);
         pill.title = `${ref.annotated ? 'Annotated tag' : 'Tag'} ${ref.short}`;
+        // Not pushed yet, or a remote has another of its name: as a branch's pill shows ↑.
+        const mark = tagMark(ref);
+        if (mark) {
+          const badge = el('span', styles.pillUpstream!);
+          if (mark.kind === 'onlyHere') badge.textContent = '↑';
+          else badge.append(icon('warning'));
+          pill.append(badge);
+          pill.title += ` · ${mark.title}`;
+        }
         this.pillRefs.set(pill, ref);
         this.wirePill(pill, ref);
         pills.push(pill);

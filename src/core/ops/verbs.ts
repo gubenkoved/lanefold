@@ -100,7 +100,7 @@ export function actionLabel(operation: Operation): string {
     case 'deinitSubmodules':
       return 'Deinitialize';
     case 'pushTag':
-      return 'Push';
+      return operation.replace ? 'Replace' : 'Push';
     case 'deleteRemoteTag':
       return 'Delete from remote';
     case 'runGit':

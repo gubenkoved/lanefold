@@ -39,6 +39,7 @@ import {
   type RefObject,
 } from '../parsers/refs';
 import { parseStatus, summarizeStatus, type StatusResult } from '../parsers/status';
+import { RemoteTags } from './remoteTags';
 import { readRemotes } from './remotes';
 import type { Repository } from './repository';
 import { readStashList } from './stash';
@@ -86,9 +87,17 @@ export class RepoData {
 
   /** The names files had before they were renamed, for the histories that follow them. */
   readonly earlierNames: EarlierNames;
+  /** What the remotes have of tags, as last read (shared by worktrees: given, then not disposed). */
+  readonly remoteTags: RemoteTags;
+  private readonly ownsRemoteTags: boolean;
 
-  constructor(readonly repo: Repository) {
+  constructor(
+    readonly repo: Repository,
+    remoteTags?: RemoteTags,
+  ) {
     this.earlierNames = new EarlierNames(repo);
+    this.remoteTags = remoteTags ?? new RemoteTags();
+    this.ownsRemoteTags = !remoteTags;
   }
 
   private catFile(): CatFileReader {
@@ -124,7 +133,7 @@ export class RepoData {
 
   private async readRefs(): Promise<RefsSnapshot> {
     const [records, head] = await Promise.all([this.readRefRecords(), this.repo.head()]);
-    const refs = parseRefRecords(records);
+    const refs = this.withRemoteTags(parseRefRecords(records), records);
     // The remote's default branch, from refs/remotes/<remote>/HEAD (prefer "origin").
     let remoteHead: string | undefined;
     for (const [name, , , , , , , symref] of records) {
@@ -134,6 +143,18 @@ export class RepoData {
       }
     }
     return { refs, head, trunk: pickTrunk(refs, remoteHead) };
+  }
+
+  /** Tags with what each remote whose tags are known has of their names (records: their objects). */
+  private withRemoteTags(refs: RefInfo[], records: readonly (readonly string[])[]): RefInfo[] {
+    if (this.remoteTags.remotes.length === 0) return refs;
+    const objects = new Map<string, string>();
+    for (const [name, , object] of records) {
+      if (name?.startsWith('refs/tags/') && object) objects.set(name, object);
+    }
+    return refs.map((ref) =>
+      ref.kind === 'tag' ? { ...ref, remotes: this.remoteTags.has(ref.short, objects.get(ref.name)) } : ref,
+    );
   }
 
   /**
@@ -493,5 +514,6 @@ export class RepoData {
     this.reader = undefined;
     this.metaCache.clear();
     this.statsCache.clear();
+    if (this.ownsRemoteTags) this.remoteTags.dispose();
   }
 }

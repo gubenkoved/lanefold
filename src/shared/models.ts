@@ -21,8 +21,12 @@ export interface HeadInfo {
   readonly unborn: boolean;
 }
 
-/** Categories of repository change, derived from which files in the git dir changed. */
-export type RepoChangeKind = 'head' | 'refs' | 'index' | 'worktree' | 'opState' | 'config' | 'stash';
+/**
+ * Categories of repository change, derived from which files in the git dir changed; and
+ * `remoteTags`: what Lanefold knows of the remotes' tags (read from them, not from a file).
+ */
+export type RepoChangeKind =
+  'head' | 'refs' | 'index' | 'worktree' | 'opState' | 'config' | 'stash' | 'remoteTags';
 
 export type ConfirmLevel = 'always' | 'destructive' | 'never';
 export type AnimationLevel = 'full' | 'reduced' | 'off';
@@ -125,6 +129,25 @@ export interface RefInfo {
   readonly annotated?: boolean;
   /** When the ref's commit (or annotated tag) was created, in seconds since the epoch. */
   readonly date?: number;
+  /**
+   * A tag: what each remote whose tags Lanefold knows has of its name (absent while it knows
+   * none's). Git keeps no copy of a remote's tags, as it does of its branches: Lanefold reads
+   * them when it talks to the remote (a fetch, a pull, a push).
+   */
+  readonly remotes?: Readonly<Record<string, TagOnRemote>>;
+}
+
+/** What a remote has of a tag's name: this very tag, another tag of that name, or none. */
+export type TagOnRemote = 'same' | 'other' | 'none';
+
+/** What a remote has of a tag's name (see {@link RefInfo.remotes}), and as of when. */
+export interface TagRemoteInfo {
+  readonly remote: string;
+  readonly has: TagOnRemote;
+  /** The commit the remote's tag of that name points to, when it is another tag. */
+  readonly commit?: string;
+  /** When the remote's tags were read, in milliseconds since the epoch. */
+  readonly at: number;
 }
 
 /**
@@ -146,6 +169,8 @@ export interface TagDetails {
   readonly message?: string;
   /** It carries a signature (GPG, SSH or X.509). */
   readonly signed?: boolean;
+  /** What each remote whose tags are known has of its name (see {@link RefInfo.remotes}). */
+  readonly remotes?: readonly TagRemoteInfo[];
 }
 
 export interface RefsSnapshot {

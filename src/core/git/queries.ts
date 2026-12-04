@@ -40,3 +40,23 @@ export async function remoteNames(repo: Repository): Promise<string[]> {
   const { stdout } = await repo.git(['remote'], { readOnly: true, background: true, label: 'Remotes' });
   return stdout.split('\n').filter(Boolean);
 }
+
+/**
+ * Environment under which neither git, nor ssh, nor a credential helper asks for anything: a
+ * command that needs a password, a passphrase or a host key confirmed fails instead. Pair it with
+ * `-c core.askPass=` (see {@link NO_PROMPT_CONFIG}), for where an environment variable cannot be
+ * empty.
+ */
+export const NO_PROMPT_ENV: Readonly<Record<string, string>> = {
+  GIT_TERMINAL_PROMPT: '0',
+  // Set, but to nothing: git then runs no askpass program (Lanefold's included).
+  GIT_ASKPASS: '',
+  SSH_ASKPASS: '',
+  // OpenSSH 8.4 and later: never an askpass program, not its default one either.
+  SSH_ASKPASS_REQUIRE: 'never',
+  // Git Credential Manager: no window of its own.
+  GCM_INTERACTIVE: 'never',
+};
+
+/** Git's own setting for an askpass program, set to nothing (with {@link NO_PROMPT_ENV}). */
+export const NO_PROMPT_CONFIG: readonly string[] = ['-c', 'core.askPass='];

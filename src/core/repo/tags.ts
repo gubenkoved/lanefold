@@ -8,6 +8,8 @@ import type { Repository } from './repository';
 /** A tag as read from the repository: its details, and an annotated tag's message as stored. */
 export interface ReadTag {
   readonly details: TagDetails;
+  /** The object the tag's ref names: an annotated tag's own, or the commit of a lightweight one. */
+  readonly object: string;
   /** The message byte for byte, without the signature (undefined for a lightweight tag). */
   readonly message?: Uint8Array;
 }
@@ -46,7 +48,7 @@ export async function readTag(
   if (newline < 0) return undefined;
   const [object, type, size] = stdout.subarray(0, newline).toString('utf8').split(' ');
   if (!object || !type || size === undefined || type === 'missing') return undefined;
-  if (type !== 'tag') return { details: { name, annotated: false } };
+  if (type !== 'tag') return { details: { name, annotated: false }, object };
   const tag = parseTag(stdout.subarray(newline + 1, Math.max(newline + 1, stdout.length - 1)));
   return {
     details: {
@@ -60,5 +62,6 @@ export async function readTag(
       signed: tag.signed || undefined,
     },
     message: tag.messageBytes,
+    object,
   };
 }

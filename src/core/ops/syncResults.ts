@@ -239,15 +239,27 @@ async function pullMessage(
   return `Rebased ${plural(replayed, 'local commit')} of ${branch} onto ${brought > 0 ? `${plural(brought, 'new commit')} from ` : ''}${upstream}.`;
 }
 
-/** A tag sent to, or taken off, a remote (named in the plan's push). */
-function tagMessage(plan: OperationPlan): string | undefined {
+/**
+ * A tag sent to, or taken off, a remote (named in the plan's push); `printed`, what git said: a
+ * push with nothing to send is "up-to-date", and a remote that had no such tag to delete warns.
+ */
+function tagMessage(plan: OperationPlan, printed: string): string | undefined {
   const operation = plan.operation;
   const remote = plan.commands[0]?.args[1];
   if (!remote) return undefined;
-  if (operation.kind === 'pushTag')
+  if (operation.kind === 'pushTag') {
+    if (/^Everything up-to-date$/m.test(printed))
+      return operation.name
+        ? `${operation.name} was on ${remote} already: there was nothing to send.`
+        : `Every local tag was on ${remote} already: there was nothing to send.`;
+    if (operation.replace) return `${operation.name} on ${remote} is the one here now.`;
     return operation.name ? `${operation.name} is on ${remote} now.` : `Every local tag is on ${remote} now.`;
-  if (operation.kind === 'deleteRemoteTag')
+  }
+  if (operation.kind === 'deleteRemoteTag') {
+    if (/deleting a non-existent ref/.test(printed))
+      return `${remote} did not have ${operation.name}: there was nothing to delete. Your local tag stays.`;
     return `${operation.name} is gone from ${remote}; your local tag stays.`;
+  }
   return undefined;
 }
 
@@ -343,7 +355,7 @@ export function tagsKept(error: GitError): string | undefined {
 
 /**
  * What a fetch, pull or push that ran did, in words; `before` are the remote branches and tags
- * read before it ran, `stateBefore`/`stateAfter` the local branches.
+ * read before it ran, `stateBefore`/`stateAfter` the local branches, `printed` what git said.
  */
 export async function syncMessage(
   repo: Repository,
@@ -351,6 +363,7 @@ export async function syncMessage(
   before: SyncRefs,
   stateBefore: RefState,
   stateAfter: RefState,
+  printed = '',
 ): Promise<string | undefined> {
   switch (plan.operation.kind) {
     case 'fetch':
@@ -361,7 +374,7 @@ export async function syncMessage(
       return pullMessage(repo, stateBefore, stateAfter, await readSyncRefs(repo), plan.operation.from);
     case 'pushTag':
     case 'deleteRemoteTag':
-      return tagMessage(plan);
+      return tagMessage(plan, printed);
     case 'deleteRemoteBranch':
       return deletedMessage(plan, before);
     default:

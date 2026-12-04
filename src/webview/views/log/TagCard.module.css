@@ -134,3 +134,33 @@
   background: var(--lf-bg-subtle);
   font-size: var(--lf-text-sm);
 }
+
+/* Where the tag is, of the remotes whose tags are known. */
+.remotes {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding-top: 5px;
+  border-top: 1px solid var(--lf-hairline);
+}
+
+.remote {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 6px;
+}
+
+.remote > :global(.codicon) {
+  flex: none;
+  font-size: 13px;
+  color: var(--lf-fg-muted);
+}
+
+.remote > .onlyHere {
+  color: var(--lf-added-text);
+}
+
+.remote > .differs {
+  color: var(--lf-warning);
+}

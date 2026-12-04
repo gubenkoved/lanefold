@@ -301,6 +301,7 @@ export class RepoOperations {
         canRewrite: !!this.options.rebaseScript,
         rebaseScript: this.options.rebaseScript,
         worktreeChanges: () => this.data.worktreeChanges(),
+        remoteTags: this.data.remoteTags,
         stop: opState.kind ? this.stop : undefined,
         started: await this.startedHere(opState),
       },
@@ -629,6 +630,10 @@ export class RepoOperations {
     // A fetch of tags that only could not replace tags that differ here: the rest was fetched.
     const keptTags = failure instanceof GitError ? tagsKept(failure) : undefined;
     if (keptTags) failure = undefined;
+    // What the remotes have of tags: a tag pushed or deleted there is noted at once (the views
+    // show it with the rest); the remotes it talked to are asked anew meanwhile.
+    if (!failure) await this.data.remoteTags.noteDone(this.repo, plan).catch(() => undefined);
+    void this.data.remoteTags.refreshAfter(this.repo, plan).catch(() => undefined);
     // Files git went on past (a checkout does), with their old content still.
     const stale = await staleFiles(this.repo, printed.join('\n'), before.head, { env, label: plan.title });
     // Git stopped at a commit to split: take it apart right away (that is what the plan said).
@@ -905,7 +910,9 @@ export class RepoOperations {
       const fetched = isSyncOperation(plan.operation)
         ? (goneAlready ??
           (syncBefore &&
-            (await syncMessage(this.repo, plan, syncBefore, before, after).catch(() => undefined))))
+            (await syncMessage(this.repo, plan, syncBefore, before, after, printed.join('\n')).catch(
+              () => undefined,
+            ))))
         : undefined;
       const synced = keptTags ? [fetched, keptTags].filter(Boolean).join(' ') : fetched;
       const title = entry?.title ?? plan.title;

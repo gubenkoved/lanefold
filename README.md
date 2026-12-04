@@ -155,6 +155,12 @@ shows the git commands it will use, and every change it makes to the repository 
 - Move a tag to another commit, by dragging it there or from its menu, after a review: an
   annotated tag is made again with its message, and Undo puts the old tag back. Fetch every tag
   of a remote (`git fetch --tags`) from the remote's menu or the Tags section's.
+- See which tags you have not pushed. Git keeps no copy of a remote's tags, so whenever Lanefold
+  fetches, pulls or pushes it also reads the remote's tags (`git ls-remote --tags`, without
+  prompts). A tag no remote has gets ↑ on its pill and row, and the Tags section counts them; one
+  a remote has on another commit gets a warning. A tag's card says where it is and as of when.
+  Its menu offers Push only where the tag is missing, Delete only where it is, and Replace (a
+  reviewed `--force-with-lease`) where the remote's differs.
 - Clean up after merged pull requests: the branches whose upstream is gone are deleted all at
   once, after a review that lists each, and Undo brings them back.
 - Add, edit and remove remotes. Credential prompts appear as VS Code input boxes.

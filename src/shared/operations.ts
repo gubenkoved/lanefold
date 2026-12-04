@@ -353,8 +353,11 @@ export type Operation =
   | { readonly kind: 'syncSubmodules'; readonly paths?: readonly string[] }
   /** Remove submodules' checkouts; they stay recorded here, uninitialized. */
   | { readonly kind: 'deinitSubmodules'; readonly paths: readonly string[] }
-  /** Publish a tag (or, without `name`, every local tag) to a remote. */
-  | { readonly kind: 'pushTag'; readonly name?: string; readonly remote?: string }
+  /**
+   * Publish a tag (or, without `name`, every local tag) to a remote; with `replace`, the tag
+   * `name` takes the place of the remote's own tag of that name (which a push leaves).
+   */
+  | { readonly kind: 'pushTag'; readonly name?: string; readonly remote?: string; readonly replace?: boolean }
   /** Delete a tag from a remote (the local tag stays). */
   | { readonly kind: 'deleteRemoteTag'; readonly name: string; readonly remote?: string }
   /**

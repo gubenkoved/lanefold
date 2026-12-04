@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react';
 import type { RefInfo, StashEntry, ViewConfig, WorktreeInfo } from '../../../shared/models';
+import { tagMark, tagOnlyHere } from '../../../shared/tagMarks';
 import { absoluteTime, relativeLong, relativeTime } from '../../../shared/time';
 import { Icon } from '../../components/Icon';
 import { openMenu, type MenuEntry } from '../../components/Menu';
@@ -314,6 +315,8 @@ function RefRow({
   const color = useCommitColor(model, ref.target);
   const icon =
     ref.kind === 'tag' ? 'tag' : ref.kind === 'remote' ? 'cloud' : current ? 'check' : 'git-branch';
+  // A tag not pushed, or one a remote has another of: the others need no mark.
+  const mark = ref.kind === 'tag' ? tagMark(ref) : undefined;
   return (
     <div
       id={`branch-row-${row.id}`}
@@ -370,6 +373,12 @@ function RefRow({
         <Icon name="multiple-windows" className={styles.elsewhere} title={`Checked out in ${elsewhere}`} />
       ) : null}
       {ref.gone ? <Icon name="warning" className={styles.gone} title={`${ref.upstream} is gone`} /> : null}
+      {mark?.kind === 'differs' ? <Icon name="warning" className={styles.gone} title={mark.title} /> : null}
+      {mark?.kind === 'onlyHere' ? (
+        <span className={styles.ahead} title={mark.title}>
+          ↑
+        </span>
+      ) : null}
       {ref.ahead ? (
         <span className={styles.ahead} title={`${ref.ahead} commit${ref.ahead === 1 ? '' : 's'} to push`}>
           ↑{ref.ahead}
@@ -614,6 +623,11 @@ export function BranchesPane({
         ),
       ),
     [worktrees],
+  );
+  // Tags made here and not pushed, for the Tags section's heading (as a branch's ↑ counts commits).
+  const tagsOnlyHere = useMemo(
+    () => refs.filter((ref) => ref.kind === 'tag' && tagOnlyHere(ref)).length,
+    [refs],
   );
   const remoteNames = useMemo(
     () =>
@@ -1024,6 +1038,14 @@ export function BranchesPane({
               )}
               <span className={styles.name}>{row.label}</span>
               <span className={styles.count}>{row.count}</span>
+              {isSection && row.id === 'tags' && tagsOnlyHere > 0 ? (
+                <span
+                  className={styles.ahead}
+                  title={`${tagsOnlyHere} ${tagsOnlyHere === 1 ? 'tag is' : 'tags are'} only here: on no remote yet`}
+                >
+                  ↑{tagsOnlyHere}
+                </span>
+              ) : null}
               {isSection && row.id === 'local' && head && !head.unborn ? (
                 <button
                   type="button"

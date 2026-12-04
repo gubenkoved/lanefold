@@ -1,7 +1,18 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { RefsSnapshot } from '../../src/shared/models';
 import type { HostRpc } from '../../src/webview/bridge/host';
 import type { LogModel } from '../../src/webview/graph/logModel';
 import { LogLoader } from '../../src/webview/views/log/useLogModel';
+
+/** The refs a model reads: a tag, before and after its remote's tags were read. */
+const TAG_HERE: RefsSnapshot = {
+  refs: [{ name: 'refs/tags/v1', short: 'v1', kind: 'tag', target: 'a'.repeat(40) }],
+  head: { sha: 'a'.repeat(40), detached: true, unborn: false },
+};
+const TAG_ONLY_HERE: RefsSnapshot = {
+  ...TAG_HERE,
+  refs: [{ ...TAG_HERE.refs[0]!, remotes: { origin: 'none' } }],
+};
 
 /** A log model whose loading the test plays out. */
 class FakeModel {
@@ -9,6 +20,7 @@ class FakeModel {
   readonly topology = { rowCount: 0 };
   complete: boolean | undefined;
   disposed = false;
+  refs: RefsSnapshot = TAG_HERE;
   private missing: string[] = [];
   private readonly listeners = new Set<() => void>();
 
@@ -23,6 +35,10 @@ class FakeModel {
     this.phase = missing ? 'ready' : 'streaming';
     this.missing = missing ?? [];
     for (const listener of [...this.listeners]) listener();
+  }
+
+  updateRefs(refs: RefsSnapshot): void {
+    this.refs = refs;
   }
 
   missingRefs(): string[] {
@@ -40,11 +56,11 @@ class FakeModel {
   }
 }
 
-function setUp() {
+function setUp(rpc = {} as HostRpc) {
   const models: FakeModel[] = [];
   const shown: FakeModel[] = [];
   const loader = new LogLoader(
-    {} as HostRpc,
+    rpc,
     'aurora',
     { scope: { type: 'all' } },
     ({ model }) => shown.push(model as unknown as FakeModel),
@@ -85,5 +101,20 @@ describe('a reload of a log view', () => {
     expect(models[2]!.complete).toBe(true);
     models[2]!.stream(1010, []);
     expect(shown).toEqual([models[0], models[1], models[2]]);
+  });
+
+  it('reads the refs again once it shows, when they changed in place while it was on its way', async () => {
+    // What the remotes have of tags was read while the reload after a fetch was still coming.
+    const rpc = { call: vi.fn(() => Promise.resolve(TAG_ONLY_HERE)) } as unknown as HostRpc;
+    const { loader, models, shown } = setUp(rpc);
+    loader.refresh();
+    loader.onRepoChanged(['remoteTags']);
+    await vi.advanceTimersByTimeAsync(200);
+    expect(rpc.call).toHaveBeenCalledTimes(1);
+    models[1]!.stream(20, []);
+    expect(shown).toEqual([models[0], models[1]]);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(rpc.call).toHaveBeenCalledTimes(2);
+    expect(models[1]!.refs).toBe(TAG_ONLY_HERE);
   });
 });

@@ -682,7 +682,20 @@ export async function planDeleteTag(
   const value = ctx.state.refs[`refs/tags/${op.name}`];
   if (!value) b.block(`There is no tag named ${op.name}.`, { final: true });
   b.command(['tag', '-d', op.name], `Delete the tag ${op.name} locally.`, [['-d', 'delete']]);
-  if (ctx.refs.refs.some((ref) => ref.kind === 'remote')) {
+  // What the remotes have of it, as their tags were last read (absent: none's are known).
+  const onRemotes = ctx.refs.refs.find(
+    (ref) => ref.kind === 'tag' && ref.name === `refs/tags/${op.name}`,
+  )?.remotes;
+  const holders = Object.entries(onRemotes ?? {}).flatMap(([remote, has]) =>
+    has === 'none' ? [] : [remote],
+  );
+  if (holders.length > 0) {
+    const one = holders.length === 1;
+    b.notice(
+      'info',
+      `${listOf(holders)} ${one ? 'keeps its' : 'keep their'} ${op.name}: deleting a tag here does not delete it there.`,
+    );
+  } else if (!onRemotes && ctx.refs.refs.some((ref) => ref.kind === 'remote')) {
     b.notice('info', 'If the tag was pushed, it stays on the remote.');
   }
   b.changes.push({ ref: `refs/tags/${op.name}`, from: value });

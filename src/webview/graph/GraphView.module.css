@@ -303,6 +303,11 @@
   color: var(--lf-fg-muted);
 }
 
+/* A remote has another tag of this name. */
+.pillTag .pillUpstream :global(.codicon) {
+  color: var(--lf-warning);
+}
+
 /*
  * The stashes made on a commit: not a ref, so not a ref's shape or a lane's colour. A squared
  * tab in the colour git gives uncommitted changes, with a dotted edge (it points at nothing).

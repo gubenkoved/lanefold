@@ -448,7 +448,7 @@ export async function planPushTag(
   op: Extract<Operation, { kind: 'pushTag' }>,
   b: PlanBuilder,
 ) {
-  const title = op.name ? `Push tag ${op.name}` : 'Push all tags';
+  const title = op.name ? `${op.replace ? 'Replace' : 'Push'} tag ${op.name}` : 'Push all tags';
   if (op.name !== undefined) {
     if (validateRefName(op.name) || !ctx.state.refs[`refs/tags/${op.name}`]) {
       b.block(`There is no tag named ${op.name}.`);
@@ -457,15 +457,91 @@ export async function planPushTag(
   }
   const remote = await tagRemote(ctx, op.remote, b);
   if (!remote) return title;
-  if (op.name !== undefined) {
-    b.command(['push', remote, `refs/tags/${op.name}`], `Publish the tag ${op.name} on ${remote}.`);
-  } else {
+  // What the remote has of tags, as Lanefold last read it (as of a fetch, a pull or a push).
+  const known = ctx.remoteTags?.list(remote)?.tags;
+  if (op.name === undefined) {
     b.command(['push', remote, '--tags'], `Publish every local tag on ${remote}.`, [
       ['--tags', 'all tags under refs/tags'],
     ]);
+    if (known) describeTagsSent(ctx, remote, known, b);
+    else
+      b.notice(
+        'info',
+        'A tag that already exists on the remote is not replaced. Undo cannot take back a push.',
+      );
+    return `Push all tags to ${remote}`;
   }
-  b.notice('info', 'A tag that already exists on the remote is not replaced. Undo cannot take back a push.');
-  return op.name ? `Push tag ${op.name} to ${remote}` : `Push all tags to ${remote}`;
+  const ref = `refs/tags/${op.name}`;
+  const theirs = known?.get(op.name);
+  if (op.replace) {
+    // Replaced only if it is still the one last read there (someone may have changed it since).
+    const lease = theirs ? `--force-with-lease=${ref}:${theirs.object}` : '--force';
+    b.command(['push', remote, lease, ref], `Put the tag ${op.name} here in the place of ${remote}’s.`, [
+      theirs
+        ? [
+            '--force-with-lease',
+            `replace it only if it is still the one ${remote} had when its tags were read`,
+          ]
+        : ['--force', 'replace it, whatever it is there'],
+    ]);
+    b.risk('Replaces it on the remote');
+    b.notice(
+      'danger',
+      `Everyone who fetched ${op.name} from ${remote} keeps the old one: git does not replace a tag someone already has. Undo cannot take back a push.`,
+    );
+    return `Replace tag ${op.name} on ${remote}`;
+  }
+  if (theirs && theirs.object !== ctx.state.refs[ref]) {
+    b.block(
+      `${remote} has another ${op.name}, on ${short(theirs.commit)}: a push does not replace a tag. Replace it there instead.`,
+    );
+    return title;
+  }
+  b.command(['push', remote, ref], `Publish the tag ${op.name} on ${remote}.`);
+  b.notice(
+    'info',
+    theirs
+      ? `${remote} has ${op.name} already: there is nothing to send. Undo cannot take back a push.`
+      : known
+        ? 'Undo cannot take back a push.'
+        : 'A tag that already exists on the remote is not replaced. Undo cannot take back a push.',
+  );
+  return `Push tag ${op.name} to ${remote}`;
+}
+
+/** What pushing every tag to `remote` sends, and leaves, by what it has of tags (`known`). */
+function describeTagsSent(
+  ctx: PlanContext,
+  remote: string,
+  known: ReadonlyMap<string, { readonly object: string }>,
+  b: PlanBuilder,
+): void {
+  const sent: string[] = [];
+  const kept: string[] = [];
+  let there = 0;
+  for (const [ref, object] of Object.entries(ctx.state.refs)) {
+    if (!ref.startsWith('refs/tags/')) continue;
+    const name = ref.slice('refs/tags/'.length);
+    const theirs = known.get(name);
+    if (!theirs) sent.push(name);
+    else if (theirs.object === object) there++;
+    else kept.push(name);
+  }
+  const already =
+    there > 0 ? `; ${plural(there, 'other tag')} ${there === 1 ? 'is' : 'are'} there already` : '';
+  b.notice(
+    'info',
+    sent.length > 0
+      ? `Sends ${listOf(sent)} to ${remote}${already}. Undo cannot take back a push.`
+      : `Every tag here is on ${remote} already: there is nothing to send.`,
+  );
+  if (kept.length > 0) {
+    const one = kept.length === 1;
+    b.notice(
+      'warning',
+      `${remote} has another ${listOf(kept)}: git does not replace ${one ? 'it' : 'them'}, and the push fails for ${one ? 'it' : 'them'}. To replace ${one ? 'it' : 'one'}, use Replace on ${remote} in ${one ? 'its' : 'the tag’s'} menu.`,
+    );
+  }
 }
 
 export async function planDeleteRemoteTag(
@@ -486,6 +562,9 @@ export async function planDeleteRemoteTag(
     [['--delete', 'remove the ref from the remote']],
   );
   b.risk('Deletes it from the remote');
+  const known = ctx.remoteTags?.list(remote)?.tags;
+  if (known && !known.has(op.name))
+    b.notice('info', `${remote} did not have ${op.name} when its tags were last read.`);
   b.notice(
     'danger',
     `Everyone who fetches from ${remote} loses the tag; Undo cannot bring it back there. Your local tag stays.`,

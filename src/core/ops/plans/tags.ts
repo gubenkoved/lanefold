@@ -9,6 +9,7 @@ import type { Repository } from '../../repo/repository';
 import { readTag } from '../../repo/tags';
 import type { PlanBuilder, PlanContext } from '../planner';
 import { commitName, count, plural, resolveCommit, short } from './common';
+import { listOf } from './remotes';
 
 /** Whether git is set to sign every tag it makes (`tag.gpgSign`). */
 async function signsTags(repo: Repository): Promise<boolean> {
@@ -119,7 +120,16 @@ export async function planMoveTag(
       );
     }
   }
-  if (remotes.length > 0)
+  // The remotes that have the tag (as their tags were last read), and those not known.
+  const holders = remotes.filter((remote) => ctx.remoteTags?.list(remote)?.tags.has(op.name));
+  const unknown = remotes.filter((remote) => !ctx.remoteTags?.list(remote));
+  if (holders.length > 0) {
+    const one = holders.length === 1;
+    b.notice(
+      'warning',
+      `${listOf(holders)} ${one ? 'has' : 'have'} ${op.name} and ${one ? 'keeps its' : 'keep their'} own until it is replaced there (Replace on ${holders[0]}, in the tag’s menu). People who fetched it keep the old one too: git does not replace a tag someone already has.`,
+    );
+  } else if (unknown.length > 0)
     b.notice(
       'warning',
       `A remote that already has ${op.name} keeps the old one until the tag is deleted there and pushed again. People who fetched it keep the old one too: git does not replace a tag someone already has.`,
