@@ -71,7 +71,7 @@ test('the pointer can travel onto a commit’s card, and it stays that commit’
   await expect(card).toHaveCount(1);
   await expect(card).toContainText('Improve README');
   // Its text can be selected.
-  expect(await card.evaluate((element) => getComputedStyle(element).userSelect)).toBe('text');
+  await expect(card).toHaveCSS('user-select', 'text');
 
   // Off the card, and off the graph: it goes.
   await page.mouse.move(2, 2, { steps: 4 });
