@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.0.5
+
+- In the graph, a branch's pill shows a card with how the branch stands with its upstream, in
+  place of a tooltip that covered the commit's card. Remote-tracking branches, a detached HEAD,
+  "+N" and stashes have cards too. The pointer can move onto any card in the graph, which stays
+  put to be read or have its text selected, instead of turning into the card of the commit under
+  it.
+
 ## 1.0.4
 
 - The ahead and behind counts on branches, the mark on tags not pushed yet, and the arrows of a
