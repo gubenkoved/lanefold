@@ -90,11 +90,12 @@ test('the pointer can travel onto a branch’s card, past the row under the pill
   await expect(card).toHaveCount(1);
   await expect(card).toContainText('current branch');
 
-  // Off it, onto the rows beside it: it goes, and the rows it covered are within reach again.
+  // Off it, onto the rows beside it: it goes, and the rows it covered are within reach again. (The
+  // row the pointer rests on soon shows its own card, so only the branch's is waited out.)
   const box = (await card.boundingBox())!;
   const middle = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
   await page.mouse.move(box.x - 12, middle.y, { steps: 6 });
-  await expect(card).toHaveCount(0);
+  await expect(card.filter({ hasText: 'current branch' })).toHaveCount(0);
   await page.mouse.move(middle.x, middle.y, { steps: 6 });
   await expect(card).toBeVisible();
   await expect(card).not.toContainText('current branch');
