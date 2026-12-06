@@ -1,0 +1,118 @@
+/* What a pill of the graph stands for, by the pill: a branch, a detached HEAD, "+N", stashes. */
+.card {
+  position: fixed;
+  z-index: 800;
+  width: max-content;
+  max-width: min(420px, calc(100vw - 16px));
+  padding: 10px 12px;
+  border-radius: var(--lf-radius);
+  background: var(--vscode-editorHoverWidget-background, var(--lf-bg-overlay));
+  color: var(--vscode-editorHoverWidget-foreground, var(--lf-fg));
+  border: 1px solid var(--vscode-editorHoverWidget-border, transparent);
+  box-shadow: var(--lf-shadow-3);
+  font-size: var(--lf-text-sm);
+  pointer-events: none;
+  animation: card-in var(--lf-dur-2) var(--lf-ease-out);
+}
+
+/* Shown from the graph: the pointer may come onto it, to read it or select its text. */
+.held {
+  pointer-events: auto;
+  user-select: text;
+}
+
+@keyframes card-in {
+  from {
+    opacity: 0;
+    transform: translateY(-3px);
+  }
+}
+
+.summary {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+}
+
+.head {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+}
+
+.head > :global(.codicon) {
+  flex: none;
+  align-self: center;
+  font-size: 13px;
+  color: var(--lf-fg-muted);
+}
+
+.name {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.kind,
+.muted {
+  color: var(--lf-fg-muted);
+  font-size: var(--lf-text-xs);
+}
+
+.kind {
+  flex: none;
+}
+
+.line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 6px;
+}
+
+.line > :global(.codicon) {
+  flex: none;
+  font-size: 13px;
+  color: var(--lf-fg-muted);
+}
+
+.line > .warning {
+  color: var(--lf-warning);
+}
+
+.sync {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  color: var(--lf-fg-muted);
+}
+
+.plain {
+  color: var(--lf-fg-muted);
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.item {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+}
+
+.item > :global(.codicon) {
+  flex: none;
+  align-self: center;
+  font-size: 13px;
+  color: var(--lf-fg-muted);
+}

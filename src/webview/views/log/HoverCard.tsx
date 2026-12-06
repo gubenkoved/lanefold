@@ -1,20 +1,14 @@
 import { computePosition, flip, offset, shift } from '@floating-ui/dom';
 import { useLayoutEffect, useRef, useState } from 'react';
-import type { CommitDetails, RefInfo } from '../../../shared/models';
+import type { CommitDetails } from '../../../shared/models';
 import { absoluteTime, isWorkingTreeSha, relativeLong, shortSha } from '../../graph/format';
 import type { LogModel } from '../../graph/logModel';
 import { useHost } from '../../hostContext';
 import { fetchCommitDetails, useQuery } from '../../state/queries';
 import { totals } from './FileList';
+import type { CardHold, HoverTarget } from './graphHover';
 import { Avatar, RefPills } from './parts';
 import styles from './HoverCard.module.css';
-
-export interface HoverTarget {
-  readonly row: number;
-  readonly rect: DOMRect;
-  /** The tag whose pill the pointer rests on: its card shows there (see TagCard), not the commit's. */
-  readonly tag?: RefInfo;
-}
 
 const BODY_LINES = 8;
 
@@ -24,12 +18,15 @@ export function HoverCard({
   model,
   target,
   repository,
+  hold,
 }: {
   repoId: string;
   model: LogModel;
   target: HoverTarget;
   /** The commit's repository, named in a log of several. */
   repository?: { readonly name: string; readonly color: string };
+  /** Keeps the card while the pointer is on it. */
+  hold?: CardHold;
 }) {
   const host = useHost();
   const ref = useRef<HTMLDivElement>(null);
@@ -73,8 +70,9 @@ export function HoverCard({
   return (
     <div
       ref={ref}
-      className={styles.card}
+      className={`${styles.card} ${hold ? styles.held : ''}`}
       role="tooltip"
+      {...hold}
       style={{
         left: position?.x ?? -9999,
         top: position?.y ?? -9999,
@@ -97,8 +95,8 @@ export function HoverCard({
       <div className={styles.meta}>
         <Avatar name={meta.author} email={meta.authorEmail} size={18} />
         <span className={styles.author}>{meta.author}</span>
-        <span className={styles.muted} title={absoluteTime(meta.authorTime)}>
-          {relativeLong(meta.authorTime)}
+        <span className={styles.muted}>
+          {relativeLong(meta.authorTime)} · {absoluteTime(meta.authorTime)}
         </span>
       </div>
       <div className={styles.footer}>

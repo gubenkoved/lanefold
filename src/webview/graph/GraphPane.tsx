@@ -9,6 +9,7 @@ import {
   type DragItem,
   type EmptyNote,
   type Highlight,
+  type PillTarget,
   type RowMark,
   type StashMark,
 } from './GraphView';
@@ -21,7 +22,7 @@ export interface GraphPaneCallbacks {
   onHover?(row: number | undefined, rect: DOMRect | undefined): void;
   onRefClick?(ref: RefInfo, event: MouseEvent): void;
   onStashClick?(sha: string, event: MouseEvent): void;
-  onRefHover?(ref: RefInfo, row: number, rect: DOMRect): void;
+  onPillHover?(pill: PillTarget, row: number, rect: DOMRect): void;
   onDrop?(item: DragItem, targetRow: number, clientX: number, clientY: number): void;
 }
 
@@ -88,9 +89,9 @@ export function GraphPane({
         onHover: (row, rect) => callbacksRef.current.onHover?.(row, rect),
         onRefClick: (ref, event) => callbacksRef.current.onRefClick?.(ref, event),
         onStashClick: (sha, event) => callbacksRef.current.onStashClick?.(sha, event),
-        // Only views that show a tag's details take the hover (others leave the pill its tooltip).
-        onRefHover: callbacksRef.current.onRefHover
-          ? (ref, row, rect) => callbacksRef.current.onRefHover?.(ref, row, rect)
+        // Only views that show cards by pills take their hover (others leave pills their tooltips).
+        onPillHover: callbacksRef.current.onPillHover
+          ? (pill, row, rect) => callbacksRef.current.onPillHover?.(pill, row, rect)
           : undefined,
         // Only views where a drop does something let pills and commits be dragged.
         onDrop: callbacksRef.current.onDrop

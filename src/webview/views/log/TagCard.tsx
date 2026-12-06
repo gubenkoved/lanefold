@@ -7,6 +7,7 @@ import { Icon } from '../../components/Icon';
 import { absoluteTime, relativeLong, shortSha } from '../../graph/format';
 import { useHost } from '../../hostContext';
 import { useQuery, type QueryState } from '../../state/queries';
+import type { CardHold } from './graphHover';
 import { Avatar } from './parts';
 import { SignatureLine } from './Signature';
 import styles from './TagCard.module.css';
@@ -219,11 +220,14 @@ export function TagCard({
   rect,
   placement = 'bottom-start',
   id,
+  hold,
 }: TagHoverTarget & {
   repoId: string;
   placement?: Placement;
   /** For `aria-describedby` on what the card describes. */
   id?: string;
+  /** Keeps the card while the pointer is on it (shown from the graph). */
+  hold?: CardHold;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const [position, setPosition] = useState<{ x: number; y: number }>();
@@ -241,8 +245,9 @@ export function TagCard({
     <div
       ref={ref}
       id={id}
-      className={styles.card}
+      className={`${styles.card} ${hold ? styles.held : ''}`}
       role="tooltip"
+      {...hold}
       style={{
         left: position?.x ?? -9999,
         top: position?.y ?? -9999,

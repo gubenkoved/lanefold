@@ -164,3 +164,9 @@
 .remote > .differs {
   color: var(--lf-warning);
 }
+
+/* Shown from the graph: the pointer may come onto it, to read it or select its text. */
+.held {
+  pointer-events: auto;
+  user-select: text;
+}

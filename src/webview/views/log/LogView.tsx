@@ -22,7 +22,8 @@ import { openStashesMenu } from '../stash/stashMenus';
 import { stashesByCommit, stashMarks } from '../stash/stashText';
 import { BranchesPane } from './BranchesPane';
 import { DetailsPane } from './DetailsPane';
-import { HoverCard, type HoverTarget } from './HoverCard';
+import { useGraphHover } from './graphHover';
+import { HoverCard } from './HoverCard';
 import { LogToolbar, updateView } from './LogToolbar';
 import {
   openCommitChanges,
@@ -36,7 +37,7 @@ import {
 } from './logMenus';
 import { copyWithToast, useCommitColor } from './parts';
 import { editBlocker } from './reach';
-import { TagCard } from './TagCard';
+import { PillCard } from './PillCard';
 import { useLogModel } from './useLogModel';
 import { useFilteredModel, useLogSearch, type SearchMatches } from './useLogSearch';
 import { refShown, withRef } from './viewRefs';
@@ -139,7 +140,7 @@ export function LogView({ tab, repoId, active }: LogViewProps) {
   const model = filtered ?? source;
 
   const [selection, setSelection] = useState<readonly string[]>([]);
-  const [hover, setHover] = useState<HoverTarget>();
+  const hover = useGraphHover(graphRef);
   const [pinned, setPinned] = useState<{ shas: readonly string[]; label: string }>();
   const [cursor, setCursor] = useState<{ matches?: SearchMatches; index: number }>({ index: -1 });
   const matchIndex = cursor.matches === search.matches ? cursor.index : -1;
@@ -266,7 +267,6 @@ export function LogView({ tab, repoId, active }: LogViewProps) {
   useEffect(() => {
     if (!active || rewrite) return;
     const onKeyDown = (event: KeyboardEvent) => {
-      setHover(undefined);
       const mod = event.ctrlKey || event.metaKey;
       const inInput = (event.target as HTMLElement | null)?.closest('input, textarea');
       if ((mod && event.key.toLowerCase() === 'f') || (event.key === '/' && !inInput && !mod)) {
@@ -475,7 +475,7 @@ export function LogView({ tab, repoId, active }: LogViewProps) {
                   });
                 }}
                 onMenu={(ref, event, extra) => {
-                  setHover(undefined);
+                  hover.dismiss();
                   const ctx = context();
                   if (ctx) showRefMenu(ctx, ref, event, extra);
                 }}
@@ -506,23 +506,23 @@ export function LogView({ tab, repoId, active }: LogViewProps) {
           onSelectionChange={(shas) => {
             setSelection(shas);
             setPinned(undefined);
-            setHover(undefined);
+            hover.dismiss();
           }}
           onContextMenu={(row, x, y) => {
-            setHover(undefined);
+            hover.dismiss();
             const ctx = context();
             if (ctx) showRowMenu(ctx, row, x, y);
           }}
           onOpen={onOpen}
-          onHover={(row, rect) => setHover(row === undefined || !rect ? undefined : { row, rect })}
-          onRefHover={(tag, row, rect) => setHover({ row, rect, tag })}
+          onHover={hover.onHover}
+          onPillHover={hover.onPillHover}
           onRefClick={(ref, event) => {
-            setHover(undefined);
+            hover.dismiss();
             const ctx = context();
             if (ctx) showRefMenu(ctx, ref, event);
           }}
           onStashClick={(sha, event) => {
-            setHover(undefined);
+            hover.dismiss();
             const there = stashesAt?.get(sha);
             if (!there?.length) return;
             // A click opens the newest of them in the Stashes tab; a right click, their menu.
@@ -552,11 +552,17 @@ export function LogView({ tab, repoId, active }: LogViewProps) {
           </>
         ) : null}
       </div>
-      {hover && model && active && !rewrite ? (
-        hover.tag ? (
-          <TagCard repoId={repoId} tag={hover.tag} rect={hover.rect} />
+      {hover.target && model && active && !rewrite ? (
+        hover.target.pill ? (
+          <PillCard
+            pill={hover.target.pill}
+            rect={hover.target.rect}
+            hold={hover.hold}
+            refs={model.refs.refs}
+            repoIdOf={() => repoId}
+          />
         ) : (
-          <HoverCard repoId={repoId} model={model} target={hover} />
+          <HoverCard repoId={repoId} model={model} target={hover.target} hold={hover.hold} />
         )
       ) : null}
       <AnimatePresence>

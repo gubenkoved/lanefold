@@ -163,7 +163,8 @@ test('the counts of files and lines are off, and read from git only once switche
   expect((await cellsOf('Update dependencies')).at(-1)).toBe('~2');
   expect(asked.length).toBeGreaterThan(0);
   expect(asked.every((request) => !request.lines)).toBe(true);
-  // The exact counts, in words, on the cell.
+  // The exact counts, in words, on the cell of a selected row (another's card says them).
+  await row.click();
   await row.getByRole('gridcell').last().hover();
   await expect(row.getByRole('gridcell').last()).toHaveAttribute('title', '1 file: 1 added');
 
@@ -181,6 +182,7 @@ test('the counts of files and lines are off, and read from git only once switche
   // A merge's counts are against its first parent, as its file list is.
   const merge = graphRow(page, "Merge branch 'feature/login'");
   await expect(merge.getByRole('gridcell').nth(-2)).toHaveText('+2');
+  await merge.click();
   await merge.getByRole('gridcell').nth(-2).hover();
   await expect(merge.getByRole('gridcell').nth(-2)).toHaveAttribute(
     'title',

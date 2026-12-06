@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react';
 import type { RefInfo, StashEntry, ViewConfig, WorktreeInfo } from '../../../shared/models';
 import { tagMark, tagOnlyHere } from '../../../shared/tagMarks';
-import { absoluteTime, relativeLong, relativeTime } from '../../../shared/time';
+import { absoluteTime, relativeTime } from '../../../shared/time';
 import { Icon } from '../../components/Icon';
 import { openMenu, type MenuEntry } from '../../components/Menu';
 import { SyncCount } from '../../components/SyncCount';
@@ -29,7 +29,7 @@ import {
 import { openLinkedRepository } from './submodules';
 import { SubmodulesSection } from './SubmodulesSection';
 import { TagCard, useTagHover } from './TagCard';
-import { remoteOfName } from './upstreams';
+import { refTitle, remoteOfName } from './upstreams';
 import { refShown, withRef, type RefShown } from './viewRefs';
 import styles from './BranchesPane.module.css';
 
@@ -260,18 +260,6 @@ function visibleRows(
  */
 function remoteOf(ref: RefInfo, remotes: readonly string[]): string {
   return remoteOfName(ref.short, remotes) ?? ref.remote ?? '';
-}
-
-function refTitle(ref: RefInfo): string {
-  const parts = [ref.short];
-  if (ref.upstream) {
-    const sync = [ref.ahead ? `${ref.ahead} ahead` : '', ref.behind ? `${ref.behind} behind` : '']
-      .filter(Boolean)
-      .join(', ');
-    parts.push(ref.gone ? `${ref.upstream} is gone` : `tracks ${ref.upstream}${sync ? ` (${sync})` : ''}`);
-  }
-  if (ref.date) parts.push(`last commit ${relativeLong(ref.date)}`);
-  return parts.join(' · ');
 }
 
 function RefRow({

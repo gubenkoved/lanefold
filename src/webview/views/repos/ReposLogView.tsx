@@ -15,11 +15,12 @@ import { useApp } from '../../state/store';
 import type { TabModel } from '../../state/tabs';
 import { useThemeKind } from '../../state/theme';
 import { DetailsPane } from '../log/DetailsPane';
-import { HoverCard, type HoverTarget } from '../log/HoverCard';
+import { useGraphHover } from '../log/graphHover';
+import { HoverCard } from '../log/HoverCard';
 import { openCommitChanges, openCompareTab, openFileHistoryTab } from '../log/logMenus';
 import { STACK_BELOW, usePersistentFlag, useWidth } from '../log/LogView';
 import { CommitChip, copyWithToast } from '../log/parts';
-import { TagCard } from '../log/TagCard';
+import { PillCard } from '../log/PillCard';
 import { useFilteredModel, useLogSearch, type SearchMatches } from '../log/useLogSearch';
 import { showReposRefMenu, showReposRowMenu } from './reposMenus';
 import { inRepository, repoStores, showInRepository, type RepoStore } from './reposTab';
@@ -156,7 +157,7 @@ export function ReposLogView({ tab, active }: ReposLogViewProps) {
   const model = filtered ?? source;
 
   const [selection, setSelection] = useState<readonly string[]>([]);
-  const [hover, setHover] = useState<HoverTarget>();
+  const hover = useGraphHover(graphRef);
   const [pinned, setPinned] = useState<{ shas: readonly string[]; label: string }>();
   const [cursor, setCursor] = useState<{ matches?: SearchMatches; index: number }>({ index: -1 });
   const matchIndex = cursor.matches === search.matches ? cursor.index : -1;
@@ -209,7 +210,6 @@ export function ReposLogView({ tab, active }: ReposLogViewProps) {
   useEffect(() => {
     if (!active) return;
     const onKeyDown = (event: KeyboardEvent) => {
-      setHover(undefined);
       const mod = event.ctrlKey || event.metaKey;
       const inInput = (event.target as HTMLElement | null)?.closest('input, textarea');
       if ((mod && event.key.toLowerCase() === 'f') || (event.key === '/' && !inInput && !mod)) {
@@ -318,7 +318,7 @@ export function ReposLogView({ tab, active }: ReposLogViewProps) {
       </aside>
     ) : null;
 
-  const hovered = hover && model && active ? model.sourceAt(hover.row) : undefined;
+  const hovered = hover.target && model && active ? model.sourceAt(hover.target.row) : undefined;
 
   return (
     <div ref={rootRef} className={logStyles.root}>
@@ -361,18 +361,18 @@ export function ReposLogView({ tab, active }: ReposLogViewProps) {
           onSelectionChange={(shas) => {
             setSelection(shas);
             setPinned(undefined);
-            setHover(undefined);
+            hover.dismiss();
           }}
           onContextMenu={(row, x, y) => {
-            setHover(undefined);
+            hover.dismiss();
             const graph = graphRef.current;
             if (graph && model) showReposRowMenu({ rpc: host.rpc, model, graph }, row, x, y);
           }}
           onOpen={onOpen}
-          onHover={(row, rect) => setHover(row === undefined || !rect ? undefined : { row, rect })}
-          onRefHover={(tag, row, rect) => setHover({ row, rect, tag })}
+          onHover={hover.onHover}
+          onPillHover={hover.onPillHover}
           onRefClick={(ref, event) => {
-            setHover(undefined);
+            hover.dismiss();
             const graph = graphRef.current;
             if (graph && model) showReposRefMenu({ rpc: host.rpc, model, graph }, ref, event);
           }}
@@ -394,20 +394,22 @@ export function ReposLogView({ tab, active }: ReposLogViewProps) {
           </>
         ) : null}
       </div>
-      {hover && model && hovered ? (
-        hover.tag ? (
-          // A tag another repository has on a shared commit is read from that repository.
-          <TagCard
-            repoId={model.refOrigin(hover.tag)?.source.repoId ?? hovered.repoId}
-            tag={hover.tag}
-            rect={hover.rect}
+      {hover.target && model && hovered ? (
+        hover.target.pill ? (
+          <PillCard
+            pill={hover.target.pill}
+            rect={hover.target.rect}
+            hold={hover.hold}
+            // A tag another repository has on a shared commit is read from that repository.
+            repoIdOf={(ref) => model.refOrigin(ref)?.source.repoId ?? hovered.repoId}
           />
         ) : (
           <HoverCard
             repoId={hovered.repoId}
             model={model}
-            target={hover}
+            target={hover.target}
             repository={{ name: hovered.name, color: repoColor(hovered.colorIndex, kind) }}
+            hold={hover.hold}
           />
         )
       ) : null}

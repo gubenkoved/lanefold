@@ -146,17 +146,19 @@ test('the commit a stash was made on carries a stash pill, which opens the newes
   await page.goto(harnessUrl({ repo }));
   const head = graphRow(page, 'Add dark mode toggle');
   const pill = head.getByText('2 stashes', { exact: true });
-  // One pill for both, and its tooltip names them; a commit with one says “stash”.
+  // One pill for both, and its card names them; a commit with one says “stash”.
   await expect(pill).toBeVisible();
-  await expect(pill.locator('..')).toHaveAttribute(
-    'title',
-    /^2 stashes made on this commit\nstash@\{1\}: README idea · on main · .*\nstash@\{2\}: Dashboard experiment · on main · /,
+  await pill.hover();
+  const card = page.getByRole('tooltip');
+  await expect(card).toContainText('2 stashes made on this commit');
+  await expect(card).toContainText(
+    /stash@\{1\}: README idea · on main · .*stash@\{2\}: Dashboard experiment · on main · /,
   );
   const single = graphRow(page, 'Remember the last sign').getByText('stash', { exact: true });
-  await expect(single.locator('..')).toHaveAttribute(
-    'title',
-    /^A stash made on this commit\nstash@\{0\}: Login form half done · on feature\/login · /,
-  );
+  await single.hover();
+  await expect(card).toContainText('A stash made on this commit');
+  await expect(card).toContainText(/stash@\{0\}: Login form half done · on feature\/login · /);
+  await page.mouse.move(2, 2);
   // No row of its own: the graph has the same commits as without stashes.
   const rows = await graphRows(page).count();
 

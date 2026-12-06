@@ -17,6 +17,12 @@
   animation: card-in var(--lf-dur-2) var(--lf-ease-out);
 }
 
+/* Shown from the graph: the pointer may come onto it, to read it or select its text. */
+.held {
+  pointer-events: auto;
+  user-select: text;
+}
+
 @keyframes card-in {
   from {
     opacity: 0;

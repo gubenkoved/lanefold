@@ -38,14 +38,15 @@ export interface GraphViewCallbacks {
   onContextMenu(row: number, clientX: number, clientY: number): void;
   /** Double click / Enter on a row. */
   onOpen(row: number): void;
-  /** Pointer rests on a row (undefined when it leaves). */
+  /** Pointer rests on a row; undefined: the card shown for the hover goes. */
   onHover(row: number | undefined, rect: DOMRect | undefined): void;
   onRefClick?(ref: RefInfo, event: MouseEvent): void;
   /**
-   * Pointer rests on a tag's pill, on `row`: a view that shows the tag's details there takes it
-   * (the pill then has no tooltip of its own). It goes as a row's hover does: `onHover` without a row.
+   * Pointer rests on a pill, on `row`: a view that shows cards by pills takes it. Its pills then
+   * have no tooltips of their own, nor do the cells whose words a commit's card has (one popup at
+   * a time). It goes as a row's hover does: `onHover` without a row.
    */
-  onRefHover?(ref: RefInfo, row: number, rect: DOMRect): void;
+  onPillHover?(pill: PillTarget, row: number, rect: DOMRect): void;
   /** The stash pill of a commit was clicked, or its menu asked for (a `contextmenu` event). */
   onStashClick?(sha: string, event: MouseEvent): void;
   /** A branch/tag pill or the selected commits were dropped on a row. */
@@ -107,6 +108,25 @@ export interface StashMark {
   readonly count: number;
   readonly title: string;
 }
+
+/** What a pill on a row stands for: what the card a view shows by it is about. */
+export type PillTarget =
+  /** A branch, remote-tracking branch or tag; `upstream`: the remote one the pill also stands for (in sync). */
+  | { readonly kind: 'ref'; readonly ref: RefInfo; readonly upstream?: RefInfo }
+  /** HEAD, detached on this commit. */
+  | { readonly kind: 'head' }
+  /** "+N": the pills that did not fit. */
+  | { readonly kind: 'more'; readonly pills: readonly PillTarget[] }
+  /** The stashes made on this commit. */
+  | { readonly kind: 'stash'; readonly stash: StashMark };
+
+/** One pill of a row from another, whatever its row was filled with. */
+export function pillKey(pill: PillTarget): string {
+  return pill.kind === 'ref' ? `ref:${pill.ref.name}` : pill.kind;
+}
+
+/** How long a card stays once the pointer has left what it is about (it may be on its way to the card). */
+const CARD_GRACE_MS = 300;
 
 export interface Highlight {
   readonly shas: ReadonlySet<string>;
@@ -233,11 +253,16 @@ export class GraphView {
   private readonly idPrefix = `lf-graph-${++graphCounter}`;
   private activeDescendant = '';
   private hoverRow = -1;
-  /** The tag whose pill the pointer is on, in the hovered row. */
-  private hoverRef: RefInfo | undefined;
-  /** The tag each tag pill stands for (pills are made anew whenever their row is filled). */
-  private readonly pillRefs = new WeakMap<Element, RefInfo>();
+  /** The pill the pointer is on, in the hovered row (see pillKey). */
+  private hoverPill: string | undefined;
+  /** What each pill stands for (pills are made anew whenever their row is filled). */
+  private readonly pillTargets = new WeakMap<Element, PillTarget>();
   private hoverTimer: ReturnType<typeof setTimeout> | undefined;
+  /** What the view was last asked to show a card for: a row, and on it a pill. */
+  private shown: { readonly row: number; readonly pill: string | undefined } | undefined;
+  /** The pointer is on that card (see holdCard). */
+  private onCard = false;
+  private closeTimer: ReturnType<typeof setTimeout> | undefined;
   private dragSelect: { pointerId: number; startRow: number } | undefined;
   private autoScroll = 0;
   private highlight: Highlight | undefined;
@@ -598,7 +623,8 @@ export class GraphView {
     cancelAnimationFrame(this.frame);
     this.resizeObserver.disconnect();
     this.unsubscribeModel?.();
-    if (this.hoverTimer) clearTimeout(this.hoverTimer);
+    clearTimeout(this.hoverTimer);
+    clearTimeout(this.closeTimer);
     this.root.remove();
   }
 
@@ -890,7 +916,8 @@ export class GraphView {
   private computeFlags(model: LogModel, row: number, sha: string): number {
     let flags = 0;
     if (this.selected.has(sha)) flags |= RowFlag.Selected;
-    if (row === this.hoverRow) flags |= RowFlag.Hovered;
+    // The row whose card the pointer is on stays marked: the card is about it.
+    if (row === this.hoverRow || (this.onCard && row === this.shown?.row)) flags |= RowFlag.Hovered;
     if (row === this.focusRow) flags |= RowFlag.Focused;
     if (model.isHeadSha(sha)) flags |= RowFlag.Head;
     const workingTree = row === 0 && model.hasWorkingTreeRow;
@@ -1148,7 +1175,9 @@ export class GraphView {
       return;
     }
     marker.style.setProperty('--lf-repo', repoColor(source.colorIndex, this.options.palette.kind));
-    marker.title = source.name;
+    // A view of cards names the repository in the commit's card.
+    if (this.cards) marker.removeAttribute('title');
+    else marker.title = source.name;
     slot.graph.setAttribute('aria-label', source.name);
   }
 
@@ -1193,11 +1222,15 @@ export class GraphView {
     const onColor = rgb && luminance(rgb) > 0.45 ? '#1e1e1e' : '#ffffff';
     const remotesShown = new Set<string>();
     const pills: HTMLElement[] = [];
+    const add = (pill: HTMLElement, target: PillTarget) => {
+      this.pillTargets.set(pill, target);
+      pills.push(pill);
+    };
     const detachedHead = model.isDetachedHead(row);
     if (detachedHead) {
       const pill = this.pill('HEAD', 'git-commit', `${styles.pill} ${styles.pillHead}`, color, onColor);
       pill.title = 'HEAD (detached)';
-      pills.push(pill);
+      add(pill, { kind: 'head' });
     }
     for (const ref of refs) {
       if (ref.kind === 'branch') {
@@ -1228,12 +1261,12 @@ export class GraphView {
           }
         }
         this.wirePill(pill, ref);
-        pills.push(pill);
+        add(pill, { kind: 'ref', ref, upstream });
       } else if (ref.kind === 'remote' && !remotesShown.has(ref.short)) {
         const pill = this.pill(ref.short, 'cloud', `${styles.pill} ${styles.pillRemote}`, color, onColor);
         pill.title = `${ref.short} (remote-tracking branch)`;
         this.wirePill(pill, ref);
-        pills.push(pill);
+        add(pill, { kind: 'ref', ref });
       } else if (ref.kind === 'tag') {
         const pill = this.pill(ref.short, 'tag', `${styles.pill} ${styles.pillTag}`, color, onColor);
         pill.title = `${ref.annotated ? 'Annotated tag' : 'Tag'} ${ref.short}`;
@@ -1246,9 +1279,8 @@ export class GraphView {
           pill.append(badge);
           pill.title += ` · ${mark.title}`;
         }
-        this.pillRefs.set(pill, ref);
         this.wirePill(pill, ref);
-        pills.push(pill);
+        add(pill, { kind: 'ref', ref });
       }
     }
     // The stashes made here have a pill of their own kind, after the refs' (it always shows).
@@ -1274,12 +1306,16 @@ export class GraphView {
         .slice(shown)
         .map((p) => p.title)
         .join('\n');
+      this.pillTargets.set(more, {
+        kind: 'more',
+        pills: pills.slice(shown).map((pill) => this.pillTargets.get(pill)!),
+      });
       slot.refs.append(...pills.slice(0, shown), more);
     } else slot.refs.append(...pills);
-    // A tag's details show on hover where the view has them: no tooltip besides.
-    if (this.callbacks.onRefHover)
-      for (const pill of pills.slice(0, shown)) if (this.pillRefs.has(pill)) pill.removeAttribute('title');
     if (stashPill) slot.refs.append(stashPill);
+    // Where the view shows a card by each pill: no tooltip besides.
+    if (this.cards)
+      for (const pill of slot.refs.children) if (this.pillTargets.has(pill)) pill.removeAttribute('title');
   }
 
   /** The pill of the stashes made on a commit: one pill, with their number when several were. */
@@ -1289,13 +1325,14 @@ export class GraphView {
     label.textContent = stashed.count === 1 ? 'stash' : `${stashed.count} stashes`;
     pill.append(icon('git-stash'), label);
     pill.title = stashed.title;
+    this.pillTargets.set(pill, { kind: 'stash', stash: stashed });
     pill.addEventListener('click', (event) => this.callbacks.onStashClick?.(sha, event));
     // A right click opens the stash's menu, not its commit's.
     pill.addEventListener('contextmenu', (event) => {
       if (!this.callbacks.onStashClick) return;
       event.preventDefault();
       event.stopPropagation();
-      this.setHover(-1);
+      this.forgetHover();
       this.callbacks.onStashClick(sha, event);
     });
     return pill;
@@ -1483,7 +1520,7 @@ export class GraphView {
       (event) => {
         if (event.ctrlKey) return; // pinch zoom
         event.preventDefault();
-        this.setHover(-1);
+        this.forgetHover();
         const unit = event.deltaMode === 1 ? this.rowHeight : event.deltaMode === 2 ? this.viewportHeight : 1;
         const delta = event.deltaY * unit;
         // Mouse wheels (big discrete steps) glide; trackpads (small deltas) track 1:1.
@@ -1498,11 +1535,7 @@ export class GraphView {
     this.rowsLayer.addEventListener('pointerup', (event) => this.endDrag(event));
     this.rowsLayer.addEventListener('pointercancel', (event) => this.endDrag(event));
     this.rowsLayer.addEventListener('pointerleave', () => this.setHover(-1));
-    this.rowsLayer.addEventListener('pointerover', (event) => {
-      const cell = (event.target as HTMLElement).closest<HTMLElement>(`.${styles.date}`);
-      if (cell?.dataset.time && !cell.title) cell.title = absoluteTime(Number(cell.dataset.time));
-      this.titleStats(event);
-    });
+    this.rowsLayer.addEventListener('pointerover', (event) => this.titleCell(event));
     this.rowsLayer.addEventListener('dblclick', (event) => {
       const row = this.rowFromEvent(event);
       if (row >= 0) this.callbacks.onOpen(row);
@@ -1564,12 +1597,24 @@ export class GraphView {
     });
   }
 
-  /** Words a pointed-at Files or Lines cell's exact counts (too slow to format for every row). */
-  private titleStats(event: Event): void {
-    const cell = (event.target as HTMLElement).closest<HTMLElement>(`.${styles.stats}`);
-    if (!cell || cell.title || !this.model) return;
-    const row = Number(cell.closest<HTMLElement>('[data-row]')?.dataset.row ?? -1);
-    const stats = row >= 0 ? this.model.statsOf(this.model.sha(row)) : undefined;
+  /**
+   * Words a pointed-at Date, Files or Lines cell's exact value (too slow to format for every row).
+   * Where the view shows commits' cards, only on a selected row: another row's card says it.
+   */
+  private titleCell(event: Event): void {
+    const cell = (event.target as HTMLElement).closest<HTMLElement>(`.${styles.date}, .${styles.stats}`);
+    const row = Number(cell?.closest<HTMLElement>('[data-row]')?.dataset.row ?? -1);
+    if (!cell || !this.model || row < 0 || row >= this.model.rowCount) return;
+    if (this.cards && !this.selected.has(this.model.sha(row))) {
+      cell.removeAttribute('title');
+      return;
+    }
+    if (cell.title) return;
+    if (cell.classList.contains(styles.date!)) {
+      if (cell.dataset.time) cell.title = absoluteTime(Number(cell.dataset.time));
+      return;
+    }
+    const stats = this.model.statsOf(this.model.sha(row));
     if (!stats) return;
     const merge = this.model.isMerge(row);
     const text = cell.classList.contains(styles.files!)
@@ -1579,7 +1624,7 @@ export class GraphView {
   }
 
   private openColumnsMenu(column: ColumnId | undefined, anchor: Element | { x: number; y: number }): void {
-    this.setHover(-1);
+    this.forgetHover();
     this.callbacks.onColumnsMenu?.(column, anchor, { visible: this.visible, dropped: this.dropped });
   }
 
@@ -1641,7 +1686,7 @@ export class GraphView {
         };
         cell.classList.add(styles.headerDragged!);
         this.root.classList.add(styles.columnsDragging!);
-        this.setHover(-1);
+        this.forgetHover();
       }
       const dx = Math.max(bounds.min, Math.min(bounds.max, e.clientX - startX));
       cell.style.transform = `translateX(${dx}px)`;
@@ -1780,11 +1825,15 @@ export class GraphView {
       if (this.autoScroll) this.invalidate();
       return;
     }
+    if (this.onCard) {
+      // A press that began in the card, selecting its text: the rows wait until it ends.
+      if (event.buttons) return;
+      // On the rows, so off the card (whatever became of it).
+      this.onCard = false;
+    }
     const row = this.rowFromEvent(event);
-    const pill = this.callbacks.onRefHover
-      ? (event.target as HTMLElement).closest(`.${styles.pillTag}`)
-      : null;
-    this.setHover(row, (pill && this.pillRefs.get(pill)) ?? undefined);
+    const pill = this.cards ? (event.target as HTMLElement).closest(`.${styles.pill}`) : null;
+    this.setHover(row, (pill && this.pillTargets.get(pill)) ?? undefined);
   }
 
   private applyAutoScroll(): void {
@@ -1810,7 +1859,7 @@ export class GraphView {
         this.suppressClick = false;
         return;
       }
-      this.setHover(-1);
+      this.forgetHover();
       this.callbacks.onRefClick?.(ref, event);
     });
     pill.addEventListener('pointerdown', (event) => {
@@ -1822,7 +1871,7 @@ export class GraphView {
       if (!this.callbacks.onRefClick) return;
       event.preventDefault();
       event.stopPropagation();
-      this.setHover(-1);
+      this.forgetHover();
       this.callbacks.onRefClick(ref, event);
     });
   }
@@ -1867,7 +1916,7 @@ export class GraphView {
       drag.active = true;
       drag.ghost = this.createGhost(drag.item);
       this.root.classList.add(styles.dragging!);
-      this.setHover(-1);
+      this.forgetHover();
     }
     const rootRect = this.root.getBoundingClientRect();
     drag.ghost!.style.transform = `translate(${event.clientX - rootRect.left + 14}px, ${event.clientY - rootRect.top + 10}px)`;
@@ -1951,37 +2000,118 @@ export class GraphView {
     return ghost;
   }
 
-  /** The pointer is on `row` (none: -1), and there on the pill of the tag `ref`, if on one. */
-  private setHover(row: number, ref?: RefInfo): void {
-    if (row === this.hoverRow && ref?.name === this.hoverRef?.name) return;
-    // To or from a tag's pill: what showed for the one is not about the other.
-    const pillChange = ref !== undefined || this.hoverRef !== undefined;
-    if (row !== this.hoverRow) this.invalidate();
-    this.hoverRow = row;
-    this.hoverRef = ref;
-    if (this.hoverTimer) clearTimeout(this.hoverTimer);
-    if (row < 0 || pillChange) this.callbacks.onHover(undefined, undefined);
-    if (row < 0) return;
-    this.hoverTimer = setTimeout(
-      () => {
-        if (this.hoverRow !== row || this.dragSelect || this.drag?.active) return;
-        if (ref) {
-          const pill = this.tagPill(row, ref);
-          if (pill) this.callbacks.onRefHover?.(ref, row, pill.getBoundingClientRect());
-          return;
-        }
-        // Selected rows already show their details in the side pane: no hover card for them.
-        const selected = this.model ? this.selected.has(this.model.sha(row)) : false;
-        if (!selected) this.callbacks.onHover(row, this.rowRect(row));
-      },
-      ref ? 500 : 650,
-    );
+  /** The view shows cards by pills (see onPillHover). */
+  private get cards(): boolean {
+    return this.callbacks.onPillHover !== undefined;
   }
 
-  /** The pill of the tag `ref` on `row`, as the row shows it now. */
-  private tagPill(row: number, ref: RefInfo): Element | undefined {
+  /**
+   * The pointer is on `row` (none: -1, it left the rows), and there on `pill`, if on one. What it
+   * rests on gets its card; the card shown meanwhile stays until then, so that the pointer can
+   * cross other rows on its way to it. Once the pointer has left the rows or the card, the card
+   * goes in a moment, unless the pointer is back on it or on what it is about (the rows it covers
+   * are then within reach again).
+   */
+  private setHover(row: number, pill?: PillTarget): void {
+    const key = pill && pillKey(pill);
+    if (row === this.hoverRow && key === this.hoverPill) return;
+    if (row !== this.hoverRow) this.invalidate();
+    this.hoverRow = row;
+    this.hoverPill = key;
+    clearTimeout(this.hoverTimer);
+    this.hoverTimer = undefined;
+    if (row < 0) {
+      this.closeLater();
+      return;
+    }
+    // Back on what the card is about: it stays as it is.
+    if (this.shown?.row === row && this.shown.pill === key) {
+      clearTimeout(this.closeTimer);
+      this.closeTimer = undefined;
+      return;
+    }
+    this.hoverTimer = setTimeout(() => this.showHover(row, pill), pill ? 500 : 650);
+  }
+
+  /** The pointer has rested on `row` (and `pill`): the view is asked for its card. */
+  private showHover(row: number, pill: PillTarget | undefined): void {
+    this.hoverTimer = undefined;
+    if (this.hoverRow !== row || this.dragSelect || this.drag?.active) return;
+    const element = pill && this.pillElement(row, pillKey(pill));
+    if (pill && element) {
+      this.shown = { row, pill: pillKey(pill) };
+      this.callbacks.onPillHover?.(pill, row, element.getBoundingClientRect());
+      return;
+    }
+    // Selected rows already show their details in the side pane: no hover card for them.
+    const selected = this.model ? this.selected.has(this.model.sha(row)) : false;
+    if (pill || selected) {
+      this.closeCard();
+      return;
+    }
+    this.shown = { row, pill: undefined };
+    this.callbacks.onHover(row, this.rowRect(row));
+  }
+
+  /** The card goes in a moment, unless the pointer reaches it (or comes back to the rows). */
+  private closeLater(): void {
+    if (!this.shown || this.onCard || this.closeTimer) return;
+    this.closeTimer = setTimeout(() => {
+      this.closeTimer = undefined;
+      if (!this.onCard) this.closeCard();
+    }, CARD_GRACE_MS);
+  }
+
+  /** Takes the hover's card away now, and any about to show (a click, a menu). */
+  dismissHover(): void {
+    clearTimeout(this.hoverTimer);
+    this.hoverTimer = undefined;
+    this.closeCard();
+  }
+
+  /**
+   * {@link dismissHover}, the pointer's row forgotten too (a scroll, a drag: the rows move under
+   * it). Its next move finds it again.
+   */
+  private forgetHover(): void {
+    this.dismissHover();
+    if (this.hoverRow >= 0) this.invalidate();
+    this.hoverRow = -1;
+    this.hoverPill = undefined;
+  }
+
+  /** Takes away the card that shows, if one does. */
+  private closeCard(): void {
+    clearTimeout(this.closeTimer);
+    this.closeTimer = undefined;
+    if (this.onCard) this.invalidate();
+    this.onCard = false;
+    if (!this.shown) return;
+    this.shown = undefined;
+    this.callbacks.onHover(undefined, undefined);
+  }
+
+  /**
+   * The pointer came onto the hover's card (`on`), or left it. While it is on the card, the card
+   * stays (it is read, or its text selected); off it, the card goes as it does off the rows.
+   */
+  holdCard(on: boolean): void {
+    if (on === this.onCard || (on && !this.shown)) return;
+    this.onCard = on;
+    this.invalidate();
+    if (on) {
+      clearTimeout(this.closeTimer);
+      this.closeTimer = undefined;
+    } else this.closeLater();
+  }
+
+  /** The pill `key` on `row` (see pillKey), as the row shows it now. */
+  private pillElement(row: number, key: string): Element | undefined {
     const slot = this.slots.find((candidate) => candidate.row === row && !candidate.el.hidden);
-    return [...(slot?.refs.children ?? [])].find((pill) => this.pillRefs.get(pill)?.name === ref.name);
+    return [...(slot?.refs.children ?? [])].find((pill) => {
+      const target = this.pillTargets.get(pill);
+      return target !== undefined && pillKey(target) === key;
+    });
   }
 
   private emitSelection(): void {
