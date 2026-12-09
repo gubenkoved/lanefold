@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.0.7
+
+- Removing a worktree that has uncommitted changes or untracked files no longer ends in git's
+  refusal. Its review says what git would keep the worktree for before anything runs, and a
+  checkbox deletes them with the folder (`git worktree remove --force`), listing each file that
+  goes; Undo cannot bring them back. A worktree with a submodule checked out, which git refuses
+  too, is handled the same way, and the review says the submodule's repository goes with it.
+- A review that cannot run shows its button greyed out, also when what it would do is risky,
+  instead of in red.
+
 ## 1.0.6
 
 - In the graph, a branch's pill is no longer cut off at the edge of a narrow row, taking the
