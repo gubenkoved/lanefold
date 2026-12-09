@@ -584,7 +584,8 @@
   cursor: not-allowed;
 }
 
-.run.danger {
+/* Disabled, it looks it, however risky the action would be. */
+.run.danger:not(:disabled) {
   background: var(--vscode-statusBarItem-errorBackground, #c72e0f);
   color: var(--vscode-statusBarItem-errorForeground, #fff);
 }
