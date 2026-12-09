@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { compactCount, filesChangedText, initials, linesChangedText } from '../../src/webview/graph/format';
+import {
+  compactCount,
+  cutName,
+  filesChangedText,
+  initials,
+  linesChangedText,
+} from '../../src/webview/graph/format';
 
 describe('initials', () => {
   it('takes the first and last word', () => {
@@ -83,5 +89,30 @@ describe('exact counts in words', () => {
     expect(linesChangedText({ added: 2, removed: 0, binary: 0 }, true)).toBe(
       '2 lines added (against the first parent)',
     );
+  });
+});
+
+describe('cutName', () => {
+  // Every character 6px wide.
+  const measure = (text: string) => text.length * 6;
+
+  it('leaves a name that fits as it is', () => {
+    expect(cutName('main', 24, measure)).toBe('main');
+    expect(cutName('feature/search', 200, measure)).toBe('feature/search');
+  });
+
+  it('cuts a long name in the middle, keeping its start and its end', () => {
+    const name = 'alice/AOS-64812-evpn-host-flap-timeout';
+    const cut = cutName(name, 150, measure);
+    expect(cut).toBe('alice/AOS-6…-flap-timeout');
+    expect(measure(cut)).toBeLessThanOrEqual(150);
+    expect(cutName(name, 151, measure)).toBe(cut);
+    expect(measure(cutName(name, 157, measure))).toBeGreaterThan(150);
+  });
+
+  it('keeps an ellipsis at least, and whole characters', () => {
+    expect(cutName('sdoe-allocator-perturbation', 0, measure)).toBe('…');
+    expect(cutName('sdoe-allocator-perturbation', 30, measure)).toBe('sd…on');
+    expect(cutName('emoji-🚀-branch-name', 42, measure)).toBe('emo…ame');
   });
 });

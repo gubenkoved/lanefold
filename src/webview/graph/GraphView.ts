@@ -16,6 +16,7 @@ import {
 import {
   absoluteTime,
   compactCount,
+  cutName,
   filesChangedText,
   initials,
   linesChangedText,
@@ -1091,14 +1092,7 @@ export class GraphView {
     }
     slot.el.classList.toggle(styles.loading!, !meta);
     slot.el.classList.toggle(styles.match!, !!this.highlight?.shas.has(sha));
-    this.fillRefs(model, slot, row);
-    const mark = this.marks?.get(sha);
-    if (mark) {
-      const chip = el('span', `${styles.mark} ${styles[`mark-${mark.tone}`] ?? ''}`);
-      chip.append(icon(mark.icon), mark.label);
-      if (mark.title) chip.title = mark.title;
-      slot.refs.prepend(chip);
-    }
+    this.fillRefs(model, slot, row, this.marks?.get(sha));
     slot.subject.className = styles.subject!;
     slot.subject.textContent = meta?.subject ?? '';
     slot.sha.textContent = shortSha(sha);
@@ -1214,7 +1208,7 @@ export class GraphView {
     this.fillStats(slot, 'none');
   }
 
-  private fillRefs(model: LogModel, slot: Slot, row: number): void {
+  private fillRefs(model: LogModel, slot: Slot, row: number, status: RowMark | undefined): void {
     slot.refs.replaceChildren();
     const refs = model.refsAt(row) ?? [];
     const color = this.colors[model.layout.nodeColor[row] ?? 0] ?? this.colors[0]!;
@@ -1283,22 +1277,17 @@ export class GraphView {
         add(pill, { kind: 'ref', ref });
       }
     }
-    // The stashes made here have a pill of their own kind, after the refs' (it always shows).
+    // The stashes made here have a pill of their own kind, after the refs' (it always shows), and a
+    // status chip (a rebase's progress, a bisect verdict) comes first: the refs get what is left.
     const stashed = this.stashes?.get(slot.shownSha);
     const stashPill = stashed ? this.stashPill(slot.shownSha, stashed) : undefined;
-    // As many whole pills as fit (measured, not laid out), then "+N" for the rest.
-    const budget = this.refsBudget() - (stashPill ? this.pillWidth(stashPill) + 4 : 0);
-    let shown = 0;
-    let used = 0;
-    for (const pill of pills) {
-      const width = this.pillWidth(pill);
-      const last = shown === pills.length - 1;
-      // Keep room for the "+N" pill unless this is the last one.
-      if (shown > 0 && (used + width + (last ? 0 : MORE_PILL_WIDTH) > budget || shown >= this.pillLimit))
-        break;
-      used += width;
-      shown++;
-    }
+    const chip = status && this.markChip(status);
+    const budget =
+      this.refsBudget() -
+      (stashPill ? this.pillWidth(stashPill) + PILL_GAP : 0) -
+      (status ? this.textWidth(status.label, 600, 10) + MARK_CHROME + PILL_GAP : 0);
+    const shown = this.fitPills(pills, budget);
+    if (chip) slot.refs.append(chip);
     if (shown < pills.length) {
       const more = el('span', `${styles.pill} ${styles.pillMore}`);
       more.textContent = `+${pills.length - shown}`;
@@ -1316,6 +1305,43 @@ export class GraphView {
     // Where the view shows a card by each pill: no tooltip besides.
     if (this.cards)
       for (const pill of slot.refs.children) if (this.pillTargets.has(pill)) pill.removeAttribute('title');
+  }
+
+  /**
+   * Fits a row's pills into `budget` px, in their order (the current branch's first): as many as
+   * can have at least their readable least (see pillLeast; the first always shows), keeping room
+   * for "+N" when some are left over. The room left goes to the first pill, then to the others in
+   * turn; a pill given less than its name needs shows the name cut (see cutName). Returns how
+   * many show.
+   */
+  private fitPills(pills: readonly HTMLElement[], budget: number): number {
+    const natural = pills.map((pill) => Math.min(this.pillWidth(pill), PILL_MAX_WIDTH));
+    const least = pills.map((pill, index) => Math.min(natural[index]!, this.pillLeast(pill)));
+    const moreWidth = MORE_PILL_WIDTH + PILL_GAP;
+    let shown = 0;
+    let used = 0;
+    while (shown < pills.length && shown < this.pillLimit) {
+      const more = shown + 1 < pills.length ? moreWidth : 0;
+      if (shown > 0 && used + least[shown]! + more > budget) break;
+      used += least[shown]! + PILL_GAP;
+      shown++;
+    }
+    let spare = budget - used - (shown < pills.length ? moreWidth : 0);
+    for (let index = 0; index < shown; index++) {
+      const pill = pills[index]!;
+      const width = least[index]! + Math.max(0, Math.min(spare, natural[index]! - least[index]!));
+      spare -= width - least[index]!;
+      // CSS keeps each pill between its least and its share: should the estimates be short of the
+      // room the row has, the pills give way (the current branch's last) instead of being cut off.
+      pill.style.minWidth = `${Math.floor(least[index]!)}px`;
+      pill.style.maxWidth = `${Math.ceil(width)}px`;
+      const label = pill.querySelector<HTMLElement>(`.${styles.pillText}`);
+      const name = label?.textContent ?? '';
+      const room = width - (this.pillWidth(pill) - this.textWidth(name, pillWeight(pill)));
+      if (label && width < this.pillWidth(pill) - 0.5)
+        label.textContent = cutName(name, room, (text) => this.textWidth(text, pillWeight(pill)));
+    }
+    return shown;
   }
 
   /** The pill of the stashes made on a commit: one pill, with their number when several were. */
@@ -1342,27 +1368,62 @@ export class GraphView {
   private refsBudget(): number {
     let columns = this.graphWidth;
     for (const id of this.visible) if (id !== 'message') columns += COLUMN_WIDTHS[id];
-    return Math.max(60, (this.viewportWidth - columns - 24) * 0.62);
+    return Math.max(60, (this.viewportWidth - columns - MESSAGE_PADDING) * 0.62);
   }
 
-  private readonly pillWidths = new Map<string, number>();
+  private readonly textWidths = new Map<string, number>();
   private measureContext: CanvasRenderingContext2D | null | undefined;
+  private measureFont = '';
 
-  /** A pill's width from its text (icon, padding, border and gap added), cached by text. */
-  private pillWidth(pill: HTMLElement): number {
-    const text = pill.textContent ?? '';
-    let width = this.pillWidths.get(text);
+  /** Width of a text in the pills' type, at `weight` and `size`, cached. */
+  private textWidth(text: string, weight: number, size = 11): number {
+    const key = `${weight} ${size} ${text}`;
+    let width = this.textWidths.get(key);
     if (width === undefined) {
       this.measureContext ??= document.createElement('canvas').getContext('2d');
       if (this.measureContext) {
-        this.measureContext.font = `600 11px ${getComputedStyle(this.root).fontFamily}`;
+        this.measureFont ||= getComputedStyle(this.root).fontFamily;
+        this.measureContext.font = `${weight} ${size}px ${this.measureFont}`;
         width = this.measureContext.measureText(text).width;
-      } else width = text.length * 6.5;
-      width += 34;
-      if (this.pillWidths.size > 4000) this.pillWidths.clear();
-      this.pillWidths.set(text, width);
+      } else width = text.length * size * 0.6;
+      if (this.textWidths.size > 4000) this.textWidths.clear();
+      this.textWidths.set(key, width);
     }
-    return Math.min(width, 220 + 4);
+    return width;
+  }
+
+  /** A pill's width as it comes: its name, icon, padding, border and badge (not the gap after it). */
+  private pillWidth(pill: HTMLElement): number {
+    if (pill.classList.contains(styles.pillMore!)) return MORE_PILL_WIDTH;
+    const label = pill.querySelector(`.${styles.pillText}`);
+    return this.textWidth(label?.textContent ?? '', pillWeight(pill)) + PILL_CHROME + this.badgeWidth(pill);
+  }
+
+  /** The least a pill is cut to: its icon, badge and the first four characters of its name. */
+  private pillLeast(pill: HTMLElement): number {
+    if (pill.classList.contains(styles.pillStash!)) return this.pillWidth(pill);
+    const name = pill.querySelector(`.${styles.pillText}`)?.textContent ?? '';
+    const short = name.length > 6 ? `${name.slice(0, 4)}…` : name;
+    return this.textWidth(short, pillWeight(pill)) + PILL_CHROME + this.badgeWidth(pill);
+  }
+
+  /** Width of a pill's badge (in sync, ahead and behind, a tag's warning), with its gap. */
+  private badgeWidth(pill: HTMLElement): number {
+    const badge = pill.querySelector(`.${styles.pillUpstream}`);
+    if (!badge) return 0;
+    let width = BADGE_CHROME + 2 * Math.max(0, badge.children.length - 1);
+    // An icon is as wide as its 12px glyph; an arrow and its count, 8px and the digits.
+    for (const part of badge.children)
+      width += part.classList.contains('codicon') ? 12 : 8 + this.textWidth(part.textContent ?? '', 600, 10);
+    return width;
+  }
+
+  /** A status chip on a row (a rebase's progress, a bisect verdict). */
+  private markChip(mark: RowMark): HTMLSpanElement {
+    const chip = el('span', `${styles.mark} ${styles[`mark-${mark.tone}`] ?? ''}`);
+    chip.append(icon(mark.icon), mark.label);
+    if (mark.title) chip.title = mark.title;
+    return chip;
   }
 
   private pill(
@@ -2244,7 +2305,25 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, className: string): H
 }
 
 /** Room kept for the "+N" pill. */
+/** Width of a "+N" pill. */
 const MORE_PILL_WIDTH = 34;
+/** Space between pills. */
+const PILL_GAP = 4;
+/** A pill's icon (12px) and its gap (3px), padding (4px and 6px) and border (1px each side). */
+const PILL_CHROME = 27;
+/** The widest a pill grows (as its CSS says). */
+const PILL_MAX_WIDTH = 220;
+/** A badge's gap before it (3px), margin (2px) and padding (4px each side). */
+const BADGE_CHROME = 13;
+/** A status chip's icon (12px) and gap (3px), padding (4px and 6px). */
+const MARK_CHROME = 25;
+/** The message cell's padding (8px each side and 2px more) and the gap between pills and subject. */
+const MESSAGE_PADDING = 24;
+
+/** The weight a pill's name is written in: the current branch's in bold. */
+function pillWeight(pill: HTMLElement): number {
+  return pill.classList.contains(styles.pillHead!) ? 600 : 400;
+}
 
 /** An ahead or behind mark in a pill: a small vector arrow and its count (none for a bare mark). */
 function syncMark(direction: 'up' | 'down', count?: number): HTMLSpanElement {

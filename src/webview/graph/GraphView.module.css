@@ -242,9 +242,13 @@
   font-size: var(--lf-text-xs);
   line-height: 16px;
   white-space: nowrap;
-  /* Long names give way (with an ellipsis) before anything is clipped. */
-  flex: 0 1 auto;
-  min-width: 30px;
+  /*
+   * Each pill is fitted to its row (its least and its share set where it is made, its name cut in
+   * the middle when need be); should a row still be short of room, the others give way before
+   * the current branch, and nothing is cut off.
+   */
+  flex: 0 100 auto;
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   cursor: pointer;
@@ -264,13 +268,15 @@
 }
 
 .pillText {
+  flex: 0 1 auto;
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
 .pillHead {
   /* The current branch gives way last (others shrink first), but never runs past the column. */
-  flex-shrink: 0.05;
+  flex-shrink: 1;
   background: var(--c);
   border-color: var(--c);
   color: var(--lf-pill-on, #000);
@@ -332,6 +338,8 @@
 }
 
 .pillUpstream {
+  /* What the badge says (in sync, ahead, behind) stays whole: the name gives way. */
+  flex: 0 0 auto;
   display: inline-flex;
   align-items: center;
   gap: 2px;

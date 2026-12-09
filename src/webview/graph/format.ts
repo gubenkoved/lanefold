@@ -43,6 +43,29 @@ export function shortSha(sha: string | undefined, length = 8): string {
   return sha ? sha.slice(0, length) : '';
 }
 
+/**
+ * A name cut in the middle to fit `width` px ("alice/AOS-6…-flap-timeout"): a ref's start (whose
+ * branch, which kind) and its end (the topic) both say more than the rest. `measure` gives a
+ * text's width; a name that fits stays whole.
+ */
+export function cutName(name: string, width: number, measure: (text: string) => number): string {
+  if (measure(name) <= width) return name;
+  const chars = [...name];
+  const cut = (kept: number) => {
+    const head = Math.ceil(kept * 0.45);
+    return `${chars.slice(0, head).join('')}…${chars.slice(chars.length - (kept - head)).join('')}`;
+  };
+  // The most characters kept that fit, around one ellipsis.
+  let low = 0;
+  let high = chars.length - 1;
+  while (low < high) {
+    const mid = (low + high + 1) >> 1;
+    if (measure(cut(mid)) <= width) low = mid;
+    else high = mid - 1;
+  }
+  return cut(low);
+}
+
 /** True for the all-zero object ID Lanefold uses for the "uncommitted changes" row. */
 export function isWorkingTreeSha(sha: string): boolean {
   return /^0+$/.test(sha);
