@@ -2,7 +2,7 @@
   "name": "lanefold-git",
   "displayName": "Lanefold Git Graph",
   "description": "A Git client built around the commit graph: see the git commands of every operation before it runs, undo it afterwards, and edit history visually.",
-  "version": "1.0.5",
+  "version": "1.0.6",
   "publisher": "EugeneGubenkov",
   "license": "MIT",
   "private": true,

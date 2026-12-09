@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.0.6
+
+- In the graph, a branch's pill is no longer cut off at the edge of a narrow row, taking the
+  badge that says it is in sync, ahead or behind with it. Each pill shows whole, or with its name
+  shortened in the middle (`alice/AOS-6…-flap-timeout`) and its badge kept, and those with no room
+  left go into "+N". The current branch's pill gives way last.
+- A narrow graph keeps room for the commit messages. The lanes take the width the commits on
+  screen need, not that of the widest stretch of history nearby, and close up in a narrow panel.
+  The columns give way in steps to the room left beside the lanes: the counts and the hash first,
+  then the author shows as an avatar and the date in short (`3h`, `Mar 4`), and only then does the
+  author go. With a single remote, the pills of its branches leave off its name: the cloud on them
+  says it.
+
 ## 1.0.5
 
 - In the graph, a branch's pill shows a card with how the branch stands with its upstream, in
