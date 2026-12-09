@@ -65,13 +65,14 @@ const COLUMN_HINTS: Readonly<Partial<Record<ColumnId, string>>> = {
 
 /**
  * A checkable item per column, in their order: the message (always shown) with `message`, and
- * `dropped` ones (left out of a narrow graph) saying so.
+ * `dropped` ones (left out of a narrow graph) and `compact` ones (shortened in it) saying so.
  */
 export function columnToggleEntries(
   columns: GraphColumns,
   options: {
     readonly message?: boolean;
     readonly dropped?: ReadonlySet<ColumnId>;
+    readonly compact?: ReadonlySet<ColumnId>;
     readonly hint?: string;
   } = {},
 ): MenuEntry[] {
@@ -88,7 +89,9 @@ export function columnToggleEntries(
         hint:
           shown && options.dropped?.has(id)
             ? 'Shown when the graph is wider'
-            : (COLUMN_HINTS[id] ?? options.hint),
+            : shown && options.compact?.has(id)
+              ? 'Shortened while the graph is narrow'
+              : (COLUMN_HINTS[id] ?? options.hint),
         onSelect: () => setGraphColumns(toggleColumn(useGraphColumns.getState().columns, id)),
       };
     });
@@ -97,7 +100,7 @@ export function columnToggleEntries(
 /**
  * The menu of the column headings: which columns show, moving `column` (the heading it was
  * opened on) left or right, and the usual columns back. `visible`: the columns on screen;
- * `dropped`: those a narrow graph leaves out.
+ * `dropped`: those a narrow graph leaves out; `compact`: those it shortens.
  */
 export function columnMenuEntries(
   columns: GraphColumns,
@@ -105,12 +108,13 @@ export function columnMenuEntries(
     readonly column?: ColumnId;
     readonly visible: readonly ColumnId[];
     readonly dropped: ReadonlySet<ColumnId>;
+    readonly compact?: ReadonlySet<ColumnId>;
   },
 ): MenuEntry[] {
-  const { column, visible, dropped } = options;
+  const { column, visible, dropped, compact } = options;
   const entries: MenuEntry[] = [
     { kind: 'header', label: 'Columns' },
-    ...columnToggleEntries(columns, { message: true, dropped }),
+    ...columnToggleEntries(columns, { message: true, dropped, compact }),
   ];
   if (column) {
     const index = visible.indexOf(column);

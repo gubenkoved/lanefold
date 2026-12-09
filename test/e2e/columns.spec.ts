@@ -118,23 +118,72 @@ test('columns are switched off, moved from the menu, the keyboard or by dragging
   await expect.poll(() => headings(page)).toEqual(['COMMIT MESSAGE', 'AUTHOR', 'DATE', 'COMMIT']);
 });
 
-test('a narrow graph leaves out the hash and the author, and its menu says so', async ({ page }) => {
-  await page.setViewportSize({ width: 760, height: 520 });
+test('a narrow graph leaves out the hash, shortens the author and the date, and its menu says so', async ({
+  page,
+}) => {
   await open(page);
-  // The graph fits its columns to its width once it is measured, maybe after its rows show.
-  await expect.poll(() => headings(page)).toEqual(['COMMIT MESSAGE', 'DATE']);
-  await heading(page, 'Date').click({ button: 'right' });
-  const hash = page.getByRole('menuitemcheckbox', { name: 'Commit hash', checked: true });
-  await hash.hover();
-  await expect(page.getByText('Shown when the graph is wider')).toBeVisible();
-  await page.keyboard.press('Escape');
-
-  // Wider, but not enough for the author beside the date: without the date, it fits.
+  const row = graphRow(page, 'Add dark mode toggle');
+  const author = row.getByText('Carol Chen', { exact: true });
+  const cellsOf = () => inScreenOrder(row.getByRole('gridcell'));
+  // Beside the branches and details panes, the graph has room for the author's avatar alone.
   await page.setViewportSize({ width: 1180, height: 520 });
-  await expect.poll(() => headings(page)).toEqual(['COMMIT MESSAGE', 'DATE']);
+  await expect.poll(() => headings(page)).toEqual(['COMMIT MESSAGE', 'AUTHOR', 'DATE']);
+  await expect(author).toBeHidden();
+  await expect.poll(async () => (await cellsOf()).at(-2)).toBe('CC');
   await heading(page, 'Date').click({ button: 'right' });
+  await page.getByRole('menuitemcheckbox', { name: 'Commit hash', checked: true }).hover();
+  await expect(page.getByText('Shown when the graph is wider')).toBeVisible();
+  await page.getByRole('menuitemcheckbox', { name: 'Author', checked: true }).hover();
+  await expect(page.getByText('Shortened while the graph is narrow')).toBeVisible();
+  // Without the date, the author's name fits.
   await page.getByRole('menuitemcheckbox', { name: 'Date' }).click();
   await expect.poll(() => headings(page)).toEqual(['COMMIT MESSAGE', 'AUTHOR']);
+  await expect(author).toBeVisible();
+
+  // Narrower: the author goes, and the date is written short ("3h", "Mar 4", "Mar 2025").
+  await heading(page, 'Author').click({ button: 'right' });
+  await page.getByRole('menuitemcheckbox', { name: 'Date' }).click();
+  await page.setViewportSize({ width: 760, height: 520 });
+  await expect.poll(() => headings(page)).toEqual(['COMMIT MESSAGE', 'DATE']);
+  await expect.poll(async () => (await cellsOf()).at(-1)).toMatch(/^(now|\d+[mhd]|\S+ \d{1,2}|\S+ \d{4})$/);
+});
+
+/** The pills on screen that run past their row's room, or whose badge runs past the pill. */
+async function cutOffPills(page: Page): Promise<string[]> {
+  // The test project has no DOM types: what is used of them, typed as far as needed.
+  type Node = {
+    getBoundingClientRect(): { right: number; width: number };
+    textContent: string | null;
+    children: ArrayLike<Node>;
+    querySelectorAll(selector: string): ArrayLike<Node>;
+  };
+  return grid(page).evaluate((root) => {
+    const cut: string[] = [];
+    for (const refs of Array.from((root as unknown as Node).querySelectorAll('[class*="_refs_"]'))) {
+      const room = refs.getBoundingClientRect();
+      for (const pill of Array.from(refs.children)) {
+        const box = pill.getBoundingClientRect();
+        if (box.width === 0) continue;
+        if (box.right > room.right + 0.5) cut.push(`${pill.textContent}: past its row`);
+        for (const badge of Array.from(pill.querySelectorAll('[class*="_pillUpstream_"]')))
+          if (badge.getBoundingClientRect().right > box.right + 0.5)
+            cut.push(`${pill.textContent}: its badge`);
+      }
+    }
+    return cut;
+  });
+}
+
+test('in a narrow graph, pills show whole or with their names cut short, never cut off', async ({ page }) => {
+  await open(page);
+  const head = graphRow(page, 'Add dark mode toggle').locator('[class*="_pillHead_"]');
+  for (const width of [1600, 1000, 760, 600, 480]) {
+    await page.setViewportSize({ width, height: 520 });
+    await expect.poll(() => cutOffPills(page)).toEqual([]);
+    // The branch checked out, one commit ahead of its upstream, says so however narrow.
+    await expect(head.locator('[class*="_pillUpstream_"]')).toBeVisible();
+    await expect(head).toContainText('ma');
+  }
 });
 
 test('the counts of files and lines are off, and read from git only once switched on', async ({ page }) => {

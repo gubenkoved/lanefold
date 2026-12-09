@@ -52,8 +52,11 @@ test('a branch’s pill shows the branch’s card, without a tooltip of its own'
   await pill(page, 'Remember the last signed-in user', 'feature/login').hover();
   await expect(card).toContainText('Local only');
 
+  // With one remote, its branches' pills leave off its name: the card says it.
   await away(page);
-  await pill(page, 'Improve README', 'origin/main').hover();
+  await expect(pill(page, 'Improve README', 'main')).toHaveText('main');
+  await pill(page, 'Improve README', 'main').hover();
+  await expect(card).toContainText('origin/main');
   await expect(card).toContainText('remote-tracking branch');
   await expect(card).toContainText('Tracked by main');
 });

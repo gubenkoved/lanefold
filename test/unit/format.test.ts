@@ -5,6 +5,7 @@ import {
   filesChangedText,
   initials,
   linesChangedText,
+  shortTime,
 } from '../../src/webview/graph/format';
 
 describe('initials', () => {
@@ -114,5 +115,28 @@ describe('cutName', () => {
     expect(cutName('sdoe-allocator-perturbation', 0, measure)).toBe('…');
     expect(cutName('sdoe-allocator-perturbation', 30, measure)).toBe('sd…on');
     expect(cutName('emoji-🚀-branch-name', 42, measure)).toBe('emo…ame');
+  });
+});
+
+describe('shortTime', () => {
+  const now = new Date(2026, 5, 15, 12, 0).getTime();
+  const ago = (seconds: number) => now / 1000 - seconds;
+
+  it('says how long ago in a few characters, up to a week', () => {
+    expect(shortTime(ago(20), now)).toBe('now');
+    expect(shortTime(ago(5 * 60), now)).toBe('5m');
+    expect(shortTime(ago(3 * 3600), now)).toBe('3h');
+    expect(shortTime(ago(2 * 86400), now)).toBe('2d');
+  });
+
+  it('gives the day this year, and the month alone in another', () => {
+    const day = (y: number, m: number, d: number) => new Date(y, m, d, 9).getTime() / 1000;
+    const thisYear = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric' });
+    const otherYear = new Intl.DateTimeFormat(undefined, { month: 'short', year: 'numeric' });
+    expect(shortTime(day(2026, 2, 4), now)).toBe(thisYear.format(new Date(2026, 2, 4)));
+    expect(shortTime(day(2023, 2, 4), now)).toBe(otherYear.format(new Date(2023, 2, 4)));
+    // Days of one month in another year read the same; the same day in two years does not.
+    expect(shortTime(day(2023, 2, 28), now)).toBe(shortTime(day(2023, 2, 4), now));
+    expect(shortTime(day(2025, 2, 4), now)).not.toBe(shortTime(day(2023, 2, 4), now));
   });
 });

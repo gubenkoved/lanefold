@@ -182,7 +182,10 @@ export class GraphLayout {
     return this.rowsDone - start;
   }
 
-  /** Graph width (in lanes) needed to draw rows `[a, b]`. */
+  /**
+   * Graph width (in lanes) enough for rows `[a, b]`, cheaply: the widest of the blocks of rows
+   * they fall in, so it can be far more than the rows draw (see {@link lanesInWindow}).
+   */
   lanesInRange(a: number, b: number): number {
     let max = 1;
     const last = Math.min(b, this.rowsDone - 1) >> CHECKPOINT_SHIFT;
@@ -190,6 +193,28 @@ export class GraphLayout {
       max = Math.max(max, this.blockLanes[block] ?? 0);
     }
     return max;
+  }
+
+  /**
+   * The lanes rows `[a, b]` draw in (laid out ones only), as a width: their commits' lanes and
+   * those of the lines passing by them. `scratch` is reused for the edges in the window.
+   */
+  lanesInWindow(a: number, b: number, scratch: number[] = []): number {
+    const first = Math.max(0, a);
+    const last = Math.min(b, this.rowsDone - 1);
+    if (last < first) return 1;
+    let max = 0;
+    for (let row = first; row <= last; row++) max = Math.max(max, this.nodeLane[row]!);
+    const e = this.edges;
+    for (const id of this.edgesInWindow(first, last, scratch)) {
+      const fromRow = e.fromRow[id]!;
+      const toRow = e.toRow[id]!;
+      if (fromRow >= first) max = Math.max(max, e.fromLane[id]!);
+      if (toRow >= first && toRow <= last) max = Math.max(max, e.toLane[id]!);
+      // A long edge drawn as two stubs holds no lane between them.
+      if (!(e.flags[id]! & EDGE_ELIDED)) max = Math.max(max, e.travel[id]!);
+    }
+    return max + 1;
   }
 
   /**

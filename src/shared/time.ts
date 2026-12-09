@@ -15,8 +15,37 @@ const full = new Intl.DateTimeFormat(undefined, {
   minute: '2-digit',
 });
 
+const monthYear = new Intl.DateTimeFormat(undefined, { month: 'short', year: 'numeric' });
+
 /** Formatted calendar dates by day (Intl formatting is slow; graphs repeat dates a lot). */
 const dayLabels = new Map<number, string>();
+/** Short dates: by day this year, by month in another (see {@link shortTime}). */
+const shortLabels = new Map<number, string>();
+
+/**
+ * The date column's short form, for a narrow graph ("now", "5m", "3h", "2d", "Mar 4", and the
+ * month alone in another year: "Mar 2023").
+ */
+export function shortTime(epochSeconds: number, nowMs = Date.now()): string {
+  const delta = Math.max(0, nowMs / 1000 - epochSeconds);
+  if (delta < MINUTE) return 'now';
+  if (delta < HOUR) return `${Math.floor(delta / MINUTE)}m`;
+  if (delta < DAY) return `${Math.floor(delta / HOUR)}h`;
+  if (delta < 7 * DAY) return `${Math.floor(delta / DAY)}d`;
+  const date = new Date(epochSeconds * 1000);
+  const sameYear = date.getFullYear() === new Date(nowMs).getFullYear();
+  // Key: the local calendar day this year (any year reads the same), or the month in another.
+  const key = sameYear
+    ? date.getMonth() * 32 + date.getDate()
+    : -(date.getFullYear() * 12 + date.getMonth()) - 1;
+  let label = shortLabels.get(key);
+  if (label === undefined) {
+    label = sameYear ? monthDay.format(date) : monthYear.format(date);
+    if (shortLabels.size > 5000) shortLabels.clear();
+    shortLabels.set(key, label);
+  }
+  return label;
+}
 
 /** Compact relative time for the date column ("just now", "5m ago", "Mar 4", "Mar 4, 2023"). */
 export function relativeTime(epochSeconds: number, nowMs = Date.now()): string {

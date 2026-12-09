@@ -196,6 +196,62 @@ function snapshot(layout: GraphLayout) {
   };
 }
 
+describe('GraphLayout — lanes drawn in a window of rows', () => {
+  it('counts the lanes the rows draw in, not those of the block they belong to', () => {
+    const commits: CommitSpec[] = [
+      ['M', ['D', 'F']],
+      ['F', ['E']],
+      ['E', ['B']],
+      ['D', ['C']],
+      ['C', ['B']],
+      ['B', ['A']],
+      ['A', []],
+    ];
+    const { layout } = layoutOf(commits);
+    expect(layout.lanesInWindow(0, 6)).toBe(2);
+    // F's lane, and the line from E coming back to B, are in view down to B's row.
+    expect(layout.lanesInWindow(3, 5)).toBe(2);
+    // Below them, only the trunk: the block as a whole has two lanes.
+    expect(layout.lanesInWindow(6, 6)).toBe(1);
+    expect(layout.lanesInRange(6, 6)).toBe(2);
+    // Rows not laid out yet draw nothing.
+    expect(layout.lanesInWindow(7, 20)).toBe(1);
+  });
+
+  it('counts no lane for the long edges drawn as two stubs', () => {
+    const commits: CommitSpec[] = [
+      ['M', ['P1', 'Q']],
+      ['P1', ['P2']],
+      ['P2', ['P3']],
+      ['P3', ['Q']],
+      ['Q', []],
+    ];
+    const { layout } = layoutOf(commits, { elideAfter: 2 });
+    expect(layout.lanesInWindow(1, 3)).toBe(1);
+  });
+
+  for (const elideAfter of [Infinity, 25]) {
+    it(`never needs more than the blocks, nor less than the commits (elideAfter ${elideAfter})`, () => {
+      const { commits, trunkTip } = randomHistory(42, 600);
+      const { topo, ids } = buildTopology(commits);
+      const layout = new GraphLayout(topo, { elideAfter, paletteSize: 10, trunkTipId: ids.get(trunkTip)! });
+      layout.run();
+      const scratch: number[] = [];
+      let narrower = 0;
+      for (let first = 0; first < 600; first += 17) {
+        const last = Math.min(599, first + 30);
+        const lanes = layout.lanesInWindow(first, last, scratch);
+        let nodes = 0;
+        for (let row = first; row <= last; row++) nodes = Math.max(nodes, layout.nodeLane[row]! + 1);
+        expect(lanes).toBeGreaterThanOrEqual(nodes);
+        expect(lanes).toBeLessThanOrEqual(layout.lanesInRange(first, last));
+        if (lanes < layout.lanesInRange(first, last)) narrower++;
+      }
+      expect(narrower).toBeGreaterThan(0);
+    });
+  }
+});
+
 describe('GraphLayout — properties on random histories', () => {
   for (const elideAfter of [Infinity, 25]) {
     for (const seed of [1, 7, 42, 1337, 9001]) {

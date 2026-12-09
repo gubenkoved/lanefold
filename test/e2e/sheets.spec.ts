@@ -140,7 +140,8 @@ test('a merge the branch already has reads as not possible, with nothing to choo
   await open(page, repo);
   // The menus leave such merges disabled where the graph shows HEAD (menus.spec); a view of
   // origin/main alone does not hold it, so there the sheet is what says so.
-  await graphRow(page, 'Improve README').getByText('origin/main', { exact: true }).click();
+  // origin/main's pill (with one remote, it leaves off its name).
+  await graphRow(page, 'Improve README').getByText('main', { exact: true }).click();
   await page.getByRole('menuitem', { name: 'Show only this branch' }).click();
   await graphRow(page, 'Improve README').click({ button: 'right' });
   await page.getByRole('menuitem', { name: /^Merge/ }).click();

@@ -14,7 +14,9 @@ shows the git commands it will use, and every change it makes to the repository 
   Its author, date and hash columns can be switched off and moved: right-click or drag a column
   heading. Two more columns are off until you switch them on: the files each commit added, changed
   and removed, and its lines added and removed. git is asked for them only while they show, and
-  only for the commits in view.
+  only for the commits in view. In a narrow panel the graph makes room for the messages: its lanes
+  close up, the counts and the hash go first, then the author shows as an avatar and the date in
+  short.
 - Views as tabs: all branches, the current branch, local branches or the branches you choose;
   file, folder and line history; comparisons between two refs (their difference, or commit by
   commit as a rewrite); stashes, the reflog of HEAD or of any branch, and statistics.

@@ -442,6 +442,20 @@
   text-overflow: ellipsis;
 }
 
+/* The author in its short form (a narrow graph): the avatar alone, and a heading without words. */
+.root[data-short-author] .author {
+  justify-content: center;
+  padding: 0;
+}
+
+.root[data-short-author] .authorName {
+  display: none;
+}
+
+.root[data-short-author] .headerCell[data-column='author'] {
+  color: transparent;
+}
+
 .date {
   color: var(--lf-fg-muted);
   font-variant-numeric: tabular-nums;

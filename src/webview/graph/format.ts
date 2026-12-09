@@ -2,7 +2,7 @@
 
 import type { CommitLineStats, CommitStats } from '../../shared/models';
 
-export { absoluteTime, relativeLong, relativeTime } from '../../shared/time';
+export { absoluteTime, relativeLong, relativeTime, shortTime } from '../../shared/time';
 
 const initialsCache = new Map<string, string>();
 

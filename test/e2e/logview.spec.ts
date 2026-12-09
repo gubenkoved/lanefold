@@ -176,10 +176,7 @@ test('a filtered view keeps the colors of the whole history', async ({ page }) =
   await open(page);
   // A pill takes its commit's lane color (`--c` in its style).
   const pillStyle = () =>
-    graphRow(page, 'Improve README')
-      .getByText('origin/main', { exact: true })
-      .locator('..')
-      .getAttribute('style');
+    graphRow(page, 'Improve README').getByText('main', { exact: true }).locator('..').getAttribute('style');
   const style = await pillStyle();
   expect(style).toContain('--c:');
   await page.getByRole('radio', { name: 'Filter' }).click();

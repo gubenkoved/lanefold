@@ -274,8 +274,8 @@ test('each repository’s main line takes its color, kept when filtering', async
   const colors = { aurora: await repoColor('aurora'), nimbus: await repoColor('nimbus') };
   expect(colors.aurora).toMatch(/^rgb/);
   expect(await laneColor('Add dark mode toggle', 'main')).toBe(colors.aurora);
-  // Down its first parents.
-  expect(await laneColor('Improve README', 'origin/main')).toBe(colors.aurora);
+  // Down its first parents (origin/main: with one remote, its pills leave off its name).
+  expect(await laneColor('Improve README', 'main')).toBe(colors.aurora);
   expect(await laneColor('Log slow requests', 'main')).toBe(colors.nimbus);
   // Other lines take other colors.
   for (const [subject, pill] of [
@@ -288,5 +288,5 @@ test('each repository’s main line takes its color, kept when filtering', async
   await page.getByRole('radio', { name: 'Filter' }).click();
   await page.getByRole('textbox', { name: /Search commits/ }).fill('README');
   await expect(graphRow(page, 'Add dark mode toggle')).toHaveCount(0);
-  await expect.poll(() => laneColor('Improve README', 'origin/main')).toBe(colors.aurora);
+  await expect.poll(() => laneColor('Improve README', 'main')).toBe(colors.aurora);
 });

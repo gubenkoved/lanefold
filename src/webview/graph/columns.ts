@@ -55,10 +55,39 @@ export const COLUMN_WIDTHS: Readonly<Record<Exclude<ColumnId, 'message'>, number
   lines: 96,
 };
 
-/** Room (px) the message and narrow lanes keep: columns are left out of a graph with less. */
-const MESSAGE_ROOM = 364;
-/** What a narrow graph leaves out first: the counts, the hash, then the author (the date stays). */
-const DROPPED_FIRST: readonly ColumnId[] = ['lines', 'files', 'sha', 'author'];
+/** The columns that have a short form, and its width (px): the author's avatar alone, a short date. */
+export const COMPACT_WIDTHS = { author: 34, date: 80 } as const;
+
+/** A column that can be shown in a short form. */
+export type CompactColumn = keyof typeof COMPACT_WIDTHS;
+
+/** Room (px) the message keeps beside the lanes: columns give way in a graph with less. */
+const MESSAGE_ROOM = 300;
+
+/**
+ * How a narrow graph makes room for the message, step by step: the counts of lines and files go
+ * first, then the hash; then the author shows as its avatar alone and the date in its short form;
+ * then the author goes. The date stays, however narrow.
+ */
+const STEPS: readonly (readonly ['drop' | 'compact', ColumnId])[] = [
+  ['drop', 'lines'],
+  ['drop', 'files'],
+  ['drop', 'sha'],
+  ['compact', 'author'],
+  ['compact', 'date'],
+  ['drop', 'author'],
+];
+
+/** How the columns fit a graph: those left out for want of room, and those in their short form. */
+export interface ColumnFit {
+  readonly dropped: ReadonlySet<ColumnId>;
+  readonly compact: ReadonlySet<CompactColumn>;
+}
+
+/** Width (px) of a column after the lanes, in its short form or not. */
+export function columnWidth(id: Exclude<ColumnId, 'message'>, compact?: ReadonlySet<CompactColumn>): number {
+  return (id === 'author' || id === 'date') && compact?.has(id) ? COMPACT_WIDTHS[id] : COLUMN_WIDTHS[id];
+}
 
 export function isColumnId(value: unknown): value is ColumnId {
   return typeof value === 'string' && (COLUMN_IDS as readonly string[]).includes(value);
@@ -140,23 +169,29 @@ export function shiftColumn(
 }
 
 /**
- * The columns a graph `width` px wide leaves out for want of room, so that the message keeps
- * about 300px: the counts of lines and files first, then the hash, then the author.
+ * How the columns fit beside the lanes in `width` px (the graph's width less its lanes'), so that
+ * the message keeps about 300px: see {@link STEPS}.
  */
-export function droppedColumns(columns: GraphColumns, width: number): ReadonlySet<ColumnId> {
+export function fitColumns(columns: GraphColumns, width: number): ColumnFit {
   const dropped = new Set<ColumnId>();
+  const compact = new Set<CompactColumn>();
   const taken = () =>
     COLUMN_IDS.reduce(
       (sum, id) =>
-        id === 'message' || columns.hidden.includes(id) || dropped.has(id) ? sum : sum + COLUMN_WIDTHS[id],
+        id === 'message' || columns.hidden.includes(id) || dropped.has(id)
+          ? sum
+          : sum + columnWidth(id, compact),
       0,
     );
-  for (const id of DROPPED_FIRST) {
-    if (columns.hidden.includes(id)) continue;
+  for (const [step, id] of STEPS) {
     if (width >= taken() + MESSAGE_ROOM) break;
-    dropped.add(id);
+    if (columns.hidden.includes(id)) continue;
+    if (step === 'drop') {
+      dropped.add(id);
+      if (id === 'author' || id === 'date') compact.delete(id);
+    } else compact.add(id as CompactColumn);
   }
-  return dropped;
+  return { dropped, compact };
 }
 
 /** The columns on screen, in order: those switched on that the graph has room for. */
@@ -164,10 +199,10 @@ export function visibleColumns(columns: GraphColumns, dropped: ReadonlySet<Colum
   return columns.order.filter((id) => !columns.hidden.includes(id) && !dropped.has(id));
 }
 
-/** The CSS grid tracks of the lanes and the columns on screen. */
-export function gridTemplate(visible: readonly ColumnId[]): string {
+/** The CSS grid tracks of the lanes and the columns on screen (`compact`: those in their short form). */
+export function gridTemplate(visible: readonly ColumnId[], compact?: ReadonlySet<CompactColumn>): string {
   return [
     'var(--lf-col-graph)',
-    ...visible.map((id) => (id === 'message' ? 'minmax(0, 1fr)' : `${COLUMN_WIDTHS[id]}px`)),
+    ...visible.map((id) => (id === 'message' ? 'minmax(0, 1fr)' : `${columnWidth(id, compact)}px`)),
   ].join(' ');
 }

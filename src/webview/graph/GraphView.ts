@@ -3,14 +3,15 @@ import { tagMark } from '../../shared/tagMarks';
 import {
   COLUMN_HEADINGS,
   COLUMN_IDS,
-  COLUMN_WIDTHS,
-  droppedColumns,
+  columnWidth,
+  fitColumns,
   gridTemplate,
   isColumnId,
   moveColumn,
   shiftColumn,
   visibleColumns,
   type ColumnId,
+  type CompactColumn,
   type GraphColumns,
 } from './columns';
 import {
@@ -22,6 +23,7 @@ import {
   linesChangedText,
   relativeTime,
   shortSha,
+  shortTime,
   stringHash,
 } from './format';
 import type { StatsWant } from './commitStats';
@@ -54,12 +56,17 @@ export interface GraphViewCallbacks {
   onDrop?(item: DragItem, targetRow: number, clientX: number, clientY: number): void;
   /**
    * The column headings' menu, opened on a heading (`column`) or on the lanes' (undefined).
-   * `visible`: the columns on screen; `dropped`: those a narrow graph leaves out.
+   * `visible`: the columns on screen; `dropped`: those a narrow graph leaves out; `compact`: those
+   * it shortens.
    */
   onColumnsMenu?(
     column: ColumnId | undefined,
     anchor: Element | { readonly x: number; readonly y: number },
-    context: { readonly visible: readonly ColumnId[]; readonly dropped: ReadonlySet<ColumnId> },
+    context: {
+      readonly visible: readonly ColumnId[];
+      readonly dropped: ReadonlySet<ColumnId>;
+      readonly compact: ReadonlySet<ColumnId>;
+    },
   ): void;
   /** The columns were rearranged here: a heading dragged, or moved from the keyboard. */
   onColumnsChange?(columns: GraphColumns): void;
@@ -145,6 +152,8 @@ export interface EmptyNote {
 
 const ROW_HEIGHT: Record<Density, number> = { compact: 22, comfortable: 26, spacious: 30 };
 const LANE_WIDTH: Record<Density, number> = { compact: 12, comfortable: 14, spacious: 16 };
+/** Lanes close up to this spacing at most when the graph has too little room for them. */
+const MIN_LANE_WIDTH = 7;
 const GRAPH_PADDING = 10;
 const TRANSITION_MS = 280;
 
@@ -230,7 +239,13 @@ export class GraphView {
   private unsubscribeModel: (() => void) | undefined;
   private options: GraphViewOptions;
   private rowHeight: number;
+  /** Spacing of the lanes: the density's, or closer when the graph has too little room. */
   private laneWidth: number;
+  /** The density's lane spacing. */
+  private baseLaneWidth: number;
+  /** The lanes last counted on screen, and for which rows of which layout (see lanesOnScreen). */
+  private readonly laneCount = { layout: undefined as unknown, first: -1, last: -1, rows: -1, lanes: 1 };
+  private readonly laneEdges: number[] = [];
 
   private scrollTop = 0;
   private scrollTarget = 0;
@@ -240,6 +255,11 @@ export class GraphView {
   /** The graph width ref pills were last fitted for. */
   private fittedGraphWidth = 48;
   private graphShrinkAt = 0;
+  /**
+   * The graph width the columns are fitted to: the widest the graph has settled at since the panel
+   * last changed width (or the graph its repository), so that columns stay put as it scrolls.
+   */
+  private columnsGraphWidth = 0;
   private frame = 0;
   private scrollingTimer: ReturnType<typeof setTimeout> | undefined;
 
@@ -285,6 +305,8 @@ export class GraphView {
   /** The columns on screen, in order, and those a narrow graph leaves out (see applyColumns). */
   private visible: readonly ColumnId[] = [];
   private dropped: ReadonlySet<ColumnId> = new Set();
+  /** Columns on screen in their short form (the author's avatar alone, a short date). */
+  private compact: ReadonlySet<CompactColumn> = new Set();
   /** The counts the columns on screen show of each commit (none unless switched on). */
   private statsWanted: StatsWant = 'none';
   /** The order the cells are in (the DOM follows the screen, for screen readers). */
@@ -301,7 +323,7 @@ export class GraphView {
   ) {
     this.options = options;
     this.rowHeight = ROW_HEIGHT[options.density];
-    this.laneWidth = LANE_WIDTH[options.density];
+    this.laneWidth = this.baseLaneWidth = LANE_WIDTH[options.density];
 
     this.root = el('div', styles.root!);
     this.root.tabIndex = 0;
@@ -399,6 +421,8 @@ export class GraphView {
       this.scrollTop = this.scrollTarget = 0;
       this.focusRow = 0;
     }
+    // Another repository's graph is as wide as its own lanes need: the columns fit it afresh.
+    if (previous?.repoId !== model?.repoId) this.columnsGraphWidth = 0;
     this.unsubscribeModel?.();
     this.model = model;
     this.unsubscribeModel = model?.subscribe(() => this.onModelChange());
@@ -480,7 +504,9 @@ export class GraphView {
     if (densityChanged) {
       const topRow = this.scrollTop / this.rowHeight;
       this.rowHeight = ROW_HEIGHT[options.density];
-      this.laneWidth = LANE_WIDTH[options.density];
+      this.laneWidth = this.baseLaneWidth = LANE_WIDTH[options.density];
+      // Lanes of another spacing: the columns fit the graph afresh as it settles.
+      this.columnsGraphWidth = 0;
       this.applyDensity();
       this.scrollTop = this.scrollTarget = topRow * this.rowHeight;
     }
@@ -650,8 +676,10 @@ export class GraphView {
   private measure(): void {
     const rect = this.body.getBoundingClientRect();
     this.viewportHeight = rect.height;
+    // A panel of another width fits its columns afresh, to the graph as it settles in it.
+    if (rect.width !== this.viewportWidth) this.columnsGraphWidth = 0;
     this.viewportWidth = rect.width;
-    // Narrow panels drop the least important columns; messages keep about 300px.
+    // Narrow panels make room for the message: some columns go, others take a short form.
     this.applyColumns();
     // Fewer, whole pills read better than many squeezed ones.
     const pillLimit = this.viewportWidth < 480 ? 2 : this.viewportWidth < 800 ? 3 : 4;
@@ -669,16 +697,21 @@ export class GraphView {
    */
   private applyColumns(): void {
     const columns = this.options.columns;
-    this.dropped = droppedColumns(columns, this.viewportWidth);
+    // The room beside the lanes, as wide as they have been here (see columnsGraphWidth).
+    const fit = fitColumns(columns, this.viewportWidth - (this.columnsGraphWidth || this.graphWidth));
+    this.dropped = fit.dropped;
     const visible = visibleColumns(columns, this.dropped);
-    if (visible.join() !== this.visible.join()) {
+    if (visible.join() !== this.visible.join() || [...fit.compact].join() !== [...this.compact].join()) {
       this.visible = visible;
+      this.compact = fit.compact;
       this.statsWanted = visible.includes('lines') ? 'lines' : visible.includes('files') ? 'files' : 'none';
       for (const id of COLUMN_IDS) this.root.toggleAttribute(`data-no-${id}`, !visible.includes(id));
-      this.root.style.setProperty('--lf-cols', gridTemplate(visible));
+      for (const id of ['author', 'date'] as const)
+        this.root.toggleAttribute(`data-short-${id}`, fit.compact.has(id));
+      this.root.style.setProperty('--lf-cols', gridTemplate(visible, fit.compact));
       // Tab reaches a heading on screen.
       if (!visible.includes(this.headerFocus)) this.setHeaderFocus(visible[0] ?? 'message');
-      // Ref pills are fitted to the message column's room.
+      // Ref pills are fitted to the message column's room, dates written in the column's form.
       this.contentVersion++;
       this.invalidate();
     }
@@ -805,23 +838,38 @@ export class GraphView {
     }
   }
 
-  /** Graph column width follows the lanes in view: grows at once, shrinks after a pause. */
+  /**
+   * Graph column width follows the lanes on screen: grows at once, shrinks after a pause. A narrow
+   * panel gives the graph a smaller share (see graphCap): lanes close up to stay within it.
+   */
   private updateGraphWidth(first: number, last: number): boolean {
     const model = this.model!;
-    const lanes = last >= first ? model.layout.lanesInRange(first, last) : 1;
-    const target = Math.min(
-      Math.max(36, GRAPH_PADDING * 2 + lanes * this.laneWidth),
-      Math.max(120, this.viewportWidth * 0.45),
-    );
+    const lanes = last >= first ? this.lanesOnScreen(model, first, last) : 1;
+    const cap = graphCap(this.viewportWidth);
+    const base = this.baseLaneWidth;
+    const laneTarget =
+      GRAPH_PADDING * 2 + lanes * base > cap
+        ? Math.max(MIN_LANE_WIDTH, (cap - GRAPH_PADDING * 2) / lanes)
+        : base;
+    const target = Math.min(Math.max(36, GRAPH_PADDING * 2 + lanes * laneTarget), cap);
     const now = performance.now();
+    const instant = this.options.animations === 'off';
     let width = this.graphWidth;
+    if (target > width || laneTarget < this.laneWidth) this.graphShrinkAt = now + 500;
     if (target > width) {
-      width = this.options.animations === 'off' ? target : width + (target - width) * 0.35;
-      this.graphShrinkAt = now + 500;
+      width = instant ? target : width + (target - width) * 0.35;
     } else if (target < width && now >= this.graphShrinkAt) {
-      width = this.options.animations === 'off' ? target : width + (target - width) * 0.2;
+      width = instant ? target : width + (target - width) * 0.2;
     }
     if (Math.abs(width - target) < 0.5) width = target;
+    // Lanes close up at once, and spread out again after the same pause.
+    let laneWidth = this.laneWidth;
+    if (laneTarget < laneWidth)
+      laneWidth = instant ? laneTarget : laneWidth + (laneTarget - laneWidth) * 0.35;
+    else if (laneTarget > laneWidth && now >= this.graphShrinkAt)
+      laneWidth = instant ? laneTarget : laneWidth + (laneTarget - laneWidth) * 0.2;
+    if (Math.abs(laneWidth - laneTarget) < 0.05) laneWidth = laneTarget;
+    this.laneWidth = laneWidth;
     if (
       Math.abs(width - this.graphWidth) >= 0.25 ||
       this.root.style.getPropertyValue('--lf-col-graph') === ''
@@ -834,7 +882,31 @@ export class GraphView {
       this.fittedGraphWidth = target;
       this.contentVersion++;
     }
-    return width !== target || (target < width && now < this.graphShrinkAt);
+    // Columns are fitted to the widest graph yet (see columnsGraphWidth).
+    if (width === target && target > this.columnsGraphWidth + 0.5) {
+      this.columnsGraphWidth = target;
+      this.applyColumns();
+    }
+    return width !== target || laneWidth !== laneTarget || (target < width && now < this.graphShrinkAt);
+  }
+
+  /** The lanes the rows on screen draw in, counted again only when those rows or their layout change. */
+  private lanesOnScreen(model: LogModel, first: number, last: number): number {
+    const layout = model.layout;
+    const count = this.laneCount;
+    if (
+      count.layout !== layout ||
+      count.first !== first ||
+      count.last !== last ||
+      count.rows !== layout.rowsDone
+    ) {
+      count.layout = layout;
+      count.first = first;
+      count.last = last;
+      count.rows = layout.rowsDone;
+      count.lanes = layout.lanesInWindow(first, last, this.laneEdges);
+    }
+    return count.lanes;
   }
 
   private transitionProgress(): number {
@@ -1104,7 +1176,9 @@ export class GraphView {
         stringHash(meta.authorEmail.toLowerCase()),
         this.options.palette.kind,
       );
-      slot.date.textContent = relativeTime(meta.authorTime);
+      slot.date.textContent = this.compact.has('date')
+        ? shortTime(meta.authorTime)
+        : relativeTime(meta.authorTime);
       // The full date is formatted on hover (Intl formatting is too slow for every scrolled row).
       slot.date.dataset.time = String(meta.authorTime);
       slot.date.removeAttribute('title');
@@ -1257,7 +1331,14 @@ export class GraphView {
         this.wirePill(pill, ref);
         add(pill, { kind: 'ref', ref, upstream });
       } else if (ref.kind === 'remote' && !remotesShown.has(ref.short)) {
-        const pill = this.pill(ref.short, 'cloud', `${styles.pill} ${styles.pillRemote}`, color, onColor);
+        // With one remote, its name says nothing the cloud doesn't: the pill leaves it off (but for
+        // its HEAD, which would read as the repository's own).
+        const remote = soleRemote(model);
+        const name =
+          remote && ref.short.startsWith(`${remote}/`) && ref.short !== `${remote}/HEAD`
+            ? ref.short.slice(remote.length + 1)
+            : ref.short;
+        const pill = this.pill(name, 'cloud', `${styles.pill} ${styles.pillRemote}`, color, onColor);
         pill.title = `${ref.short} (remote-tracking branch)`;
         this.wirePill(pill, ref);
         add(pill, { kind: 'ref', ref });
@@ -1364,11 +1445,15 @@ export class GraphView {
     return pill;
   }
 
-  /** Pixels the ref pills of a row may take (the message column caps them at 62%). */
+  /**
+   * Pixels the pills of a row may take: up to 62% of the message column, and never so much that the
+   * subject has less than SUBJECT_ROOM (the first pill still shows, at its least).
+   */
   private refsBudget(): number {
     let columns = this.graphWidth;
-    for (const id of this.visible) if (id !== 'message') columns += COLUMN_WIDTHS[id];
-    return Math.max(60, (this.viewportWidth - columns - MESSAGE_PADDING) * 0.62);
+    for (const id of this.visible) if (id !== 'message') columns += columnWidth(id, this.compact);
+    const message = this.viewportWidth - columns - MESSAGE_PADDING;
+    return Math.max(0, Math.min(message * 0.62, message - SUBJECT_ROOM));
   }
 
   private readonly textWidths = new Map<string, number>();
@@ -1663,11 +1748,20 @@ export class GraphView {
    * Where the view shows commits' cards, only on a selected row: another row's card says it.
    */
   private titleCell(event: Event): void {
-    const cell = (event.target as HTMLElement).closest<HTMLElement>(`.${styles.date}, .${styles.stats}`);
+    const cell = (event.target as HTMLElement).closest<HTMLElement>(
+      `.${styles.date}, .${styles.stats}, .${styles.author}`,
+    );
     const row = Number(cell?.closest<HTMLElement>('[data-row]')?.dataset.row ?? -1);
     if (!cell || !this.model || row < 0 || row >= this.model.rowCount) return;
     if (this.cards && !this.selected.has(this.model.sha(row))) {
       cell.removeAttribute('title');
+      return;
+    }
+    // The author in its short form (the avatar alone) is named on hover.
+    if (cell.classList.contains(styles.author!)) {
+      const name = cell.querySelector(`.${styles.authorName}`)?.textContent ?? '';
+      if (this.compact.has('author') && name) cell.title = name;
+      else cell.removeAttribute('title');
       return;
     }
     if (cell.title) return;
@@ -1686,7 +1780,11 @@ export class GraphView {
 
   private openColumnsMenu(column: ColumnId | undefined, anchor: Element | { x: number; y: number }): void {
     this.forgetHover();
-    this.callbacks.onColumnsMenu?.(column, anchor, { visible: this.visible, dropped: this.dropped });
+    this.callbacks.onColumnsMenu?.(column, anchor, {
+      visible: this.visible,
+      dropped: this.dropped,
+      compact: this.compact,
+    });
   }
 
   /** Keys on a focused heading: arrows move between headings, Alt+arrows move the column. */
@@ -2319,10 +2417,32 @@ const BADGE_CHROME = 13;
 const MARK_CHROME = 25;
 /** The message cell's padding (8px each side and 2px more) and the gap between pills and subject. */
 const MESSAGE_PADDING = 24;
+/** Room (px) the subject keeps beside the pills. */
+const SUBJECT_ROOM = 120;
 
 /** The weight a pill's name is written in: the current branch's in bold. */
 function pillWeight(pill: HTMLElement): number {
   return pill.classList.contains(styles.pillHead!) ? 600 : 400;
+}
+
+/** Remote names of the refs snapshots seen: their remote, when they have exactly one. */
+const soleRemotes = new WeakMap<object, string | undefined>();
+
+/** The repository's only remote, as its refs show it (none, or several: undefined). */
+function soleRemote(model: LogModel): string | undefined {
+  const snapshot = model.refs;
+  if (soleRemotes.has(snapshot)) return soleRemotes.get(snapshot);
+  const remotes = new Set<string>();
+  for (const ref of snapshot.refs) if (ref.kind === 'remote' && ref.remote) remotes.add(ref.remote);
+  const remote = remotes.size === 1 ? [...remotes][0] : undefined;
+  soleRemotes.set(snapshot, remote);
+  return remote;
+}
+
+/** The most of a panel `width` px wide the graph takes: 45% from 1200px, down to 22% at 600px. */
+function graphCap(width: number): number {
+  const share = 0.22 + 0.23 * Math.min(1, Math.max(0, (width - 600) / 600));
+  return Math.max(72, width * share);
 }
 
 /** An ahead or behind mark in a pill: a small vector arrow and its count (none for a bare mark). */
