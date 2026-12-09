@@ -1,8 +1,8 @@
-import { existsSync } from 'node:fs';
+import { appendFileSync, existsSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { expect, test } from '@playwright/test';
 import { harnessUrl } from './paths';
-import { copyDemo, debugUrl } from './support';
+import { copyDemo, debugUrl, git } from './support';
 
 test.use({ viewport: { width: 1440, height: 520 } });
 
@@ -34,4 +34,39 @@ test('opens a branch in a new worktree from the branches pane', async ({ page, r
       return response.json() as Promise<unknown[]>;
     })
     .toEqual([{ command: 'openFolder', args: { path: folder } }]);
+});
+
+test('removes a worktree with changes only once told to delete them too', async ({ page }) => {
+  const repo = copyDemo();
+  const folder = join(dirname(repo), 'aurora-ui-refresh');
+  git(repo, 'worktree', 'add', '-q', '-b', 'design/ui-refresh', folder);
+  appendFileSync(join(folder, 'README.md'), 'A draft line.\n');
+  writeFileSync(join(folder, 'notes.txt'), 'To do.\n');
+  await page.goto(harnessUrl({ repo }));
+
+  const pane = page.getByRole('complementary', { name: 'Branches' });
+  await pane
+    .getByRole('group', { name: 'Worktrees' })
+    .getByText('aurora-ui-refresh')
+    .click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'Remove worktree…' }).click();
+  const sheet = page.getByRole('dialog');
+  // git would refuse: the sheet says why before it is asked, and offers the way on.
+  await expect(sheet.locator('[data-level="danger"]').first()).toHaveText(
+    'It has uncommitted changes to README.md, and 1 untracked file: git removes it only when forced. Commit or stash them there first, or delete them with it.',
+  );
+  await expect(sheet.getByRole('button', { name: 'Not possible' })).toBeDisabled();
+
+  await sheet
+    .getByRole('checkbox', { name: /^Delete its uncommitted changes and untracked files too/ })
+    .check();
+  await expect(sheet).toContainText('git worktree remove --force --');
+  const lost = sheet.getByRole('list', { name: 'What is deleted' });
+  await expect(lost.getByRole('listitem')).toHaveText(['README.mdchanged', 'notes.txtuntracked']);
+  await sheet.getByRole('button', { name: 'Force remove' }).click();
+  await expect(sheet).toBeHidden();
+  await expect.poll(() => existsSync(folder)).toBe(false);
+  // The main worktree alone: the pane lists no worktrees.
+  await expect(pane.getByRole('group', { name: 'Worktrees' })).toBeHidden();
+  expect(git(repo, 'branch', '--list', 'design/ui-refresh')).toContain('design/ui-refresh');
 });

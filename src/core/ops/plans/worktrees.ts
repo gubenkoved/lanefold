@@ -3,12 +3,16 @@
  */
 
 import { existsSync, readdirSync } from 'node:fs';
-import { resolve as resolvePath } from 'node:path';
+import { join, resolve as resolvePath } from 'node:path';
 import type { Operation } from '../../../shared/operations';
-import { validateRefName } from '../../git/args';
+import { filePaths, validateRefName } from '../../git/args';
+import { parseStatus } from '../../parsers/status';
+import { isSafeSubmodulePath, parseGitlinks, parseSubmoduleConfig } from '../../parsers/submodules';
 import { readWorktrees } from '../../repo/worktrees';
 import type { PlanBuilder, PlanContext } from '../planner';
-import { findRef, plural, resolveCommit, short } from './common';
+import { describePaths, findRef, plural, resolveCommit, short } from './common';
+import { listOf } from './remotes';
+import { CLEAN_LISTED } from './tidy';
 
 export async function planAddWorktree(
   ctx: PlanContext,
@@ -62,6 +66,67 @@ export async function planAddWorktree(
   return title;
 }
 
+const READ = { readOnly: true, background: true, label: 'What is in the worktree' } as const;
+
+/**
+ * What git keeps a worktree for, as `git worktree remove` checks it: uncommitted changes and
+ * untracked files (git's own `status --porcelain --ignore-submodules=none`, run there, so its
+ * settings count as they do for git), and submodules checked out in it, which git refuses even
+ * when nothing in them changed.
+ */
+async function keptFor(ctx: PlanContext, folder: string) {
+  const status = await ctx.repo.git(
+    ['-C', folder, 'status', '--porcelain=v2', '-z', '--ignore-submodules=none'],
+    {
+      ...READ,
+      okExitCodes: [0, 128],
+    },
+  );
+  const declared = existsSync(join(folder, '.gitmodules'))
+    ? parseSubmoduleConfig(
+        (
+          await ctx.repo.git(
+            ['-C', folder, 'config', '--file', '.gitmodules', '-z', '--get-regexp', '^submodule\\.'],
+            {
+              ...READ,
+              okExitCodes: [0, 1],
+            },
+          )
+        ).stdout,
+      )
+        .map((entry) => entry.path)
+        .filter(isSafeSubmodulePath)
+    : [];
+  const links =
+    declared.length > 0
+      ? parseGitlinks(
+          (await ctx.repo.git(['-C', folder, 'ls-files', '--stage', '-z', ...filePaths(...declared)], READ))
+            .stdout,
+        )
+      : new Map<string, unknown>();
+  const submodules = [...links.keys()].filter((path) => existsSync(join(folder, path, '.git')));
+  const inSubmodule = new Set(submodules);
+  const entries = status.exitCode === 0 ? parseStatus(status.stdout).entries : [];
+  return {
+    changed: entries
+      .filter(
+        (entry) => entry.kind !== 'untracked' && entry.kind !== 'ignored' && !inSubmodule.has(entry.path),
+      )
+      .map((entry) => entry.path),
+    untracked: entries.filter((entry) => entry.kind === 'untracked').map((entry) => entry.path),
+    submodules,
+  };
+}
+
+/** “1 untracked file”, “2 untracked folders”, “1 untracked file and 1 folder”. */
+function untrackedCount(paths: readonly string[]): string {
+  const folders = paths.filter((path) => path.endsWith('/')).length;
+  const files = paths.length - folders;
+  if (folders === 0) return plural(files, 'untracked file');
+  if (files === 0) return plural(folders, 'untracked folder');
+  return `${plural(files, 'untracked file')} and ${plural(folders, 'folder')}`;
+}
+
 export async function planRemoveWorktree(
   ctx: PlanContext,
   op: Extract<Operation, { kind: 'removeWorktree' }>,
@@ -75,20 +140,85 @@ export async function planRemoveWorktree(
     b.block(`${op.path} is not a worktree of this repository.`, { final: true });
     return title;
   }
+  let final = true;
   if (tree.main) b.block('The main worktree cannot be removed.', { final: true });
   else if (tree.current) b.block('This window has that worktree open.', { final: true });
   else if (tree.locked) b.block(`It is locked (${tree.locked}).`, { final: true });
-  b.command(
-    ['worktree', 'remove', '--', tree.path],
-    `Delete the folder ${tree.path} and forget the worktree.`,
-  );
+  else final = false;
   b.risk('Deletes a folder');
+  const present = !tree.prunable && existsSync(tree.path);
+  // git refuses what it would keep the worktree for: said here, before it is asked.
+  const kept =
+    present && !final ? await keptFor(ctx, tree.path) : { changed: [], untracked: [], submodules: [] };
+  const { changed, untracked, submodules } = kept;
+  const files = changed.length + untracked.length;
+  const needsForce = files + submodules.length > 0;
+  if (needsForce) {
+    const all = [...changed, ...untracked, ...submodules.map((path) => `${path}/`)];
+    const listed = all.slice(0, CLEAN_LISTED);
+    b.cleanPreview = {
+      entries: listed,
+      total: all.length,
+      changed: changed.filter((path) => listed.includes(path)),
+      submodules: submodules.map((path) => `${path}/`).filter((path) => listed.includes(path)),
+    };
+    const what = [
+      changed.length > 0 ? `uncommitted changes to ${describePaths(changed)}` : '',
+      untracked.length > 0 ? untrackedCount(untracked) : '',
+    ]
+      .filter(Boolean)
+      .join(', and ');
+    const subs = `${submodules.length === 1 ? 'the submodule' : 'the submodules'} ${listOf(submodules, 3)}`;
+    const them = files === 1 ? 'it' : 'them';
+    if (!op.force) {
+      b.block(
+        files > 0
+          ? `It has ${what}${submodules.length > 0 ? `, and ${subs} checked out` : ''}: git removes it only when forced. Commit or stash ${them} there first, or delete ${them} with it.`
+          : `It has ${subs} checked out: git removes it only when forced, and ${submodules.length === 1 ? 'its repository goes' : 'their repositories go'} with it.`,
+      );
+    } else {
+      b.risk('Discards changes');
+      if (files > 0)
+        b.notice(
+          'danger',
+          `Its ${what} ${files === 1 ? 'is' : 'are'} deleted with the folder, and Undo cannot bring ${them} back.`,
+        );
+      if (submodules.length > 0)
+        b.notice(
+          'danger',
+          `${subs[0]!.toUpperCase()}${subs.slice(1)} ${submodules.length === 1 ? 'goes' : 'go'} with it, with ${submodules.length === 1 ? 'its repository' : 'their repositories'}: commits made there and not pushed are lost.`,
+        );
+    }
+  }
+  if (needsForce && op.force) {
+    b.command(
+      ['worktree', 'remove', '--force', '--', tree.path],
+      `Delete the folder ${tree.path}, changes and all, and forget the worktree.`,
+      [
+        [
+          '--force',
+          `even with ${listOf(
+            [
+              changed.length > 0 ? 'uncommitted changes' : '',
+              untracked.length > 0 ? 'untracked files' : '',
+              submodules.length > 0 ? 'submodules checked out' : '',
+            ].filter(Boolean),
+          )}`,
+        ],
+      ],
+    );
+    b.action = 'Force remove';
+  } else
+    b.command(
+      ['worktree', 'remove', '--', tree.path],
+      `Delete the folder ${tree.path} and forget the worktree.`,
+    );
   b.notice(
     'warning',
-    `The folder is deleted (git refuses while it has uncommitted changes or untracked files). ${tree.branch ? `The branch ${tree.branch} and its commits stay.` : 'Its commits stay.'}`,
+    `The folder is deleted. ${tree.branch ? `The branch ${tree.branch} and its commits stay.` : 'Its commits stay.'}`,
   );
   // git deletes ignored files without asking (an .env, local settings): say which.
-  if (!tree.prunable && existsSync(tree.path)) {
+  if (present) {
     const ignored = await ctx.repo
       .git(
         ['-C', tree.path, 'ls-files', '-z', '--others', '--ignored', '--exclude-standard', '--directory'],

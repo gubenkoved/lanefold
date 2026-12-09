@@ -333,8 +333,11 @@ export type Operation =
       readonly newBranch?: string;
       readonly at?: string;
     }
-  /** Delete a working tree's folder (git refuses while it has uncommitted changes). */
-  | { readonly kind: 'removeWorktree'; readonly path: string }
+  /**
+   * Delete a working tree's folder. git refuses while it has uncommitted changes or untracked
+   * files, or a submodule checked out: `force` deletes those with it (`--force`), for good.
+   */
+  | { readonly kind: 'removeWorktree'; readonly path: string; readonly force?: boolean }
   /** Forget working trees whose folders are gone. */
   | { readonly kind: 'pruneWorktrees' }
   /**
@@ -475,16 +478,23 @@ export interface OperationPlan {
   readonly remoteBranch?: string;
   /** A rename: the remote of {@link remoteBranch} (“origin”). */
   readonly upstreamRemote?: string;
-  /** A clean: what it would delete. */
+  /** A clean, or a worktree removal git would refuse unless forced: what it would delete. */
   readonly clean?: CleanPreview;
 }
 
-/** What a clean would delete, as `git clean -n` lists it: the review shows it. */
+/**
+ * What a clean would delete, as `git clean -n` lists it, or what a forced worktree removal would
+ * (its uncommitted changes, untracked files and submodules checked out): the review shows it.
+ */
 export interface CleanPreview {
   /** Files, and folders (ending in “/”) that go with all they hold; the first ones of a long list. */
   readonly entries: readonly string[];
   /** How many there are in all. */
   readonly total: number;
+  /** A worktree's: the entries that are tracked files with uncommitted changes (the rest are untracked). */
+  readonly changed?: readonly string[];
+  /** A worktree's: the entries that are submodules checked out, which go with their repositories. */
+  readonly submodules?: readonly string[];
 }
 
 /** A merge's two sides, for the choices its review offers. */

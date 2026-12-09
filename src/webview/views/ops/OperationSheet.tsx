@@ -903,6 +903,22 @@ function Fields({
           onChange={(what) => editSheet({ ...operation, what })}
         />
       );
+    case 'removeWorktree': {
+      // Only for a worktree git would refuse to remove as it is (or when it was asked for).
+      const kept = plan?.clean;
+      const onlySubmodules = !!kept && kept.submodules?.length === kept.total;
+      return kept || operation.force ? (
+        <Checkbox
+          label={
+            onlySubmodules
+              ? 'Delete the submodules checked out in it too (Undo cannot bring them back)'
+              : 'Delete its uncommitted changes and untracked files too (Undo cannot bring them back)'
+          }
+          checked={!!operation.force}
+          onChange={(force) => editSheet({ ...operation, force })}
+        />
+      ) : null;
+    }
     case 'addWorktree':
       return (
         <>
