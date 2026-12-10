@@ -254,6 +254,8 @@ export class GraphView {
   private graphWidth = 48;
   /** The graph width ref pills were last fitted for. */
   private fittedGraphWidth = 48;
+  /** The panel width ref pills were last fitted for. */
+  private fittedViewportWidth = 0;
   private graphShrinkAt = 0;
   /**
    * The graph width the columns are fitted to: the widest the graph has settled at since the panel
@@ -683,8 +685,11 @@ export class GraphView {
     this.applyColumns();
     // Fewer, whole pills read better than many squeezed ones.
     const pillLimit = this.viewportWidth < 480 ? 2 : this.viewportWidth < 800 ? 3 : 4;
-    if (pillLimit !== this.pillLimit) {
+    // Ref pills are fitted to the message column's room: a wider panel shows the names it had to
+    // cut, a narrower one cuts them anew.
+    if (pillLimit !== this.pillLimit || Math.abs(this.viewportWidth - this.fittedViewportWidth) >= 8) {
       this.pillLimit = pillLimit;
+      this.fittedViewportWidth = this.viewportWidth;
       this.contentVersion++;
     }
     this.invalidate();
@@ -1163,8 +1168,15 @@ export class GraphView {
       return;
     }
     slot.el.classList.toggle(styles.loading!, !meta);
-    slot.el.classList.toggle(styles.match!, !!this.highlight?.shas.has(sha));
-    this.fillRefs(model, slot, row, this.marks?.get(sha));
+    const match = !!this.highlight?.shas.has(sha);
+    slot.el.classList.toggle(styles.match!, match);
+    this.fillRefs(
+      model,
+      slot,
+      row,
+      this.marks?.get(sha),
+      meta && this.subjectWidth(slot, meta.subject, match),
+    );
     slot.subject.className = styles.subject!;
     slot.subject.textContent = meta?.subject ?? '';
     slot.sha.textContent = shortSha(sha);
@@ -1282,7 +1294,17 @@ export class GraphView {
     this.fillStats(slot, 'none');
   }
 
-  private fillRefs(model: LogModel, slot: Slot, row: number, status: RowMark | undefined): void {
+  /**
+   * Fills a row's pills. `subject` is the width its subject needs (undefined while the commit's
+   * text is still on its way): the pills may take the room a short one leaves.
+   */
+  private fillRefs(
+    model: LogModel,
+    slot: Slot,
+    row: number,
+    status: RowMark | undefined,
+    subject: number | undefined,
+  ): void {
     slot.refs.replaceChildren();
     const refs = model.refsAt(row) ?? [];
     const color = this.colors[model.layout.nodeColor[row] ?? 0] ?? this.colors[0]!;
@@ -1364,7 +1386,7 @@ export class GraphView {
     const stashPill = stashed ? this.stashPill(slot.shownSha, stashed) : undefined;
     const chip = status && this.markChip(status);
     const budget =
-      this.refsBudget() -
+      this.refsBudget(subject) -
       (stashPill ? this.pillWidth(stashPill) + PILL_GAP : 0) -
       (status ? this.textWidth(status.label, 600, 10) + MARK_CHROME + PILL_GAP : 0);
     const shown = this.fitPills(pills, budget);
@@ -1414,13 +1436,14 @@ export class GraphView {
       spare -= width - least[index]!;
       // CSS keeps each pill between its least and its share: should the estimates be short of the
       // room the row has, the pills give way (the current branch's last) instead of being cut off.
+      // A pill with all the room its name needs keeps it, as its text measures on screen.
       pill.style.minWidth = `${Math.floor(least[index]!)}px`;
-      pill.style.maxWidth = `${Math.ceil(width)}px`;
       const label = pill.querySelector<HTMLElement>(`.${styles.pillText}`);
-      const name = label?.textContent ?? '';
+      if (!label || width >= this.pillWidth(pill) - 0.5) continue;
+      pill.style.maxWidth = `${Math.ceil(width) + 1}px`;
+      const name = label.textContent ?? '';
       const room = width - (this.pillWidth(pill) - this.textWidth(name, pillWeight(pill)));
-      if (label && width < this.pillWidth(pill) - 0.5)
-        label.textContent = cutName(name, room, (text) => this.textWidth(text, pillWeight(pill)));
+      label.textContent = cutName(name, room, (text) => this.textWidth(text, pillWeight(pill)));
     }
     return shown;
   }
@@ -1446,17 +1469,28 @@ export class GraphView {
   }
 
   /**
-   * Pixels the pills of a row may take: up to 62% of the message column, and never so much that the
-   * subject has less than SUBJECT_ROOM (the first pill still shows, at its least).
+   * Pixels the pills of a row may take: all the room its subject (`subject` px wide) leaves, and
+   * where that is short, up to 62% of the message column and never so much that the subject has
+   * less than SUBJECT_ROOM (the first pill still shows, at its least).
    */
-  private refsBudget(): number {
+  private refsBudget(subject: number | undefined): number {
     let columns = this.graphWidth;
     for (const id of this.visible) if (id !== 'message') columns += columnWidth(id, this.compact);
     const message = this.viewportWidth - columns - MESSAGE_PADDING;
-    return Math.max(0, Math.min(message * 0.62, message - SUBJECT_ROOM));
+    const least = Math.min(message * 0.62, message - SUBJECT_ROOM);
+    return Math.max(0, least, subject === undefined ? 0 : message - subject - SUBJECT_SLACK);
+  }
+
+  /** The width a row's subject needs, in its type (bold where it matches a search). */
+  private subjectWidth(slot: Slot, subject: string, bold: boolean): number {
+    if (!subject) return 0;
+    this.subjectSize ||= parseFloat(getComputedStyle(slot.subject).fontSize) || 13;
+    return this.textWidth(subject, bold ? 600 : 400, this.subjectSize);
   }
 
   private readonly textWidths = new Map<string, number>();
+  /** The subjects' font size (px), read once it is needed. */
+  private subjectSize = 0;
   private measureContext: CanvasRenderingContext2D | null | undefined;
   private measureFont = '';
 
@@ -2419,6 +2453,8 @@ const MARK_CHROME = 25;
 const MESSAGE_PADDING = 24;
 /** Room (px) the subject keeps beside the pills. */
 const SUBJECT_ROOM = 120;
+/** Room (px) kept past a short subject's measured width, so that it is not cut by a rounding. */
+const SUBJECT_SLACK = 8;
 
 /** The weight a pill's name is written in: the current branch's in bold. */
 function pillWeight(pill: HTMLElement): number {

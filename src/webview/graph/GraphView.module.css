@@ -217,8 +217,8 @@
   display: inline-flex;
   align-items: center;
   gap: 4px;
+  /* As wide as the pills fitted to it (see GraphView.fitPills), which leave the subject its room. */
   flex: 0 1 auto;
-  max-width: 62%;
   min-width: 0;
   overflow: hidden;
 }
