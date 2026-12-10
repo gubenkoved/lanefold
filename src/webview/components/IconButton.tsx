@@ -7,6 +7,7 @@ export interface IconButtonProps {
   /** Accessible label; also the tooltip. */
   readonly label: string;
   readonly onClick?: (event: MouseEvent<HTMLButtonElement>) => void;
+  readonly onContextMenu?: (event: MouseEvent<HTMLButtonElement>) => void;
   readonly pressed?: boolean;
   readonly disabled?: boolean;
   readonly small?: boolean;
@@ -18,6 +19,7 @@ export function IconButton({
   icon,
   label,
   onClick,
+  onContextMenu,
   pressed,
   disabled,
   small,
@@ -33,6 +35,7 @@ export function IconButton({
       aria-pressed={pressed}
       disabled={disabled}
       onClick={onClick}
+      onContextMenu={onContextMenu}
     >
       <Icon name={icon} spin={spin} />
     </button>
