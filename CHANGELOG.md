@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.0.8
+
+- In the graph, ref pills are no longer cut short when the row has room for them: they may take
+  the room a short commit subject leaves (rather than at most 62% of the message column), they
+  are fitted afresh when the panel gets wider or narrower, and a pill with room for its whole
+  name shows all of it.
+
 ## 1.0.7
 
 - Removing a worktree that has uncommitted changes or untracked files no longer ends in git's
