@@ -15,7 +15,8 @@ import { useFocusWhenShown } from '../../state/viewFocus';
 import { openAllDiffs } from '../log/diffActions';
 import { FileList, totals, TreeToggle } from '../log/FileList';
 import { commitFileEntries, fileMenu } from '../log/fileMenus';
-import { STACK_BELOW, useElementWidth } from '../log/LogView';
+import { useStacked } from '../../state/detailsPlacement';
+import { useElementWidth } from '../log/LogView';
 import { ActionButton, ErrorLine, LoadingLine, Section } from '../log/parts';
 import { applyStash as apply, branchFromStash, dropStash as drop, openStashMenu } from './stashMenus';
 import { restoresIndex, stashRef, stashTitle } from './stashText';
@@ -287,7 +288,7 @@ export function StashesView({ repoId, active }: StashesViewProps) {
     [rootRef],
   );
   // Narrow panels put the details under the list, as the log does.
-  const stacked = rootWidth > 0 && rootWidth < STACK_BELOW;
+  const stacked = useStacked(rootWidth);
 
   // Opened from a menu or a button: the list takes focus, so the arrow keys work right away
   // (with no stashes, the button that makes one, when there is something to stash).

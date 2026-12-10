@@ -26,7 +26,8 @@ import { openAllDiffs, openFileDiff } from '../log/diffActions';
 import { FileList, totals, TreeToggle } from '../log/FileList';
 import { fileMenu, openFileEntry } from '../log/fileMenus';
 import { openCompareTab, showRefMenu, showRowMenu } from '../log/logMenus';
-import { STACK_BELOW, useElementWidth } from '../log/LogView';
+import { useStacked } from '../../state/detailsPlacement';
+import { useElementWidth } from '../log/LogView';
 import { ActionButton, ErrorLine, LoadingLine, Section } from '../log/parts';
 import { useLogModel } from '../log/useLogModel';
 import { customRevision, refPickerItems } from '../refItems';
@@ -187,7 +188,7 @@ export function CompareView({ tab, repoId, active }: CompareViewProps) {
   const [paneHeight, setPaneHeight] = usePersistentSize('compare.height', 260);
   const [rootRef, rootWidth] = useElementWidth<HTMLDivElement>();
   // Narrow panels put the changed files under the commits, as the log does.
-  const stacked = rootWidth > 0 && rootWidth < STACK_BELOW;
+  const stacked = useStacked(rootWidth);
   const fromButton = useRef<HTMLButtonElement>(null);
   const toButton = useRef<HTMLButtonElement>(null);
   // Opened from the New view menu: the side still to choose takes focus (Enter opens its list).

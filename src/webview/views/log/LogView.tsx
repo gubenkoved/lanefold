@@ -7,6 +7,7 @@ import { GraphPane } from '../../graph/GraphPane';
 import type { EmptyNote, GraphView, Highlight } from '../../graph/GraphView';
 import { useHost } from '../../hostContext';
 import { useCodeHosts } from '../../state/codeHosts';
+import { stackedMax, useStacked } from '../../state/detailsPlacement';
 import { useOperations } from '../../state/operations';
 import { operationMarks } from './marks';
 import { requestReveal, takeReveal, useReveal } from '../../state/reveal';
@@ -43,8 +44,6 @@ import { useFilteredModel, useLogSearch, type SearchMatches } from './useLogSear
 import { refShown, withRef } from './viewRefs';
 import styles from './LogView.module.css';
 
-/** Width below which the details pane moves under the graph (or list, in other views). */
-export const STACK_BELOW = 700;
 /** Width below which the branches pane is left out. */
 const BRANCHES_BELOW = 900;
 /**
@@ -77,19 +76,29 @@ export function usePersistentFlag(key: string, initial: boolean): [boolean, (val
   return [value, set];
 }
 
-/** The element's width; a hidden tab (width 0) keeps its last one, so its panes stay as they were. */
-export function useWidth(ref: { current: HTMLElement | null }): number {
-  const [width, setWidth] = useState(0);
+/**
+ * The element's width and height; a hidden tab (size 0) keeps its last ones, so its panes stay
+ * as they were.
+ */
+export function useSize(ref: { current: HTMLElement | null }): { width: number; height: number } {
+  const [size, setSize] = useState({ width: 0, height: 0 });
   useEffect(() => {
     const element = ref.current;
     if (!element) return;
     const observer = new ResizeObserver(([entry]) => {
-      if (entry!.contentRect.width > 0) setWidth(entry!.contentRect.width);
+      const { width, height } = entry!.contentRect;
+      if (width > 0 && height > 0)
+        setSize((last) => (last.width === width && last.height === height ? last : { width, height }));
     });
     observer.observe(element);
     return () => observer.disconnect();
   }, [ref]);
-  return width;
+  return size;
+}
+
+/** The element's width (see useSize). */
+export function useWidth(ref: { current: HTMLElement | null }): number {
+  return useSize(ref).width;
 }
 
 /**
@@ -148,8 +157,8 @@ export function LogView({ tab, repoId, active }: LogViewProps) {
   const [detailsOpen, setDetailsOpen] = usePersistentFlag('details', true);
   const [detailsWidth, setDetailsWidth] = usePersistentSize('details.width', 380);
   const [detailsHeight, setDetailsHeight] = usePersistentSize('details.height', 240);
-  const width = useWidth(rootRef);
-  const stacked = width > 0 && width < STACK_BELOW;
+  const { width, height } = useSize(rootRef);
+  const stacked = useStacked(width);
   const [branchesOpen, setBranchesOpen] = usePersistentFlag('branches', true);
   const [branchesWidth, setBranchesWidth] = usePersistentSize('branches.width', 230);
   const besideDetails = detailsOpen && !stacked ? detailsWidth : 0;
@@ -443,98 +452,101 @@ export function LogView({ tab, repoId, active }: LogViewProps) {
         pinned={pinned ? { label: pinned.label, onClear: () => setPinned(undefined) } : undefined}
         detailsOpen={detailsOpen}
         onToggleDetails={() => setDetailsOpen(!detailsOpen)}
+        detailsBelow={stacked}
         branchesOpen={branchesRoom ? branchesOpen && branchesFit : undefined}
         onToggleBranches={toggleBranches}
       />
       <div className={styles.body} data-stacked={stacked}>
-        {branchesFit && branchesOpen && !stacked ? (
-          <>
-            <aside className={styles.branches} style={{ width: branchesWidth }} aria-label="Branches">
-              <BranchesPane
-                repoId={repoId}
-                tab={tab}
-                model={source}
-                stashes={stashes}
-                selection={selection}
-                onRevealCommit={reveal}
-                onReveal={(ref) => {
-                  if (graphRef.current?.goTo(ref.target)) return;
-                  const history = { label: 'Show its history', run: () => openHistoryTab(ref.short) };
-                  // Unchecked here: the view can take it in.
-                  const shown = refShown(view, ref);
-                  const here =
-                    shown.shown || shown.fixed
-                      ? undefined
-                      : withRef(view, ref, true, source?.refs.refs ?? []);
-                  toast(`${ref.short} is not in this view`, {
-                    detail: here
-                      ? 'This view does not show it.'
-                      : 'Its commits are not part of what this view shows.',
-                    action: here ? { label: 'Show it here', run: () => updateView(tab, here) } : history,
-                    secondary: here ? history : undefined,
-                  });
-                }}
-                onMenu={(ref, event, extra) => {
-                  hover.dismiss();
-                  const ctx = context();
-                  if (ctx) showRefMenu(ctx, ref, event, extra);
-                }}
+        <div className={styles.main}>
+          {branchesFit && branchesOpen ? (
+            <>
+              <aside className={styles.branches} style={{ width: branchesWidth }} aria-label="Branches">
+                <BranchesPane
+                  repoId={repoId}
+                  tab={tab}
+                  model={source}
+                  stashes={stashes}
+                  selection={selection}
+                  onRevealCommit={reveal}
+                  onReveal={(ref) => {
+                    if (graphRef.current?.goTo(ref.target)) return;
+                    const history = { label: 'Show its history', run: () => openHistoryTab(ref.short) };
+                    // Unchecked here: the view can take it in.
+                    const shown = refShown(view, ref);
+                    const here =
+                      shown.shown || shown.fixed
+                        ? undefined
+                        : withRef(view, ref, true, source?.refs.refs ?? []);
+                    toast(`${ref.short} is not in this view`, {
+                      detail: here
+                        ? 'This view does not show it.'
+                        : 'Its commits are not part of what this view shows.',
+                      action: here ? { label: 'Show it here', run: () => updateView(tab, here) } : history,
+                      secondary: here ? history : undefined,
+                    });
+                  }}
+                  onMenu={(ref, event, extra) => {
+                    hover.dismiss();
+                    const ctx = context();
+                    if (ctx) showRefMenu(ctx, ref, event, extra);
+                  }}
+                />
+              </aside>
+              <Splitter
+                orientation="vertical"
+                before
+                size={branchesWidth}
+                min={160}
+                max={Math.max(200, Math.round(width * 0.35))}
+                defaultSize={230}
+                onResize={setBranchesWidth}
+                label="Resize branches"
               />
-            </aside>
-            <Splitter
-              orientation="vertical"
-              before
-              size={branchesWidth}
-              min={160}
-              max={Math.max(200, Math.round(width * 0.35))}
-              defaultSize={230}
-              onResize={setBranchesWidth}
-              label="Resize branches"
-            />
-          </>
-        ) : null}
-        <GraphPane
-          className={styles.graph}
-          model={model}
-          animate
-          highlight={highlight}
-          marks={marks}
-          stashes={stashPills}
-          emptyNote={emptyNote}
-          graphRef={graphRef}
-          label={`${tab.title} history`}
-          onSelectionChange={(shas) => {
-            setSelection(shas);
-            setPinned(undefined);
-            hover.dismiss();
-          }}
-          onContextMenu={(row, x, y) => {
-            hover.dismiss();
-            const ctx = context();
-            if (ctx) showRowMenu(ctx, row, x, y);
-          }}
-          onOpen={onOpen}
-          onHover={hover.onHover}
-          onPillHover={hover.onPillHover}
-          onRefClick={(ref, event) => {
-            hover.dismiss();
-            const ctx = context();
-            if (ctx) showRefMenu(ctx, ref, event);
-          }}
-          onStashClick={(sha, event) => {
-            hover.dismiss();
-            const there = stashesAt?.get(sha);
-            if (!there?.length) return;
-            // A click opens the newest of them in the Stashes tab; a right click, their menu.
-            if (event.type === 'contextmenu')
-              openStashesMenu({ x: event.clientX, y: event.clientY }, there, source?.refs.head.sha);
-            else showStash(there[0]!);
-          }}
-          onDrop={(item, row, x, y) => {
-            const ctx = context();
-            if (ctx) showDropMenu(ctx, item, row, x, y);
-          }}
-        />
+            </>
+          ) : null}
+          <GraphPane
+            className={styles.graph}
+            model={model}
+            animate
+            highlight={highlight}
+            marks={marks}
+            stashes={stashPills}
+            emptyNote={emptyNote}
+            graphRef={graphRef}
+            label={`${tab.title} history`}
+            onSelectionChange={(shas) => {
+              setSelection(shas);
+              setPinned(undefined);
+              hover.dismiss();
+            }}
+            onContextMenu={(row, x, y) => {
+              hover.dismiss();
+              const ctx = context();
+              if (ctx) showRowMenu(ctx, row, x, y);
+            }}
+            onOpen={onOpen}
+            onHover={hover.onHover}
+            onPillHover={hover.onPillHover}
+            onRefClick={(ref, event) => {
+              hover.dismiss();
+              const ctx = context();
+              if (ctx) showRefMenu(ctx, ref, event);
+            }}
+            onStashClick={(sha, event) => {
+              hover.dismiss();
+              const there = stashesAt?.get(sha);
+              if (!there?.length) return;
+              // A click opens the newest of them in the Stashes tab; a right click, their menu.
+              if (event.type === 'contextmenu')
+                openStashesMenu({ x: event.clientX, y: event.clientY }, there, source?.refs.head.sha);
+              else showStash(there[0]!);
+            }}
+            onDrop={(item, row, x, y) => {
+              const ctx = context();
+              if (ctx) showDropMenu(ctx, item, row, x, y);
+            }}
+          />
+        </div>
         {details ? (
           <>
             {detailsCollapsed ? null : (
@@ -542,7 +554,7 @@ export function LogView({ tab, repoId, active }: LogViewProps) {
                 orientation={stacked ? 'horizontal' : 'vertical'}
                 size={stacked ? detailsHeight : detailsWidth}
                 min={stacked ? 120 : 260}
-                max={stacked ? 640 : Math.max(320, Math.round(width * 0.6))}
+                max={stacked ? stackedMax(height) : Math.max(320, Math.round(width * 0.6))}
                 defaultSize={stacked ? 240 : 380}
                 onResize={stacked ? setDetailsHeight : setDetailsWidth}
                 label="Resize details"
