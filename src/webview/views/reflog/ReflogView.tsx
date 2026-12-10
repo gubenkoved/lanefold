@@ -19,7 +19,8 @@ import { useFocusWhenShown } from '../../state/viewFocus';
 import { openAllDiffs, openFileDiff } from '../log/diffActions';
 import { FileList, totals, TreeToggle } from '../log/FileList';
 import { commitFileEntries, fileMenu } from '../log/fileMenus';
-import { STACK_BELOW, useElementWidth } from '../log/LogView';
+import { useStacked } from '../../state/detailsPlacement';
+import { useElementWidth } from '../log/LogView';
 import { ActionButton, copyWithToast, ErrorLine, LoadingLine, Section, ShaChip } from '../log/parts';
 import { LostCommitsView, useLostCommits } from './LostCommits';
 import styles from './ReflogView.module.css';
@@ -312,7 +313,7 @@ export function ReflogView({ tab, repoId, active }: ReflogViewProps) {
   const listRef = useRef<HTMLDivElement>(null);
   const [rootRef, rootWidth] = useElementWidth<HTMLDivElement>();
   // Narrow panels put the details under the list, as the log does.
-  const stacked = rootWidth > 0 && rootWidth < STACK_BELOW;
+  const stacked = useStacked(rootWidth);
 
   // The entries in words, which take where HEAD is now into account.
   const head = useApp((state) => state.heads[repoId]);

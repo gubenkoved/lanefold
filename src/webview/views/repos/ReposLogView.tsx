@@ -18,7 +18,8 @@ import { DetailsPane } from '../log/DetailsPane';
 import { useGraphHover } from '../log/graphHover';
 import { HoverCard } from '../log/HoverCard';
 import { openCommitChanges, openCompareTab, openFileHistoryTab } from '../log/logMenus';
-import { STACK_BELOW, usePersistentFlag, useWidth } from '../log/LogView';
+import { stackedMax, useStacked } from '../../state/detailsPlacement';
+import { usePersistentFlag, useSize } from '../log/LogView';
 import { CommitChip, copyWithToast } from '../log/parts';
 import { PillCard } from '../log/PillCard';
 import { useFilteredModel, useLogSearch, type SearchMatches } from '../log/useLogSearch';
@@ -165,8 +166,8 @@ export function ReposLogView({ tab, active }: ReposLogViewProps) {
   const [detailsOpen, setDetailsOpen] = usePersistentFlag('details', true);
   const [detailsWidth, setDetailsWidth] = usePersistentSize('details.width', 380);
   const [detailsHeight, setDetailsHeight] = usePersistentSize('details.height', 240);
-  const width = useWidth(rootRef);
-  const stacked = width > 0 && width < STACK_BELOW;
+  const { width, height } = useSize(rootRef);
+  const stacked = useStacked(width);
 
   const highlight = useMemo<Highlight | undefined>(() => {
     if (pinned) return { shas: new Set(pinned.shas), mode: 'highlight' };
@@ -348,6 +349,7 @@ export function ReposLogView({ tab, active }: ReposLogViewProps) {
         pinned={pinned ? { label: pinned.label, onClear: () => setPinned(undefined) } : undefined}
         detailsOpen={detailsOpen}
         onToggleDetails={() => setDetailsOpen(!detailsOpen)}
+        detailsBelow={stacked}
       />
       <div className={logStyles.body} data-stacked={stacked}>
         <GraphPane
@@ -384,7 +386,7 @@ export function ReposLogView({ tab, active }: ReposLogViewProps) {
                 orientation={stacked ? 'horizontal' : 'vertical'}
                 size={stacked ? detailsHeight : detailsWidth}
                 min={stacked ? 120 : 260}
-                max={stacked ? 640 : Math.max(320, Math.round(width * 0.6))}
+                max={stacked ? stackedMax(height) : Math.max(320, Math.round(width * 0.6))}
                 defaultSize={stacked ? 240 : 380}
                 onResize={stacked ? setDetailsHeight : setDetailsWidth}
                 label="Resize details"
