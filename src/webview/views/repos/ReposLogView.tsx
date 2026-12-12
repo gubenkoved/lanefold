@@ -288,6 +288,7 @@ export function ReposLogView({ tab, active }: ReposLogViewProps) {
           <div className={styles.detailsColumn}>
             {selected ? <RepoBar source={selected} sha={selection[0]!} kind={kind} /> : null}
             <DetailsPane
+              graphRef={graphRef}
               repoId={selected?.repoId ?? searchIds[0] ?? ''}
               model={model}
               selection={selection}
@@ -303,8 +304,8 @@ export function ReposLogView({ tab, active }: ReposLogViewProps) {
                     : undefined,
                 )
               }
-              onOpenCompare={(a, b) =>
-                selected && inRepository(selected.repoId, () => openCompareTab(a, b, 'two-dot'))
+              onOpenCompare={(a, b, mode) =>
+                selected && inRepository(selected.repoId, () => openCompareTab(a, b, mode))
               }
               scope={
                 selected && {

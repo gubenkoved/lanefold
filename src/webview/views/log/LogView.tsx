@@ -397,6 +397,7 @@ export function LogView({ tab, repoId, active }: LogViewProps) {
         aria-label="Commit details"
       >
         <DetailsPane
+          graphRef={graphRef}
           repoId={repoId}
           model={model}
           selection={selection}
@@ -412,7 +413,7 @@ export function LogView({ tab, repoId, active }: LogViewProps) {
                 : undefined,
             )
           }
-          onOpenCompare={(a, b) => openCompareTab(a, b, 'two-dot')}
+          onOpenCompare={(a, b, mode) => openCompareTab(a, b, mode)}
         />
       </aside>
     ) : null;

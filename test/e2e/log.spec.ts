@@ -1,6 +1,8 @@
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
-import { harnessUrl } from './paths';
-import { debugUrl, graphRow, graphRows, historyEditor, openedDiffs } from './support';
+import { DEMO_REPO, fixtureDir, harnessUrl } from './paths';
+import { debugUrl, git, graphRow, graphRows, historyEditor, openedDiffs } from './support';
 
 async function open(page: Page): Promise<void> {
   await page.goto(harnessUrl());
@@ -53,23 +55,215 @@ test('a commit’s details say which branches and tags contain it, and go to the
   await expect(graphRow(page, 'Polish dashboard layout')).toHaveAttribute('aria-selected', 'true');
 });
 
-test('two selected commits compare; a range shows its combined changes', async ({ page }) => {
+test('an adjacent pair includes the older change and can compare exactly the two snapshots', async ({
+  page,
+}) => {
   await open(page);
   const details = page.getByRole('complementary', { name: 'Commit details' });
+  const button = (name: string) => details.getByRole('button', { name, exact: true });
+  const rev = (ref: string) => git(DEMO_REPO, 'rev-parse', ref);
+  await graphRow(page, 'Debounce search requests').click();
+  await graphRow(page, 'Add city search box').click({ modifiers: ['ControlOrMeta'] });
+  const combined = details.getByRole('radio', { name: 'Combined' });
+  const individual = details.getByRole('radio', { name: 'Individual edits' });
+  const ancestor = details.getByRole('radio', { name: 'Since common ancestor' });
+  await expect(button('Selected changes')).toHaveAttribute('aria-pressed', 'true');
+  await expect(combined).toBeChecked();
+  await expect(ancestor).toHaveCount(0);
+  await expect(details).toContainText('Includes both commits');
+  await button('Open all').click();
+  await expect
+    .poll(async () => (await openedDiffs(page)).at(-1))
+    .toMatchObject({
+      base: rev('feature/search~3'),
+      target: rev('feature/search~1'),
+      files: ['src/search.tsx'],
+    });
+  await button('Compare').click();
+  await expect(combined).toHaveCount(0);
+  await expect(individual).toHaveCount(0);
+  await expect(details.getByRole('radio', { name: 'Direct difference' })).toBeChecked();
+  await button('Open all').click();
+  await expect
+    .poll(async () => (await openedDiffs(page)).at(-1))
+    .toMatchObject({
+      base: rev('feature/search~2'),
+      target: rev('feature/search~1'),
+    });
+  await button('Swap sides').click();
+  await button('Open all').click();
+  await expect
+    .poll(async () => (await openedDiffs(page)).at(-1))
+    .toMatchObject({
+      base: rev('feature/search~1'),
+      target: rev('feature/search~2'),
+    });
+  await details.getByRole('radio', { name: 'Since common ancestor' }).click();
+  await expect(details).toContainText('No differences.');
+  await button('Selected changes').click();
+  await expect(combined).toBeChecked();
+  await combined.press('ArrowRight');
+  await expect(individual).toBeChecked();
+  await button('Compare').click();
+  await expect(ancestor).toBeChecked();
+  await expect(details).toContainText('No differences.');
+  await button('Selected changes').click();
+  await expect(individual).toBeChecked();
+  await button('Show changes in search.tsx').click();
+  await expect(details).toContainText('2 edits');
+  await expect(details).toContainText('+export const Search = () => "debounced"');
+  await expect(details).toContainText('+export const Search = () => null');
+  await details.locator('button[data-main]').filter({ hasText: 'search.tsx' }).click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'Open changes' }).click();
+  await page.getByRole('menuitem', { name: /Add city search box/ }).click();
+  await expect
+    .poll(async () => (await openedDiffs(page)).at(-1)?.right)
+    .toBe(rev('feature/search~2') + ':src/search.tsx');
+  await details.getByRole('button', { name: /Debounce search requests/ }).click();
+  await expect
+    .poll(async () => (await openedDiffs(page)).at(-1))
+    .toMatchObject({
+      left: rev('feature/search~2') + ':src/search.tsx',
+      right: rev('feature/search~1') + ':src/search.tsx',
+    });
+});
 
+test('a gapped pair compares and can fill the gap without switching branches', async ({ page }) => {
+  await open(page);
+  const details = page.getByRole('complementary', { name: 'Commit details' });
   await graphRow(page, 'Add city search box').click();
   await graphRow(page, 'Show recent searches').click({ modifiers: ['ControlOrMeta'] });
-  await expect(details).toContainText('Comparing two commits');
-  await expect(details.getByRole('button', { name: /recent\.ts/ })).toBeVisible();
-  await expect(details.getByRole('button', { name: /search\.tsx/ })).toBeVisible();
-
-  // Shift-click extends to a range of one line of history: combined changes.
-  await graphRow(page, 'Debounce search requests').click({ modifiers: ['Shift'] });
-  await graphRow(page, 'Show recent searches').click();
-  await graphRow(page, 'Add city search box').click({ modifiers: ['Shift'] });
+  await expect(details.getByRole('button', { name: 'Compare', exact: true })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+  await expect(details).toContainText('skips 1 commit');
+  await expect(details.locator('button[data-main]')).toHaveCount(2);
+  await details.getByRole('button', { name: 'Selected changes' }).click();
+  await expect(details.getByRole('radio', { name: 'Combined' })).toBeDisabled();
+  const individual = details.getByRole('radio', { name: 'Individual edits' });
+  await individual.press('ArrowLeft');
+  await expect(individual).toBeChecked();
+  await expect(details).toContainText('Only selected edits are shown');
+  await details.getByRole('button', { name: 'Select all 3 and combine' }).click();
+  await expect(details.getByRole('radio', { name: 'Combined' })).toBeChecked();
+  await expect(graphRow(page, 'Debounce search requests')).toHaveAttribute('aria-selected', 'true');
   await expect(details).toContainText('3 commits selected');
-  await expect(details).toContainText('One line of history');
-  await expect(details.getByRole('button', { name: /recent\.ts/ })).toBeVisible();
+  await expect(details).toContainText('Includes all 3 commits');
+  await details.getByRole('button', { name: 'Compare', exact: true }).click();
+  await details.getByRole('button', { name: 'Choose “From” commit' }).click();
+  await page.getByRole('option', { name: /Debounce search requests/ }).click();
+  await expect(details.locator('button[data-main]')).toHaveCount(1);
+  await expect(details.locator('button[data-main]')).toContainText('recent.ts');
+});
+
+test('branch tips compare, scattered selections show paths and only first parents combine', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1150, height: 670 });
+  await open(page);
+  const details = page.getByRole('complementary', { name: 'Commit details' });
+  const combined = details.getByRole('radio', { name: 'Combined' });
+  const changes = details.getByRole('button', { name: 'Selected changes' });
+  const more = async (text: string) => graphRow(page, text).click({ modifiers: ['ControlOrMeta'] });
+  await graphRow(page, 'Add dark mode toggle').click();
+  await more('Show recent searches');
+  await expect(combined).toHaveCount(0);
+  await details.getByRole('radio', { name: 'Since common ancestor' }).click();
+  await expect(details.locator('button[data-main]').filter({ hasText: 'theme.ts' })).toBeVisible();
+  await expect(details.locator('button[data-main]').filter({ hasText: 'recent.ts' })).toHaveCount(0);
+  await more('Debounce search requests');
+  await expect(changes).toHaveAttribute('aria-pressed', 'true');
+  await expect(combined).toBeDisabled();
+  await expect(details.getByRole('radio', { name: 'Individual edits' })).toBeChecked();
+  await expect(details.locator('button[data-main]')).toHaveCount(3);
+  await graphRow(page, "Merge branch 'hotfix/timezone'").click();
+  await more('Fix timezone offset in daily view');
+  await changes.click();
+  await expect(combined).toBeDisabled();
+  await graphRow(page, "Merge branch 'hotfix/timezone'").click();
+  await more("Merge branch 'feature/login'");
+  await expect(combined).toBeChecked();
+  await expect(details).toContainText('relative to the first parent');
+});
+
+test('working tree stays on the right and a longer chain includes its edits', async ({ page }) => {
+  await open(page);
+  const details = page.getByRole('complementary', { name: 'Commit details' });
+  await graphRow(page, 'Uncommitted changes').click();
+  await graphRow(page, 'Add dark mode toggle').click({ modifiers: ['Shift'] });
+  await expect(details.getByRole('button', { name: 'Compare', exact: true })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+  await expect(details.getByRole('button', { name: 'Swap sides' })).toHaveCount(0);
+  await expect(details.locator('button[data-main]')).toHaveCount(2);
+  await expect(details.getByRole('radiogroup', { name: 'Comparison' })).toHaveCount(0);
+  await details.getByRole('button', { name: 'Selected changes' }).click();
+  await expect(details.getByRole('radio', { name: 'Combined' })).toBeChecked();
+  await expect(details.locator('button[data-main]')).toHaveCount(3);
+  await graphRow(page, 'Improve README').click({ modifiers: ['ControlOrMeta'] });
+  await expect(details.getByRole('radio', { name: 'Combined' })).toBeChecked();
+  await details.getByRole('button', { name: 'Open all' }).click();
+  await expect
+    .poll(async () => (await openedDiffs(page)).at(-1))
+    .toMatchObject({
+      base: git(DEMO_REPO, 'rev-parse', 'HEAD~2'),
+      target: 'WORKTREE',
+      files: expect.arrayContaining(['src/theme.ts', 'README.md', 'NOTES.md', 'src/dashboard.css']),
+    });
+  await details.getByRole('radio', { name: 'Individual edits' }).click();
+  await expect(details.locator('button[data-main]')).toHaveCount(4);
+});
+
+test('a filter cannot silently include a hidden commit in Combined', async ({ page }) => {
+  await open(page);
+  await page.getByRole('button', { name: 'Use regular expressions' }).click();
+  await page.getByRole('textbox', { name: /Search commits/ }).fill('city|recent');
+  await page.getByRole('radio', { name: /Filter/ }).click();
+  await expect(graphRows(page)).toHaveCount(2);
+  await graphRow(page, 'Add city search box').click();
+  await graphRow(page, 'Show recent searches').click({ modifiers: ['Shift'] });
+  const details = page.getByRole('complementary', { name: 'Commit details' });
+  await expect(details.getByRole('button', { name: 'Compare', exact: true })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+  await details.getByRole('button', { name: 'Selected changes' }).click();
+  await expect(details.getByRole('radio', { name: 'Combined' })).toBeDisabled();
+  await expect(details.getByRole('button', { name: /and combine/ })).toHaveCount(0);
+});
+
+test('a revert leaves no net changes, and a range including the root starts empty', async ({ page }) => {
+  const repo = fixtureDir('log');
+  mkdirSync(repo, { recursive: true });
+  git(repo, 'init', '-b', 'main');
+  for (const [name, content] of [
+    ['Initial import', 'hello'],
+    ['Add greeting', 'hello there'],
+    ['Undo greeting', 'hello'],
+  ] as const) {
+    writeFileSync(join(repo, 'message.txt'), content + '\n');
+    git(repo, 'add', 'message.txt');
+    git(repo, 'commit', '-m', name);
+  }
+  await page.goto(harnessUrl({ repo }));
+  await graphRow(page, 'Undo greeting').click();
+  await graphRow(page, 'Add greeting').click({ modifiers: ['Shift'] });
+  const details = page.getByRole('complementary', { name: 'Commit details' });
+  await expect(details).toContainText('No net changes.');
+  await details.getByRole('button', { name: 'See individual edits' }).click();
+  await expect(details).toContainText('2 edits');
+  await graphRow(page, 'Initial import').click({ modifiers: ['ControlOrMeta'] });
+  await expect(details).toContainText('Empty tree');
+  await details.getByRole('button', { name: 'Open all' }).click();
+  await expect
+    .poll(async () => (await openedDiffs(page)).at(-1))
+    .toMatchObject({
+      target: git(repo, 'rev-parse', 'HEAD'),
+      files: ['message.txt'],
+    });
+  expect((await openedDiffs(page)).at(-1)?.base).toBeUndefined();
 });
 
 test('a changed file opens as it is now, from a commit or a range; one not in the working tree says so', async ({
@@ -97,7 +291,7 @@ test('a changed file opens as it is now, from a commit or a range; one not in th
   await graphRow(page, 'Show recent searches').click();
   await graphRow(page, 'Add city search box').click({ modifiers: ['Shift'] });
   await expect(details).toContainText('3 commits selected');
-  await details.getByRole('button', { name: /recent\.ts/ }).click({ button: 'right' });
+  await details.locator('button[data-main]').filter({ hasText: 'recent.ts' }).click({ button: 'right' });
   await menu.getByRole('menuitem', { name: 'Open file' }).click();
   await expect(page.getByRole('alert').filter({ hasText: 'Could not open the file' })).toContainText(
     'src/recent.ts is not in the working tree',

@@ -26,6 +26,10 @@ shows the git commands it will use, and every change it makes to the repository 
 - Details for one commit, two commits or a selection, with changed files that open in VS Code's
   diff editor; a file's menu opens it as it is now, in the working tree, too. A commit's details
   list the branches and tags that contain it.
+- Select two or more commits and choose **Selected changes** or **Compare**. Under **Selected
+  changes**, **Combined** shows the net change along a first-parent chain, including the oldest
+  commit. **Individual edits** groups each commit’s changes by file, even when they cancel out.
+  **Compare** shows the difference between two snapshots, directly or since their common ancestor.
 - A commit's details switch between the files it changed and all its files: a folder tree as of
   that commit, read one folder at a time, with a box that finds files by name anywhere in it. Any
   file opens as it was then or as it is now, and can be compared with the working tree or restored.

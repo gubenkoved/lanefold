@@ -216,7 +216,17 @@
     padding: 0 4px;
   }
 
-  .collapsible > span {
+  .collapsible > span:last-child {
+    display: none;
+  }
+}
+
+@container section-header (max-width: 330px) {
+  .narrow {
+    padding: 0 4px;
+  }
+
+  .narrow > span:last-child {
     display: none;
   }
 }

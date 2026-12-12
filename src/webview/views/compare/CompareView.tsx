@@ -392,12 +392,13 @@ export function CompareView({ tab, repoId, active }: CompareViewProps) {
                   <Icon name="arrow-left" /> Back to the comparison
                 </button>
                 <DetailsPane
+                  graphRef={selected.side === 'a' ? graphA : graphB}
                   repoId={repoId}
                   model={selectedModel}
                   selection={selected.shas}
                   onReveal={(sha) => void (selected.side === 'a' ? graphA : graphB).current?.goTo(sha)}
                   onHighlight={() => undefined}
-                  onOpenCompare={(x, y) => openCompareTab(x, y, 'two-dot')}
+                  onOpenCompare={(x, y, mode) => openCompareTab(x, y, mode)}
                 />
               </div>
             ) : (

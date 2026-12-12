@@ -233,14 +233,15 @@ export function ActionButton({
   onClick: () => void;
   disabled?: boolean;
   primary?: boolean;
-  /** Show only the icon when the section header is narrow. */
-  collapsible?: boolean;
+  /** Hide the label in a narrow header. A lone action can keep it longer. */
+  collapsible?: boolean | 'narrow';
   title?: string;
 }) {
+  const collapse = collapsible === 'narrow' ? styles.narrow : styles.collapsible;
   return (
     <button
       type="button"
-      className={[styles.action, primary ? styles.primary : '', collapsible && icon ? styles.collapsible : '']
+      className={[styles.action, primary ? styles.primary : '', collapsible && icon ? collapse : '']
         .filter(Boolean)
         .join(' ')}
       onClick={onClick}

@@ -588,6 +588,20 @@ export class GraphView {
     this.invalidate();
   }
 
+  /** A selection made from the details pane, including any gaps the user asked to fill. */
+  selectCommits(shas: readonly string[]): void {
+    this.setSelection(shas, shas[0]);
+    this.emitSelection();
+  }
+
+  private diffLabels: ReadonlyMap<string, string> | undefined;
+
+  setDiffLabels(labels: ReadonlyMap<string, string> | undefined): void {
+    this.diffLabels = labels;
+    this.contentVersion++;
+    this.invalidate();
+  }
+
   get selection(): readonly string[] {
     return [...this.selected.keys()];
   }
@@ -1159,6 +1173,9 @@ export class GraphView {
     slot.shownMeta = !!meta;
     slot.shownVersion = this.contentVersion;
     slot.el.dataset.row = String(row);
+    const label = this.diffLabels?.get(sha);
+    if (label) slot.cells.message.dataset.diffLabel = label;
+    else delete slot.cells.message.dataset.diffLabel;
     slot.el.setAttribute('aria-rowindex', String(row + 2));
     const source = model.sourceAt(row);
     if (source || slot.marker) this.fillMarker(slot, source);

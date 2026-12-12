@@ -396,6 +396,49 @@ export class RepoData {
     return target === 'WORKTREE' ? withCheckedOutCommits(this.repo, files) : files;
   }
 
+  /** Keep just the beginning of a patch, even for large files or a single very long line. */
+  async diffExcerpt(
+    base: string | undefined,
+    target: string,
+    paths: readonly string[],
+    signal?: AbortSignal,
+  ): Promise<string[]> {
+    const from = base ?? emptyTree(this.repo.objectFormat);
+    const revs = target === 'WORKTREE' ? revisions(from) : revisions(from, target);
+    let remaining = 8192;
+    const chunks: Buffer[] = [];
+    await this.repo.gitStream(
+      [
+        'diff',
+        '-M',
+        '--no-ext-diff',
+        '--no-textconv',
+        '--no-color',
+        '--unified=0',
+        ...revs,
+        ...filePaths(...paths),
+      ],
+      (chunk) => {
+        if (remaining <= 0) return;
+        chunks.push(chunk.subarray(0, remaining));
+        remaining -= chunk.length;
+      },
+      { readOnly: true, background: true, signal, label: 'Preview changes' },
+    );
+    const lines: string[] = [];
+    let inHunk = false;
+    for (const line of Buffer.concat(chunks).toString('utf8').split('\n')) {
+      if (line.startsWith('@@ ')) {
+        if (inHunk) break;
+        inHunk = true;
+      } else if (inHunk && /^[+-]/.test(line)) {
+        lines.push(line.length > 400 ? line.slice(0, 400) + '…' : line);
+        if (lines.length === 6) break;
+      }
+    }
+    return lines;
+  }
+
   async commitDetails(sha: string): Promise<CommitDetails> {
     const raw = await this.rawCommit(sha);
     if (!raw) throw Object.assign(new Error(`Commit ${sha} not found`), { code: 'badRevision' });

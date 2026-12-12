@@ -724,6 +724,13 @@ export class Backend implements Disposable {
       'stash.details': ({ repoId, sha }) => this.data(repoId).stashDetails(sha),
       'diff.files': ({ repoId, base, target }) =>
         this.data(repoId).diffFiles(base === undefined ? undefined : checkRev(base), checkRev(target)),
+      'diff.excerpt': ({ repoId, base, target, path, oldPath }, { signal }) =>
+        this.data(repoId).diffExcerpt(
+          base === undefined ? undefined : checkObjectId(base),
+          target === 'WORKTREE' ? target : checkObjectId(target),
+          oldPath === undefined ? [checkFilePath(path)] : [checkFilePath(oldPath), checkFilePath(path)],
+          signal,
+        ),
       'compare.summary': ({ repoId, a, b, mode }) =>
         this.data(repoId).compare(checkRev(a), checkRev(b), checkOneOf(mode, COMPARE_MODES, 'three-dot')),
       'compare.commits': ({ repoId, exclude, include, limit }) =>

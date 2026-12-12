@@ -307,6 +307,14 @@ export interface HostApi {
   'stash.details'(params: { repoId: string; sha: string }): StashDetails;
   /** Files changed from `base` (undefined: the empty tree) to `target`. */
   'diff.files'(params: { repoId: string; base?: string; target: string }): readonly ChangedFile[];
+  /** First changed lines of a file in a selection, for a read-only inline preview. */
+  'diff.excerpt'(params: {
+    repoId: string;
+    base?: string;
+    target: string;
+    path: string;
+    oldPath?: string;
+  }): readonly string[];
   'compare.summary'(params: {
     repoId: string;
     a: string;

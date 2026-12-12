@@ -163,35 +163,91 @@
   color: var(--lf-fg);
 }
 
+.header:has(.modes) .eyebrow {
+  white-space: nowrap;
+}
+.selectionMeta {
+  margin-left: auto;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-weight: 400;
+  text-transform: none;
+  letter-spacing: normal;
+}
+.header:has(.modes) {
+  container: selection / inline-size;
+}
+.modes > button {
+  flex: auto;
+  padding-inline: 5px;
+  justify-content: center;
+}
+.modes + .modes {
+  margin-top: -3px;
+}
+.modes + .modes > button {
+  font-size: var(--lf-text-xs);
+}
+.modes > button:disabled {
+  opacity: 0.6;
+}
+@container selection (max-width: 355px) {
+  .modes > button {
+    padding-inline: 4px;
+    font-size: var(--lf-text-xs);
+  }
+  .modes > button :global(.codicon) {
+    display: none;
+  }
+}
+@container selection (max-width: 270px) {
+  .modes > button {
+    height: auto;
+    min-height: 22px;
+    white-space: normal;
+  }
+}
+@container selection (max-width: 325px) {
+  .selectionMeta {
+    display: none;
+  }
+  .header:has(.modes) .eyebrow {
+    white-space: normal;
+  }
+}
 .compareGrid {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  grid-template-rows: auto auto;
+  grid-template-columns: auto minmax(0, 1fr);
   align-items: center;
-  column-gap: 8px;
-  row-gap: 6px;
+  gap: 5px 8px;
 }
-
-.compareGrid > :nth-child(1) {
-  grid-area: 1 / 1;
+.compareGrid:has(.swap) {
+  grid-template-columns: auto minmax(0, 1fr) auto;
 }
-
-.compareGrid > :nth-child(2) {
-  grid-area: 1 / 2;
-  justify-self: start;
+.endpoint {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
 }
-
+.endpoint > :first-child {
+  flex: 1;
+}
+.pickSide {
+  display: flex;
+  background: none;
+  border: none;
+  padding: 3px;
+  color: var(--lf-fg-muted);
+  border-radius: var(--lf-radius-sm);
+}
+.pickSide:hover {
+  background: var(--lf-hover);
+}
 .compareGrid > .swap {
-  grid-area: 1 / 3 / 3 / 4;
-}
-
-.compareGrid > :nth-child(4) {
-  grid-area: 2 / 1;
-}
-
-.compareGrid > :nth-child(5) {
-  grid-area: 2 / 2;
-  justify-self: start;
+  grid-area: 1/3/3/4;
 }
 
 .compareLabel {
@@ -236,11 +292,6 @@
   color: var(--lf-fg-muted);
 }
 
-/* The toggle keeps to its own width in the column (it looks like every toggle: Segmented). */
-.segmented {
-  align-self: flex-start;
-}
-
 .divergence {
   display: flex;
   flex-wrap: wrap;
@@ -282,22 +333,64 @@
   padding: 10px 12px 14px;
 }
 
-.authors {
+.empty {
+  padding: 12px;
+  font-size: var(--lf-text-sm);
+  color: var(--lf-fg-muted);
+}
+.edits {
+  padding: 2px 6px 6px 18px;
+  background: var(--lf-bg-subtle);
+}
+.edit {
   display: flex;
+  width: 100%;
+  gap: 6px;
   align-items: center;
-  gap: 8px;
+  padding: 5px;
+  text-align: left;
+  background: transparent;
+  color: var(--lf-fg);
+  border: none;
+  font-size: var(--lf-text-sm);
 }
-
-.avatarStack {
-  display: inline-flex;
+.edit:hover {
+  background: var(--lf-hover);
 }
-
-.avatarStack > * {
-  box-shadow: 0 0 0 2px var(--lf-bg);
+.editSha,
+.editStatus {
+  font: var(--lf-text-xs) var(--lf-mono);
+  color: var(--lf-fg-muted);
 }
-
-.avatarStack > * + * {
-  margin-left: -6px;
+.editSubject {
+  flex: 1;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.excerpt {
+  font: var(--lf-text-xs)/1.5 var(--lf-mono);
+  white-space: pre;
+  overflow: auto;
+  tab-size: 2;
+  margin: 2px 8px 6px;
+}
+.excerpt > div {
+  padding: 1px 5px;
+  min-width: 100%;
+  width: max-content;
+}
+.excerpt > [data-add='true'] {
+  background: var(--vscode-diffEditor-insertedTextBackground);
+}
+.excerpt > [data-add='false'] {
+  background: var(--vscode-diffEditor-removedTextBackground);
+}
+.plus {
+  color: var(--lf-added-text);
+}
+.minus {
+  color: var(--lf-deleted-text);
 }
 
 .touchCount {
@@ -306,7 +399,7 @@
   border-radius: 8px;
   background: var(--lf-bg-muted);
   color: var(--lf-fg-muted);
-  font-size: 10px;
+  font-size: var(--lf-text-xs);
   line-height: 16px;
   font-variant-numeric: tabular-nums;
 }

@@ -78,6 +78,22 @@ describe('RepoData and LogEngine on the demo repository', () => {
     expect(root).toBeUndefined();
   });
 
+  it('previews the net change, a single edit and the tracked working tree', async () => {
+    const path = ['src/search.tsx'];
+    const target = await demo.repo.rev('feature/search~1');
+    expect(await data.diffExcerpt(undefined, target, path)).toEqual([
+      '+export const Search = () => "debounced";',
+    ]);
+    expect(await data.diffExcerpt(await demo.repo.rev('feature/search~2'), target, path)).toEqual([
+      '-export const Search = () => null;',
+      '+export const Search = () => "debounced";',
+    ]);
+    expect(await data.diffExcerpt(await demo.repo.rev('HEAD'), 'WORKTREE', ['src/dashboard.css'])).toEqual([
+      '-.grid { display: grid; }',
+      '+.grid { display: grid; gap: 8px; }',
+    ]);
+  });
+
   it('compares two branches in three-dot and two-dot modes', async () => {
     const threeDot = await data.compare('main', 'feature/search');
     expect(threeDot.onlyInA).toBe(3); // Update dependencies, Improve README, Add dark mode toggle

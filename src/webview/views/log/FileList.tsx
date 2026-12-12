@@ -254,6 +254,8 @@ export interface FileListProps {
   readonly onOpen: (file: ChangedFile) => void;
   /** Opens the file's menu (a right click, or the menu key and Shift+F10 on its row). */
   readonly onContextMenu?: (file: ChangedFile, at: MenuPoint) => void;
+  /** A path shared by separate edits has no single status, rename or diffstat. */
+  readonly pathsOnly?: boolean;
   /** Extra content at the end of a row (e.g. how many selected commits touch the file). */
   readonly badge?: (file: ChangedFile) => ReactNode;
   /** Buttons shown over the end of a row on hover or focus (stage, discard…). */
@@ -320,7 +322,7 @@ const FileRow = memo(function FileRow({
   const { dir, name } = splitPath(file.path);
   // A submodule has no lines to show under its row (its changes are commits of its own, which
   // opening it shows): no chevron, but the room for one, so the rows stay aligned.
-  const expansion = file.submodule ? undefined : props.expansion;
+  const expansion = file.submodule && !props.pathsOnly ? undefined : props.expansion;
   const expanded = expansion?.isExpanded(file) ?? false;
   const itemRef = useRef<HTMLDivElement>(null);
   useLayoutEffect(
@@ -340,16 +342,20 @@ const FileRow = memo(function FileRow({
         event.preventDefault();
         props.onContextMenu(file, event);
       }}
-      title={file.oldPath ? `${file.oldPath} → ${file.path}` : file.path}
+      title={!props.pathsOnly && file.oldPath ? `${file.oldPath} → ${file.path}` : file.path}
     >
-      <span className={[styles.status, status.className].join(' ')} title={status.title}>
-        {status.label}
-      </span>
-      {file.submodule ? (
-        <Icon name="file-submodule" className={styles.submoduleIcon} title="Submodule" />
+      {!props.pathsOnly ? (
+        <>
+          <span className={[styles.status, status.className].join(' ')} title={status.title}>
+            {status.label}
+          </span>
+          {file.submodule ? (
+            <Icon name="file-submodule" className={styles.submoduleIcon} title="Submodule" />
+          ) : null}
+        </>
       ) : null}
       <span className={styles.name}>{name}</span>
-      {file.oldPath && file.status === 'R' ? (
+      {!props.pathsOnly && file.oldPath && file.status === 'R' ? (
         <span className={styles.renamedFrom}>
           <Icon name="arrow-small-left" className={styles.inlineArrow} />
           {splitPath(file.oldPath).dir === dir ? splitPath(file.oldPath).name : file.oldPath}
@@ -357,7 +363,7 @@ const FileRow = memo(function FileRow({
       ) : null}
       {showDir && dir ? <span className={styles.dir}>{dir}</span> : <span className={styles.flex} />}
       {props.badge?.(file)}
-      {file.submodule ? (
+      {props.pathsOnly ? null : file.submodule ? (
         <SubmoduleRange change={file.submodule} conflicted={file.status === 'U'} />
       ) : (
         <DiffBar file={file} scale={scale} />

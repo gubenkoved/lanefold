@@ -121,6 +121,14 @@ for (const theme of THEMES) {
       await graphRow(page, 'Add dark mode toggle').click();
       await graphRow(page, 'Merge branch').click({ modifiers: ['Control'] });
       await audit(page, 'two commits compared');
+      await graphRow(page, 'Add city search box').click();
+      await graphRow(page, 'Debounce search requests').click({ modifiers: ['Shift'] });
+      await expect(details).toContainText('Includes both commits');
+      await audit(page, 'combined changes');
+      await details.getByRole('radio', { name: 'Individual edits', exact: true }).click();
+      await details.getByRole('button', { name: 'Show changes in search.tsx' }).click();
+      await expect(details).toContainText('debounced');
+      await audit(page, 'each selected edit to a file');
     });
 
     test('a file’s history across renames, and its view options', async ({ page }) => {

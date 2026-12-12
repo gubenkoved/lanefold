@@ -6,6 +6,7 @@ export interface SegmentOption<T extends string> {
   readonly label: string;
   /** A tooltip (what the choice means, the git command behind it). */
   readonly title?: string;
+  readonly disabled?: boolean;
 }
 
 /** A toolbar's segments are small, a sheet's large. */
@@ -58,14 +59,17 @@ export function Segmented<T extends string>({
     options.findIndex((option) => option.value === value),
   );
   const onKeyDown = (event: KeyboardEvent, index: number) => {
-    let next: number;
-    if (event.key === 'ArrowRight' || event.key === 'ArrowDown') next = (index + 1) % options.length;
+    const enabled = options.map((_, i) => i).filter((i) => !options[i]!.disabled);
+    const at = enabled.indexOf(index);
+    let next: number | undefined;
+    if (event.key === 'ArrowRight' || event.key === 'ArrowDown') next = enabled[(at + 1) % enabled.length];
     else if (event.key === 'ArrowLeft' || event.key === 'ArrowUp')
-      next = (index - 1 + options.length) % options.length;
-    else if (event.key === 'Home') next = 0;
-    else if (event.key === 'End') next = options.length - 1;
+      next = enabled[(at - 1 + enabled.length) % enabled.length];
+    else if (event.key === 'Home') next = enabled[0];
+    else if (event.key === 'End') next = enabled.at(-1);
     else return;
     event.preventDefault();
+    if (next === undefined || next === index) return;
     onChange(options[next]!.value);
     buttons.current[next]?.focus();
   };
@@ -89,7 +93,7 @@ export function Segmented<T extends string>({
           aria-checked={index === current}
           tabIndex={index === current ? 0 : -1}
           title={option.title}
-          disabled={disabled}
+          disabled={disabled || option.disabled}
           onClick={() => onChange(option.value)}
           onKeyDown={(event) => onKeyDown(event, index)}
         >

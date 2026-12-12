@@ -204,6 +204,20 @@
   padding-left: 2px;
 }
 
+.message[data-diff-label]::after {
+  content: attr(data-diff-label);
+  flex: none;
+  color: var(--lf-link);
+  font-size: var(--lf-text-xs);
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.row.selected .message[data-diff-label]::after {
+  color: inherit;
+}
+
 .subject {
   /* The subject gives way first: a long one must not squeeze the pills and status chips. */
   flex: 1 1 0;
