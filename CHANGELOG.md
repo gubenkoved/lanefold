@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.1.0
+
+- Selecting two consecutive commits now shows their combined changes, including the first
+  commit's edits. This works for any unbroken first-parent chain. If the selection skips
+  commits, you can fill the gap and combine the whole range in one click.
+- Under **Selected changes**, choose **Individual edits** to see what each selected commit
+  changed in a file, even when a later commit undid the edit. This also works across branches.
+- **Compare** shows the difference between two snapshots, directly or since their common
+  ancestor. With more than two commits selected, you can pick either endpoint from the selection.
+
 ## 1.0.8
 
 - In the graph, ref pills are no longer cut short when the row has room for them: they may take
