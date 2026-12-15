@@ -26,7 +26,7 @@ export interface HeadInfo {
  * `remoteTags`: what Lanefold knows of the remotes' tags (read from them, not from a file).
  */
 export type RepoChangeKind =
-  'head' | 'refs' | 'index' | 'worktree' | 'opState' | 'config' | 'stash' | 'remoteTags';
+  'head' | 'refs' | 'fetchHead' | 'index' | 'worktree' | 'opState' | 'config' | 'stash' | 'remoteTags';
 
 export type ConfirmLevel = 'always' | 'destructive' | 'never';
 export type AnimationLevel = 'full' | 'reduced' | 'off';
@@ -130,15 +130,14 @@ export interface RefInfo {
   /** When the ref's commit (or annotated tag) was created, in seconds since the epoch. */
   readonly date?: number;
   /**
-   * A tag: what each remote whose tags Lanefold knows has of its name (absent while it knows
-   * none's). Git keeps no copy of a remote's tags, as it does of its branches: Lanefold reads
-   * them when it talks to the remote (a fetch, a pull, a push).
+   * A tag: what each configured remote has of this name. A remote that could not be
+   * checked is unknown, so a partial answer cannot make a tag look local-only.
    */
   readonly remotes?: Readonly<Record<string, TagOnRemote>>;
 }
 
 /** What a remote has of a tag's name: this very tag, another tag of that name, or none. */
-export type TagOnRemote = 'same' | 'other' | 'none';
+export type TagOnRemote = 'same' | 'other' | 'none' | 'unknown';
 
 /** What a remote has of a tag's name (see {@link RefInfo.remotes}), and as of when. */
 export interface TagRemoteInfo {
@@ -146,8 +145,10 @@ export interface TagRemoteInfo {
   readonly has: TagOnRemote;
   /** The commit the remote's tag of that name points to, when it is another tag. */
   readonly commit?: string;
-  /** When the remote's tags were read, in milliseconds since the epoch. */
-  readonly at: number;
+  /** Last successful check, if any, in milliseconds since the epoch. */
+  readonly at?: number;
+  /** The latest check failed. The card can still show the last successful observation. */
+  readonly stale?: boolean;
 }
 
 /**

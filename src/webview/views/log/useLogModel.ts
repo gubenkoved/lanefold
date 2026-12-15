@@ -35,6 +35,7 @@ export class LogLoader {
    * way: the one it shows may have read them before, so they are read again once it shows.
    */
   private refsAgain = false;
+  private refsRequest = 0;
   private stopCompletenessCheck: (() => void) | undefined;
   private stopNamesCheck: (() => void) | undefined;
   active = true;
@@ -167,7 +168,7 @@ export class LogLoader {
     const remoteTags = kinds.delete('remoteTags');
     const onlyWorkingTree = [...kinds].every((kind) => kind === 'index' || kind === 'worktree');
     // A reload reads the refs anew too.
-    if (!onlyWorkingTree || !this.displayed) {
+    if (!onlyWorkingTree || !this.displayed || (remoteTags && this.displayed.phase === 'opening')) {
       this.load(true);
       return;
     }
@@ -177,12 +178,13 @@ export class LogLoader {
 
   /**
    * Settings changed (a branch's upstream, say): the refs show it, but point where they did, so
-   * the history stays as it is. (One repository's view: the view of several reloads on refs only.)
+   * the history stays as it is. A slower response must not overwrite newer tag status.
    */
   private async refreshRefs(model: LogModel): Promise<void> {
+    const request = ++this.refsRequest;
     try {
       const refs = await this.rpc.call('repo.refs', { repoId: this.repoId });
-      if (this.disposed) return;
+      if (this.disposed || request !== this.refsRequest) return;
       // A reload is on its way, or showed meanwhile: its refs are read again once it shows.
       if (model !== this.displayed || this.pending) {
         if (this.pending) this.refsAgain = true;

@@ -290,3 +290,19 @@ test('each repository’s main line takes its color, kept when filtering', async
   await expect(graphRow(page, 'Add dark mode toggle')).toHaveCount(0);
   await expect.poll(() => laneColor('Improve README', 'main')).toBe(colors.aurora);
 });
+
+test('All repositories refreshes tag badges when a remote check completes', async ({ page }) => {
+  const { aurora, nimbus } = twoRepositories();
+  git(nimbus, 'remote', 'add', 'origin', aurora);
+  git(nimbus, 'tag', 'nightly', 'main');
+  await page.goto('/?' + params([aurora, nimbus], randomUUID()));
+  await page.getByRole('button', { name: 'New view' }).click();
+  await page.getByRole('menuitem', { name: /All repositories/ }).click();
+  const row = graphRow(page, 'Log slow requests');
+  await expect(row.getByText('nightly', { exact: true })).toBeVisible();
+  const arrow = row.locator('.codicon-arrow-small-up');
+  await expect(arrow).toHaveCount(0);
+  await page.getByRole('button', { name: 'Refresh', exact: true }).click();
+  await expect(arrow).toHaveCount(1);
+  await expect(graphRow(page, 'Add dark mode toggle')).toBeVisible();
+});

@@ -3,7 +3,7 @@ import { redo, runOperation, undo, useOperations } from '../state/operations';
 import { useQuery, useRepoVersion } from '../state/queries';
 import { addRemote, useRemotes } from '../state/remotes';
 import { useEditorShowing } from '../state/rewrite';
-import { REFRESH_EVENT, showStashes, useApp } from '../state/store';
+import { refreshView, showStashes, useApp } from '../state/store';
 import { remotesMenuEntries } from '../views/log/remoteMenu';
 import { showSubmodulesList } from '../views/log/submodules';
 import { Icon } from './Icon';
@@ -264,11 +264,7 @@ export function TopBar() {
         <StashButton />
         <SyncButtons />
         <UndoButtons />
-        <IconButton
-          icon="refresh"
-          label="Refresh"
-          onClick={() => window.dispatchEvent(new CustomEvent(REFRESH_EVENT))}
-        />
+        <IconButton icon="refresh" label="Refresh" onClick={refreshView} />
         {host.kind === 'panel' ? (
           <IconButton
             icon="link-external"

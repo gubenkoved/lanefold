@@ -50,8 +50,13 @@ export function useReposLogModel(
 
     const watched = new Set(ids);
     const offChange = host.rpc.on('repo.changed', ({ repoId, kinds }) => {
-      const history = kinds.filter((kind) => kind === 'head' || kind === 'refs');
-      if (watched.has(repoId) && history.length > 0) loader.onRepoChanged(history);
+      // A merged log has separate refs per source. Reopen it as for a ref change
+      // instead of applying a single repository's snapshot to the whole log.
+      if (
+        watched.has(repoId) &&
+        kinds.some((kind) => kind === 'head' || kind === 'refs' || kind === 'remoteTags')
+      )
+        loader.onRepoChanged(['refs']);
     });
     const onRefresh = () => loader.refresh();
     window.addEventListener(REFRESH_EVENT, onRefresh);

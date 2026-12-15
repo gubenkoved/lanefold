@@ -139,6 +139,12 @@ export class LogModel {
     model.topology = filterTopology(source.topology, keep);
     model.topology.complete = true;
     model.setRefs(source.refs);
+    // Remote tag status can change in place without replacing the graph being filtered.
+    model.unsubscribe.push(
+      source.subscribe(() => {
+        if (model.refs !== source.refs) model.updateRefs(source.refs);
+      }),
+    );
     model.layout = model.createLayout();
     model.phase = 'ready';
     model.loadMs = source.loadMs;

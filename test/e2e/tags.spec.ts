@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { dirname, join } from 'node:path';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { DEMO_REMOTE, harnessUrl } from './paths';
-import { copyDemo, git, graphRow } from './support';
+import { copyDemo, debugUrl, git, graphRow } from './support';
 
 // Room for the whole demo history (rows out of view are not in the page) and the branches pane.
 test.use({ viewport: { width: 1440, height: 800 } });
@@ -302,4 +302,54 @@ test('a tag not pushed, or one its remote has another of, is marked; its menu of
   await expect(page.getByRole('status')).toContainText('nightly on origin is the one here now');
   expect(git(origin, 'rev-parse', 'refs/tags/nightly')).toBe(git(repo, 'rev-parse', 'refs/tags/nightly'));
   await expect(nightly.getByTitle('origin has another nightly')).toHaveCount(0);
+});
+
+test('Refresh checks tags without fetching. An external fetch also updates the badges', async ({ page }) => {
+  const { repo, origin } = withOwnRemote();
+  git(repo, 'tag', 'nightly', 'main');
+  git(origin, 'tag', 'remote-only', 'main');
+  await open(page, repo);
+  const tree = branchesPane(page).getByRole('tree');
+  await tree.getByRole('treeitem', { name: /^Tags/ }).click();
+  const nightly = tree.getByRole('treeitem', { name: 'nightly' });
+  const badge = nightly.locator('[data-sync="up"]');
+  await page.getByRole('button', { name: 'Refresh', exact: true }).click();
+  await expect(badge).toHaveCount(1);
+  expect(git(repo, 'tag', '--list', 'remote-only')).toBe('');
+
+  // Pushing a tag need not change any local ref. FETCH_HEAD is the next signal.
+  git(repo, 'push', '-q', 'origin', 'refs/tags/nightly');
+  git(repo, 'fetch', '-q', '--no-tags', 'origin');
+  await expect(badge).toHaveCount(0);
+  await nightly.hover();
+  await expect(page.getByRole('tooltip')).toContainText('On origin');
+  await page.keyboard.press('Escape');
+  git(origin, 'tag', '-d', 'nightly');
+  await page.request.get(debugUrl(page, 'command', { command: 'refresh' }));
+  await expect(badge).toHaveCount(1);
+  expect(git(repo, 'tag', '--list', 'remote-only')).toBe('');
+});
+
+test('a failed check leaves the previous result on the card without claiming the tag is local-only', async ({
+  page,
+}) => {
+  const { repo, origin } = withOwnRemote();
+  git(repo, 'tag', 'nightly', 'main');
+  await open(page, repo);
+  const tree = branchesPane(page).getByRole('tree');
+  await tree.getByRole('treeitem', { name: /^Tags/ }).click();
+  const nightly = tree.getByRole('treeitem', { name: 'nightly' });
+  const badge = nightly.locator('[data-sync="up"]');
+  const refresh = page.getByRole('button', { name: 'Refresh', exact: true });
+  await refresh.click();
+  await expect(badge).toHaveCount(1);
+  git(repo, 'remote', 'set-url', 'origin', origin + '-offline');
+  await refresh.click();
+  await expect(badge).toHaveCount(0);
+  await nightly.hover();
+  await expect(page.getByRole('tooltip')).toContainText('Last check failed');
+  await expect(page.getByRole('tooltip')).toContainText('Not on origin');
+  git(repo, 'remote', 'set-url', 'origin', origin);
+  await refresh.click();
+  await expect(badge).toHaveCount(1);
 });

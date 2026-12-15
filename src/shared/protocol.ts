@@ -516,6 +516,8 @@ export interface WebviewApi {
 export interface WebviewEvents {
   /** The webview script is running and its RPC handlers are registered. */
   'ui.ready': Record<string, never>;
+  /** Manual Refresh checks the repositories of the visible view. */
+  'ui.refreshTags': { readonly repoIds: readonly string[] };
   /**
    * Where focus is: `focused` when the webview has it, `graphFocused` when Lanefold's own
    * shortcuts may act (not while typing, nor in a view with its own undo).

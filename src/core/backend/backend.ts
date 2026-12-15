@@ -155,10 +155,12 @@ export class Backend implements Disposable {
     repositories: () => this.options.registry.all,
     quiet: (repo) => this.quiet(repo),
     // It fetched: what the remotes have of tags is read too, as after a fetch asked for.
-    fetched: (repo) =>
-      void this.remoteTagsOf(repo)
-        .refresh(repo)
-        .catch(() => undefined),
+    fetched: (repo) => {
+      if (this.options.registry.get(repo.id) === repo)
+        void this.remoteTagsOf(repo)
+          .afterFetch(repo)
+          .catch(() => undefined);
+    },
   });
 
   constructor(private readonly options: BackendOptions) {
@@ -194,7 +196,14 @@ export class Backend implements Disposable {
         // While an operation runs, git's intermediate states are not worth reloading for.
         const held = this.held.get(repo.id);
         if (held) for (const kind of kinds) held.add(kind);
-        else this.broadcast('repo.changed', { repoId: repo.id, kinds: [...kinds] });
+        else {
+          if (kinds.has('fetchHead') && !this.backgroundFetch.isFetching(repo))
+            void this.remoteTagsOf(repo)
+              .afterFetch(repo, { observed: true })
+              .catch(() => undefined);
+          if (kinds.has('config')) this.remoteTags.get(repo.commonDir)?.configurationChanged(repo);
+          this.broadcast('repo.changed', { repoId: repo.id, kinds: [...kinds] });
+        }
       }),
     );
     this.store.add(console.onDidChange((entry) => this.broadcast('console.entry', entry)));
@@ -244,6 +253,18 @@ export class Backend implements Disposable {
     endpoint.on('ui.ready', () => {
       this.ready.add(endpoint);
       this.onDidConnectEmitter.fire(endpoint);
+    });
+    endpoint.on('ui.refreshTags', ({ repoIds }) => {
+      if (!Array.isArray(repoIds)) return;
+      const requested = new Set(repoIds);
+      const seen = new Set<string>();
+      for (const repo of this.options.registry.all) {
+        if (!requested.has(repo.id) || seen.has(repo.commonDir)) continue;
+        seen.add(repo.commonDir);
+        void this.remoteTagsOf(repo)
+          .refresh(repo)
+          .catch(() => undefined);
+      }
     });
     endpoint.on('ui.focus', ({ focused }) => {
       if (focused) this.lastFocused = endpoint;
@@ -408,6 +429,8 @@ export class Backend implements Disposable {
           if (other.commonDir === repo.commonDir) registry.notifyChange(other.id, ['remoteTags']);
       });
       this.remoteTags.set(repo.commonDir, tags);
+      // A saved snapshot may predate a change to the configured remotes.
+      tags.configurationChanged(repo);
     }
     return tags;
   }

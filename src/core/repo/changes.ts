@@ -19,8 +19,9 @@ export function classifyGitDirChange(relativePath: string): RepoChangeKind | und
     case 'packed-refs':
     case 'reftable':
     case 'ORIG_HEAD':
-    case 'FETCH_HEAD':
       return 'refs';
+    case 'FETCH_HEAD':
+      return 'fetchHead';
     case 'MERGE_HEAD':
     case 'MERGE_MSG':
     case 'CHERRY_PICK_HEAD':

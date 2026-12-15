@@ -296,6 +296,7 @@ describe('the backend fetches in the background as the settings ask (real git)',
   let log: ConsoleLog;
   let backend: Backend;
   let platform: HarnessPlatform;
+  let registry: RepositoryRegistry;
   let view: View;
   let repoId: string;
 
@@ -313,7 +314,7 @@ describe('the backend fetches in the background as the settings ask (real git)',
     await local.addRemote('origin', remote);
     await local.git('push', '-q', '-u', 'origin', 'main');
     platform = new HarnessPlatform();
-    const registry = new RepositoryRegistry();
+    registry = new RepositoryRegistry();
     backend = new Backend({ platform, registry, console: log });
     backend.setGit(local.runner);
     const repo = (await Repository.open(local.runner, local.path))!;
@@ -327,6 +328,26 @@ describe('the backend fetches in the background as the settings ask (real git)',
     backend.dispose();
     await local.dispose();
     await remote.dispose();
+  });
+
+  it('opening the log and creating a tag stay local, then a background fetch checks tags once', async () => {
+    const calls = new Calls(backend);
+    const tags = () => log.history().filter((entry) => entry.label === 'Tags of origin');
+    await calls.call('repo.refs', { repoId });
+    await local.git('tag', 'v2');
+    registry.notifyChange(repoId, ['refs']);
+    await calls.call('repo.refs', { repoId });
+    await severalChecks();
+    expect(tags()).toHaveLength(0);
+
+    // One fetch, then its watcher notification. There is no separate tag schedule.
+    platform.updateSettings({ fetchInterval: 0.05 });
+    await expect.poll(() => tags().map((entry) => entry.state)).toEqual(['ok']);
+    registry.notifyChange(repoId, ['fetchHead']);
+    await severalChecks();
+    expect(tags()).toHaveLength(1);
+    expect(tags()[0]).toMatchObject({ background: true, readOnly: true });
+    expect(fetches()).toHaveLength(1);
   });
 
   it('fetches nothing until the setting turns it on, and stops when it is turned off', async () => {

@@ -68,7 +68,7 @@ function TagRemotes({ name, remotes }: { name: string; remotes: readonly TagRemo
       as of {relativeLong(at / 1000)}
     </span>
   );
-  if (remotes.every((remote) => remote.has === 'none')) {
+  if (remotes.every((remote) => remote.has === 'none' && !remote.stale)) {
     const shown = remotes.map((remote) => remote.remote);
     return (
       <div className={styles.remotes}>
@@ -79,7 +79,7 @@ function TagRemotes({ name, remotes }: { name: string; remotes: readonly TagRemo
               ? `Only here: not on ${shown[0]} yet`
               : `Only here: on none of ${names(shown)}`}
           </span>
-          {asOf(Math.min(...remotes.map((remote) => remote.at)))}
+          {asOf(Math.min(...remotes.map((remote) => remote.at!)))}
         </div>
       </div>
     );
@@ -88,7 +88,11 @@ function TagRemotes({ name, remotes }: { name: string; remotes: readonly TagRemo
     <div className={styles.remotes}>
       {remotes.map((remote) => (
         <div key={remote.remote} className={styles.remote}>
-          {remote.has === 'same' ? (
+          {remote.has === 'unknown' ? (
+            <span>
+              {remote.remote} · {remote.stale ? 'Check failed' : 'Not checked'}
+            </span>
+          ) : remote.has === 'same' ? (
             <>
               <Icon name="cloud" />
               <span>On {remote.remote}</span>
@@ -107,7 +111,10 @@ function TagRemotes({ name, remotes }: { name: string; remotes: readonly TagRemo
               <span>Not on {remote.remote}</span>
             </>
           )}
-          {asOf(remote.at)}
+          {remote.at !== undefined ? asOf(remote.at) : null}
+          {remote.stale && remote.at !== undefined ? (
+            <span className={styles.differs}>Last check failed</span>
+          ) : null}
         </div>
       ))}
     </div>

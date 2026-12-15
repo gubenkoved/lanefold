@@ -113,6 +113,11 @@ export class BackgroundFetch implements Disposable {
     return this.round;
   }
 
+  /** FETCH_HEAD may change several times before all remotes have finished. */
+  isFetching(repo: Repository): boolean {
+    return this.running?.key === repo.commonDir;
+  }
+
   private async fetchDue(): Promise<void> {
     const repos = this.options.repositories();
     const seen = new Set<string>();

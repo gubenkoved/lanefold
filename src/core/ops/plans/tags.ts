@@ -121,8 +121,8 @@ export async function planMoveTag(
     }
   }
   // The remotes that have the tag (as their tags were last read), and those not known.
-  const holders = remotes.filter((remote) => ctx.remoteTags?.list(remote)?.tags.has(op.name));
-  const unknown = remotes.filter((remote) => !ctx.remoteTags?.list(remote));
+  const holders = remotes.filter((remote) => ctx.remoteTags?.current(remote)?.tags.has(op.name));
+  const unknown = remotes.filter((remote) => !ctx.remoteTags?.current(remote));
   if (holders.length > 0) {
     const one = holders.length === 1;
     b.notice(

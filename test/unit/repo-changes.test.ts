@@ -12,7 +12,7 @@ describe('classifyGitDirChange', () => {
     ['logs/refs/stash', 'stash'],
     ['packed-refs', 'refs'],
     ['reftable/tables.list', 'refs'],
-    ['FETCH_HEAD', 'refs'],
+    ['FETCH_HEAD', 'fetchHead'],
     ['ORIG_HEAD', 'refs'],
     ['MERGE_HEAD', 'opState'],
     ['CHERRY_PICK_HEAD', 'opState'],

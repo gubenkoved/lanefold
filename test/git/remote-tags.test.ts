@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { RemoteTags, type RemoteTagsStore } from '../../src/core/repo/remoteTags';
 import type { RefInfo } from '../../src/shared/models';
 import { tagMark } from '../../src/shared/tagMarks';
@@ -76,6 +76,67 @@ describe('what the remotes have of tags (real git)', () => {
     await h.run({ kind: 'fetch' });
     await read;
     expect(h.data.remoteTags.list('origin')?.tags.has('v3')).toBe(true);
+  });
+
+  it('ignores a late watcher event for its own fetch, but reads again after an external fetch', async () => {
+    const cache = h.data.remoteTags;
+    const read = nextChange(cache);
+    await h.run({ kind: 'fetch' });
+    await read;
+    const first = cache.list('origin');
+    await cache.afterFetch(h.repo, { observed: true });
+    expect(cache.list('origin')).toBe(first);
+    await local.git('push', '-q', 'origin', 'refs/tags/v2');
+    expect(tagMark((await tags()).v2!)?.kind).toBe('onlyHere');
+    await local.git('fetch', '-q', 'origin');
+    await cache.afterFetch(h.repo, { observed: true });
+    expect((await tags()).v2?.remotes).toEqual({ origin: 'same' });
+  });
+
+  it('shares a pending check and discards its answer after a push, even if cancellation was too late', async () => {
+    const cache = h.data.remoteTags;
+    await cache.refresh(h.repo);
+    let release!: () => void;
+    const gate = new Promise<void>((done) => {
+      release = done;
+    });
+    const git = h.repo.git.bind(h.repo);
+    let reads = 0;
+    let names = 0;
+    vi.spyOn(h.repo, 'git').mockImplementation(async (args, options) => {
+      const result = await git(args, options);
+      if (args[0] === 'remote') names++;
+      if (args.includes('ls-remote') && ++reads === 1) await gate;
+      return result;
+    });
+    const first = cache.refresh(h.repo);
+    await expect.poll(() => reads).toBe(1);
+    const second = cache.refresh(h.repo);
+    await expect.poll(() => names).toBe(2);
+    expect(reads).toBe(1);
+    await h.run({ kind: 'pushTag', name: 'v2', remote: 'origin' });
+    await expect.poll(() => reads).toBe(2);
+    release();
+    await Promise.all([first, second]);
+    expect((await tags()).v2?.remotes).toEqual({ origin: 'same' });
+  });
+
+  it('does not claim local-only while another configured remote is unchecked or unreachable', async () => {
+    await local.git('remote', 'add', 'other', remote.path + '-offline');
+    const cache = h.data.remoteTags;
+    await cache.refresh(h.repo, ['origin']);
+    expect((await tags()).v2?.remotes).toEqual({ origin: 'none', other: 'unknown' });
+    expect(tagMark((await tags()).v2!)).toBeUndefined();
+    await cache.refresh(h.repo);
+    expect(cache.describe('v2', undefined)).toContainEqual(
+      expect.objectContaining({ remote: 'other', has: 'unknown', stale: true }),
+    );
+    expect(tagMark((await tags()).v2!)).toBeUndefined();
+    await local.git('remote', 'remove', 'other');
+    const read = nextChange(cache);
+    cache.configurationChanged(h.repo);
+    await read;
+    expect(tagMark((await tags()).v2!)?.kind).toBe('onlyHere');
   });
 
   it('a tag pushed or deleted there is noted at once, without asking the remote', async () => {
@@ -194,5 +255,17 @@ describe('what the remotes have of tags (real git)', () => {
     await local.git('remote', 'set-url', 'origin', `${remote.path}-nowhere`);
     await h.data.remoteTags.refresh(h.repo);
     expect(h.data.remoteTags.list('origin')).toBe(known);
+    expect((await tags()).v2?.remotes).toEqual({ origin: 'unknown' });
+    expect(h.data.remoteTags.describe('v2', undefined)).toEqual([
+      { remote: 'origin', has: 'none', at: known!.at, stale: true },
+    ]);
+    // Keep the last observed object as a lease even if a check fails during review.
+    const plan = await h.ops.plan({ kind: 'pushTag', remote: 'origin', name: 'moved', replace: true });
+    expect(plan.commands[0]?.args).toContain(
+      '--force-with-lease=refs/tags/moved:' + known!.tags.get('moved')!.object,
+    );
+    await local.git('remote', 'set-url', 'origin', remote.path);
+    await h.data.remoteTags.refresh(h.repo);
+    expect((await tags()).v2?.remotes).toEqual({ origin: 'none' });
   });
 });

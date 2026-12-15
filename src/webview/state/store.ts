@@ -33,6 +33,19 @@ const MAX_CONSOLE_ENTRIES = 1000;
 /** Window event asking every view to reload (toolbar button, `lanefold.refresh` command). */
 export const REFRESH_EVENT = 'lanefold:refresh';
 
+export function refreshView(): void {
+  const { activeRepoId, repos, tabs } = useApp.getState();
+  const tab = tabs.tabs.find((item) => item.id === tabs.activeTabId);
+  const repoIds =
+    tab?.kind === 'repos'
+      ? repos.filter((repo) => !tab.hiddenRepos?.includes(repo.id)).map((repo) => repo.id)
+      : activeRepoId
+        ? [activeRepoId]
+        : [];
+  hostRpc().emit('ui.refreshTags', { repoIds });
+  window.dispatchEvent(new CustomEvent(REFRESH_EVENT));
+}
+
 /** A file's, folder's or lines' history in a new tab (asked for by the host). */
 function openHistoryFromHost(command: string, args: unknown): void {
   const { repoId, path, start, end, rev } = (args ?? {}) as Record<string, unknown>;
@@ -320,7 +333,7 @@ export async function connectStore(connection: HostConnection): Promise<void> {
     if (command === 'showConsole') useApp.getState().showConsole();
     else if (command === 'runGitCommand') void tabsReady.then(showConsoleInput);
     else if (command === 'showStatistics') void tabsReady.then(() => useApp.getState().showStatistics());
-    else if (command === 'refresh') window.dispatchEvent(new CustomEvent(REFRESH_EVENT));
+    else if (command === 'refresh') refreshView();
     else if (command === 'revealCommit') {
       const { repoId, sha } = (args ?? {}) as { repoId?: string; sha?: string };
       if (typeof repoId !== 'string' || typeof sha !== 'string') return;

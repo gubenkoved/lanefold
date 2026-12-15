@@ -458,7 +458,7 @@ export async function planPushTag(
   const remote = await tagRemote(ctx, op.remote, b);
   if (!remote) return title;
   // What the remote has of tags, as Lanefold last read it (as of a fetch, a pull or a push).
-  const known = ctx.remoteTags?.list(remote)?.tags;
+  const known = ctx.remoteTags?.current(remote)?.tags;
   if (op.name === undefined) {
     b.command(['push', remote, '--tags'], `Publish every local tag on ${remote}.`, [
       ['--tags', 'all tags under refs/tags'],
@@ -472,7 +472,7 @@ export async function planPushTag(
     return `Push all tags to ${remote}`;
   }
   const ref = `refs/tags/${op.name}`;
-  const theirs = known?.get(op.name);
+  const theirs = op.replace ? ctx.remoteTags?.list(remote)?.tags.get(op.name) : known?.get(op.name);
   if (op.replace) {
     // Replaced only if it is still the one last read there (someone may have changed it since).
     const lease = theirs ? `--force-with-lease=${ref}:${theirs.object}` : '--force';
@@ -562,7 +562,7 @@ export async function planDeleteRemoteTag(
     [['--delete', 'remove the ref from the remote']],
   );
   b.risk('Deletes it from the remote');
-  const known = ctx.remoteTags?.list(remote)?.tags;
+  const known = ctx.remoteTags?.current(remote)?.tags;
   if (known && !known.has(op.name))
     b.notice('info', `${remote} did not have ${op.name} when its tags were last read.`);
   b.notice(

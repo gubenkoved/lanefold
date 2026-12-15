@@ -7,8 +7,7 @@
 import type { RefInfo } from './models';
 
 /**
- * A tag here that no remote whose tags are known has (none of theirs has its name): made here,
- * and not pushed. False while no remote's tags are known.
+ * Only a complete set of negative answers can establish that a tag is local-only.
  */
 export function tagOnlyHere(ref: RefInfo): boolean {
   const remotes = ref.remotes && Object.values(ref.remotes);

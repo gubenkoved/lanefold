@@ -103,6 +103,22 @@ describe('a reload of a log view', () => {
     expect(shown).toEqual([models[0], models[1], models[2]]);
   });
 
+  it('discards an old snapshot that arrives after newer tag status', async () => {
+    let finish!: (refs: RefsSnapshot) => void;
+    const slow = new Promise<RefsSnapshot>((resolve) => {
+      finish = resolve;
+    });
+    const call = vi.fn().mockReturnValueOnce(slow).mockResolvedValueOnce(TAG_ONLY_HERE);
+    const { loader, shown } = setUp({ call } as unknown as HostRpc);
+    loader.onRepoChanged(['remoteTags']);
+    await vi.advanceTimersByTimeAsync(200);
+    loader.onRepoChanged(['remoteTags']);
+    await vi.advanceTimersByTimeAsync(200);
+    finish(TAG_HERE);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(shown[0]!.refs).toBe(TAG_ONLY_HERE);
+  });
+
   it('reads the refs again once it shows, when they changed in place while it was on its way', async () => {
     // What the remotes have of tags was read while the reload after a fetch was still coming.
     const rpc = { call: vi.fn(() => Promise.resolve(TAG_ONLY_HERE)) } as unknown as HostRpc;

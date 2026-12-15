@@ -57,6 +57,8 @@ export class RepositoryRegistry implements Disposable {
   notifyChange(id: string, kinds: Iterable<RepoChangeKind>): void {
     const repo = this.repos.get(id);
     const set = new Set(kinds);
+    // A fetch can change refs even if the watcher only saw FETCH_HEAD.
+    if (set.has('fetchHead')) set.add('refs');
     if (repo && set.size > 0) this.onDidChangeRepoEmitter.fire({ repo, kinds: set });
   }
 

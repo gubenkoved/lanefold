@@ -640,7 +640,7 @@
           "type": "number",
           "default": 0,
           "minimum": 0,
-          "markdownDescription": "Fetch the remotes of each open repository in the background once its last fetch is this many minutes old (at least 1); `0` never does. A background fetch brings remote branches, not tags (those come with a fetch you ask for). It never asks for a password or a passphrase (it fails quietly where it would have to), waits while an operation is in progress or being reviewed in the repository, and shows in the Git Console."
+          "markdownDescription": "Fetch each open repository in the background when its last fetch reaches this age in minutes (minimum 1). Set `0` to disable scheduled fetches. Background fetches update remote branches and check tag status without downloading tags. They wait for operations and reviews, never prompt, and appear in the Git Console. Refresh and fetches by other tools also trigger a tag check, even at `0`."
         },
         "lanefold.animations": {
           "type": "string",
