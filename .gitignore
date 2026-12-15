@@ -8,3 +8,5 @@ playwright-report/
 *.vsix
 *.tsbuildinfo
 .DS_Store
+tmp/
+.local/
