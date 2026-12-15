@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.1.1
+
+- **Refresh** now checks remote tag status without fetching tags. A fetch by another tool,
+  including VS Code autofetch, updates the badges too. Lanefold uses the existing fetch
+  schedule and keeps the last result on the tag card if a check fails.
+- A tag only gets ↑ once every remote reports it missing. An older response can no longer
+  bring the arrow back after you push the tag.
+
 ## 1.1.0
 
 - Selecting two consecutive commits now shows their combined changes, including the first
