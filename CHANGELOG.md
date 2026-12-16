@@ -1,5 +1,22 @@
 # Changelog
 
+## 1.2.0
+
+- A long commit message now folds just above the changed files instead of pushing them out of
+  view; **Show N more lines** unfolds it. A message that fits with the files shows whole. Once
+  you unfold one, long messages show in full until **Show less**. This works the same in commit
+  details, Reflog, Lost commits, Compare and the selected card in the history editor, which used
+  to show the message in a small scrolling box.
+- In the history editor, the box for a new message grows with the message as you type, wrapped
+  lines included, instead of scrolling while there is room. The result pane is wider by default,
+  and you can drag the divider beside it to resize it (double-click to reset).
+- The `lanefold.editorContextMenu` setting chooses where Lanefold's items appear in the editor's
+  right-click menu: `inline` as before, in a `submenu`, or `off`.
+- **File History** and the other commands that open the Lanefold panel now do what they were
+  asked when the panel was not open yet, instead of only opening it.
+- Blame annotations no longer show on the changed side of a diff, where they sat out of line
+  with the code beside the removed lines.
+
 ## 1.1.1
 
 - **Refresh** now checks remote tag status without fetching tags. A fetch by another tool,
