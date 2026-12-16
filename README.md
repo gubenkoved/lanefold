@@ -282,6 +282,7 @@ editor, dropping a commit onto another squashes it (<kbd>Alt</kbd> for fixup). I
 | `lanefold.views.defaultTabs`      | All, HEAD     | The tabs a repository opens with the first time (HEAD shows the current branch).            |
 | `lanefold.animations`             | `full`        | `full`, `reduced` or `off`. The system's reduced motion setting always applies.             |
 | `lanefold.avatars.gravatar`       | off           | Load author avatars from Gravatar instead of showing initials.                              |
+| `lanefold.editorContextMenu`      | `inline`      | Lanefold's items in the editor's right-click menu: `inline`, in a `submenu`, or `off`.      |
 | `lanefold.blame.ignoreWhitespace` | off           | Blame with `-w`: whitespace-only changes do not count.                                      |
 | `lanefold.blame.detectMoves`      | off           | Blame with `-M`: lines moved within a file keep their original author.                      |
 | `lanefold.blame.width`            | 28            | Width of the blame annotations, in characters.                                              |

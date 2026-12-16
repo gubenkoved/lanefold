@@ -375,6 +375,12 @@
         "icon": "$(link-external)"
       }
     ],
+    "submenus": [
+      {
+        "id": "lanefold.editorContext",
+        "label": "Lanefold"
+      }
+    ],
     "menus": {
       "view/title": [
         {
@@ -413,33 +419,70 @@
       "editor/context": [
         {
           "command": "lanefold.blame.toggle",
-          "when": "editorTextFocus && (resourceScheme == file || resourceScheme == lanefold)",
+          "when": "(editorTextFocus && (resourceScheme == file || resourceScheme == lanefold)) && config.lanefold.editorContextMenu != submenu && config.lanefold.editorContextMenu != off",
           "group": "lanefold@1"
         },
         {
           "command": "lanefold.blame.annotatePrevious",
-          "when": "(resourceScheme == file && resourcePath in lanefold.blame.files || resourceScheme == lanefold && resourcePath in lanefold.blame.revisions)",
+          "when": "(resourceScheme == file && resourcePath in lanefold.blame.files || resourceScheme == lanefold && resourcePath in lanefold.blame.revisions) && config.lanefold.editorContextMenu != submenu && config.lanefold.editorContextMenu != off",
           "group": "lanefold@2"
         },
         {
           "command": "lanefold.fileHistory",
-          "when": "resourceScheme == file || resourceScheme == lanefold",
+          "when": "(resourceScheme == file || resourceScheme == lanefold) && config.lanefold.editorContextMenu != submenu && config.lanefold.editorContextMenu != off",
           "group": "lanefold@3"
         },
         {
           "command": "lanefold.lineHistory",
-          "when": "editorTextFocus && (resourceScheme == file || resourceScheme == lanefold)",
+          "when": "(editorTextFocus && (resourceScheme == file || resourceScheme == lanefold)) && config.lanefold.editorContextMenu != submenu && config.lanefold.editorContextMenu != off",
           "group": "lanefold@4"
         },
         {
           "command": "lanefold.links.copy",
-          "when": "editorTextFocus && lanefold.links.hosted && (resourceScheme == file || resourceScheme == lanefold)",
+          "when": "(editorTextFocus && lanefold.links.hosted && (resourceScheme == file || resourceScheme == lanefold)) && config.lanefold.editorContextMenu != submenu && config.lanefold.editorContextMenu != off",
           "group": "lanefold@5"
         },
         {
           "command": "lanefold.links.open",
-          "when": "editorTextFocus && lanefold.links.hosted && (resourceScheme == file || resourceScheme == lanefold)",
+          "when": "(editorTextFocus && lanefold.links.hosted && (resourceScheme == file || resourceScheme == lanefold)) && config.lanefold.editorContextMenu != submenu && config.lanefold.editorContextMenu != off",
           "group": "lanefold@6"
+        },
+        {
+          "submenu": "lanefold.editorContext",
+          "when": "config.lanefold.editorContextMenu == submenu",
+          "group": "lanefold@1"
+        }
+      ],
+      "lanefold.editorContext": [
+        {
+          "command": "lanefold.blame.toggle",
+          "when": "editorTextFocus && (resourceScheme == file || resourceScheme == lanefold)",
+          "group": "1_blame@1"
+        },
+        {
+          "command": "lanefold.blame.annotatePrevious",
+          "when": "(resourceScheme == file && resourcePath in lanefold.blame.files || resourceScheme == lanefold && resourcePath in lanefold.blame.revisions)",
+          "group": "1_blame@2"
+        },
+        {
+          "command": "lanefold.fileHistory",
+          "when": "resourceScheme == file || resourceScheme == lanefold",
+          "group": "2_history@1"
+        },
+        {
+          "command": "lanefold.lineHistory",
+          "when": "editorTextFocus && (resourceScheme == file || resourceScheme == lanefold)",
+          "group": "2_history@2"
+        },
+        {
+          "command": "lanefold.links.copy",
+          "when": "editorTextFocus && lanefold.links.hosted && (resourceScheme == file || resourceScheme == lanefold)",
+          "group": "3_links@1"
+        },
+        {
+          "command": "lanefold.links.open",
+          "when": "editorTextFocus && lanefold.links.hosted && (resourceScheme == file || resourceScheme == lanefold)",
+          "group": "3_links@2"
         }
       ],
       "commandPalette": [
@@ -731,6 +774,21 @@
             }
           },
           "description": "Tabs created when Lanefold opens a repository for the first time."
+        },
+        "lanefold.editorContextMenu": {
+          "type": "string",
+          "enum": [
+            "inline",
+            "submenu",
+            "off"
+          ],
+          "enumDescriptions": [
+            "Show the items directly in the menu, together as one section.",
+            "Show the items in a Lanefold submenu, grouped into blame, history and links.",
+            "Leave them out of the menu. The Command Palette and keyboard shortcuts still run them."
+          ],
+          "default": "inline",
+          "description": "Where the editor's right-click menu shows Lanefold's items: blame, file and line history, and links to the code host."
         },
         "lanefold.blame.ignoreWhitespace": {
           "type": "boolean",
