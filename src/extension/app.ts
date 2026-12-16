@@ -657,5 +657,6 @@ export interface LanefoldTestingApi {
   viewInUse(): 'panel' | 'editor' | undefined;
   captureTheme(): Promise<ThemeSnapshot>;
   consoleHistory(): readonly ConsoleEntry[];
-  blame(uri: string): { lines: number; summaries: string[] } | undefined;
+  /** What is annotated in a document, and how many visible editors show its column. */
+  blame(uri: string): { lines: number; summaries: string[]; editors: number } | undefined;
 }

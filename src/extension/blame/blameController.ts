@@ -78,6 +78,35 @@ function commandLink(command: string, args: unknown): string {
   return `command:${command}?${encodeURIComponent(JSON.stringify([args]))}`;
 }
 
+/** The documents on the changed side of the diffs on show: in diff tabs and multi-file diffs. */
+function changedSidesOnShow(): Set<string> {
+  const sides = new Set<string>();
+  for (const group of vscode.window.tabGroups.all) {
+    const input: unknown = group.activeTab?.input;
+    if (input instanceof vscode.TabInputTextDiff) sides.add(key(input.modified));
+    // A multi-file diff (VS Code's TabInputTextMultiDiff, which the typings Lanefold builds
+    // against do not have yet): one pair per file.
+    const pairs = (input as { textDiffs?: unknown } | undefined)?.textDiffs;
+    if (Array.isArray(pairs))
+      for (const pair of pairs as { modified?: unknown }[])
+        if (pair.modified instanceof vscode.Uri) sides.add(key(pair.modified));
+  }
+  return sides;
+}
+
+/**
+ * Whether an editor is the changed side of a diff. VS Code draws a diff's removed lines there
+ * itself, at the left edge of the code, where an extension cannot move them: next to the column,
+ * which pushes only the document's own lines aside, they would sit out of line with the code.
+ * That happens in the inline layout, which VS Code also picks by itself when the editor is
+ * narrow; the layouts cannot be told apart, so the column stays out of both.
+ */
+function isChangedSideOfDiff(editor: vscode.TextEditor, sides: ReadonlySet<string>): boolean {
+  // The two sides of a diff editor have no column of their own; an editor of the same file in
+  // a group of its own does.
+  return editor.viewColumn === undefined && sides.has(key(editor.document.uri));
+}
+
 /** How annotations look: the `lanefold.blame` settings that need no new blame. */
 interface Display {
   /** Width of the column, in editor characters. */
@@ -227,6 +256,10 @@ export class BlameController implements vscode.Disposable {
       // Editors that were just shown (the others keep their decorations).
       vscode.window.onDidChangeVisibleTextEditors((editors) => {
         for (const editor of editors) this.render(editor);
+      }),
+      // A diff opened, closed or brought to the front changes which editors are its sides.
+      vscode.window.tabGroups.onDidChangeTabs(() => {
+        for (const editor of vscode.window.visibleTextEditors) this.render(editor);
       }),
       vscode.window.onDidChangeTextEditorSelection((event) => this.scheduleStatus(event.textEditor)),
       vscode.window.onDidChangeActiveColorTheme(() => {
@@ -393,7 +426,8 @@ export class BlameController implements vscode.Disposable {
   /** Shows a document's annotations in an editor, unless it already shows them. */
   private render(editor: vscode.TextEditor): void {
     const id = key(editor.document.uri);
-    const result = this.enabled.has(id) ? this.documents.get(id)?.result : undefined;
+    const shown = this.enabled.has(id) && !isChangedSideOfDiff(editor, changedSidesOnShow());
+    const result = shown ? this.documents.get(id)?.result : undefined;
     if (this.rendered.has(editor) ? this.rendered.get(editor) === result : !result) return;
     this.rendered.set(editor, result);
     const ranges = new Map<vscode.TextEditorDecorationType, vscode.DecorationOptions[]>();
@@ -439,8 +473,10 @@ export class BlameController implements vscode.Disposable {
     position: vscode.Position,
     token: vscode.CancellationToken,
   ): Promise<vscode.Hover | undefined> {
-    // Only over the annotation column (which sits before the first character).
+    // Only over the annotation column (which sits before the first character), so not where the
+    // document is on show only as a diff's change: there the first character is code.
     if (!this.enabled.has(key(document.uri)) || position.character > 0) return undefined;
+    if (!this.annotatedEditors(document.uri).length) return undefined;
     const info = this.lineInfo(document, position.line);
     if (!info) return undefined;
     const { state, commit } = info;
@@ -674,13 +710,22 @@ export class BlameController implements vscode.Disposable {
     );
   }
 
-  /** For integration tests: what is annotated in a document. */
-  inspect(uri: string): { lines: number; summaries: string[] } | undefined {
+  /** The visible editors of a document that show its annotation column. */
+  private annotatedEditors(uri: vscode.Uri | string): vscode.TextEditor[] {
+    const id = typeof uri === 'string' ? uri : key(uri);
+    return vscode.window.visibleTextEditors.filter(
+      (editor) => key(editor.document.uri) === id && this.rendered.get(editor) !== undefined,
+    );
+  }
+
+  /** For integration tests: what is annotated in a document, and in how many visible editors. */
+  inspect(uri: string): { lines: number; summaries: string[]; editors: number } | undefined {
     const result = this.enabled.has(uri) ? this.documents.get(uri)?.result : undefined;
     if (!result) return undefined;
     return {
       lines: result.lines.length,
       summaries: result.lines.map((line) => result.commits.get(line.sha)?.summary ?? ''),
+      editors: this.annotatedEditors(uri).length,
     };
   }
 

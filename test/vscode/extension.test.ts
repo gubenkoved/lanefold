@@ -283,6 +283,43 @@ suite('Lanefold', () => {
     await vscode.commands.executeCommand('workbench.action.closeAllEditors');
   });
 
+  test('blame annotations stay out of a diff’s changed side, where removed lines would sit beside them', async () => {
+    const { testing } = await api();
+    const root = await waitFor(() => testing!.repositories().find((repo) => repo.endsWith('aurora')));
+    const git = (...args: string[]) => execFileSync('git', ['-C', root, ...args], { encoding: 'utf8' });
+    const relative = 'src/forecast.ts';
+    const file = await vscode.workspace.openTextDocument(vscode.Uri.file(join(root, relative)));
+    await vscode.window.showTextDocument(file, { preview: false });
+    await vscode.commands.executeCommand('lanefold.blame.show');
+    const annotated = (editors: number) => () => testing!.blame(file.uri.toString())?.editors === editors;
+    await waitFor(annotated(1));
+    // The file since the commit before its last change: the working tree file is the changed side.
+    const before = git('log', '-2', '--format=%H', '--', relative).trim().split('\n')[1]!;
+    const left = vscode.Uri.file(join(root, relative)).with({
+      scheme: 'lanefold',
+      query: JSON.stringify({ repo: root, rev: before, path: relative, ref: before.slice(0, 8) }),
+    });
+    try {
+      await vscode.commands.executeCommand('vscode.diff', left, file.uri, 'forecast.ts (changes)');
+      // Still annotated (for the status bar and Annotate Previous Revision), with no column on show.
+      await waitFor(annotated(0));
+      assert.ok(testing!.blame(file.uri.toString())!.lines > 0);
+      await screenshot('blame-diff', 1000);
+      await vscode.commands.executeCommand('workbench.action.closeActiveEditor');
+      await waitFor(annotated(1));
+
+      // A multi-file diff keeps it out too.
+      await vscode.commands.executeCommand('vscode.changes', 'Changes', [[file.uri, left, file.uri]]);
+      await waitFor(annotated(0));
+      await vscode.commands.executeCommand('workbench.action.closeActiveEditor');
+      // Back in the file's own editor, the column is back.
+      await waitFor(annotated(1));
+    } finally {
+      await vscode.commands.executeCommand('lanefold.blame.hide');
+      await vscode.commands.executeCommand('workbench.action.closeAllEditors');
+    }
+  });
+
   test('a diff against the index follows the index: staging updates the open document', async () => {
     const { testing } = await api();
     const root = await waitFor(() => testing!.repositories().find((repo) => repo.endsWith('aurora')));
