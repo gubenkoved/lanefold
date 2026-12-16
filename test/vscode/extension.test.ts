@@ -94,6 +94,10 @@ suite('Lanefold', () => {
     const { testing } = await api();
     const repo = await waitFor(() => testing!.repositories().find((root) => root.endsWith('aurora')));
     const git = (...args: string[]) => execFileSync('git', ['-C', repo, ...args], { encoding: 'utf8' });
+    // Whether a stash is left. Not `git stash list`: it checks that refs/stash exists, then reads
+    // it in a second git process, and fails (“bad revision 'refs/stash'”) when the pop drops the
+    // last stash in between, which slow process starts (Windows) make likely.
+    const stashed = () => git('for-each-ref', 'refs/stash') !== '';
     // As the demo repository starts: NOTES.md staged (a new file), src/dashboard.css modified.
     const before = git('status', '--porcelain');
     assert.equal(before, 'A  NOTES.md\n M src/dashboard.css\n');
@@ -116,9 +120,9 @@ suite('Lanefold', () => {
       git(...me, 'stash', 'push', '-q', '-m', 'From the test');
       assert.equal(git('status', '--porcelain'), '');
       await runUntil('lanefold.stashPop', () => git('status', '--porcelain') === before);
-      await waitFor(() => git('stash', 'list') === '');
+      await waitFor(() => !stashed());
     } finally {
-      if (git('stash', 'list') !== '') git('stash', 'pop', '-q', '--index');
+      if (stashed()) git('stash', 'pop', '-q', '--index');
       git('restore', '--staged', 'src/dashboard.css');
       git('add', 'NOTES.md');
     }
