@@ -260,12 +260,23 @@ export const useApp = create<AppStore>()((set, get) => {
   };
 });
 
-/** Settles once the active repository's tabs are loaded (host commands wait for it). */
+/**
+ * Settles once the active repository's tabs are in place: those the view restores when it
+ * loads (or reloads), or those of a repository switched to. Host commands wait for it: the host
+ * sends one as soon as the view is ready, before its first load has answered.
+ */
 let tabsReady: Promise<void> = Promise.resolve();
 
-/** Settles once the active repository's tabs are loaded: after a switch, the new one's. */
-export function tabsLoaded(): Promise<void> {
-  return tabsReady;
+/**
+ * Settles once the active repository's tabs are loaded: after a switch, the new one's; after a
+ * load that started while this waited, that one's too.
+ */
+export async function tabsLoaded(): Promise<void> {
+  let loading: Promise<void>;
+  do {
+    loading = tabsReady;
+    await loading;
+  } while (loading !== tabsReady);
 }
 
 async function loadTabs(repoId: string | undefined): Promise<void> {
@@ -330,27 +341,30 @@ export async function connectStore(connection: HostConnection): Promise<void> {
   rpc.on('console.entry', upsertConsole);
   rpc.on('settings.changed', (settings) => useApp.setState({ settings }));
   rpc.on('command.run', ({ command, args }) => {
-    if (command === 'showConsole') useApp.getState().showConsole();
-    else if (command === 'runGitCommand') void tabsReady.then(showConsoleInput);
-    else if (command === 'showStatistics') void tabsReady.then(() => useApp.getState().showStatistics());
+    if (command === 'showConsole') void tabsLoaded().then(() => useApp.getState().showConsole());
+    else if (command === 'runGitCommand') void tabsLoaded().then(showConsoleInput);
+    else if (command === 'showStatistics') void tabsLoaded().then(() => useApp.getState().showStatistics());
     else if (command === 'refresh') refreshView();
     else if (command === 'revealCommit') {
       const { repoId, sha } = (args ?? {}) as { repoId?: string; sha?: string };
       if (typeof repoId !== 'string' || typeof sha !== 'string') return;
-      void tabsReady.then(() => showInLog(repoId, sha));
+      void tabsLoaded().then(() => showInLog(repoId, sha));
     } else if (command === 'openFileHistory' || command === 'openLineHistory') {
-      void tabsReady.then(() => openHistoryFromHost(command, args));
+      void tabsLoaded().then(() => openHistoryFromHost(command, args));
     } else if (command === 'openCompare') {
       const { repoId, a, b } = (args ?? {}) as { repoId?: unknown; a?: unknown; b?: unknown };
       if (typeof repoId !== 'string' || typeof a !== 'string' || typeof b !== 'string') return;
-      void tabsReady.then(() => {
+      void tabsLoaded().then(() => {
         if (useApp.getState().activeRepoId !== repoId) return;
         const compare = { a, b, mode: 'three-dot' as const };
         useApp.getState().addTab({ kind: 'compare', title: compareTitle(compare), compare });
       });
     }
   });
-  rpc.on('app.resync', () => void initialize());
+  // A (re)load restores the tabs: commands that come meanwhile wait for it (see tabsLoaded).
+  rpc.on('app.resync', () => {
+    tabsReady = initialize();
+  });
 
   async function initialize(): Promise<void> {
     mark('init');
@@ -382,5 +396,6 @@ export async function connectStore(connection: HostConnection): Promise<void> {
     }
   }
 
-  await initialize();
+  tabsReady = initialize();
+  await tabsReady;
 }

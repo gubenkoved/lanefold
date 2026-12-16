@@ -51,6 +51,24 @@ suite('Lanefold', () => {
     );
   });
 
+  // Before any test opens the panel: the command opens it, and must not be lost while it loads.
+  test("a file's history asked for before the panel opened shows in the panel it opens", async () => {
+    const { testing } = await api();
+    const repo = await waitFor(() => testing!.repositories().find((root) => root.endsWith('aurora')));
+    assert.equal(testing!.readyWebviews(), 0, 'no Lanefold view has opened yet');
+    const document = await vscode.workspace.openTextDocument(join(repo, 'src', 'forecast.ts'));
+    await vscode.window.showTextDocument(document);
+    await vscode.commands.executeCommand('lanefold.fileHistory');
+    // The webview loads the view: git log of the file.
+    await waitFor(() =>
+      testing!.consoleHistory().some((entry) => {
+        const paths = entry.args.indexOf('--');
+        return entry.args.includes('log') && paths >= 0 && entry.args.includes('src/forecast.ts', paths);
+      }),
+    );
+    await vscode.commands.executeCommand('workbench.action.closeActiveEditor');
+  });
+
   test('opens the panel and the webview connects over RPC', async () => {
     const { testing } = await api();
     await vscode.commands.executeCommand('lanefold.open');
