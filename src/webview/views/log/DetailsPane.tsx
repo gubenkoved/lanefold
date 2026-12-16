@@ -3,6 +3,7 @@ import type { Autolink, CodeHost } from '../../../shared/codeHosts';
 import type { ChangedFile, CommitDetails, CommitMeta, CompareSummary } from '../../../shared/models';
 import { errorText } from '../../bridge/errorText';
 import { EmptyState } from '../../components/EmptyState';
+import { FoldedMessage } from '../../components/FoldedMessage';
 import { Icon } from '../../components/Icon';
 import { IconButton } from '../../components/IconButton';
 import { toast } from '../../components/Toast';
@@ -302,9 +303,9 @@ function CommitDetailsView({ repoId, model, sha, onReveal, scope }: DetailsPaneP
         autolinks={autolinks}
       />
       {current?.body ? (
-        <pre className={styles.body}>
+        <FoldedMessage className={styles.body}>
           <MessageText text={current.body} host={hosts?.[0]} autolinks={autolinks} />
-        </pre>
+        </FoldedMessage>
       ) : null}
       {isMerge ? (
         <Notice icon="git-merge">

@@ -3,6 +3,7 @@ import type { CommitDetails, HeadInfo, ReflogEntry } from '../../../shared/model
 import { absoluteTime, relativeLong, relativeTime } from '../../../shared/time';
 import { errorText } from '../../bridge/errorText';
 import { EmptyState } from '../../components/EmptyState';
+import { FoldedMessage } from '../../components/FoldedMessage';
 import { Icon } from '../../components/Icon';
 import { openMenu, type MenuEntry } from '../../components/Menu';
 import { openPicker, type PickerItem } from '../../components/Picker';
@@ -215,7 +216,7 @@ function EntryDetails({ repoId, entry, of }: { repoId: string; entry: ReflogEntr
         </div>
       </header>
       <div className={styles.files}>
-        {data?.body ? <pre>{data.body}</pre> : null}
+        {data?.body ? <FoldedMessage className={styles.message}>{data.body}</FoldedMessage> : null}
         <Section
           title="Changes"
           count={data ? files.length : undefined}

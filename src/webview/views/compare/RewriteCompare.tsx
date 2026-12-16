@@ -10,6 +10,7 @@ import type {
 import { errorText } from '../../bridge/errorText';
 import type { HostRpc } from '../../bridge/host';
 import { EmptyState } from '../../components/EmptyState';
+import { FoldedMessage } from '../../components/FoldedMessage';
 import { Icon } from '../../components/Icon';
 import { openMenu, type MenuEntry } from '../../components/Menu';
 import { Splitter } from '../../components/Splitter';
@@ -266,7 +267,7 @@ function OwnChanges({ repoId, sha }: { repoId: string; sha: string }) {
   if (!data) return <LoadingLine text="Loading the commit…" />;
   return (
     <>
-      {data.body ? <pre className={styles.body}>{data.body}</pre> : null}
+      {data.body ? <FoldedMessage className={styles.body}>{data.body}</FoldedMessage> : null}
       <Section
         title="Changes"
         count={data.files.length}

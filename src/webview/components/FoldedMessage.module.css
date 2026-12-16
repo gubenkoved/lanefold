@@ -1,0 +1,41 @@
+/* The text takes its look from the class its caller gives the message. */
+.text {
+  margin: 0;
+  font: inherit;
+  color: inherit;
+  white-space: inherit;
+  overflow-wrap: inherit;
+  word-break: inherit;
+}
+
+/* Folded: cut at a whole line, fading out so the cut reads as one. */
+.text[data-folded] {
+  overflow: hidden;
+  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 2.5em), transparent);
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 2.5em), transparent);
+}
+
+.toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin: 4px 0 0 -6px;
+  padding: 2px 6px;
+  border: 0;
+  border-radius: var(--lf-radius-sm);
+  background: transparent;
+  color: var(--lf-link);
+  font: inherit;
+  font-size: var(--lf-text-xs);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.toggle:hover {
+  background: var(--lf-hover);
+}
+
+.toggle:focus-visible {
+  outline: 1px solid var(--lf-focus);
+  outline-offset: 1px;
+}

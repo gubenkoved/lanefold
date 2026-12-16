@@ -360,7 +360,7 @@
   overflow-y: auto;
 }
 
-.files > pre {
+.message {
   margin: 0;
   padding: 10px 12px;
   border-bottom: 1px solid var(--lf-hairline);

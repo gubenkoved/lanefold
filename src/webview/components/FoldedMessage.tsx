@@ -1,0 +1,165 @@
+import { useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import styles from './FoldedMessage.module.css';
+import { Icon } from './Icon';
+import { foldHeight, hiddenLines } from './messageFold';
+
+// Whether long messages show whole: one choice for every message, kept until changed, so someone
+// who reads them all expands once rather than on every commit.
+const KEY = 'lanefold.flag.messageExpanded';
+const listeners = new Set<() => void>();
+let expandedNow = (() => {
+  try {
+    return localStorage.getItem(KEY) === '1';
+  } catch {
+    return false;
+  }
+})();
+
+function setExpanded(next: boolean): void {
+  expandedNow = next;
+  try {
+    localStorage.setItem(KEY, next ? '1' : '0');
+  } catch {
+    // Not persisted; fine.
+  }
+  for (const listener of listeners) listener();
+}
+
+function subscribe(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+}
+
+const expandedSnapshot = () => expandedNow;
+
+/** The nearest ancestor that scrolls vertically: the pane the message is shown in. */
+function scrollingPane(element: HTMLElement): HTMLElement | null {
+  for (let node = element.parentElement; node; node = node.parentElement) {
+    const overflow = getComputedStyle(node).overflowY;
+    if (overflow === 'auto' || overflow === 'scroll') return node;
+  }
+  return null;
+}
+
+export interface FoldedMessageProps {
+  readonly children: ReactNode;
+  /** Its look (padding, border, font, wrapping): the text inherits it. */
+  readonly className?: string;
+  /**
+   * Selector of the ancestor that should stay in view with the message, such as the card it is
+   * in. By default, all the pane holds: the message makes room for what follows it.
+   */
+  readonly frame?: string;
+  /** The share of the pane's height that frame may fill. */
+  readonly share?: number;
+}
+
+/**
+ * A commit message body that folds where it would push what follows it out of view, with a fade
+ * and “Show N more lines”. It shows whole when it fits, and once expanded every message does,
+ * until “Show less”.
+ */
+export function FoldedMessage({ children, className, frame, share = 1 }: FoldedMessageProps) {
+  const expanded = useSyncExternalStore(subscribe, expandedSnapshot);
+  const wrapRef = useRef<HTMLDivElement>(null);
+  const textRef = useRef<HTMLPreElement>(null);
+  const toggleRef = useRef<HTMLButtonElement>(null);
+  const [fold, setFold] = useState<{ readonly height: number; readonly hidden: number }>();
+  const id = useId();
+
+  // Measured from layout, not from the text: what wraps and what follows depend on the pane, and
+  // both change as it is resized or as what follows loads.
+  useLayoutEffect(() => {
+    const wrap = wrapRef.current;
+    const text = textRef.current;
+    const pane = wrap && scrollingPane(wrap);
+    if (!wrap || !text || !pane) return;
+    const measure = () => {
+      const paneStyle = getComputedStyle(pane);
+      const padTop = parseFloat(paneStyle.paddingTop) || 0;
+      const padBottom = parseFloat(paneStyle.paddingBottom) || 0;
+      const box = frame ? wrap.closest(frame) : null;
+      let top: number;
+      let bottom: number;
+      if (box) {
+        ({ top, bottom } = box.getBoundingClientRect());
+      } else {
+        top = pane.getBoundingClientRect().top + pane.clientTop + padTop - pane.scrollTop;
+        bottom = top;
+        for (const child of pane.children) bottom = Math.max(bottom, child.getBoundingClientRect().bottom);
+      }
+      const style = getComputedStyle(text);
+      const line = parseFloat(style.lineHeight) || (parseFloat(style.fontSize) || 12) * 1.5;
+      const textTop = text.getBoundingClientRect().top;
+      const toggle = toggleRef.current?.offsetHeight;
+      const full = text.scrollHeight;
+      const height = foldHeight({
+        view: (pane.clientHeight - padTop - padBottom) * share,
+        before: textTop - top,
+        after: bottom - (textTop + text.offsetHeight) - (toggle ?? 0),
+        toggle: toggle ?? Math.round(line * 1.5),
+        line,
+        full,
+      });
+      const hidden = height === undefined ? 0 : hiddenLines(full, height, line);
+      setFold((old) =>
+        height === undefined
+          ? undefined
+          : old?.height === height && old.hidden === hidden
+            ? old
+            : { height, hidden },
+      );
+    };
+    measure();
+    const resize = new ResizeObserver(() => measure());
+    const watch = () => {
+      resize.disconnect();
+      resize.observe(pane);
+      resize.observe(text);
+      for (const child of pane.children) resize.observe(child);
+      const box = frame ? wrap.closest(frame) : null;
+      if (box) resize.observe(box);
+    };
+    watch();
+    // What follows may come later (the files, once loaded): watch that too.
+    const added = new MutationObserver(watch);
+    added.observe(pane, { childList: true });
+    return () => {
+      resize.disconnect();
+      added.disconnect();
+    };
+  }, [frame, share]);
+
+  const folded = fold !== undefined && !expanded;
+  return (
+    <div ref={wrapRef} className={className}>
+      <pre
+        id={id}
+        ref={textRef}
+        className={styles.text}
+        data-folded={folded || undefined}
+        style={folded ? { maxHeight: fold.height } : undefined}
+      >
+        {children}
+      </pre>
+      {fold ? (
+        <button
+          ref={toggleRef}
+          type="button"
+          className={styles.toggle}
+          aria-expanded={expanded}
+          aria-controls={id}
+          onClick={() => {
+            setExpanded(!expanded);
+            // Folded from the end of a long message: the line stays in view, not the files.
+            if (expanded)
+              requestAnimationFrame(() => toggleRef.current?.scrollIntoView({ block: 'nearest' }));
+          }}
+        >
+          <Icon name={expanded ? 'chevron-up' : 'chevron-down'} />
+          {expanded ? 'Show less' : `Show ${fold.hidden} more lines`}
+        </button>
+      ) : null}
+    </div>
+  );
+}

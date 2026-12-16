@@ -1194,11 +1194,10 @@ button.predict:focus-visible {
 .cardBody {
   margin: 6px 0 0 16px;
   padding: 0;
-  max-height: 140px;
-  overflow: auto;
   color: var(--lf-fg-muted);
   font-family: var(--lf-font);
   font-size: var(--lf-text-sm);
+  line-height: 1.5;
   white-space: pre-wrap;
   word-break: break-word;
 }

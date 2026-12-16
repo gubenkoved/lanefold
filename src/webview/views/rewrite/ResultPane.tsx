@@ -9,6 +9,7 @@ import { displayRev } from '../../../shared/oid';
 import type { RewriteStep } from '../../../shared/rewrite';
 import { formatCommand } from '../../../shared/shell';
 import { CommandLine } from '../../components/CommandLine';
+import { FoldedMessage } from '../../components/FoldedMessage';
 import { Icon } from '../../components/Icon';
 import { relativeTime, shortSha } from '../../graph/format';
 import { copyText } from '../../state/queries';
@@ -273,7 +274,12 @@ const ResultCard = memo(function ResultCard({
           </span>
         ) : null}
       </div>
-      {focused && !editing && body ? <pre className={styles.cardBody}>{body}</pre> : null}
+      {focused && !editing && body ? (
+        // The selected card stays a card: it takes at most half the pane before it folds.
+        <FoldedMessage className={styles.cardBody} frame={`.${styles.card}`} share={0.5}>
+          {body}
+        </FoldedMessage>
+      ) : null}
       {editing ? (
         <div className={styles.editor} ref={editorRef}>
           <textarea
