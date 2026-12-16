@@ -1,7 +1,7 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { lowContrast } from './contrast';
 import { harnessUrl } from './paths';
-import { copyDemo, graphRow, historyEditor, planRow } from './support';
+import { copyDemo, git, graphRow, historyEditor, planRow } from './support';
 
 // Rows glide to where a change puts them, unless motion is reduced: then they are at once where
 // a drag measures them.
@@ -281,6 +281,91 @@ test('a narrow editor shows every warning whole, keeps Undo and Redo, and its dr
   await page.keyboard.press('Escape');
   await page.mouse.up();
   await expect(historyEditor(page).locator('[data-insertion]')).toHaveCount(0);
+});
+
+/** How far a message box scrolls: 0 when it shows its whole message. */
+const hiddenLines = (box: Locator) => box.evaluate((text) => text.scrollHeight - text.clientHeight);
+
+test('the message box fits its message, wrapped lines included, up to the room of the pane', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  const repo = copyDemo({ stash: true });
+  // Paragraphs typed without line breaks, as a web editor writes them, and more lines than the
+  // box used to show.
+  const paragraph =
+    'The pull sheet showed the rebase toggle, the autostash checkbox and the fast-forward-only ' +
+    'switch as three controls, though only some of their combinations make sense, so people ' +
+    'kept picking ones that git then rejected without saying which option was at fault.';
+  const list = Array.from({ length: 8 }, (_, i) => `- Item ${i + 1} of the list`).join('\n');
+  git(repo, 'commit', '--allow-empty', '-m', 'Rework the pull sheet', '-m', paragraph, '-m', list);
+  await page.goto(harnessUrl({ repo }));
+  await editFrom(page, 'Rework the pull sheet');
+  await page.keyboard.press('r');
+  const box = historyEditor(page).getByRole('textbox', { name: 'Commit message' });
+  await expect(box).toBeFocused();
+  await expect.poll(() => hiddenLines(box)).toBeLessThanOrEqual(1);
+
+  // It grows as it is typed into…
+  const before = (await box.boundingBox())!.height;
+  await page.keyboard.press('Control+End');
+  await page.keyboard.type(`\n\n${paragraph}`);
+  await expect.poll(async () => (await box.boundingBox())!.height).toBeGreaterThan(before + 30);
+  await expect.poll(() => hiddenLines(box)).toBeLessThanOrEqual(1);
+
+  // …up to the room the pane has: a longer message scrolls in the box, which stays in view with
+  // its buttons.
+  await box.fill(`Rework the pull sheet\n\n${Array.from({ length: 12 }, () => paragraph).join('\n\n')}`);
+  await expect.poll(() => hiddenLines(box)).toBeGreaterThan(100);
+  const pane = (await historyEditor(page).getByRole('complementary', { name: 'Result' }).boundingBox())!;
+  const done = (await historyEditor(page).getByRole('button', { name: 'Done' }).boundingBox())!;
+  expect(done.y + done.height).toBeLessThanOrEqual(pane.y + pane.height);
+  expect((await box.boundingBox())!.y).toBeGreaterThanOrEqual(pane.y);
+});
+
+test('the divider beside the result resizes it, within limits, and is remembered until double-clicked', async ({
+  page,
+}) => {
+  await openEditor(page);
+  const divider = historyEditor(page).getByRole('separator', { name: 'Resize result' });
+  const pane = historyEditor(page).getByRole('complementary', { name: 'Result' });
+  const width = async () => Math.round((await pane.boundingBox())!.width);
+  const height = async () => Math.round((await pane.boundingBox())!.height);
+  // Until it is dragged: 40% of the editor, at most 500px (room for a message wrapped at 72).
+  await expect(divider).toHaveAttribute('aria-orientation', 'vertical');
+  await expect.poll(width).toBe(500);
+
+  const bar = (await divider.boundingBox())!;
+  await page.mouse.move(bar.x + 1, bar.y + 100);
+  await page.mouse.down();
+  await page.mouse.move(bar.x - 99, bar.y + 100, { steps: 5 });
+  await page.mouse.up();
+  await expect.poll(width).toBe(600);
+  // From the keyboard too, and no wider than leaves the list 40% of the editor.
+  await divider.focus();
+  await page.keyboard.press('ArrowRight');
+  await expect.poll(width).toBe(584);
+  await page.keyboard.press('Home');
+  await expect.poll(width).toBe(768);
+
+  // Opened again, it keeps that width; a double-click hands it back to the editor's.
+  await historyEditor(page).getByRole('button', { name: 'Cancel' }).click();
+  await expect(historyEditor(page)).toHaveCount(0);
+  await editFrom(page, 'Polish dashboard layout');
+  await expect.poll(width).toBe(768);
+  await divider.dblclick();
+  await expect.poll(width).toBe(500);
+
+  // Under the list in a narrow editor, it sets the height instead.
+  await page.setViewportSize({ width: 600, height: 700 });
+  await expect(divider).toHaveAttribute('aria-orientation', 'horizontal');
+  const tall = await height();
+  const line = (await divider.boundingBox())!;
+  await page.mouse.move(line.x + 200, line.y + 1);
+  await page.mouse.down();
+  await page.mouse.move(line.x + 200, line.y - 99, { steps: 5 });
+  await page.mouse.up();
+  await expect.poll(height).toBe(tall + 100);
 });
 
 test('git commands wrap between their words, never inside one', async ({ page }) => {

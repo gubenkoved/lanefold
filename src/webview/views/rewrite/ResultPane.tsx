@@ -4,7 +4,7 @@
  */
 
 import { AnimatePresence, motion } from 'motion/react';
-import { memo, useEffect, useRef, useState } from 'react';
+import { memo, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { displayRev } from '../../../shared/oid';
 import type { RewriteStep } from '../../../shared/rewrite';
 import { formatCommand } from '../../../shared/shell';
@@ -24,7 +24,8 @@ import { Avatar } from '../log/parts';
 import type { Problem } from './EditorBars';
 import styles from './HistoryEditor.module.css';
 
-export function ResultPane({
+/** Renders again only when what it shows changes, not while the divider beside it is dragged. */
+export const ResultPane = memo(function ResultPane({
   session,
   results,
   steps,
@@ -71,7 +72,7 @@ export function ResultPane({
       ) : (
         // layoutScroll: the cards' places are measured against this list's scroll, so a scroll
         // (closing a message editor scrolls it back) is not taken for the cards moving.
-        <motion.div className={styles.results} layoutScroll>
+        <motion.div className={styles.results} layoutScroll data-results="">
           <AnimatePresence initial={false}>
             {results.map((result, position) => (
               <ResultCard
@@ -110,7 +111,7 @@ export function ResultPane({
       )}
     </aside>
   );
-}
+});
 
 /** Beyond this many result cards they no longer glide (measuring them all slows changes down). */
 const ANIMATED_CARDS = 120;
@@ -171,6 +172,34 @@ const ResultCard = memo(function ResultCard({
   const squashed = result.commits.length - 1;
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const editorRef = useRef<HTMLDivElement>(null);
+  const cardRef = useRef<HTMLDivElement>(null);
+
+  // The box fits its message as it is typed, wrapped lines included (CSS `field-sizing`), up to
+  // the room the pane has: the whole editor stays in view with its buttons, and only a message
+  // taller than that scrolls in the box. The room follows the pane (the window, the divider).
+  useLayoutEffect(() => {
+    const textarea = textareaRef.current;
+    const editor = editorRef.current;
+    const card = cardRef.current;
+    const pane = card?.closest<HTMLElement>('[data-results]');
+    if (!editing || !textarea || !editor || !card || !pane) return;
+    const fit = () => {
+      const style = getComputedStyle(pane);
+      const room =
+        pane.clientHeight -
+        parseFloat(style.paddingTop) -
+        parseFloat(style.paddingBottom) -
+        (card.offsetHeight - textarea.offsetHeight);
+      textarea.style.maxHeight = `${Math.floor(room)}px`;
+      // Grown by typing (or the pane resized meanwhile): its buttons stay in view too.
+      if (document.activeElement === textarea) editor.scrollIntoView({ block: 'nearest' });
+    };
+    fit();
+    const observer = new ResizeObserver(fit);
+    observer.observe(pane);
+    observer.observe(card);
+    return () => observer.disconnect();
+  }, [editing]);
 
   useEffect(() => {
     if (!editing) return;
@@ -186,6 +215,7 @@ const ResultCard = memo(function ResultCard({
 
   return (
     <motion.div
+      ref={cardRef}
       // Only its place glides: a layout animation of its size would stretch what it shows
       // (scaled from the old height) whenever it grows or shrinks, as when a message is edited.
       layout={animate ? 'position' : false}
@@ -250,7 +280,6 @@ const ResultCard = memo(function ResultCard({
             ref={textareaRef}
             className={styles.textarea}
             value={result.draft}
-            rows={Math.min(12, Math.max(3, result.draft.split('\n').length + 1))}
             spellCheck
             // Once Apply is pressed the message is what gets applied.
             readOnly={applying}

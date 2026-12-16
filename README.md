@@ -78,7 +78,8 @@ shows the git commands it will use, and every change it makes to the repository 
 ### History editing
 
 - An interactive rebase editor in the graph: reorder, squash, fix up, reword, drop, stop to edit
-  and split commits, with the keyboard or by drag and drop.
+  and split commits, with the keyboard or by drag and drop. A new message is written beside the
+  result in a box that grows with it; drag the divider to give the result more or less room.
 - A dry run of each arrangement that predicts conflicts and empty commits before anything runs.
 - Rebase onto another branch in the same editor: the commits that branch lacks are listed to
   drop, squash or reorder before they are replayed. Those it already has as other commits start

@@ -12,6 +12,7 @@ import {
 import { displayRev } from '../../../shared/oid';
 import { groupRewrite, type RewriteStep } from '../../../shared/rewrite';
 import { Icon } from '../../components/Icon';
+import { Splitter, usePersistentSize } from '../../components/Splitter';
 import { shortSha } from '../../graph/format';
 import type { LogModel } from '../../graph/logModel';
 import {
@@ -80,6 +81,20 @@ export function HistoryEditor({ session, model, color }: HistoryEditorProps) {
   const [confirmCancel, setConfirmCancel] = useState(false);
   const listRef = useRef<HTMLDivElement>(null);
   const sectionRef = useRef<HTMLElement>(null);
+  // The result pane's size comes from CSS until the divider is dragged (see .resultPane): a
+  // dragged one is remembered, within limits that leave the list usable however wide it opens.
+  const [paneWidth, setPaneWidth] = usePersistentSize('rewrite.result.width', 0);
+  const [paneHeight, setPaneHeight] = usePersistentSize('rewrite.result.height', 0);
+  const mainRef = useRef<HTMLDivElement>(null);
+  const sizes = useSizes(mainRef);
+  const stacked = sizes.width > 0 && sizes.width <= STACK_AT;
+  // Where the divider is, worked out as the CSS does (not waiting for the pane to be measured
+  // again): keys pressed in quick succession, or right after a reset, each step from the last.
+  // Under the list, an automatic height follows the cards: that one is measured.
+  const widthNow =
+    paneWidth > 0 ? within(paneWidth, MIN_WIDTH, maxWidth(sizes.width)) : autoWidth(sizes.width);
+  const heightNow =
+    paneHeight > 0 ? within(paneHeight, MIN_HEIGHT, maxHeight(sizes.height)) : sizes.paneHeight;
 
   const focusedGroup = rows.find((row) => row.entry.sha === session.focus)?.group;
   const conflictStep = session.simulation?.steps.find((step) => step.status === 'conflict');
@@ -386,7 +401,16 @@ export function HistoryEditor({ session, model, color }: HistoryEditorProps) {
         ) : null}
       </AnimatePresence>
 
-      <div className={styles.main}>
+      <div
+        ref={mainRef}
+        className={styles.main}
+        style={{
+          ['--result-w' as string]:
+            paneWidth > 0 ? `clamp(${MIN_WIDTH}px, ${paneWidth}px, min(${MAX_WIDTH}px, 60%))` : undefined,
+          ['--result-h' as string]:
+            paneHeight > 0 ? `clamp(${MIN_HEIGHT}px, ${paneHeight}px, 75%)` : undefined,
+        }}
+      >
         <div className={styles.planPane}>
           <div className={styles.columns} aria-hidden="true">
             <span />
@@ -475,6 +499,17 @@ export function HistoryEditor({ session, model, color }: HistoryEditorProps) {
           </div>
           {drag ? <DragLabel drag={drag} session={session} /> : null}
         </div>
+        <Splitter
+          orientation={stacked ? 'horizontal' : 'vertical'}
+          size={stacked ? heightNow : widthNow}
+          min={stacked ? MIN_HEIGHT : MIN_WIDTH}
+          max={stacked ? maxHeight(sizes.height) : maxWidth(sizes.width)}
+          defaultSize={stacked ? Math.round(sizes.height * 0.38) : autoWidth(sizes.width)}
+          onResize={stacked ? setPaneHeight : setPaneWidth}
+          // Back to the size that follows the editor's.
+          onReset={() => (stacked ? setPaneHeight(0) : setPaneWidth(0))}
+          label="Resize result"
+        />
         <ResultPane
           session={session}
           results={results}
@@ -502,6 +537,48 @@ export function HistoryEditor({ session, model, color }: HistoryEditorProps) {
       </div>
     </motion.section>
   );
+}
+
+/** The editor's width at which the result pane goes under the list (its CSS container query). */
+const STACK_AT = 700;
+/** The result pane's limits: it stays usable, and leaves the list 40% of the editor's width. */
+const MIN_WIDTH = 260;
+const MAX_WIDTH = 900;
+const maxWidth = (main: number) => Math.max(MIN_WIDTH, Math.min(MAX_WIDTH, Math.round(main * 0.6)));
+/** Its width as CSS gives it before any drag (see .resultPane). */
+const autoWidth = (main: number) => Math.min(500, Math.max(MIN_WIDTH, Math.round(main * 0.4)));
+/** Under the list: a few cards at least, and a quarter of the height left to the list. */
+const MIN_HEIGHT = 120;
+const maxHeight = (main: number) => Math.max(MIN_HEIGHT, Math.round(main * 0.75));
+/** CSS clamp(): the minimum wins over a smaller maximum. */
+const within = (size: number, min: number, max: number) => Math.max(min, Math.min(size, max));
+
+/** The editor's main area, and the height of its result pane: how far the divider goes, and where. */
+function useSizes(main: { readonly current: HTMLElement | null }) {
+  const [sizes, setSizes] = useState({ width: 0, height: 0, paneHeight: 0 });
+  useLayoutEffect(() => {
+    const element = main.current;
+    const pane = element?.querySelector<HTMLElement>(':scope > aside');
+    if (!element || !pane) return;
+    const measure = () => {
+      // A hidden tab (no width) keeps its last sizes.
+      if (element.clientWidth === 0) return;
+      const next = {
+        width: element.clientWidth,
+        height: element.clientHeight,
+        paneHeight: pane.offsetHeight,
+      };
+      setSizes((last) =>
+        (['width', 'height', 'paneHeight'] as const).every((key) => last[key] === next[key]) ? last : next,
+      );
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    observer.observe(pane);
+    return () => observer.disconnect();
+  }, [main]);
+  return sizes;
 }
 
 /** How many editors cover an element (one closing while the next opens: both do for a moment). */

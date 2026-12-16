@@ -986,13 +986,17 @@ button.predict:focus-visible {
 
 /* ---- result ------------------------------------------------------------------------------- */
 
+/*
+ * Room for a message wrapped at 72 columns where the editor has it, until the divider is dragged:
+ * then the width given (--result-w, kept within limits that leave the list usable). The divider
+ * draws the line between it and the list.
+ */
 .resultPane {
   display: flex;
   flex-direction: column;
   flex: 0 0 auto;
-  width: clamp(260px, 32%, 400px);
+  width: var(--result-w, clamp(260px, 40%, 500px));
   min-height: 0;
-  border-left: 1px solid var(--lf-hairline);
   background: var(--lf-bg-subtle);
 }
 
@@ -1222,11 +1226,13 @@ button.predict:focus-visible {
   margin-top: 8px;
 }
 
+/* As tall as its message, wrapped lines included (up to the pane's room, set as it opens). */
 .textarea {
   display: block;
   box-sizing: border-box;
   width: 100%;
   min-height: 72px;
+  field-sizing: content;
   padding: 6px 8px;
   border: 1px solid var(--lf-input-border);
   border-radius: var(--lf-radius-sm);
@@ -1564,11 +1570,11 @@ button.predict:focus-visible {
   .main {
     flex-direction: column;
   }
+  /* Under the list: as tall as its cards up to 38%, or the height the divider was dragged to. */
   .resultPane {
     width: auto;
-    max-height: 38%;
-    border-left: 0;
-    border-top: 1px solid var(--lf-hairline);
+    height: var(--result-h, auto);
+    max-height: var(--result-h, 38%);
   }
   .actionButton span {
     display: none;

@@ -34,6 +34,11 @@ export interface SplitterProps {
   readonly max: number;
   readonly onResize: (size: number) => void;
   readonly defaultSize: number;
+  /**
+   * What a double-click does instead of going back to `defaultSize`: for a pane whose size
+   * follows the view until it is dragged (it goes back to following it).
+   */
+  readonly onReset?: () => void;
   readonly label: string;
   /** The pane is before the splitter (left or top) instead of after it. */
   readonly before?: boolean;
@@ -47,6 +52,7 @@ export function Splitter({
   max,
   onResize,
   defaultSize,
+  onReset,
   label,
   before,
 }: SplitterProps) {
@@ -104,7 +110,7 @@ export function Splitter({
       aria-valuemax={max}
       tabIndex={0}
       onPointerDown={onPointerDown}
-      onDoubleClick={() => onResize(clamp(defaultSize))}
+      onDoubleClick={() => (onReset ? onReset() : onResize(clamp(defaultSize)))}
       onKeyDown={onKeyDown}
     />
   );
