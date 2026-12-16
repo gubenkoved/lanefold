@@ -5,6 +5,7 @@ coverage/
 .vscode-test/
 test-results/
 playwright-report/
+vsix/
 *.vsix
 *.tsbuildinfo
 .DS_Store

@@ -123,5 +123,5 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: lanefold-vsix
-          path: '*.vsix'
+          path: 'vsix/*.vsix'
           retention-days: 14
