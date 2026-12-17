@@ -9,10 +9,11 @@ import { toast } from '../../components/Toast';
 import type { ThemeKind } from '../../graph/palette';
 import { repoColor } from '../../graph/repoColors';
 import type { ReposLogModel } from '../../graph/reposLogModel';
+import { placementEntries } from '../../state/detailsPlacement';
 import { useApp } from '../../state/store';
 import type { TabModel } from '../../state/tabs';
 import { useThemeKind } from '../../state/theme';
-import { LogStats, scopeLabel, SearchBox, type SearchBoxProps } from '../log/LogToolbar';
+import { DetailsButton, LogStats, scopeLabel, SearchBox, type SearchBoxProps } from '../log/LogToolbar';
 import { useModelVersion } from '../log/parts';
 import type { RepoStore } from './reposTab';
 import toolbar from '../log/LogToolbar.module.css';
@@ -250,6 +251,8 @@ export interface ReposToolbarProps {
   readonly pinned?: { readonly label: string; readonly onClear: () => void };
   readonly detailsOpen: boolean;
   readonly onToggleDetails: () => void;
+  /** The details pane sits under the graph (else beside it). */
+  readonly detailsBelow?: boolean;
 }
 
 /** The toolbar of the "All repositories" view: search, legend and filter, what it shows. */
@@ -265,6 +268,7 @@ export function ReposToolbar({
   pinned,
   detailsOpen,
   onToggleDetails,
+  detailsBelow,
 }: ReposToolbarProps) {
   const view = tab.view!;
   const setView = (next: ViewConfig) => useApp.getState().updateTab(tab.id, { view: next });
@@ -309,6 +313,9 @@ export function ReposToolbar({
         checked: !!view.noMerges,
         onSelect: () => setView({ ...view, noMerges: !view.noMerges }),
       },
+      { kind: 'separator' },
+      { kind: 'header', label: 'Details pane' },
+      ...placementEntries(),
     ]);
 
   return (
@@ -369,12 +376,7 @@ export function ReposToolbar({
         onClick={(event) => optionsMenu(event.currentTarget)}
       />
       <LogStats model={source} shown={filtered} />
-      <IconButton
-        icon={detailsOpen ? 'layout-sidebar-right' : 'layout-sidebar-right-off'}
-        label={detailsOpen ? 'Hide details' : 'Show details'}
-        pressed={detailsOpen}
-        onClick={onToggleDetails}
-      />
+      <DetailsButton open={detailsOpen} below={detailsBelow} onToggle={onToggleDetails} />
     </div>
   );
 }

@@ -20,6 +20,14 @@
   flex-direction: column;
 }
 
+.main {
+  position: relative;
+  display: flex;
+  flex: 1 1 auto;
+  min-height: 0;
+  min-width: 0;
+}
+
 .graph {
   position: relative;
   flex: 1 1 auto;
