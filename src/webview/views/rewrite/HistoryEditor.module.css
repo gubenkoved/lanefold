@@ -834,7 +834,9 @@ button.predict:focus-visible {
 .pills {
   display: inline-flex;
   gap: 4px;
-  flex: 0 1 auto;
+  /* The subject gives way first: the pills stay whole up to half the row's message. */
+  flex: none;
+  max-width: 50%;
   min-width: 0;
   overflow: hidden;
 }
@@ -854,9 +856,22 @@ button.predict:focus-visible {
   flex: 0 0 auto;
 }
 
+/* Past that, a pill's name gives way with an ellipsis rather than be cut off. */
+.pill {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
 .pill :global(.codicon) {
+  flex: none;
   font-size: 11px;
   color: var(--c);
+}
+
+.pillName {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .pillTag {

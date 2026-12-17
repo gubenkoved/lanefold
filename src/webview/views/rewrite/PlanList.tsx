@@ -270,7 +270,7 @@ function Pills({ refs, color }: { refs: readonly RefInfo[]; color: string }) {
                     : 'git-branch'
             }
           />
-          {ref.short}
+          <span className={styles.pillName}>{ref.short}</span>
         </span>
       ))}
       {more > 0 ? (
