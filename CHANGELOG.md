@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.2.1
+
+- In the history editor, a branch or tag pill beside a long commit subject is no longer cut off
+  mid-word: the subject shortens first, and a pill takes up to half the row before its name ends
+  in "…".
+- The Marketplace page is now a short tour, with animations of the history editor, review and
+  undo, and drag and drop. The full feature list, keyboard shortcuts and settings are in
+  [docs/features.md](docs/features.md).
+
 ## 1.2.0
 
 - A long commit message now folds just above the changed files instead of pushing them out of
