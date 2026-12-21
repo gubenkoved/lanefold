@@ -1,3 +1,4 @@
+import { writeFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -255,6 +256,117 @@ describe('merge, cherry-pick and revert options (real git)', () => {
     return { head: await test.rev('HEAD'), feature: await test.rev('feature') };
   }
 
+  describe('squash merge scope', () => {
+    const squash = { kind: 'merge', source: 'feature', strategy: 'squash' } as const;
+    async function prepare() {
+      test = await TestRepo.create();
+      const head = await test.commit('base', { files: { 'notes.txt': 'base\n' } });
+      await test.checkoutNew('feature');
+      await test.commit('search', { files: { 'search.ts': 'search\n' } });
+      await test.checkout('main');
+      await open();
+      return head;
+    }
+    async function stageDraft() {
+      await test.write('local-draft.md', 'private\n');
+      await test.write('notes.txt', 'staged version\n');
+      await test.git('add', 'local-draft.md', 'notes.txt');
+      await test.write('notes.txt', 'working version\n');
+    }
+    async function checkDraft(head: string, index: string) {
+      expect(await test.rev('HEAD')).toBe(head);
+      expect(await test.git('write-tree')).toBe(index);
+      expect(await test.git('show', ':notes.txt')).toBe('staged version');
+      expect(await read('notes.txt')).toBe('working version\n');
+      expect(await read('local-draft.md')).toBe('private\n');
+      expect(existsSync(join(test.path, 'search.ts'))).toBe(false);
+    }
+    it('never folds staged drafts or a partially staged file into an automatic squash', async () => {
+      const head = await prepare();
+      await stageDraft();
+      const index = await test.git('write-tree');
+      const plan = await h.ops.plan(squash);
+      expect(plan.blocked).toBe(true);
+      expect(texts(plan)).toContain('local-draft.md');
+      expect(texts(plan)).toContain('notes.txt');
+      expect((await h.ops.execute(plan.id)).status).toBe('refused');
+      await checkDraft(head, index);
+    });
+    it('refuses newly staged work before running either step', async () => {
+      const head = await prepare();
+      const plan = await h.ops.plan(squash);
+      expect(plan.blocked).toBeFalsy();
+      await stageDraft();
+      const index = await test.git('write-tree');
+      expect(await h.ops.execute(plan.id)).toMatchObject({ status: 'refused', errorKind: 'stale' });
+      await checkDraft(head, index);
+    });
+    it('warns about mixed staging and restores a partially staged draft exactly on Undo', async () => {
+      const head = await prepare();
+      await stageDraft();
+      await test.git('config', 'merge.autoStash', 'true');
+      const index = await test.git('write-tree');
+      const plan = await h.ops.plan({ ...squash, noCommit: true });
+      expect(texts(plan)).toContain('local-draft.md');
+      expect(commands(plan)).toEqual([['merge', '--squash', '--no-autostash', 'feature']]);
+      expect((await h.ops.execute(plan.id)).status).toBe('done');
+      expect(await test.rev('HEAD')).toBe(head);
+      expect(await test.git('show', ':search.ts')).toBe('search');
+      expect(await test.git('show', ':notes.txt')).toBe('staged version');
+      expect(await read('notes.txt')).toBe('working version\n');
+      expect(await test.git('config', 'merge.autoStash')).toBe('true');
+      expect((await h.ops.undo()).status).toBe('done');
+      await checkDraft(head, index);
+    });
+    it('expires a manual review when only the staged bytes change', async () => {
+      const head = await prepare();
+      await stageDraft();
+      const plan = await h.ops.plan({ ...squash, noCommit: true });
+      await test.write('notes.txt', 'new draft\n');
+      await test.git('add', 'notes.txt');
+      expect(await h.ops.execute(plan.id)).toMatchObject({ status: 'refused', errorKind: 'stale' });
+      expect(await test.rev('HEAD')).toBe(head);
+      expect(await test.git('show', ':notes.txt')).toBe('new draft');
+    });
+    it('checks the full merge result before committing, including changes to incoming files', async () => {
+      const head = await prepare();
+      const hook = join(test.path, '.git', 'hooks', 'post-merge');
+      await writeFile(hook, '#!/bin/sh\necho changed > search.ts\ngit add search.ts\n', { mode: 0o755 });
+      const result = await h.run(squash);
+      expect(result.status).toBe('failed');
+      expect(result.message).toContain('Review');
+      expect(await test.rev('HEAD')).toBe(head);
+      expect(await test.git('show', ':search.ts')).toBe('changed');
+    });
+    it('keeps a diverged merge with staged work from promising a manual result Git cannot apply', async () => {
+      await diverged();
+      await test.write('draft.txt', 'local');
+      await test.git('add', 'draft.txt');
+      expect(await blocked({ ...squash, noCommit: true })).toContain('draft.txt');
+      expect(await blocked(squash)).toContain('draft.txt');
+    });
+    it('offers manual review if Git cannot calculate a diverged merge tree', async () => {
+      await diverged();
+      Object.assign(test.runner.features, { mergeTreeWriteTree: false });
+      expect(await blocked(squash)).toContain('Stop before committing');
+      expect((await h.run({ ...squash, noCommit: true })).status).toBe('done');
+    });
+    it('commits only the incoming tree and leaves unrelated edits intact through Undo', async () => {
+      const head = await prepare();
+      await test.write('notes.txt', 'my notes\n');
+      await test.write('untracked', 'draft\n');
+      const before = await status();
+      expect((await h.run({ ...squash, message: 'Squashed search' })).status).toBe('done');
+      expect(await test.git('rev-parse', 'HEAD^{tree}')).toBe(await test.git('rev-parse', 'feature^{tree}'));
+      expect(await test.git('log', '-1', '--format=%s')).toBe('Squashed search');
+      expect((await h.ops.undo()).status).toBe('done');
+      expect(await test.rev('HEAD')).toBe(head);
+      expect(await status()).toBe(before);
+      expect(await read('notes.txt')).toBe('my notes\n');
+      expect(await read('untracked')).toBe('draft\n');
+    });
+  });
+
   describe('a merge that stops before committing', () => {
     it('stays in progress with its result staged, and is concluded; Undo takes the merge back', async () => {
       const c = await diverged();
@@ -369,7 +481,7 @@ describe('merge, cherry-pick and revert options (real git)', () => {
       const plan = await h.ops.plan({ kind: 'merge', source: 'feature', strategy: 'squash', noCommit: true });
       expect(plan.blocked, texts(plan)).toBeFalsy();
       // The squash alone: the commit that would follow is left to do.
-      expect(commands(plan)).toEqual([['merge', '--squash', 'feature']]);
+      expect(commands(plan)).toEqual([['merge', '--squash', '--no-autostash', 'feature']]);
       expect(plan.title).toBe('Merge feature into main without committing');
       expect(plan.changes).toEqual([]);
       const result = await h.ops.execute(plan.id);
@@ -450,6 +562,11 @@ describe('merge, cherry-pick and revert options (real git)', () => {
         strategy: 'squash',
         prefer: 'incoming',
       });
+      if (!test.runner.features.mergeTreeStrategyOption) {
+        expect(plan.blocked).toBe(true);
+        expect(texts(plan)).toContain('Stop before committing');
+        return;
+      }
       expect(commands(plan)).toEqual([
         ['merge', '--squash', '-X', 'theirs', 'feature'],
         ['commit', '--no-edit'],

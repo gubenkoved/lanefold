@@ -1,4 +1,4 @@
-import { writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 import { harnessUrl } from './paths';
@@ -133,6 +133,46 @@ test('choices in a sheet are radio groups: one tab stop, arrow keys move the cho
   await page.keyboard.press('Tab');
   await expect(mode.getByRole('radio', { name: 'Hard' })).not.toBeFocused();
   await expect(mode.locator(':focus')).toHaveCount(0);
+});
+
+test('a squash with a staged draft offers manual review and Undo preserves the draft', async ({ page }) => {
+  const repo = copyDemo({ stash: 'including untracked' });
+  git(repo, 'switch', '-qc', 'search-v2');
+  writeFileSync(join(repo, 'search.ts'), 'search');
+  git(repo, 'add', 'search.ts');
+  git(repo, 'commit', '-qm', 'New search feature');
+  git(repo, 'switch', '-q', 'main');
+  const head = git(repo, 'rev-parse', 'HEAD');
+  const draft = join(repo, 'local-draft.md');
+  writeFileSync(draft, 'private');
+  git(repo, 'add', 'local-draft.md');
+  const index = git(repo, 'write-tree');
+  await open(page, repo);
+  await graphRow(page, 'New search feature').getByText('search-v2', { exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Merge into main' }).click();
+  const sheet = page.getByRole('dialog');
+  await sheet.getByText('Squash', { exact: true }).click();
+  await expect(sheet).toContainText('local-draft.md');
+  await expect(sheet.getByRole('button', { name: 'Not possible' })).toBeDisabled();
+  await expect(sheet).not.toContainText('git commit');
+  const stop = sheet.getByRole('checkbox', { name: 'Stop before committing' });
+  const top = (await stop.boundingBox())!.y;
+  await stop.check();
+  const stage = sheet.getByRole('button', { name: 'Stage changes' });
+  await expect(stage).toBeEnabled();
+  expect((await stop.boundingBox())!.y).toBeCloseTo(top, 0);
+  await expect(sheet).toContainText('staged alongside local-draft.md');
+  await expect(sheet).not.toContainText('git commit');
+  await stage.click();
+  const undo = page.getByRole('status').getByRole('button', { name: 'Undo' });
+  await expect(undo).toBeVisible();
+  expect(git(repo, 'rev-parse', 'HEAD')).toBe(head);
+  expect(git(repo, 'diff', '--cached', '--name-only')).toBe('local-draft.md\nsearch.ts');
+  await undo.click();
+  await expect.poll(() => git(repo, 'write-tree')).toBe(index);
+  expect(git(repo, 'rev-parse', 'HEAD')).toBe(head);
+  expect(git(repo, 'show', ':local-draft.md')).toBe('private');
+  expect(readFileSync(draft, 'utf8')).toBe('private');
 });
 
 test('a merge the branch already has reads as not possible, with nothing to choose', async ({ page }) => {

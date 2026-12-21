@@ -41,6 +41,7 @@ import {
   parentsOf,
   plural,
   predictConflicts,
+  predictMerge,
   replayFlags,
   resolveAll,
   resolveCommit,
@@ -353,6 +354,78 @@ export async function planRevert(
   return stop ? `${title} without committing` : title;
 }
 
+// --raw -z gives pairs of mode/object/status and path. Compare the bytes, including names,
+// modes and full object IDs, so a different version of the same path also expires consent.
+async function stagedForSquash(repo: Repository, head: string) {
+  const { stdout } = await repo.gitBuffer(
+    [
+      'diff-index',
+      '--cached',
+      '--raw',
+      '-z',
+      '--no-abbrev',
+      '--no-renames',
+      '--ignore-submodules=none',
+      head,
+      '--',
+    ],
+    IN_THE_WAY,
+  );
+  return stdout;
+}
+
+async function reviewSquash(
+  ctx: PlanContext,
+  b: PlanBuilder,
+  head: string,
+  stop: boolean,
+  fastForward: boolean,
+  expected: string | undefined,
+) {
+  const staged = await stagedForSquash(ctx.repo, head);
+  b.recheck = async () => {
+    const now = await stagedForSquash(ctx.repo, head).catch(() => undefined);
+    return now?.equals(staged) ? undefined : 'The staging area changed. Review the squash merge again.';
+  };
+  if (staged.length) {
+    const paths = staged
+      .toString()
+      .split('\0')
+      .filter((_, i) => i % 2 === 1);
+    const files = describePaths(paths);
+    if (!fastForward) {
+      b.block(`The branches have diverged. Commit, stash or unstage ${files} before squashing.`);
+    } else if (!stop) {
+      b.block(
+        `An automatic squash could also commit ${files}. Unstage first or choose “Stop before committing” to review everything together.`,
+      );
+    } else {
+      b.notice(
+        'warning',
+        `The incoming changes will be staged alongside ${files}. Review everything before committing. Undo restores your original staging.`,
+      );
+    }
+  }
+  if (!staged.length && stop) b.notice('info', NOTHING_COMMITTED);
+  if (stop || b.blocked) return;
+  if (!expected && !b.conflicts?.predicted) {
+    b.block(
+      'Git cannot preview the full squash result. Choose “Stop before committing” to review the staged changes yourself.',
+    );
+    return;
+  }
+  b.verifySquash = async () => {
+    if (!expected) return false;
+    const current = await ctx.repo.head();
+    if (current.sha !== head || current.branch !== ctx.head.branch) return false;
+    const result = await ctx.repo.git(
+      ['diff-index', '--cached', '--quiet', '--no-ext-diff', '--ignore-submodules=none', expected, '--'],
+      { ...IN_THE_WAY, okExitCodes: [0, 1] },
+    );
+    return result.exitCode === 0;
+  };
+}
+
 export async function planMerge(ctx: PlanContext, op: Extract<Operation, { kind: 'merge' }>, b: PlanBuilder) {
   const source = await resolveCommit(ctx.repo, op.source);
   const head = ctx.head.sha;
@@ -397,6 +470,8 @@ export async function planMerge(ctx: PlanContext, op: Extract<Operation, { kind:
       break;
     case 'squash':
       args.push('--squash');
+      // Configured autostash can restore a partially staged draft as an unstaged edit.
+      if (stop) args.push('--no-autostash');
       flags.push([
         '--squash',
         stop
@@ -482,17 +557,23 @@ export async function planMerge(ctx: PlanContext, op: Extract<Operation, { kind:
     // Nothing is in progress afterwards: Undo takes the staged changes out again, exactly.
     b.snapshot = true;
     b.exactUndo = true;
+    b.action = 'Stage changes';
     b.doneMessage = STAGED_NOT_COMMITTED;
-    b.notice('info', NOTHING_COMMITTED);
   }
   if (strategy)
     b.notice(
       'warning',
       `Where ${name} and ${label} changed the same lines, ${whose(strategy === 'ours' ? name : label)} are kept and ${whose(strategy === 'ours' ? label : name)} are dropped, without stopping to show it.`,
     );
-  if (head && !fastForward && !(unrelated && !op.allowUnrelated))
-    b.conflicts = await predictConflicts(ctx.repo, head, source, undefined, strategy, unrelated);
-  if (dirtyCount(ctx.workingTree) > 0) {
+  const prediction =
+    head && !fastForward && !(unrelated && !op.allowUnrelated)
+      ? await predictMerge(ctx.repo, head, source, undefined, strategy, unrelated)
+      : undefined;
+  b.conflicts = prediction?.conflicts;
+  if (squash && head) {
+    await reviewSquash(ctx, b, head, stop, fastForward, fastForward ? source : prediction?.tree);
+  }
+  if (dirtyCount(ctx.workingTree) > 0 && !(squash && ctx.workingTree.staged > 0)) {
     b.notice('info', 'You have uncommitted changes. Git stops before merging if the merge would touch them.');
   }
   const ref = ctx.head.branch ? `refs/heads/${ctx.head.branch}` : 'HEAD';

@@ -160,6 +160,8 @@ export interface PlanRecord {
   readonly stdin?: Readonly<Record<number, Buffer>>;
   /** Checked right before running: why the plan no longer fits (refused as stale), or undefined. */
   readonly recheck?: () => Promise<string | undefined>;
+  /** After merge --squash, check the exact staged result before running git commit. */
+  readonly verifySquash?: () => Promise<boolean>;
   /** What the confirmation says once it ran (instead of how the refs moved). */
   readonly doneMessage?: string;
   /** Environment for the commands, besides the reflog message. */
@@ -243,6 +245,7 @@ export class PlanBuilder {
   duringStop = false;
   stdin: Record<number, Buffer> | undefined;
   recheck: PlanRecord['recheck'];
+  verifySquash: PlanRecord['verifySquash'];
   doneMessage: string | undefined;
   env: Record<string, string> | undefined;
   /** The run button’s label, when the operation’s usual verb is not the best one. */
@@ -575,6 +578,7 @@ export async function planOperation(ctx: PlanContext, operation: Operation): Pro
     duringStop: b.duringStop || undefined,
     stdin: b.stdin,
     recheck: b.recheck,
+    verifySquash: b.verifySquash,
     doneMessage: b.doneMessage,
     env: b.env,
     carries: b.carries || undefined,

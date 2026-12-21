@@ -2,6 +2,7 @@
  * Helpers the planners share: naming commits, reading the history, wording.
  */
 
+import { isObjectId } from '../../../shared/oid';
 import type { RefInfo, WorkingTreeSummary } from '../../../shared/models';
 import type { OperationPlan } from '../../../shared/operations';
 import type { ReplayOptions } from '../../../shared/rewrite';
@@ -179,6 +180,13 @@ export async function noteLeftOut(
 
 /** Files git would stop on: `git merge-tree --write-tree` (git ≥ 2.38), never touches the tree. */
 export async function predictConflicts(
+  ...args: Parameters<typeof predictMerge>
+): Promise<OperationPlan['conflicts']> {
+  return (await predictMerge(...args))?.conflicts;
+}
+
+/** Keep Git's clean result tree for operations that also need to verify what they will commit. */
+export async function predictMerge(
   repo: Repository,
   ours: string,
   theirs: string,
@@ -187,7 +195,7 @@ export async function predictConflicts(
   strategy?: 'ours' | 'theirs',
   /** The two have no commit in common, and are merged all the same. */
   unrelated = false,
-): Promise<OperationPlan['conflicts']> {
+): Promise<{ conflicts: NonNullable<OperationPlan['conflicts']>; tree?: string } | undefined> {
   const features = repo.runner.features;
   if (!features.mergeTreeWriteTree || (mergeBase && !features.mergeTreeMergeBase)) return undefined;
   if (strategy && !features.mergeTreeStrategyOption) return undefined;
@@ -204,10 +212,13 @@ export async function predictConflicts(
     label: 'Predict conflicts',
     okExitCodes: [0, 1, 128],
   });
-  if (result.exitCode === 0) return { predicted: false, files: [] };
+  if (result.exitCode === 0) {
+    const tree = result.stdout.split('\n', 1)[0]?.trim();
+    return { conflicts: { predicted: false, files: [] }, tree: isObjectId(tree) ? tree : undefined };
+  }
   if (result.exitCode !== 1) return undefined;
   const files = result.stdout.split('\n').slice(1).filter(Boolean);
-  return { predicted: true, files };
+  return { conflicts: { predicted: true, files } };
 }
 
 export function findRef(ctx: PlanContext, name: string, kind?: RefInfo['kind']): RefInfo | undefined {

@@ -65,7 +65,7 @@ const MERGE_STRATEGIES: { value: MergeStrategy; label: string; detail: string }[
   {
     value: 'squash',
     label: 'Squash',
-    detail: 'Combine all incoming changes into one new commit (no merge recorded).',
+    detail: 'Combine incoming changes without recording a merge.',
   },
 ];
 
@@ -842,6 +842,14 @@ function Fields({
               editSheet(strategy === 'ff-only' ? { ...rest, strategy } : { ...operation, strategy });
             }}
           />
+          {operation.strategy === 'squash' ? (
+            <CheckOption
+              label="Stop before committing"
+              checked={!!operation.noCommit}
+              hint="Leave the combined changes staged for review instead of creating a commit."
+              onChange={(noCommit) => editSheet({ ...operation, noCommit })}
+            />
+          ) : null}
           {/* A squash that stops before committing has no commit to give a message. */}
           {fastForwardOnly || (operation.strategy === 'squash' && operation.noCommit) ? null : (
             <TextField
@@ -1604,7 +1612,11 @@ export function OperationSheet() {
                   </button>
                 </div>
               ) : null}
-              {plan ? <Commands plan={plan} dimmed={blocked} /> : null}
+              {/* Never offer to copy the unrestricted commit that the squash review just blocked. */}
+              {plan &&
+              !(blocked && sheet.operation.kind === 'merge' && sheet.operation.strategy === 'squash') ? (
+                <Commands plan={plan} dimmed={blocked} />
+              ) : null}
               {sheet.error ? <p className={styles.error}>{sheet.error}</p> : null}
               <div className={styles.live} aria-live="polite">
                 {announcement}

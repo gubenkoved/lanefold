@@ -574,6 +574,20 @@ export class RepoOperations {
         let output: Buffer | undefined;
         // As planned, with any credentials in URLs (the plan shown has them hidden).
         for (const [index, command] of (record.commands ?? plan.commands).entries()) {
+          // A hook or another client may have staged something between the two commands.
+          // Leave that work in place for review, outside automatic rollback and Undo.
+          if (
+            record.verifySquash &&
+            command.args[0] === 'commit' &&
+            !(await record.verifySquash().catch(() => false))
+          ) {
+            return {
+              status: 'failed',
+              title: plan.title,
+              message:
+                'The staged result could not be verified against the squash merge. No commit was made. Review the staged files before committing.',
+            };
+          }
           const stdin = command.pipe ? output : record.stdin?.[index];
           const run = async (args: readonly string[]) => {
             // A command that decides a bisect runs for as long as it takes, and can be stopped.

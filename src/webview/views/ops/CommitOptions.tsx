@@ -128,7 +128,7 @@ export function MergeMore({ operation, preview }: { operation: MergeOperation; p
   ];
   const prefer = operation.prefer ?? 'ask';
   // Nothing of it applies to a fast-forward; opened, it stays open for the other ways to merge.
-  if (operation.strategy === 'ff-only') return null;
+  if (operation.strategy === 'ff-only' || (squash && preview.fastForward)) return null;
   return (
     <>
       <button type="button" className={sheet.more} aria-expanded={open} onClick={() => setOpen(!open)}>
@@ -137,20 +137,18 @@ export function MergeMore({ operation, preview }: { operation: MergeOperation; p
       </button>
       {open ? (
         <>
-          <CheckOption
-            label="Stop before committing"
-            checked={!!operation.noCommit}
-            hint={
-              squash
-                ? 'The combined changes are left staged, to look over or adjust and commit yourself.'
-                : `The merge is left in progress with its result staged, to look over or adjust: conclude it from the banner or the commit box, or abort it.${
-                    preview.fastForward && operation.strategy === 'auto'
-                      ? ` A merge commit is prepared, though ${branch} could just move forward: that would leave nothing to stop before.`
-                      : ''
-                  }`
-            }
-            onChange={(noCommit) => set(noCommit ? { noCommit } : {}, 'noCommit')}
-          />
+          {squash ? null : (
+            <CheckOption
+              label="Stop before committing"
+              checked={!!operation.noCommit}
+              hint={`The merge is left in progress with its result staged, to look over or adjust: conclude it from the banner or the commit box, or abort it.${
+                preview.fastForward && operation.strategy === 'auto'
+                  ? ` A merge commit is prepared, though ${branch} could just move forward: that would leave nothing to stop before.`
+                  : ''
+              }`}
+              onChange={(noCommit) => set(noCommit ? { noCommit } : {}, 'noCommit')}
+            />
+          )}
           {/* Only where lines are merged: a branch that just moves forward has no conflicts. */}
           {preview.fastForward ? null : (
             <div className={sheet.field}>
