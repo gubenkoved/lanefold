@@ -1,5 +1,5 @@
 import { existsSync } from 'node:fs';
-import { appendFile, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { appendFile, chmod, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -70,6 +70,75 @@ describe('worktrees (real git)', () => {
     expect((await ops.plan({ kind: 'removeWorktree', path: test.path })).blocked).toBe(true);
   });
 
+  it('requires consent for untracked files even when status hides them in the linked worktree', async () => {
+    const path = join(outside, 'feature');
+    await run({ kind: 'addWorktree', path, branch: 'feature' });
+    await test.git('config', 'extensions.worktreeConfig', 'true');
+    await test.git('-C', path, 'config', '--worktree', 'status.showUntrackedFiles', 'no');
+    await writeFile(join(path, 'notes.txt'), 'only copy\n');
+    await mkdir(join(path, 'drafts'));
+    await writeFile(join(path, 'drafts', 'new.txt'), 'draft\n');
+    expect(await test.git('-C', path, 'status', '--porcelain')).toBe('');
+
+    const plan = await ops.plan({ kind: 'removeWorktree', path });
+    expect(plan.blocked).toBe(true);
+    expect(plan.impossible).toBeFalsy();
+    expect(plan.clean?.entries).toEqual(['drafts/', 'notes.txt']);
+    expect((await ops.execute(plan.id)).status).toBe('refused');
+    expect(await readFile(join(path, 'notes.txt'), 'utf8')).toBe('only copy\n');
+    expect(await readFile(join(path, 'drafts', 'new.txt'), 'utf8')).toBe('draft\n');
+    expect(await test.git('-C', path, 'config', 'status.showUntrackedFiles')).toBe('no');
+
+    const confirmed = await ops.plan({ kind: 'removeWorktree', path, force: true });
+    expect(confirmed.clean).toEqual(plan.clean);
+    expect(confirmed.action).toBe('Force remove');
+    expect((await ops.execute(confirmed.id)).status).toBe('done');
+    expect(existsSync(path)).toBe(false);
+  });
+
+  it('keeps Git’s own untracked check active for plain removal even when status hides files', async () => {
+    const path = join(outside, 'feature');
+    await run({ kind: 'addWorktree', path, branch: 'feature' });
+    await test.git('config', 'status.showUntrackedFiles', 'no');
+    const plan = await ops.plan({ kind: 'removeWorktree', path });
+    expect(plan.blocked).toBeFalsy();
+    await writeFile(join(path, 'notes.txt'), 'only copy\n');
+    expect((await ops.execute(plan.id)).status).not.toBe('done');
+    expect(await readFile(join(path, 'notes.txt'), 'utf8')).toBe('only copy\n');
+    expect(await test.git('config', 'status.showUntrackedFiles')).toBe('no');
+  });
+
+  it('blocks removal even with force if the linked worktree index cannot be read', async () => {
+    const path = join(outside, 'feature');
+    await run({ kind: 'addWorktree', path, branch: 'feature' });
+    const dir = await test.git('-C', path, 'rev-parse', '--absolute-git-dir');
+    await writeFile(join(dir, 'index'), 'broken');
+    const plan = await ops.plan({ kind: 'removeWorktree', path, force: true });
+    expect(plan.blocked).toBe(true);
+    expect(plan.impossible).toBe(true);
+    expect((await ops.execute(plan.id)).status).toBe('refused');
+    expect(existsSync(path)).toBe(true);
+  });
+
+  it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
+    'blocks removal when Git skips an unreadable folder but exits successfully',
+    async () => {
+      const path = join(outside, 'feature');
+      await run({ kind: 'addWorktree', path, branch: 'feature' });
+      const drafts = join(path, 'drafts');
+      await mkdir(drafts);
+      await writeFile(join(drafts, 'notes.txt'), 'only copy\n');
+      await chmod(drafts, 0);
+      try {
+        const plan = await ops.plan({ kind: 'removeWorktree', path, force: true });
+        expect(plan.impossible).toBe(true);
+        expect(plan.commands).toEqual([]);
+      } finally {
+        await chmod(drafts, 0o700);
+      }
+    },
+  );
+
   it('removes a worktree with changes only when forced, and lists what goes with it', async () => {
     const folder = join(outside, 'feature');
     await run({ kind: 'addWorktree', path: folder, branch: 'feature' });
@@ -85,7 +154,7 @@ describe('worktrees (real git)', () => {
     // Not for good: the form can force it.
     expect(plan.impossible).toBeFalsy();
     expect(plan.notices[0]!.text).toBe(
-      'It has uncommitted changes to file-1.txt, and 1 untracked file and 1 folder: git removes it only when forced. Commit or stash them there first, or delete them with it.',
+      'It has uncommitted changes to file-1.txt, and 1 untracked file and 1 folder. Move or save them elsewhere before removing the worktree.',
     );
     expect(plan.clean).toEqual({
       entries: ['file-1.txt', 'notes.txt', 'scratch/'],
@@ -93,7 +162,14 @@ describe('worktrees (real git)', () => {
       changed: ['file-1.txt'],
       submodules: [],
     });
-    expect(plan.commands[0]!.args).toEqual(['worktree', 'remove', '--', path]);
+    expect(plan.commands[0]!.args).toEqual([
+      '-c',
+      'status.showUntrackedFiles=normal',
+      'worktree',
+      'remove',
+      '--',
+      path,
+    ]);
 
     const forced = await ops.plan({ kind: 'removeWorktree', path: folder, force: true });
     expect(forced.blocked).toBeFalsy();

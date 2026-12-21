@@ -68,20 +68,18 @@ export async function planAddWorktree(
 
 const READ = { readOnly: true, background: true, label: 'What is in the worktree' } as const;
 
-/**
- * What git keeps a worktree for, as `git worktree remove` checks it: uncommitted changes and
- * untracked files (git's own `status --porcelain --ignore-submodules=none`, run there, so its
- * settings count as they do for git), and submodules checked out in it, which git refuses even
- * when nothing in them changed.
- */
-async function keptFor(ctx: PlanContext, folder: string) {
+/** Inspect the linked worktree independently of the user's status display preferences. */
+async function inspectWorktree(ctx: PlanContext, folder: string) {
   const status = await ctx.repo.git(
-    ['-C', folder, 'status', '--porcelain=v2', '-z', '--ignore-submodules=none'],
-    {
-      ...READ,
-      okExitCodes: [0, 128],
-    },
+    ['-C', folder, 'status', '--porcelain=v2', '-z', '--untracked-files=normal', '--ignore-submodules=none'],
+    READ,
   );
+  const ignored = await ctx.repo.git(
+    ['-C', folder, 'ls-files', '-z', '--others', '--ignored', '--exclude-standard', '--directory'],
+    READ,
+  );
+  // Git can skip an unreadable directory with a warning and still exit successfully.
+  if (/could not open directory/i.test(status.stderr + ignored.stderr)) return undefined;
   const declared = existsSync(join(folder, '.gitmodules'))
     ? parseSubmoduleConfig(
         (
@@ -106,7 +104,7 @@ async function keptFor(ctx: PlanContext, folder: string) {
       : new Map<string, unknown>();
   const submodules = [...links.keys()].filter((path) => existsSync(join(folder, path, '.git')));
   const inSubmodule = new Set(submodules);
-  const entries = status.exitCode === 0 ? parseStatus(status.stdout).entries : [];
+  const entries = parseStatus(status.stdout).entries;
   return {
     changed: entries
       .filter(
@@ -114,6 +112,7 @@ async function keptFor(ctx: PlanContext, folder: string) {
       )
       .map((entry) => entry.path),
     untracked: entries.filter((entry) => entry.kind === 'untracked').map((entry) => entry.path),
+    ignored: ignored.stdout.split('\0').filter(Boolean),
     submodules,
   };
 }
@@ -140,17 +139,24 @@ export async function planRemoveWorktree(
     b.block(`${op.path} is not a worktree of this repository.`, { final: true });
     return title;
   }
-  let final = true;
   if (tree.main) b.block('The main worktree cannot be removed.', { final: true });
   else if (tree.current) b.block('This window has that worktree open.', { final: true });
   else if (tree.locked) b.block(`It is locked (${tree.locked}).`, { final: true });
-  else final = false;
   b.risk('Deletes a folder');
-  const present = !tree.prunable && existsSync(tree.path);
-  // git refuses what it would keep the worktree for: said here, before it is asked.
-  const kept =
-    present && !final ? await keptFor(ctx, tree.path) : { changed: [], untracked: [], submodules: [] };
-  const { changed, untracked, submodules } = kept;
+  const name = tree.branch ? `Remove the worktree of ${tree.branch}` : title;
+  if (b.blocked) return name;
+  const contents =
+    tree.prunable && !existsSync(tree.path)
+      ? { changed: [], untracked: [], submodules: [], ignored: [] }
+      : await inspectWorktree(ctx, tree.path).catch(() => undefined);
+  if (!contents) {
+    b.block(
+      `Cannot check which files would be deleted in ${tree.path}. Check the worktree with git status and try again.`,
+      { final: true },
+    );
+    return name;
+  }
+  const { changed, untracked, submodules, ignored } = contents;
   const files = changed.length + untracked.length;
   const needsForce = files + submodules.length > 0;
   if (needsForce) {
@@ -173,7 +179,7 @@ export async function planRemoveWorktree(
     if (!op.force) {
       b.block(
         files > 0
-          ? `It has ${what}${submodules.length > 0 ? `, and ${subs} checked out` : ''}: git removes it only when forced. Commit or stash ${them} there first, or delete ${them} with it.`
+          ? `It has ${what}${submodules.length > 0 ? `, and ${subs} checked out` : ''}. Move or save ${them} elsewhere before removing the worktree.`
           : `It has ${subs} checked out: git removes it only when forced, and ${submodules.length === 1 ? 'its repository goes' : 'their repositories go'} with it.`,
       );
     } else {
@@ -208,37 +214,27 @@ export async function planRemoveWorktree(
       ],
     );
     b.action = 'Force remove';
-  } else
+  } else {
+    // Worktree removal itself runs status and otherwise also honors showUntrackedFiles=no.
     b.command(
-      ['worktree', 'remove', '--', tree.path],
+      ['-c', 'status.showUntrackedFiles=normal', 'worktree', 'remove', '--', tree.path],
       `Delete the folder ${tree.path} and forget the worktree.`,
+      [['-c', 'check for untracked files even if hidden in git status']],
     );
+  }
   b.notice(
     'warning',
     `The folder is deleted. ${tree.branch ? `The branch ${tree.branch} and its commits stay.` : 'Its commits stay.'}`,
   );
   // git deletes ignored files without asking (an .env, local settings): say which.
-  if (present) {
-    const ignored = await ctx.repo
-      .git(
-        ['-C', tree.path, 'ls-files', '-z', '--others', '--ignored', '--exclude-standard', '--directory'],
-        {
-          readOnly: true,
-          background: true,
-          okExitCodes: [0, 128],
-        },
-      )
-      .then((result) => result.stdout.split('\0').filter(Boolean))
-      .catch(() => []);
-    if (ignored.length > 0) {
-      const shown = ignored.slice(0, 5).join(', ');
-      b.notice(
-        'danger',
-        `Ignored files are deleted with it, and Undo cannot bring them back: ${shown}${ignored.length > 5 ? `, and ${ignored.length - 5} more` : ''}.`,
-      );
-    }
+  if (ignored.length > 0) {
+    const shown = ignored.slice(0, 5).join(', ');
+    b.notice(
+      'danger',
+      `Ignored files are deleted with it, and Undo cannot bring them back: ${shown}${ignored.length > 5 ? `, and ${ignored.length - 5} more` : ''}.`,
+    );
   }
-  return tree.branch ? `Remove the worktree of ${tree.branch}` : title;
+  return name;
 }
 
 export async function planPruneWorktrees(ctx: PlanContext, b: PlanBuilder) {

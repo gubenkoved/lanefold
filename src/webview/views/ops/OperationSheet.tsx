@@ -948,7 +948,7 @@ function Fields({
         />
       );
     case 'removeWorktree': {
-      // Only for a worktree git would refuse to remove as it is (or when it was asked for).
+      // Only when there is work to discard or deletion was already selected.
       const kept = plan?.clean;
       const onlySubmodules = !!kept && kept.submodules?.length === kept.total;
       return kept || operation.force ? (
@@ -1499,7 +1499,10 @@ export function OperationSheet() {
               ) : null}
               {/* What it would change is not what happens while it cannot run. */}
               {plan && !blocked ? <Effects plan={plan} /> : null}
-              {plan?.clean && !blocked ? <CleanList preview={plan.clean} /> : null}
+              {/* People need the list before deciding whether to delete local work. */}
+              {plan?.clean && (!blocked || sheet.operation.kind === 'removeWorktree') ? (
+                <CleanList preview={plan.clean} />
+              ) : null}
               {/* A rebase replays the commits as they are; arranged first, some can be left out. */}
               {plan && !blocked && sheet.operation.kind === 'rebase' && !sheet.running ? (
                 <div className={styles.remedy}>

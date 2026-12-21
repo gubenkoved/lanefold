@@ -1,4 +1,4 @@
-import { appendFileSync, existsSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { expect, test } from '@playwright/test';
 import { harnessUrl } from './paths';
@@ -36,6 +36,36 @@ test('opens a branch in a new worktree from the branches pane', async ({ page, r
     .toEqual([{ command: 'openFolder', args: { path: folder } }]);
 });
 
+test('worktree removal shows untracked files hidden by status before asking for deletion', async ({
+  page,
+}) => {
+  const repo = copyDemo();
+  const folder = join(dirname(repo), 'aurora-drafts');
+  git(repo, 'worktree', 'add', '-q', '-b', 'drafts', folder);
+  git(repo, 'config', 'status.showUntrackedFiles', 'no');
+  const file = join(folder, 'notes.txt');
+  writeFileSync(file, 'Only copy.\n');
+  expect(git(folder, 'status', '--porcelain')).toBe('');
+  await page.goto(harnessUrl({ repo }));
+  await page.getByRole('group', { name: 'Worktrees' }).getByText('aurora-drafts').click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'Remove worktree…' }).click();
+  const sheet = page.getByRole('dialog');
+  const consent = sheet.getByRole('checkbox', { name: /^Delete its uncommitted changes/ });
+  const files = sheet.getByRole('list', { name: 'What is deleted' }).getByRole('listitem');
+  await expect(consent).not.toBeChecked();
+  await expect(files).toHaveText(['notes.txtuntracked']);
+  await expect(sheet.getByRole('button', { name: 'Not possible' })).toBeDisabled();
+  await page.keyboard.press('Control+Enter');
+  await expect(sheet).toBeVisible();
+  await consent.check();
+  await expect(sheet.getByRole('button', { name: 'Force remove' })).toBeEnabled();
+  await expect(files).toHaveText(['notes.txtuntracked']);
+  await sheet.getByRole('button', { name: 'Cancel' }).click();
+  await expect(sheet).toBeHidden();
+  expect(readFileSync(file, 'utf8')).toBe('Only copy.\n');
+  expect(git(repo, 'config', 'status.showUntrackedFiles')).toBe('no');
+});
+
 test('removes a worktree with changes only once told to delete them too', async ({ page }) => {
   const repo = copyDemo();
   const folder = join(dirname(repo), 'aurora-ui-refresh');
@@ -51,17 +81,18 @@ test('removes a worktree with changes only once told to delete them too', async 
     .click({ button: 'right' });
   await page.getByRole('menuitem', { name: 'Remove worktree…' }).click();
   const sheet = page.getByRole('dialog');
-  // git would refuse: the sheet says why before it is asked, and offers the way on.
+  // The list is visible before consent and stays visible when deletion is selected.
   await expect(sheet.locator('[data-level="danger"]').first()).toHaveText(
-    'It has uncommitted changes to README.md, and 1 untracked file: git removes it only when forced. Commit or stash them there first, or delete them with it.',
+    'It has uncommitted changes to README.md, and 1 untracked file. Move or save them elsewhere before removing the worktree.',
   );
   await expect(sheet.getByRole('button', { name: 'Not possible' })).toBeDisabled();
+  const lost = sheet.getByRole('list', { name: 'What is deleted' });
+  await expect(lost.getByRole('listitem')).toHaveText(['README.mdchanged', 'notes.txtuntracked']);
 
   await sheet
     .getByRole('checkbox', { name: /^Delete its uncommitted changes and untracked files too/ })
     .check();
   await expect(sheet).toContainText('git worktree remove --force --');
-  const lost = sheet.getByRole('list', { name: 'What is deleted' });
   await expect(lost.getByRole('listitem')).toHaveText(['README.mdchanged', 'notes.txtuntracked']);
   await sheet.getByRole('button', { name: 'Force remove' }).click();
   await expect(sheet).toBeHidden();
