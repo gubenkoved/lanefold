@@ -1,8 +1,8 @@
 import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 import { fixtureDir, harnessUrl } from './paths';
-import { git, graphRow, openedDiffs } from './support';
+import { copyDemo, git, graphRow, openedDiffs, switchRepository } from './support';
 
 test.use({ viewport: { width: 1440, height: 560 } });
 
@@ -112,6 +112,50 @@ test('shows the commits a submodule change brings, in the submodule', async ({ p
   await expect(page.getByRole('tabpanel')).toContainText('Lib step 3');
   await expect(page.getByRole('tabpanel')).toContainText('Lib step 2');
 });
+
+async function showLibCommits(page: Page) {
+  await graphRow(page, 'Move lib to step 3').click();
+  const details = page.getByRole('complementary', { name: 'Commit details' });
+  await details.getByRole('button', { name: /lib/ }).filter({ hasText: ' to ' }).click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'Show the commits in lib' }).click();
+}
+
+test('All repositories reviews initialization in the repository that owns the submodule', async ({
+  page,
+}) => {
+  const { app } = makeApp();
+  const aurora = copyDemo();
+  git(app, 'submodule', 'deinit', '-q', '-f', '--', 'libs/lib');
+  await page.goto(harnessUrl({ repo: aurora }) + '&repo=' + encodeURIComponent(app));
+  await page.getByRole('button', { name: 'New view' }).click();
+  await page.getByRole('menuitem', { name: /All repositories/ }).click();
+  await showLibCommits(page);
+  await page.getByRole('status').getByRole('button', { name: 'Initialize in app…' }).click();
+  await expect(repoChip(page, app)).toBeVisible();
+  await expect(page.getByRole('dialog')).toContainText('Initialize libs/lib');
+});
+
+for (const state of ['uninitialized', 'missing'] as const) {
+  test(`submodule suggestion expires on repository switch (${state})`, async ({ page }) => {
+    const { app } = makeApp();
+    const other = join(dirname(app), 'nimbus');
+    git(app, 'clone', '-q', app, other);
+    if (state === 'uninitialized') git(app, 'submodule', 'deinit', '-q', '-f', '--', 'libs/lib');
+    else {
+      rmSync(join(app, 'libs/lib'), { recursive: true });
+      git(other, 'submodule', 'init');
+    }
+    await page.goto(harnessUrl({ repo: app }) + '&repo=' + encodeURIComponent(other));
+    await showLibCommits(page);
+    const action = page
+      .getByRole('status')
+      .getByRole('button', { name: state === 'uninitialized' ? 'Initialize…' : 'Check it out…' });
+    await expect(action).toBeVisible();
+    await switchRepository(page, app, other);
+    await expect(action).toBeHidden({ timeout: 2000 });
+    expect(existsSync(join(other, 'libs/lib/.git'))).toBe(false);
+  });
+}
 
 test('the working tree shows the submodule’s other commit, ready to stage', async ({ page }) => {
   const { app, commits } = makeApp();

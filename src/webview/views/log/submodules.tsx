@@ -6,6 +6,7 @@ import { shortSha } from '../../graph/format';
 import { runOperation } from '../../state/operations';
 import { hostRpc, tabsLoaded, useApp } from '../../state/store';
 import { compareTitle } from '../../state/tabs';
+import { inRepository } from '../repos/reposTab';
 import { FileAction } from './FileList';
 import { copyWithToast } from './parts';
 
@@ -120,9 +121,11 @@ export async function showSubmoduleCommits(
   change: SubmoduleChange,
   oldPath?: string,
 ): Promise<void> {
+  const { activeRepoId } = useApp.getState();
   const list = await hostRpc()
     .call('submodule.list', { repoId })
     .catch(() => undefined);
+  if (useApp.getState().activeRepoId !== activeRepoId) return;
   const submodule = list && findSubmodule(list, path, oldPath);
   if (!submodule) {
     toast(`${path} is not a submodule here now`, {
@@ -132,11 +135,18 @@ export async function showSubmoduleCommits(
   }
   if (submodule.state === 'uninitialized' || submodule.state === 'missing') {
     const uninitialized = submodule.state === 'uninitialized';
+    // In All repositories the selected commit can belong to a different repository.
+    const owner = useApp.getState().repos.find((repo) => repo.id === repoId);
+    const action = uninitialized ? 'Initialize' : 'Check it out';
     toast(`${submodule.path} is not ${uninitialized ? 'initialized' : 'checked out'}`, {
+      repoId: activeRepoId,
       detail: `Its commits are here once it is ${uninitialized ? 'cloned' : 'checked out again'}.`,
       action: {
-        label: uninitialized ? 'Initialize…' : 'Check it out…',
-        run: () => updateSubmodules([submodule.path], uninitialized),
+        label: owner && repoId !== activeRepoId ? `${action} in ${owner.name}…` : `${action}…`,
+        run: () => {
+          if (useApp.getState().activeRepoId !== activeRepoId) return;
+          inRepository(repoId, () => updateSubmodules([submodule.path], uninitialized));
+        },
       },
       durationMs: 8000,
     });
