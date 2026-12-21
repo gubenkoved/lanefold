@@ -666,8 +666,15 @@ export class RepoOperations {
               printed.push(result.stderr);
               return undefined;
             }
+            if (record.amendRange && args[0] === 'rebase') {
+              const head = await this.repo.head();
+              if (!committed || !head.sha?.startsWith(committed) || head.branch !== before.branch)
+                throw new Error('Could not verify the new fixup commit. Review the branch before rebasing.');
+              await this.runAmendRebase(record.amendRange, head.sha, args, env, plan.title);
+              return undefined;
+            }
             const result = await this.repo.gitBuffer(args, { env, label: plan.title, stdin });
-            if (record.pushDestination !== undefined && args[0] === 'commit') {
+            if ((record.pushDestination !== undefined || record.amendRange) && args[0] === 'commit') {
               // A post-commit hook can move HEAD again before we read it. Only follow the
               // commit Git actually reported ("[main abc1234] …", also for root commits).
               committed = /^\[.+? ([0-9a-f]{4,64})\] /m.exec(result.stdout.toString())?.[1];
@@ -1292,6 +1299,31 @@ export class RepoOperations {
         };
     }
     return undefined;
+  }
+
+  private async runAmendRebase(
+    range: readonly string[],
+    fixup: string,
+    args: readonly string[],
+    env: Record<string, string>,
+    label: string,
+  ): Promise<void> {
+    const script = this.options.rebaseScript;
+    if (!script) throw new Error('History editing is not available.');
+    // Check the original order including the temporary tip, then move only that tip.
+    await runPlannedRebase(this.repo, script, {
+      args: args.slice(1),
+      expected: [...range, fixup],
+      entries: [
+        { sha: range[0]!, action: 'pick' },
+        { sha: fixup, action: 'fixup' },
+        ...range.slice(1).map((sha) => ({ sha, action: 'pick' as const })),
+      ],
+      messageOf: () => undefined,
+      env,
+      label,
+      info: { amendInto: range[0] },
+    });
   }
 
   private async runRewrite(record: PlanRecord, env: Record<string, string>): Promise<void> {

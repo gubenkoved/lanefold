@@ -113,6 +113,8 @@ const lines = [...(after.get(-1) || [])];
 plan.lines.forEach((line, index) => lines.push(line, ...(after.get(index) || [])));
 
 fs.writeFileSync(todoPath, `${lines.join('\n')}\n`);
+// A targeted amend has its own conflict and abort controls, with no history editor stops.
+if (plan.amendInto) process.exit(0);
 try {
   fs.writeFileSync(path.join(path.dirname(todoPath), 'lanefold-plan.json'), JSON.stringify(plan));
 } catch {

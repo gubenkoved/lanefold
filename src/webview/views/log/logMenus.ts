@@ -1231,7 +1231,7 @@ export function showDropMenu(
         id: 'amend-into',
         label: `Amend ${name} with the staged changes…`,
         icon: 'diff-added',
-        hint: onHead ? 'git commit --amend --no-edit' : 'git commit --fixup, git rebase --autosquash',
+        hint: onHead ? 'git commit --amend --no-edit' : 'Fold only the staged changes into this commit',
         onSelect: () => void runOperation({ kind: 'amendInto', commit: targetSha }, { review: true }),
       },
     ]);

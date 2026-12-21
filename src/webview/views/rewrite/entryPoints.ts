@@ -99,7 +99,7 @@ export function commitRewriteEntries(model: LogModel, sha: string): MenuEntry[] 
             hint:
               sha === model.refs.head.sha
                 ? 'git commit --amend --no-edit'
-                : 'git commit --fixup, rebase --autosquash',
+                : 'Fold only the staged changes into this commit',
             onSelect: () => void runOperation({ kind: 'amendInto', commit: sha }, { review: true }),
           },
         ] satisfies MenuEntry[])

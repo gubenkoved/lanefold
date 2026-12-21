@@ -167,8 +167,8 @@ export type Operation =
     } & ReplayOptions)
   /**
    * Put the staged changes into a commit of the current branch's recent history (after its
-   * last merge), keeping that commit's message: a “fixup!” commit folded in by
-   * `git rebase --autosquash`. Undo brings the changes back as staged.
+   * last merge), keeping that commit's message: only the new “fixup!” commit is folded in.
+   * Undo brings the changes back as staged.
    */
   | { readonly kind: 'amendInto'; readonly commit: string }
   /** Record the staged changes as a new commit (or amend the last one). */

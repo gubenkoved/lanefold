@@ -159,6 +159,27 @@ test('reorders and drops with the keyboard, showing the exact todo', async ({ pa
   ]);
 });
 
+test('amending a commit keeps a later fixup separate from its target', async ({ page }) => {
+  const repo = copyDemo();
+  git(repo, 'commit', '-qm', 'fixup! Improve README');
+  writeFileSync(join(repo, 'notes.txt'), 'amended');
+  git(repo, 'add', 'notes.txt');
+  await open(page, repo);
+  await expect(graphRow(page, 'Uncommitted changes')).toContainText('1 staged');
+  await graphRow(page, 'Update dependencies').click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'Amend with the staged changes…' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Amend', exact: true }).click();
+  await expect(page.getByRole('status').getByRole('button', { name: 'Undo' })).toBeVisible();
+  expect(subjects(repo, 4)).toEqual([
+    'fixup! Improve README',
+    'Add dark mode toggle',
+    'Improve README',
+    'Update dependencies',
+  ]);
+  expect(git(repo, 'show', 'HEAD~3:notes.txt')).toBe('amended');
+  expect(git(repo, 'show', '--format=', '--name-only', 'HEAD')).toBe('NOTES.md');
+});
+
 test('amends an earlier commit with the staged changes, from its menu or by dragging them onto it', async ({
   page,
 }) => {
@@ -169,7 +190,7 @@ test('amends an earlier commit with the staged changes, from its menu or by drag
   await page.getByRole('menuitem', { name: 'Amend with the staged changes…' }).click();
   const sheet = page.getByRole('dialog');
   await expect(sheet).toContainText('git commit -m');
-  await expect(sheet).toContainText('rebase -i --autosquash');
+  await expect(sheet).toContainText('rebase -i --no-autosquash');
   await sheet.getByRole('button', { name: 'Amend', exact: true }).click();
 
   // The staged file went into "Update dependencies"; every message stays; unstaged changes too.

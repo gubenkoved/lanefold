@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { RepoOperations } from '../../src/core/ops/operations';
-import { openOps, type OpsHarness } from '../fixtures/opsHarness';
+import { openOps, REBASE_SCRIPT, type OpsHarness } from '../fixtures/opsHarness';
 import { ANY_FILE_NAME, TestRepo } from '../fixtures/repoBuilder';
 
 describe('commit and discard (real git)', () => {
@@ -15,7 +15,7 @@ describe('commit and discard (real git)', () => {
   beforeEach(async () => {
     test = await TestRepo.create();
     await test.commit('base', { files: { 'a.txt': 'a\n', 'b.txt': 'b\n' } });
-    ({ ops, run, dispose } = await openOps(test));
+    ({ ops, run, dispose } = await openOps(test, { rebaseScript: REBASE_SCRIPT }));
   });
 
   afterEach(() => dispose());

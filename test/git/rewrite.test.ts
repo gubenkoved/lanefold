@@ -1,5 +1,5 @@
 import { existsSync } from 'node:fs';
-import { readFile } from 'node:fs/promises';
+import { chmod, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { RepoOperations } from '../../src/core/ops/operations';
@@ -343,7 +343,7 @@ describe('history editing (real git)', () => {
       expect(planned.blocked, planned.notices.map((n) => n.text).join('\n')).toBeFalsy();
       expect(planned.commands.map((command) => command.args.slice(0, 3))).toEqual([
         ['commit', '-m', `fixup! ${c.one}`],
-        ['rebase', '-i', '--autosquash'],
+        ['rebase', '-i', '--no-autosquash'],
       ]);
       expect(planned.commands[1]!.args).toContain('--autostash');
       expect(planned.conflicts?.predicted).toBeFalsy();
@@ -359,6 +359,57 @@ describe('history editing (real git)', () => {
         ' M file-4.txt',
         'M  file-2.txt',
       ]);
+    });
+
+    it('keeps existing fixup, squash and amend commits separate even with automatic folding enabled', async () => {
+      await test.git('config', 'rebase.autoSquash', 'true');
+      await test.commit('fixup! two', { files: { cache: 'cache' } });
+      await test.commit('squash! three', { author: BOB });
+      await test.commit('amend! four\n\nReplacement message');
+      await test.commit('fixup! one');
+      const head = await test.rev('HEAD');
+      const history = () => test.git('log', '--format=%an <%ae> %at %B');
+      const files = () => test.git('log', '--format=%s', '--name-only', 'HEAD~7..HEAD');
+      const before = await history();
+      const paths = await files();
+      await test.write('notes', 'new');
+      await test.git('add', 'notes');
+      const staged = await test.git('write-tree');
+      expect((await run({ kind: 'amendInto', commit: c.one })).status).toBe('done');
+      expect(await history()).toBe(before);
+      expect(await files()).toBe(paths);
+      expect(await test.git('show', 'HEAD~7:notes')).toBe('new');
+      expect(await tree('HEAD')).toBe(staged);
+      expect(await test.git('status', '--porcelain')).toBe('');
+      expect((await ops.undo()).status).toBe('done');
+      expect(await test.rev('HEAD')).toBe(head);
+      expect(await test.git('write-tree')).toBe(staged);
+    });
+
+    it('targets the root by hash even with a duplicate subject and a matching fixup', async () => {
+      await test.commit('base');
+      await test.commit('fixup! base');
+      await test.write('notes', 'new');
+      await test.git('add', 'notes');
+      expect((await run({ kind: 'amendInto', commit: c.base })).status).toBe('done');
+      expect(await test.log('HEAD')).toEqual(['fixup! base', 'base', 'four', 'three', 'two', 'one', 'base']);
+      expect(await test.git('show', 'HEAD~6:notes')).toBe('new');
+    });
+
+    it('leaves a later commit made by a hook alone instead of folding it in', async () => {
+      const hook = '.git/hooks/post-commit';
+      await test.write(
+        hook,
+        '#!/bin/sh\ngit -c core.hooksPath=/dev/null commit -q --allow-empty -m "Later work"\n',
+      );
+      await chmod(join(test.path, hook), 0o755);
+      await test.write('notes', 'new');
+      await test.git('add', 'notes');
+      const result = await run({ kind: 'amendInto', commit: c.one });
+      expect(result.status).toBe('failed');
+      expect(await test.rev('HEAD~2')).toBe(c.four);
+      expect(await message('HEAD')).toBe('Later work');
+      expect(await test.git('show', 'HEAD~1:notes')).toBe('new');
     });
 
     it('amends HEAD directly, and needs something staged', async () => {

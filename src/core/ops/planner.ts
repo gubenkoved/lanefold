@@ -129,6 +129,8 @@ export interface PlanRecord {
   readonly requiresOpState: 'none' | NonNullable<OpState['kind']>;
   /** History edits run through the planned rebase instead of `plan.commands`. */
   readonly rewrite?: RewriteExecution;
+  /** Reviewed commits, target first. Only the new commit is folded into the target. */
+  readonly amendRange?: readonly string[];
   /** Files Undo restores from the snapshot (instead of the whole working tree). */
   readonly restorePaths?: readonly string[];
   /** Undo restores the snapshot exactly, if the files are still as the operation left them. */
@@ -218,6 +220,7 @@ export class PlanBuilder {
   detachedReview: string | undefined;
   conflicts: OperationPlan['conflicts'];
   rewrite: RewriteExecution | undefined;
+  amendRange: PlanRecord['amendRange'];
   rewritePreview: RewritePreview | undefined;
   /** A plain rebase: its commits and where it starts, for the review. */
   rebasePreview: RebasePreview | undefined;
@@ -584,6 +587,7 @@ export async function planOperation(ctx: PlanContext, operation: Operation): Pro
           ? 'bisect'
           : 'none',
     rewrite: b.rewrite,
+    amendRange: b.amendRange,
     restorePaths: b.restorePaths,
     exactUndo: b.exactUndo || undefined,
     stopsTracking: b.stopsTracking,

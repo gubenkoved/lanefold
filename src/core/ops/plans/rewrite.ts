@@ -49,7 +49,7 @@ import {
 /**
  * Puts the staged changes into a commit of the current branch: HEAD is simply amended; an
  * older commit (after the branch's last merge) gets them from a “fixup!” commit that
- * `git rebase --autosquash` folds in, replaying the commits after it.
+ * Lanefold places immediately after the target, replaying every other commit in order.
  */
 export async function planAmendInto(
   ctx: PlanContext,
@@ -107,6 +107,10 @@ export async function planAmendInto(
     b.block('Amending an earlier commit needs git 2.32 or newer.');
     return title;
   }
+  if (!ctx.canRewrite) {
+    b.block('Amending an earlier commit needs Lanefold’s rebase helper.');
+    return title;
+  }
   const [parent] = await parentsOf(ctx.repo, commit);
   const range = await readRewriteRange(ctx.repo, parent ?? null);
   if (!range || range.tooMany) {
@@ -119,22 +123,29 @@ export async function planAmendInto(
     );
     return title;
   }
+  if (range.commits[0]?.sha !== commit || range.commits.at(-1)?.sha !== head) {
+    b.block('The history changed. Review the commit again.');
+    return title;
+  }
   const later = range.commits.length - 1;
+  b.amendRange = range.commits.map(({ sha }) => sha);
 
   b.command(
     ['commit', '-m', `fixup! ${commit}`],
     `Commit the staged changes as a “fixup!” commit naming ${short(commit)}.`,
     [['-m', 'its message: “fixup!” and the commit to fold it into']],
   );
-  const args = ['rebase', '-i', '--autosquash', '--no-rebase-merges', '--no-update-refs'];
+  const args = ['rebase', '-i', '--no-autosquash', '--no-rebase-merges', '--empty=keep'];
   const flags: [string, string][] = [
-    [
-      '-i --autosquash',
-      `move the “fixup!” commit right after ${short(commit)} and fold it in; Lanefold accepts the todo git writes, so no editor opens`,
-    ],
+    ['-i', `fold only the new commit into ${short(commit)}`],
+    ['--no-autosquash', 'keep existing “fixup!”, “squash!” and “amend!” commits separate'],
     ['--no-rebase-merges', 'replay a straight line of commits'],
-    ['--no-update-refs', 'leave other branches where they are'],
+    ['--empty=keep', 'keep commits even if their changes are already present'],
   ];
+  if (ctx.repo.runner.features.rebaseUpdateRefs) {
+    args.push('--no-update-refs');
+    flags.push(['--no-update-refs', 'leave other branches where they are']);
+  }
   if (tree.unstaged > 0) {
     args.push('--autostash');
     flags.push(['--autostash', 'set the unstaged changes aside meanwhile and bring them back afterwards']);
@@ -151,8 +162,6 @@ export async function planAmendInto(
       : `Fold it into ${short(commit)} and replay the ${plural(later, 'commit')} after it on top.`,
     flags,
   );
-  // Git keeps the todo it wrote: no editor is asked for it (one set in the environment included).
-  b.env = { GIT_SEQUENCE_EDITOR: ':' };
   b.risk('Rewrites commits');
   b.changes.push({
     ref: ctx.head.branch ? `refs/heads/${ctx.head.branch}` : 'HEAD',
