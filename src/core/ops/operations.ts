@@ -558,6 +558,7 @@ export class RepoOperations {
     };
     /** What the commands that went through printed: files they could not replace, say. */
     const printed: string[] = [];
+    let committed: string | undefined;
     /** The planned command that failed, by index (none ran when it is undefined). */
     let failedAt: number | undefined;
     try {
@@ -587,6 +588,11 @@ export class RepoOperations {
               return undefined;
             }
             const result = await this.repo.gitBuffer(args, { env, label: plan.title, stdin });
+            if (record.pushDestination !== undefined && args[0] === 'commit') {
+              // A post-commit hook can move HEAD again before we read it. Only follow the
+              // commit Git actually reported ("[main abc1234] …", also for root commits).
+              committed = /^\[.+? ([0-9a-f]{4,64})\] /m.exec(result.stdout.toString())?.[1];
+            }
             printed.push(result.stderr);
             return result.stdout;
           };
@@ -935,6 +941,10 @@ export class RepoOperations {
           ? firstSentence(synced)
           : ((pending ? undefined : record.outcome) ?? pastTense(title)),
         message: stale ? [message, describeStaleFiles(stale)].filter(Boolean).join(' ') : message,
+        pushDestination:
+          committed && after.head?.startsWith(committed) && after.branch === before.branch
+            ? record.pushDestination
+            : undefined,
         // Done, but with files it could not update: the toast says so, and offers to finish.
         ...(stale ? { errorKind: 'fileInUse', files: stale.map((file) => file.path) } : {}),
         entry,

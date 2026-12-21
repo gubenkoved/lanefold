@@ -162,7 +162,8 @@ async function pushMessage(
   const operation = plan.operation.kind === 'push' ? plan.operation : undefined;
   const partly = operation?.upTo !== undefined;
   const [source = spec, destination = source] = spec.split(':');
-  const branch = partly ? (operation.branch ?? stateBefore.branch ?? source) : source;
+  const branch =
+    partly || operation?.afterCommit ? (operation.branch ?? stateBefore.branch ?? source) : source;
   const target = destination.replace(/^refs\/heads\//, '');
   const where = target === branch ? remote : `${remote}/${target}`;
   const ref = `refs/remotes/${remote}/${target}`;

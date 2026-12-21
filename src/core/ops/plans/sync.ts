@@ -2,6 +2,7 @@
  * Plans for fetch, pull and push, of branches and tags.
  */
 
+import { createHash } from 'node:crypto';
 import type { RefInfo } from '../../../shared/models';
 import { isObjectId } from '../../../shared/oid';
 import type { Operation } from '../../../shared/operations';
@@ -225,6 +226,34 @@ async function notInReflog(repo: Repository, ref: string, tip: string): Promise<
   return Number(result.stdout.trim()) || 0;
 }
 
+/** Capture Git's upstream and effective push URLs before committing. URLs stay in the host. */
+export async function commitPushDestination(repo: Repository, branch: string) {
+  const [remotes, upstream] = await Promise.all([
+    remoteNames(repo),
+    repo.git(
+      ['for-each-ref', '--format=%(upstream:remotename)%00%(upstream:remoteref)', `refs/heads/${branch}`],
+      {
+        readOnly: true,
+        background: true,
+        label: 'Push upstream',
+      },
+    ),
+  ]);
+  const [name, ref] = upstream.stdout.trimEnd().split('\0');
+  const remote = name || (remotes.includes('origin') ? 'origin' : remotes[0]);
+  if (!remote || !remotes.includes(remote)) return undefined;
+  const target = ref || `refs/heads/${branch}`;
+  const { stdout } = await repo.git(['remote', 'get-url', '--push', '--all', '--', remote], {
+    readOnly: true,
+    background: true,
+    label: 'Push destination',
+  });
+  const key = createHash('sha256')
+    .update(JSON.stringify([repo.root, branch, remote, target, stdout]))
+    .digest('hex');
+  return { remote, target, key };
+}
+
 export async function planPush(ctx: PlanContext, op: Extract<Operation, { kind: 'push' }>, b: PlanBuilder) {
   const name = op.branch ?? ctx.head.branch;
   // Under a name on the remote that the review asks for (“Push to another branch”).
@@ -252,6 +281,31 @@ export async function planPush(ctx: PlanContext, op: Extract<Operation, { kind: 
   // a same-named branch.
   const asked = op.to?.trim();
   const target = asked ?? (upstream && upstream.remote === remote ? upstream.branch : name);
+  if (op.afterCommit) {
+    const { head, destination } = op.afterCommit;
+    const recheck = async () => {
+      const [current, tip] = await Promise.all([commitPushDestination(ctx.repo, name), ctx.repo.head()]);
+      if (tip.sha !== head || tip.branch !== name)
+        return 'The branch or its tip changed after the commit. Review it before pushing.';
+      if (
+        !current ||
+        current.key !== destination ||
+        current.remote !== remote ||
+        current.target !== `refs/heads/${target}`
+      )
+        return 'The push destination changed. Review the remote and branch before pushing.';
+      return undefined;
+    };
+    const changed =
+      ctx.state.branch !== name || ctx.state.head !== head || branch.target !== head || op.upTo
+        ? 'The branch or its tip changed after the commit. Review it before pushing.'
+        : await recheck();
+    if (changed) {
+      b.block(changed, { final: true });
+      return title;
+    }
+    b.recheck = recheck;
+  }
   let named = true;
   if (asked !== undefined) {
     const onRemote = ctx.refs.refs
@@ -329,11 +383,13 @@ export async function planPush(ctx: PlanContext, op: Extract<Operation, { kind: 
     flags.push(['--no-verify', 'skip the local pre-push hook for this push only']);
     b.notice('warning', 'This push skips the local pre-push hook. Server checks still apply.');
   }
-  // Named in full where it is not the branch's usual place: a branch, never a tag of that name.
+  // Pin the object sent by Commit & Push even if another tool advances the branch while
+  // Git starts. A first publication needs the branch name for --set-upstream.
+  const pinned = partly || (!!op.afterCommit && !setUpstream);
   args.push(
     remote,
-    partly || elsewhere
-      ? `${partly ? tip : name}:refs/heads/${target}`
+    pinned || elsewhere
+      ? `${pinned ? tip : name}:refs/heads/${target}`
       : target === name
         ? name
         : `${name}:${target}`,

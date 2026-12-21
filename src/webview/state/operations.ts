@@ -2,7 +2,7 @@ import { create } from 'zustand';
 import { isReadOnlyGitCommand, parseCommandLine } from '../../shared/commandLine';
 import type { Operation, OperationPlan, OperationResult, OpState, UndoInfo } from '../../shared/operations';
 import { errorText } from '../bridge/errorText';
-import { toast } from '../components/Toast';
+import { toast, type ToastKind } from '../components/Toast';
 import { hostRpc, useApp } from './store';
 import { noteCommand, noteRebase, primeRebaseMemory, withRebaseMemory } from './rebaseMemory';
 import { reviewFirstAsked } from './reviewFirst';
@@ -101,6 +101,64 @@ function activeRepo(): string | undefined {
   return useApp.getState().activeRepoId;
 }
 
+/** A background result should identify its repository and never open a sheet over another one. */
+function repositoryNotice(
+  repoId: string,
+  message: string,
+  detail: string,
+  kind: ToastKind = 'info',
+  undoId?: string,
+) {
+  const repo = useApp.getState().repos.find((item) => item.id === repoId);
+  toast(`${repo?.name ?? repoId} · ${message}`, {
+    kind,
+    detail,
+    group: 'operation',
+    durationMs: 12000,
+    action:
+      repo && activeRepo() !== repoId
+        ? { label: `Open ${repo.name}`, run: () => useApp.getState().selectRepo(repoId) }
+        : undefined,
+    secondary: undoId ? { label: 'Undo', run: () => void undo(undoId, repoId) } : undefined,
+  });
+}
+
+function commitStopped(repoId: string) {
+  repositoryNotice(
+    repoId,
+    'Commit stopped',
+    'Repository changed. Your draft and staged files are still there.',
+  );
+}
+
+/** Continue only the commit just made. With no destination, keep the existing Add remote review. */
+export function pushCommitted(repoId: string, branch: string | undefined, result: OperationResult): void {
+  const after = result.entry?.after;
+  if (!branch || !after?.head || after.branch !== branch || !result.pushDestination) {
+    if (
+      result.pushDestination === null &&
+      activeRepo() === repoId &&
+      !useOperations.getState().sheet &&
+      after?.branch === branch
+    ) {
+      void runOperation({ kind: 'push', branch }, { review: true, repoId });
+    } else {
+      repositoryNotice(
+        repoId,
+        'Committed locally',
+        'Review the branch and destination before pushing.',
+        'info',
+        result.entry?.id,
+      );
+    }
+    return;
+  }
+  void runOperation(
+    { kind: 'push', branch, afterCommit: { head: after.head, destination: result.pushDestination } },
+    { repoId },
+  );
+}
+
 /** Whether a plan should be reviewed before running, per the `lanefold.confirm` setting. */
 function needsReview(plan: OperationPlan): boolean {
   if (plan.blocked) return true;
@@ -156,6 +214,21 @@ export function report(
   repoId = activeRepo(),
   operation?: Operation,
 ): void {
+  if (repoId && repoId !== activeRepo() && (operation?.kind === 'commit' || operation?.kind === 'push')) {
+    if (result.status !== 'done') {
+      repositoryNotice(repoId, `Failed: ${result.title}`, result.message, 'error');
+    } else if (operation.kind === 'push') {
+      repositoryNotice(
+        repoId,
+        result.outcome ?? result.title,
+        beyond(result.outcome ?? result.title, result.message) ?? 'Push finished in the background.',
+        'success',
+      );
+    } else if (!operation.pushFrom) {
+      repositoryNotice(repoId, 'Committed locally', result.message, 'success', result.entry?.id);
+    }
+    return;
+  }
   switch (result.status) {
     case 'done': {
       const entry = result.entry;
@@ -318,6 +391,8 @@ async function plan(repoId: string, operation: Operation): Promise<OperationPlan
 let sheetDone: ((result: OperationResult, operation: Operation) => void) | undefined;
 
 export interface RunOptions {
+  /** Repository captured by the initiating control before any asynchronous work. */
+  readonly repoId?: string;
   /** Always show the review sheet first. */
   readonly review?: boolean;
   /** Called once the operation ran (directly or from the sheet, with what the sheet ran). */
@@ -331,10 +406,15 @@ export interface RunOptions {
 export async function runOperation(asked: Operation, options: RunOptions = {}): Promise<void> {
   // Read before anything is awaited: it holds only while the menu's action is being chosen.
   const review = options.review || reviewFirstAsked();
-  const repoId = activeRepo();
+  const repoId = options.repoId ?? activeRepo();
   if (!repoId) return;
+  if (asked.kind === 'commit' && repoId !== activeRepo()) return commitStopped(repoId);
   // A second click while the first is still planning or running: that one is already on it.
-  if (inFlight.has(repoId) || useOperations.getState().sheet?.running) return;
+  if (inFlight.has(repoId) || useOperations.getState().sheet?.running) {
+    if (asked.kind === 'push' && asked.afterCommit)
+      repositoryNotice(repoId, 'Committed locally', 'Another operation is running. Push when it finishes.');
+    return;
+  }
   if (waitsForCommand(repoId)) return;
   // A rebase starts with the options chosen last time, where it sets none itself. (Reading them
   // takes a moment the first time: a second click meanwhile is the same request.)
@@ -352,6 +432,14 @@ export async function runOperation(asked: Operation, options: RunOptions = {}): 
   // Its form offers the commands run before: they are read ahead.
   if (operation.kind === 'bisectStart' || operation.kind === 'bisectRun') primeRebaseMemory(repoId);
   if (form || review) {
+    if (
+      asked.kind === 'push' &&
+      asked.afterCommit &&
+      (repoId !== activeRepo() || useOperations.getState().sheet)
+    ) {
+      repositoryNotice(repoId, 'Push needs review', 'Review the push in the original repository.');
+      return;
+    }
     openSheet(repoId, operation, form);
     sheetDone = options.onDone;
     return;
@@ -360,7 +448,17 @@ export async function runOperation(asked: Operation, options: RunOptions = {}): 
   let result: OperationResult | undefined;
   try {
     const planned = await plan(repoId, operation);
+    if (operation.kind === 'commit' && repoId !== activeRepo()) return commitStopped(repoId);
     if (needsReview(planned)) {
+      if (operation.kind === 'push' && (repoId !== activeRepo() || useOperations.getState().sheet)) {
+        repositoryNotice(
+          repoId,
+          'Push needs review',
+          planned.notices.find((n) => n.level === 'danger')?.text ??
+            'Review the push in the original repository.',
+        );
+        return;
+      }
       useOperations.setState({ sheet: { repoId, operation, plan: planned, busy: false, form: false } });
       sheetDone = options.onDone;
       return;
@@ -370,7 +468,9 @@ export async function runOperation(asked: Operation, options: RunOptions = {}): 
     report(result, () => openSheet(repoId, operation, false), repoId, operation);
     void refreshOpState(repoId);
   } catch (error) {
-    toast('Could not run the operation', { kind: 'error', detail: errorText(error) });
+    if (repoId !== activeRepo())
+      repositoryNotice(repoId, 'Could not run the operation', errorText(error), 'error');
+    else toast('Could not run the operation', { kind: 'error', detail: errorText(error) });
   } finally {
     setInFlight(repoId, false);
   }

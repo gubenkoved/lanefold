@@ -57,6 +57,74 @@ describe('fetch, pull and push (real git)', () => {
     return other('rev-parse', 'HEAD');
   }
 
+  async function commitToPush(amend = false) {
+    const branch = 'main';
+    const result = await run({
+      kind: 'commit',
+      message: 'Release notes',
+      allowEmpty: true,
+      amend,
+      pushFrom: { branch, head: await local.rev('HEAD') },
+    });
+    expect(result.status).toBe('done');
+    expect(result.pushDestination).toBeTruthy();
+    return {
+      kind: 'push' as const,
+      branch,
+      afterCommit: { head: result.entry!.after.head!, destination: result.pushDestination! },
+    };
+  }
+
+  it('Commit & Push refuses a new tip or a different checkout even at the same commit', async () => {
+    const before = await remote.rev('main');
+    const push = await commitToPush(true);
+    await local.checkoutNew('second');
+    expect((await ops.plan(push)).blocked).toBe(true);
+    await local.checkout('main');
+    await local.commit('Later work');
+    expect((await ops.plan(push)).blocked).toBe(true);
+    expect(await remote.rev('main')).toBe(before);
+  });
+
+  it('Commit & Push checks the effective destination both before planning and before executing the push', async () => {
+    const push = await commitToPush();
+    const planned = await ops.plan(push);
+    expect(planned.blocked).toBeFalsy();
+    const before = await remote.rev('main');
+    await local.git('remote', 'set-url', '--push', 'origin', join(otherDir, 'clone'));
+    expect((await ops.plan(push)).blocked).toBe(true);
+    expect(await ops.execute(planned.id)).toMatchObject({ status: 'refused', errorKind: 'stale' });
+    expect(await remote.rev('main')).toBe(before);
+  });
+
+  it('Commit & Push refuses a destination changed by a commit hook', async () => {
+    const hook = join(local.path, '.git', 'hooks', 'pre-commit');
+    await local.write(
+      '.git/hooks/pre-commit',
+      '#!/bin/sh\ngit config branch.main.merge refs/heads/another\n',
+    );
+    await chmod(hook, 0o755);
+    const push = await commitToPush();
+    expect((await ops.plan(push)).blocked).toBe(true);
+  });
+
+  it('Commit & Push does not offer a follow-up when a post-commit hook moves HEAD', async () => {
+    const hook = join(local.path, '.git', 'hooks', 'post-commit');
+    await local.write(
+      '.git/hooks/post-commit',
+      '#!/bin/sh\ngit -c core.hooksPath=/dev/null commit -q --allow-empty -m "Later work"\n',
+    );
+    await chmod(hook, 0o755);
+    const result = await run({
+      kind: 'commit',
+      message: 'My commit',
+      allowEmpty: true,
+      pushFrom: { branch: 'main', head: await local.rev('HEAD') },
+    });
+    expect(await local.git('log', '-1', '--format=%s')).toBe('Later work');
+    expect(result.pushDestination).toBeUndefined();
+  });
+
   it('publishes a new branch and sets its upstream; pushes are not undoable', async () => {
     await local.checkoutNew('topic');
     await local.commit('topic work');

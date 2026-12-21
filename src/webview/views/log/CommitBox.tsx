@@ -6,7 +6,7 @@ import { Icon } from '../../components/Icon';
 import { toast } from '../../components/Toast';
 import { useHost } from '../../hostContext';
 import { indexSettled, useIndexChanges } from '../../state/indexChanges';
-import { runOperation, useOperations } from '../../state/operations';
+import { pushCommitted, runOperation, useOperations } from '../../state/operations';
 import { fetchCommitDetails } from '../../state/queries';
 import { describeOperation, patchNotApplied } from '../ops/OpBanner';
 import styles from './CommitBox.module.css';
@@ -253,6 +253,7 @@ function NewCommitBox({
       {
         kind: 'commit',
         message,
+        ...(andPush && !split ? { pushFrom: { branch, head } } : {}),
         amend: draft.amend,
         signoff: draft.signoff,
         // Only what is chosen: a commit without options is the commit it always was.
@@ -263,6 +264,7 @@ function NewCommitBox({
         ...(draft.amend && options.resetAuthor ? { resetAuthor: true } : {}),
       },
       {
+        repoId,
         onDone: (result) => {
           if (result.errorKind === 'hookRejected') {
             // What the hook printed stays in view, next to the option that gets past it.
@@ -275,7 +277,7 @@ function NewCommitBox({
           if (result.status !== 'done') return;
           // The options were for that commit: the next one starts without them.
           updateDraft(repoId, { message: '', amend: false, options: NO_CHOICES, more: false });
-          if (andPush && !split) void runOperation({ kind: 'push' });
+          if (andPush && !split) pushCommitted(repoId, branch, result);
         },
       },
     );

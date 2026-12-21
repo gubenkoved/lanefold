@@ -175,6 +175,8 @@ export type Operation =
   | {
       readonly kind: 'commit';
       readonly message: string;
+      /** Commit & Push starts on this branch and tip, even if the view changes. */
+      readonly pushFrom?: { readonly branch?: string; readonly head?: string };
       readonly amend?: boolean;
       /** Add a "Signed-off-by" trailer. */
       readonly signoff?: boolean;
@@ -290,6 +292,8 @@ export type Operation =
   | {
       readonly kind: 'push';
       readonly branch?: string;
+      /** A follow-up push is valid only for the commit just made and its original destination. */
+      readonly afterCommit?: { readonly head: string; readonly destination: string };
       readonly remote?: string;
       readonly setUpstream?: boolean;
       readonly force?: boolean;
@@ -663,6 +667,8 @@ export type OperationStatus = 'done' | 'conflicts' | 'stopped' | 'failed' | 'ref
 
 export interface OperationResult {
   readonly status: OperationStatus;
+  /** Destination identity from before Commit & Push. Null if none was configured, absent if unsafe. */
+  readonly pushDestination?: string | null;
   readonly title: string;
   /** What happened, for the toast ("main moved to 1a2b3c4"). */
   readonly message: string;

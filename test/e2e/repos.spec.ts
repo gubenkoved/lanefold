@@ -2,7 +2,8 @@ import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
+import { copyDemoWithRemote } from './syncFixtures';
 import { copyDemo, debugUrl, git, graphRow, openedDiffs } from './support';
 
 test.use({ viewport: { width: 1440, height: 560 } });
@@ -24,8 +25,7 @@ function gitAsErin(repo: string, date: string | undefined, ...args: string[]): s
 }
 
 /** A copy of the demo repository, and a second repository whose commits fall between its own. */
-function twoRepositories(): { aurora: string; nimbus: string } {
-  const aurora = copyDemo();
+function twoRepositories(aurora = copyDemo()): { aurora: string; nimbus: string } {
   const nimbus = join(dirname(aurora), 'nimbus');
   execFileSync('git', ['init', '-q', '-b', 'main', nimbus]);
   const commit = (date: string, subject: string, file: string) => {
@@ -305,4 +305,142 @@ test('All repositories refreshes tag badges when a remote check completes', asyn
   await page.getByRole('button', { name: 'Refresh', exact: true }).click();
   await expect(arrow).toHaveCount(1);
   await expect(graphRow(page, 'Add dark mode toggle')).toBeVisible();
+});
+
+/** Switch while staging is pending or while the commit result is on its way back. */
+async function pauseForSwitch(page: Page, method: 'op.execute' | 'op.plan' | 'index.stage') {
+  let resume: (() => void) | undefined;
+  await page.routeWebSocket(/\/rpc/, (socket) => {
+    const server = socket.connectToServer();
+    let pending: number | undefined;
+    socket.onMessage((message) => {
+      if (typeof message === 'string' && pending === undefined) {
+        const request = JSON.parse(message) as { kind: string; method: string; id: number };
+        if (request.kind === 'req' && request.method === method) {
+          if (method === 'index.stage') {
+            resume = () => server.send(message);
+            return;
+          }
+          pending = request.id;
+        }
+      }
+      server.send(message);
+    });
+    server.onMessage((message) => {
+      if (typeof message === 'string' && pending !== undefined) {
+        const response = JSON.parse(message) as { kind: string; id: number };
+        if (response.kind === 'res' && response.id === pending) {
+          resume = () => socket.send(message);
+          return;
+        }
+      }
+      socket.send(message);
+    });
+  });
+  return async () => {
+    await expect.poll(() => !!resume).toBe(true);
+    await page
+      .getByRole('banner')
+      .getByRole('button', { name: /^aurora/ })
+      .click();
+    await page.getByRole('menuitemcheckbox', { name: /nimbus/ }).click();
+    await expect(graphRow(page, 'Log slow requests')).toBeVisible();
+    resume!();
+  };
+}
+
+for (const trigger of ['button', 'shortcut'] as const) {
+  test(`Commit & Push stays with its original repository after switching (${trigger})`, async ({ page }) => {
+    const { repo: aurora, remote, dir } = copyDemoWithRemote();
+    const { nimbus } = twoRepositories(aurora);
+    const other = join(dir, 'nimbus.git');
+    git(nimbus, 'init', '--bare', '-q', other);
+    git(nimbus, 'remote', 'add', 'origin', other);
+    git(nimbus, 'push', '-q', '-u', 'origin', 'main');
+    const before = git(other, 'rev-parse', 'main');
+    git(nimbus, 'commit', '--allow-empty', '-qm', 'Local-only notes');
+    const switchRepo = await pauseForSwitch(page, 'op.execute');
+    await page.goto('/?' + params([aurora, nimbus], randomUUID()));
+    await graphRow(page, 'Uncommitted changes').click();
+    const box = page.getByRole('textbox', { name: 'Commit message' });
+    await box.fill('Notes for Aurora');
+    if (trigger === 'button') await page.getByRole('button', { name: 'Commit & Push' }).click();
+    else await box.press('Control+Shift+Enter');
+    await switchRepo();
+    await expect(page.getByRole('status')).toContainText('aurora · Pushed main to origin');
+    expect(git(aurora, 'log', '-1', '--format=%s')).toBe('Notes for Aurora');
+    expect(git(remote, 'rev-parse', 'main')).toBe(git(aurora, 'rev-parse', 'HEAD'));
+    expect(git(other, 'rev-parse', 'main')).toBe(before);
+    await page.getByRole('button', { name: 'Open aurora' }).click();
+    await expect(graphRow(page, 'Notes for Aurora')).toBeVisible();
+  });
+}
+
+test('a repository switch before Git starts leaves the commit draft and both indexes alone', async ({
+  page,
+}) => {
+  const { aurora, nimbus } = twoRepositories();
+  writeFileSync(join(nimbus, 'private.md'), 'unrelated');
+  git(nimbus, 'add', 'private.md');
+  const snapshot = () =>
+    [aurora, nimbus].map((repo) => [git(repo, 'rev-parse', 'HEAD'), git(repo, 'write-tree')]);
+  const before = snapshot();
+  const switchRepo = await pauseForSwitch(page, 'op.plan');
+  await page.goto('/?' + params([aurora, nimbus], randomUUID()));
+  await graphRow(page, 'Uncommitted changes').click();
+  const box = page.getByRole('textbox', { name: 'Commit message' });
+  await box.fill('Keep this draft');
+  await box.press('Control+Enter');
+  await switchRepo();
+  await expect(page.getByRole('status')).toContainText('aurora · Commit stopped');
+  expect(snapshot()).toEqual(before);
+  await page.getByRole('button', { name: 'Open aurora' }).click();
+  await graphRow(page, 'Uncommitted changes').click();
+  await expect(box).toHaveValue('Keep this draft');
+});
+
+test('switching repositories while staging cannot commit the other repository’s files', async ({ page }) => {
+  const { aurora, nimbus } = twoRepositories();
+  git(aurora, 'reset', '-q');
+  writeFileSync(join(nimbus, 'private.md'), 'unrelated');
+  git(nimbus, 'add', 'private.md');
+  const before = git(nimbus, 'rev-parse', 'HEAD');
+  const switchRepo = await pauseForSwitch(page, 'index.stage');
+  await page.goto('/?' + params([aurora, nimbus], randomUUID()));
+  await graphRow(page, 'Uncommitted changes').click();
+  const box = page.getByRole('textbox', { name: 'Commit message' });
+  await box.fill('Dashboard update');
+  const css = page
+    .getByRole('complementary', { name: 'Commit details' })
+    .getByRole('listitem')
+    .filter({ hasText: 'dashboard.css' })
+    .first();
+  await css.hover();
+  await css.getByRole('button', { name: 'Stage src/dashboard.css' }).click();
+  await box.press('Control+Enter');
+  await switchRepo();
+  await expect(page.getByRole('status')).toContainText('aurora · Commit stopped');
+  expect(git(nimbus, 'rev-parse', 'HEAD')).toBe(before);
+  expect(git(nimbus, 'diff', '--cached', '--name-only')).toBe('private.md');
+  expect(git(aurora, 'diff', '--cached', '--name-only')).toBe('src/dashboard.css');
+});
+
+test('a background push needing review leaves the current repository in view', async ({ page }) => {
+  const { repo: aurora, remote } = copyDemoWithRemote();
+  const { nimbus } = twoRepositories(aurora);
+  const before = git(remote, 'rev-parse', 'main');
+  const switchRepo = await pauseForSwitch(page, 'op.execute');
+  await page.goto('/?' + params([aurora, nimbus], randomUUID()));
+  await graphRow(page, 'Uncommitted changes').click();
+  const box = page.getByRole('textbox', { name: 'Commit message' });
+  await box.fill('Request review');
+  await box.press('Control+Shift+Enter');
+  await expect.poll(() => git(aurora, 'log', '-1', '--format=%s')).toBe('Request review');
+  git(aurora, 'config', 'branch.main.merge', 'refs/heads/other');
+  await switchRepo();
+  await expect(page.getByRole('status')).toContainText('aurora · Push needs review');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(graphRow(page, 'Log slow requests')).toBeVisible();
+  expect(git(remote, 'rev-parse', 'main')).toBe(before);
+  expect(git(remote, 'branch', '--list', 'other')).toBe('');
 });

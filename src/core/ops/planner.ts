@@ -68,6 +68,7 @@ import {
   planUpdateSubmodules,
 } from './plans/submodules';
 import {
+  commitPushDestination,
   planDeleteRemoteBranch,
   planDeleteRemoteTag,
   planFetch,
@@ -116,6 +117,7 @@ export interface RewriteExecution {
 /** A plan plus what the executor needs that the webview does not. */
 export interface PlanRecord {
   readonly plan: OperationPlan;
+  readonly pushDestination?: string | null;
   /** Ref state the plan was made against (re-checked before running). */
   readonly expected: RefState;
   /** Take a working-tree snapshot first (the operation can discard uncommitted work). */
@@ -333,6 +335,7 @@ export async function planOperation(ctx: PlanContext, operation: Operation): Pro
     );
   }
   let title: string;
+  let pushDestination: string | null | undefined;
   switch (operation.kind) {
     case 'checkout':
       title = await planCheckout(ctx, operation, b);
@@ -390,6 +393,14 @@ export async function planOperation(ctx: PlanContext, operation: Operation): Pro
       break;
     case 'commit':
       title = await planCommit(ctx, operation, b);
+      if (operation.pushFrom) {
+        const { branch, head } = operation.pushFrom;
+        if (branch !== ctx.state.branch || head !== ctx.state.head) {
+          b.block('The branch or its tip changed. Check the staged files again.', { final: true });
+        } else if (branch && !b.blocked) {
+          pushDestination = (await commitPushDestination(ctx.repo, branch))?.key ?? null;
+        }
+      }
       break;
     case 'setIdentity':
       title = planSetIdentity(operation, b);
@@ -541,6 +552,7 @@ export async function planOperation(ctx: PlanContext, operation: Operation): Pro
   };
   return {
     plan,
+    pushDestination,
     expected: ctx.state,
     snapshot: b.snapshot,
     requiresOpState:
