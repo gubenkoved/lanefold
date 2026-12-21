@@ -192,6 +192,25 @@ async function worktreeTree(repo: Repository, include: readonly string[] = []): 
   }
 }
 
+/** A mixed reset never writes the working tree. Compare the index alone,
+ * including intent-to-add entries that write-tree would omit. */
+export async function indexMatches(repo: Repository, tree: string): Promise<boolean> {
+  const { exitCode } = await repo.git(
+    [
+      'diff-index',
+      '--cached',
+      '--quiet',
+      '--no-ext-diff',
+      '--ignore-submodules=none',
+      '--ita-visible-in-index',
+      tree,
+      '--',
+    ],
+    { readOnly: true, background: true, label: 'Check the staging area', okExitCodes: [0, 1] },
+  );
+  return exitCode === 0;
+}
+
 /** Fingerprints of the index and working tree right now (see {@link WorkState}). */
 export async function readWorkState(repo: Repository): Promise<WorkState> {
   const [{ stdout }, worktree] = await Promise.all([

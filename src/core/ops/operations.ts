@@ -85,6 +85,7 @@ import {
 } from './results';
 import {
   fingerprintPaths,
+  indexMatches,
   readWorkState,
   releaseSnapshots,
   restoreDeleted,
@@ -519,6 +520,7 @@ export class RepoOperations {
       const changed = await record.recheck?.();
       if (changed) return this.refused(plan.title, changed, 'stale');
     }
+    const mixedReset = plan.operation.kind === 'reset' && plan.operation.mode === 'mixed';
     let snapshot: string | undefined;
     let filesBefore: WorkState | undefined;
     let stashBefore: string | undefined;
@@ -529,7 +531,8 @@ export class RepoOperations {
     /** Changes git is about to discard (abort, skip), saved on the stash list first. */
     let savedWork = false;
     try {
-      if (record.snapshot)
+      // A clean index is already saved by HEAD. Check now, after review and any lock wait.
+      if (record.snapshot || (mixedReset && !(await indexMatches(this.repo, before.head!))))
         snapshot = await takeSnapshot(this.repo, plan.title, this.journalId, record.snapshotIgnored);
       // The snapshot of a typed command is of the files as they are: they are not read twice.
       if (typed && snapshot) filesBefore = await workStateOf(this.repo, snapshot);
@@ -573,6 +576,13 @@ export class RepoOperations {
         );
       if (!current.equals(record.staged)) return this.staleReview(record, true);
     }
+    if (mixedReset && !sameState(await readRefState(this.repo), before)) return this.staleReview(record);
+    if (mixedReset && !(await indexMatches(this.repo, snapshot ? `${snapshot}^1` : before.head!)))
+      return this.refused(
+        plan.title,
+        'The safety snapshot does not match the staging area. Review staged files and any intent-to-add entries before resetting.',
+        'stale',
+      );
     // A fetch, pull or push moves remote branches the journal does not compare: read them first,
     // to tell afterwards what happened.
     const syncBefore = isSyncOperation(plan.operation)
@@ -954,6 +964,7 @@ export class RepoOperations {
         before,
         after,
         snapshot,
+        mixedReset: mixedReset || undefined,
         paths: record.restorePaths,
         pathsAfter,
         stoppedTracking: record.stopsTracking,
@@ -1464,6 +1475,60 @@ export class RepoOperations {
     return undefined;
   }
 
+  /** Mixed reset changes only HEAD and the index. Its target commit tells us exactly
+   * what was staged afterwards, even when it left a dirty working tree or HEAD stayed put. */
+  private async moveMixedReset(
+    entry: JournalEntry,
+    direction: 'undo' | 'redo',
+    title: string,
+  ): Promise<OperationResult | undefined> {
+    const undo = direction === 'undo';
+    const from = undo ? entry.after : entry.before;
+    const to = undo ? entry.before : entry.after;
+    if (
+      !from.head ||
+      !to.head ||
+      from.branch !== to.branch ||
+      !sameState(await readRefState(this.repo), from)
+    )
+      return this.refused(title, 'The repository changed while waiting for Git.', 'stale');
+
+    const expected = !undo && entry.snapshot ? `${entry.snapshot}^1` : from.head;
+    const target = undo && entry.snapshot ? `${entry.snapshot}^1` : to.head;
+    const changed = `The staging area changed since ${undo ? 'the reset' : 'Undo'}. ${undo ? 'Undo' : 'Redo'} would replace those changes.`;
+    if (!(await indexMatches(this.repo, expected))) return this.refused(title, changed, 'dirtyWorkTree');
+
+    // Only move the ref this reset owns, and only from the expected commit.
+    // Reversing all ref changes on failure could delete another client's new branch.
+    const ref = from.branch ? `refs/heads/${from.branch}` : 'HEAD';
+    const move = (old: string, next: string, label: string) =>
+      this.repo.git(['update-ref', '--no-deref', '-m', `lanefold: ${label}`, ref, next, old], { label });
+    const moves = from.head !== to.head;
+    if (moves) await move(from.head, to.head, title);
+    try {
+      if (moves) {
+        // A hook or another client could have staged something as HEAD moved.
+        if (!(await indexMatches(this.repo, expected))) throw new Error(changed);
+        if (!sameState(await readRefState(this.repo), to))
+          throw new Error('The repository changed while moving HEAD.');
+      }
+      // Two-tree merge against the expected index. -i keeps Git off the working tree.
+      await this.repo.git(['read-tree', '-i', '-m', expected, target], { label: title });
+    } catch (error) {
+      if (moves) {
+        try {
+          await move(to.head, from.head, `rollback of ${title}`);
+        } catch (rollback) {
+          throw new Error(
+            `Could not restore ${ref}. Check the branch and staging area. ${describeError(rollback)}`,
+            { cause: rollback },
+          );
+        }
+      }
+      throw error;
+    }
+  }
+
   private async travelTo(direction: 'undo' | 'redo', current: RefState): Promise<OperationResult> {
     const stack = direction === 'undo' ? this.undoStack : this.redoStack;
     const entry = stack.at(-1);
@@ -1493,7 +1558,7 @@ export class RepoOperations {
     }
     if (
       entry.snapshot &&
-      (direction === 'undo' || entry.afterFiles) &&
+      (direction === 'undo' || entry.afterFiles || entry.mixedReset) &&
       !(await snapshotExists(this.repo, entry.snapshot))
     ) {
       return this.refused(
@@ -1503,7 +1568,7 @@ export class RepoOperations {
       );
     }
     if (entry.stash || entry.afterFiles) return this.undoExact(entry, title);
-    const restoreFiles = direction === 'undo' && entry.snapshot;
+    const restoreFiles = direction === 'undo' && !entry.mixedReset && entry.snapshot;
     let untrackedSaved = false;
     if (restoreFiles && entry.paths?.length) {
       // Only a regular file with a known post-operation hash can be checked below.
@@ -1568,7 +1633,8 @@ export class RepoOperations {
       );
 
     const soft = entry.kind === 'commit' || entry.kind === 'amendInto' || !!entry.keepFiles;
-    const movesFiles = current.head !== to.head && (!soft || current.branch !== to.branch);
+    const movesFiles =
+      !entry.mixedReset && current.head !== to.head && (!soft || current.branch !== to.branch);
     const blocked = await this.protectRecovery(title, verb, [
       movesFiles ? to.head : undefined,
       restoreFiles && !entry.paths ? entry.snapshot : undefined,
@@ -1582,12 +1648,19 @@ export class RepoOperations {
     /** What git printed switching: files it could not replace, say. */
     let printed = '';
     try {
-      // A rename moves the branch's config (upstream) and reflog too: rename back, not re-create.
-      if (renamed)
-        await this.repo.git(['branch', '-m', '--end-of-options', renamed.from, renamed.to], { label: title });
-      // Undoing a commit, or an amend with staged changes, brings those changes back as staged.
-      else printed = await moveRefs(this.repo, current, to, `lanefold: ${title}`, soft);
-      moved = true;
+      if (entry.mixedReset) {
+        const refused = await this.moveMixedReset(entry, direction, title);
+        if (refused) return refused;
+      } else {
+        // A rename moves the branch's config (upstream) and reflog too: rename back, not re-create.
+        if (renamed)
+          await this.repo.git(['branch', '-m', '--end-of-options', renamed.from, renamed.to], {
+            label: title,
+          });
+        // Undoing a commit, or an amend with staged changes, brings those changes back as staged.
+        else printed = await moveRefs(this.repo, current, to, `lanefold: ${title}`, soft);
+        moved = true;
+      }
       // Branches it deleted come back with their settings (their upstream); Redo deletes those
       // again, as git did. The branches matter most: the settings are put back as far as they go.
       if (entry.branchSettings)
@@ -1633,14 +1706,19 @@ export class RepoOperations {
     const after = await readRefState(this.repo);
     const refs = describeChanges(current, after);
     // Files came back, not refs: saying that says it all.
-    const moves = (entry.stoppedTracking || entry.cleaned) && refs === NOTHING_CHANGED ? '' : `${refs}.`;
-    const restored = !restoreFiles
-      ? ''
-      : entry.stoppedTracking
-        ? ' Tracked again, as before.'
-        : entry.cleaned
-          ? ' The deleted files are back.'
-          : ' Uncommitted changes restored.';
+    const moves =
+      (entry.mixedReset || entry.stoppedTracking || entry.cleaned) && refs === NOTHING_CHANGED
+        ? ''
+        : `${refs}.`;
+    const restored = entry.mixedReset
+      ? ' Staging area restored. Files on disk unchanged.'
+      : !restoreFiles
+        ? ''
+        : entry.stoppedTracking
+          ? ' Tracked again, as before.'
+          : entry.cleaned
+            ? ' The deleted files are back.'
+            : ' Uncommitted changes restored.';
     const saved = untrackedSaved ? ' (Untracked files were saved to a snapshot first.)' : '';
     // Files the switch went on past, with their old content still.
     const stale = await staleFiles(this.repo, printed, current.head, { label: title });

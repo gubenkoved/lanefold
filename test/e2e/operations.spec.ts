@@ -123,6 +123,37 @@ test('checking out a branch that local changes are in the way of carries them ov
   expect(git(repo, 'status', '--porcelain')).toBe('A  NOTES.md\n M src/dashboard.css');
 });
 
+test('default reset Undo and Redo restore staging while keeping later edits', async ({ page }) => {
+  const repo = copyDemo();
+  const file = join(repo, 'README.md');
+  writeFileSync(file, 'staged\n');
+  git(repo, 'add', 'README.md');
+  writeFileSync(file, 'unstaged\n');
+  const before = git(repo, 'rev-parse', 'HEAD');
+  await open(page, repo);
+  await graphRow(page, 'Improve README').click({ button: 'right' });
+  await page.getByRole('menuitem', { name: /Reset main to here/ }).click();
+  const sheet = page.getByRole('dialog');
+  await expect(sheet).toContainText('reset --mixed');
+  await sheet.getByRole('button', { name: 'Reset main' }).click();
+  const toast = page.getByRole('status');
+  const undo = toast.getByRole('button', { name: 'Undo', exact: true });
+  await expect(undo).toBeVisible();
+  const reset = git(repo, 'rev-parse', 'HEAD');
+  expect(reset).not.toBe(before);
+  writeFileSync(file, 'later edit\n');
+  await undo.click();
+  await expect(toast).toContainText('Staging area restored');
+  expect(git(repo, 'rev-parse', 'HEAD')).toBe(before);
+  expect(git(repo, 'show', ':README.md')).toBe('staged');
+  expect(readFileSync(file, 'utf8')).toBe('later edit\n');
+  await toast.getByRole('button', { name: 'Redo', exact: true }).click();
+  await expect(undo).toBeVisible();
+  expect(git(repo, 'rev-parse', 'HEAD')).toBe(reset);
+  expect(git(repo, 'write-tree')).toBe(git(repo, 'rev-parse', 'HEAD^{tree}'));
+  expect(readFileSync(file, 'utf8')).toBe('later edit\n');
+});
+
 test('a hard reset is reviewed with its consequences before running', async ({ page }) => {
   const repo = copyDemo();
   await open(page, repo);

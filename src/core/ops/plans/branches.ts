@@ -818,9 +818,7 @@ export async function planReset(ctx: PlanContext, op: Extract<Operation, { kind:
   // A hard reset always keeps a snapshot: files saved after this plan was made are discarded
   // too, and Undo must bring them back.
   if (op.mode === 'hard') b.snapshot = true;
-  // A mixed reset keeps the files but sets the index to the target: staged content that differs
-  // from the files would be lost.
-  if (op.mode === 'mixed' && ctx.workingTree.staged > 0) b.snapshot = true;
+  // Mixed reset checks for staging at execution time: it can change during review.
   if (op.mode === 'hard' || op.mode === 'keep') await protectIgnored(ctx, b, target, op.mode === 'hard');
   if (op.mode === 'hard' && (dirty > 0 || ctx.workingTree.untracked > 0)) {
     b.risk('Discards changes');

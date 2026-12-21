@@ -639,6 +639,9 @@ export interface JournalEntry {
   readonly after: RefState;
   /** Commit holding the working tree and index from before a destructive operation. */
   readonly snapshot?: string;
+  /** Undo and Redo move HEAD and the index only. The pre-reset index is the
+   * snapshot's parent when staged changes existed, otherwise the old HEAD. */
+  readonly mixedReset?: boolean;
   /** Only these files are restored from the snapshot on Undo (a discard of some files). */
   readonly paths?: readonly string[];
   /** Content hashes of those files as the operation left them (`null`: absent); Undo checks them. */

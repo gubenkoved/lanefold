@@ -107,6 +107,7 @@ export function validJournal(value: unknown): Journal | undefined {
     optional(x.onto, isObjectId) &&
     optional(x.paths, (p) => Array.isArray(p) && p.every((path) => typeof path === 'string')) &&
     optional(x.stoppedTracking, (p) => Array.isArray(p) && p.every(isFilePath)) &&
+    optional(x.mixedReset, (flag) => typeof flag === 'boolean' && x.kind === 'reset') &&
     optional(x.cleaned, (flag) => typeof flag === 'boolean') &&
     optional(x.afterFiles, workState) &&
     optional(x.keepFiles, (keep) => typeof keep === 'boolean') &&
