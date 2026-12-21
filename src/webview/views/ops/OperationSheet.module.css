@@ -185,10 +185,6 @@
   cursor: pointer;
 }
 
-.checkbox input {
-  accent-color: var(--lf-accent);
-}
-
 /* The toggle keeps to its own width in the column (it looks like every toggle: Segmented). */
 .segmented {
   align-self: flex-start;

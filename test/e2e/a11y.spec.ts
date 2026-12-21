@@ -242,6 +242,9 @@ for (const theme of THEMES) {
       await page.keyboard.press('Escape');
 
       const box = details.getByRole('form', { name: 'Commit' });
+      // An unchecked native box follows the webview theme, even when the OS theme differs.
+      const signoff = box.getByRole('checkbox', { name: 'Sign off' });
+      await expect(signoff).toHaveCSS('color-scheme', theme.startsWith('dark-') ? 'dark' : 'light');
       await box.getByRole('textbox', { name: 'Commit message' }).fill('Write the notes');
       await box.getByRole('button', { name: 'More options' }).click();
       const author = box.getByLabel('Author', { exact: true });
