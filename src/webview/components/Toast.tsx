@@ -54,8 +54,8 @@ function resume(): void {
   if (!paused) return;
   paused = false;
   for (const [id, timer] of timers) {
-    // A moment to read it again after looking away.
-    timer.remaining = Math.max(timer.remaining, 1500);
+    // Leave at least five seconds to return to an action after hover or focus ends.
+    timer.remaining = Math.max(timer.remaining, 5000);
     schedule(id);
   }
 }

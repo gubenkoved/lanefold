@@ -244,6 +244,36 @@ test('a branch checked out in another worktree is opened there, not checked out 
   expect(git(repo, 'branch', '--list', 'feature/login')).toBe('+ feature/login');
 });
 
+test('Undo pauses on focus and hover and keeps at least five seconds when resumed', async ({ page }) => {
+  await page.clock.install();
+  await open(page, copyDemo());
+  await graphRow(page, 'Update dependencies').click({ button: 'right' });
+  await page.getByRole('menuitem', { name: /Check out this commit/ }).click();
+  const undo = page.getByRole('status').getByRole('button', { name: 'Undo' });
+  await expect(undo).toBeVisible();
+  await page.mouse.move(10, 10);
+  await page.clock.pauseAt(new Date((await page.evaluate(() => Date.now())) + 500));
+
+  // This confirmation lasts ten seconds. Early focus preserves the longer time left.
+  await undo.focus();
+  await page.clock.fastForward(11000);
+  await expect(undo).toBeVisible();
+  await undo.blur();
+  await page.clock.runFor(50);
+  await page.clock.fastForward(6500);
+  await expect(undo).toBeVisible();
+
+  // Hover near expiry. The countdown starts again only after leaving the notification.
+  await undo.hover();
+  await page.clock.fastForward(11000);
+  await expect(undo).toBeVisible();
+  await page.mouse.move(10, 10);
+  await page.clock.fastForward(4900);
+  await expect(undo).toBeVisible();
+  await page.clock.runFor(500);
+  await expect(undo).toBeHidden();
+});
+
 test('confirmations say what was done; after Undo, Redo', async ({ page }) => {
   const repo = copyDemo();
   await open(page, repo);
