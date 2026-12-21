@@ -495,6 +495,8 @@ export interface OperationPlan {
  * (its uncommitted changes, untracked files and submodules checked out): the review shows it.
  */
 export interface CleanPreview {
+  /** The complete worktree review, including contents beyond the visible entries. */
+  readonly fingerprint?: string;
   /** Files, and folders (ending in “/”) that go with all they hold; the first ones of a long list. */
   readonly entries: readonly string[];
   /** How many there are in all. */

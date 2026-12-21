@@ -2,14 +2,17 @@
  * Plans for linked worktrees: add, remove and prune.
  */
 
+import { createHash } from 'node:crypto';
 import { existsSync, readdirSync } from 'node:fs';
 import { join, resolve as resolvePath } from 'node:path';
+import type { WorktreeInfo } from '../../../shared/models';
 import type { Operation } from '../../../shared/operations';
 import { filePaths, validateRefName } from '../../git/args';
 import { parseStatus } from '../../parsers/status';
 import { isSafeSubmodulePath, parseGitlinks, parseSubmoduleConfig } from '../../parsers/submodules';
 import { readWorktrees } from '../../repo/worktrees';
 import type { PlanBuilder, PlanContext } from '../planner';
+import { worktreeFingerprint, worktreeIdentity } from '../worktreeReview';
 import { describePaths, findRef, plural, resolveCommit, short } from './common';
 import { listOf } from './remotes';
 import { CLEAN_LISTED } from './tidy';
@@ -69,7 +72,11 @@ export async function planAddWorktree(
 const READ = { readOnly: true, background: true, label: 'What is in the worktree' } as const;
 
 /** Inspect the linked worktree independently of the user's status display preferences. */
-async function inspectWorktree(ctx: PlanContext, folder: string) {
+async function inspectWorktree(ctx: PlanContext, tree: WorktreeInfo) {
+  const folder = tree.path;
+  const identity = await worktreeIdentity(tree);
+  if (tree.prunable && !existsSync(folder))
+    return { changed: [], untracked: [], ignored: [], submodules: [], identity, signature: identity };
   const status = await ctx.repo.git(
     ['-C', folder, 'status', '--porcelain=v2', '-z', '--untracked-files=normal', '--ignore-submodules=none'],
     READ,
@@ -105,14 +112,36 @@ async function inspectWorktree(ctx: PlanContext, folder: string) {
   const submodules = [...links.keys()].filter((path) => existsSync(join(folder, path, '.git')));
   const inSubmodule = new Set(submodules);
   const entries = parseStatus(status.stdout).entries;
+  const hidden = ignored.stdout.split('\0').filter(Boolean);
+  // A dirty submodule stays 'dirty' across changes to its own HEAD and index.
+  const state = [identity, status.stdout, ignored.stdout];
+  for (const path of submodules) {
+    const sub = await ctx.repo.git(
+      [
+        '-C',
+        join(folder, path),
+        'status',
+        '--porcelain=v2',
+        '--branch',
+        '-z',
+        '--ignore-submodules=none',
+        '--untracked-files=normal',
+      ],
+      READ,
+    );
+    if (/could not open directory/i.test(sub.stderr)) return undefined;
+    state.push(path, sub.stdout);
+  }
   return {
+    identity,
+    signature: createHash('sha256').update(JSON.stringify(state)).digest('hex'),
     changed: entries
       .filter(
         (entry) => entry.kind !== 'untracked' && entry.kind !== 'ignored' && !inSubmodule.has(entry.path),
       )
       .map((entry) => entry.path),
     untracked: entries.filter((entry) => entry.kind === 'untracked').map((entry) => entry.path),
-    ignored: ignored.stdout.split('\0').filter(Boolean),
+    ignored: hidden,
     submodules,
   };
 }
@@ -145,24 +174,42 @@ export async function planRemoveWorktree(
   b.risk('Deletes a folder');
   const name = tree.branch ? `Remove the worktree of ${tree.branch}` : title;
   if (b.blocked) return name;
-  const contents =
-    tree.prunable && !existsSync(tree.path)
-      ? { changed: [], untracked: [], submodules: [], ignored: [] }
-      : await inspectWorktree(ctx, tree.path).catch(() => undefined);
-  if (!contents) {
+  const contents = await inspectWorktree(ctx, tree).catch(() => undefined);
+  const paths = contents
+    ? [...contents.changed, ...contents.untracked, ...contents.ignored, ...contents.submodules]
+    : [];
+  const fingerprint =
+    contents && (await worktreeFingerprint(tree.path, contents.signature, paths).catch(() => undefined));
+  if (!contents || !fingerprint) {
     b.block(
       `Cannot check which files would be deleted in ${tree.path}. Check the worktree with git status and try again.`,
       { final: true },
     );
     return name;
   }
-  const { changed, untracked, submodules, ignored } = contents;
+  const { changed, untracked, submodules, ignored, identity, signature } = contents;
+  // Check the reviewed files first. A large folder can take time to read, so
+  // check the worktree registration, HEAD, index and file list again last.
+  b.recheck = async () => {
+    const stale = 'The worktree changed or could not be checked. Review it again before removing it.';
+    try {
+      if ((await worktreeIdentity(tree)) !== identity) return stale;
+      if ((await worktreeFingerprint(tree.path, signature, paths)) !== fingerprint) return stale;
+      const current = (await readWorktrees(ctx.repo)).find((candidate) => candidate.path === tree.path);
+      if (!current || current.main || current.current || current.locked) return stale;
+      const now = await inspectWorktree(ctx, current);
+      return now?.signature === signature ? undefined : stale;
+    } catch {
+      return stale;
+    }
+  };
   const files = changed.length + untracked.length;
   const needsForce = files + submodules.length > 0;
   if (needsForce) {
     const all = [...changed, ...untracked, ...submodules.map((path) => `${path}/`)];
     const listed = all.slice(0, CLEAN_LISTED);
     b.cleanPreview = {
+      fingerprint,
       entries: listed,
       total: all.length,
       changed: changed.filter((path) => listed.includes(path)),

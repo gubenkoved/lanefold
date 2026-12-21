@@ -446,7 +446,9 @@ export async function runOperation(asked: Operation, options: RunOptions = {}): 
   if (waitsForCommand(repoId)) return;
   // A rebase starts with the options chosen last time, where it sets none itself. (Reading them
   // takes a moment the first time: a second click meanwhile is the same request.)
-  let operation = asked;
+  // Force belongs to a single review, including when a failed removal offers Retry.
+  let operation: Operation =
+    asked.kind === 'removeWorktree' && asked.force ? { ...asked, force: false } : asked;
   if (asked.kind === 'rebase') {
     if (starting.has(repoId)) return;
     starting.add(repoId);
@@ -543,12 +545,27 @@ export function openSheet(repoId: string, operation: Operation, form: boolean): 
   void replan(repoId, operation, form);
 }
 
+function reviewRemovalAgain(repoId: string, path: string): void {
+  toast('The worktree changed. Review it again before removing it.', { kind: 'info' });
+  // Start without force or a queued confirmation, keeping the sheet in place.
+  openSheet(repoId, { kind: 'removeWorktree', path }, false);
+}
+
 async function replan(repoId: string, operation: Operation, form: boolean): Promise<void> {
   const token = ++planToken;
   try {
     const planned = await plan(repoId, operation);
     if (token !== planToken) return;
     const before = useOperations.getState().sheet;
+    // Checking the box replans. Consent was for the list already on screen.
+    if (
+      operation.kind === 'removeWorktree' &&
+      operation.force &&
+      (!planned.clean?.fingerprint || before?.plan?.clean?.fingerprint !== planned.clean.fingerprint)
+    ) {
+      reviewRemovalAgain(repoId, operation.path);
+      return;
+    }
     const queued = before?.queued;
     // A force push or a skipped hook needs the final command on screen before confirmation.
     const riskier =
@@ -619,6 +636,7 @@ export async function confirmSheet(): Promise<void> {
   const sheet = useOperations.getState().sheet;
   if (!sheet || sheet.running) return;
   if (sheet.busy) {
+    if (sheet.operation.kind === 'removeWorktree') return;
     if (!sheet.queued)
       useOperations.setState({
         sheet: {
@@ -642,6 +660,10 @@ export async function confirmSheet(): Promise<void> {
   try {
     const result = await execute(sheet.repoId, sheet.plan.id, sheet.operation.kind);
     if (result.status === 'refused' && result.errorKind === 'stale') {
+      if (sheet.operation.kind === 'removeWorktree') {
+        reviewRemovalAgain(sheet.repoId, sheet.operation.path);
+        return;
+      }
       // Things moved: show the fresh plan instead of failing.
       toast('The repository changed — here is the updated plan', { kind: 'info' });
       const operation =

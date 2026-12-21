@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs';
-import { appendFile, chmod, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { appendFile, chmod, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { RepoOperations } from '../../src/core/ops/operations';
 import type { Repository } from '../../src/core/repo/repository';
@@ -139,6 +139,136 @@ describe('worktrees (real git)', () => {
     },
   );
 
+  describe('worktree deletion approval', () => {
+    let path: string;
+    beforeEach(async () => {
+      path = join(outside, 'feature');
+      await run({ kind: 'addWorktree', path, branch: 'feature' });
+    });
+
+    async function approved() {
+      const plan = await ops.plan({ kind: 'removeWorktree', path, force: true });
+      expect(plan.blocked).toBeFalsy();
+      return plan.id;
+    }
+
+    async function stale(id: string) {
+      expect(await ops.execute(id)).toMatchObject({ status: 'refused', errorKind: 'stale' });
+      expect(existsSync(path)).toBe(true);
+      expect((await readWorktrees(repo)).some((tree) => tree.path === path)).toBe(true);
+    }
+
+    it('requires fresh approval when a second file appears and accepts a fresh review', async () => {
+      const first = join(path, 'notes.txt');
+      const extra = join(path, 'new-draft.txt');
+      await writeFile(first, 'first');
+      const id = await approved();
+      await writeFile(extra, 'second');
+      await stale(id);
+      expect(await readFile(first, 'utf8')).toBe('first');
+      expect(await readFile(extra, 'utf8')).toBe('second');
+      const review = await ops.plan({ kind: 'removeWorktree', path });
+      expect(review.blocked).toBe(true);
+      expect(review.clean?.entries).toEqual(['new-draft.txt', 'notes.txt']);
+      expect((await ops.execute(await approved())).status).toBe('done');
+    });
+
+    it.each(['file-1.txt', 'notes.txt', 'drafts/notes.txt', 'cache/local.env'])(
+      'detects an edit under the same name at %s',
+      async (relative) => {
+        await writeFile(join(path, '.gitignore'), 'cache/\n');
+        const file = join(path, relative);
+        await mkdir(dirname(file), { recursive: true });
+        await writeFile(file, 'draft v1');
+        const id = await approved();
+        await writeFile(file, 'draft v2');
+        await stale(id);
+        expect(await readFile(file, 'utf8')).toBe('draft v2');
+      },
+    );
+
+    it('checks untracked siblings of ignored files inside a grouped folder', async () => {
+      await writeFile(join(path, '.gitignore'), '*.tmp\n');
+      const drafts = join(path, 'local', 'drafts');
+      await mkdir(drafts, { recursive: true });
+      await writeFile(join(drafts, 'ignored.tmp'), 'ignored');
+      await writeFile(join(drafts, 'notes'), 'draft v1');
+      const id = await approved();
+      await writeFile(join(drafts, 'notes'), 'draft v2');
+      await stale(id);
+    });
+
+    it('checks nested paths beyond the preview limit', async () => {
+      for (let i = 0; i < 55; i++) await writeFile(join(path, 'file-' + i), 'draft');
+      await mkdir(join(path, 'scratch'));
+      await writeFile(join(path, 'scratch', 'a'), 'first');
+      const id = await approved();
+      await writeFile(join(path, 'scratch', 'b'), 'second');
+      await stale(id);
+    });
+
+    it('checks the staged version even when status and the working file look unchanged', async () => {
+      const file = join(path, 'file-1.txt');
+      await writeFile(file, 'staged v1');
+      await test.git('-C', path, 'add', 'file-1.txt');
+      await writeFile(file, 'working');
+      const id = await approved();
+      await writeFile(file, 'staged v2');
+      await test.git('-C', path, 'add', 'file-1.txt');
+      await writeFile(file, 'working');
+      await stale(id);
+      expect(await test.git('-C', path, 'show', ':file-1.txt')).toBe('staged v2');
+    });
+
+    it('protects ignored files appearing in a previously clean worktree', async () => {
+      await appendFile(join(test.path, '.git', 'info', 'exclude'), '.env\n');
+      const id = await approved();
+      await writeFile(join(path, '.env'), 'private');
+      await stale(id);
+      expect(await readFile(join(path, '.env'), 'utf8')).toBe('private');
+    });
+
+    it('checks the branch even when the target commit stays the same', async () => {
+      await writeFile(join(path, 'notes.txt'), 'draft');
+      const id = await approved();
+      await test.git('-C', path, 'switch', '--detach', 'HEAD');
+      await stale(id);
+    });
+
+    it('checks detached HEAD even if no branch moved', async () => {
+      await test.git('-C', path, 'switch', '--detach', 'HEAD');
+      const id = await approved();
+      await test.git('-C', path, 'switch', '--detach', 'HEAD~1');
+      await stale(id);
+    });
+
+    it('refuses a replacement at the same path and commit', async () => {
+      const id = await approved();
+      await test.git('worktree', 'remove', '--', path);
+      await test.git('worktree', 'add', '--', path, 'feature');
+      await stale(id);
+    });
+
+    it('refuses removal when reinspection fails', async () => {
+      await writeFile(join(path, 'notes.txt'), 'draft');
+      const id = await approved();
+      const dir = await test.git('-C', path, 'rev-parse', '--absolute-git-dir');
+      await writeFile(join(dir, 'index'), 'broken');
+      await stale(id);
+    });
+
+    it.skipIf(process.platform === 'win32')('does not follow a link out of the worktree', async () => {
+      const local = join(path, 'drafts');
+      const external = join(outside, 'destination');
+      await mkdir(external);
+      await symlink(external, local);
+      const id = await approved();
+      await writeFile(join(external, 'notes'), 'new');
+      expect((await ops.execute(id)).status).toBe('done');
+      expect(await readFile(join(external, 'notes'), 'utf8')).toBe('new');
+    });
+  });
+
   it('removes a worktree with changes only when forced, and lists what goes with it', async () => {
     const folder = join(outside, 'feature');
     await run({ kind: 'addWorktree', path: folder, branch: 'feature' });
@@ -156,7 +286,7 @@ describe('worktrees (real git)', () => {
     expect(plan.notices[0]!.text).toBe(
       'It has uncommitted changes to file-1.txt, and 1 untracked file and 1 folder. Move or save them elsewhere before removing the worktree.',
     );
-    expect(plan.clean).toEqual({
+    expect(plan.clean).toMatchObject({
       entries: ['file-1.txt', 'notes.txt', 'scratch/'],
       total: 3,
       changed: ['file-1.txt'],
@@ -236,6 +366,18 @@ describe('worktrees with submodules (real git)', () => {
     await removeTemp(outside);
   });
 
+  it('invalidates approval for edits inside an already dirty submodule', async () => {
+    const path = join(outside, 'with-lib');
+    await run({ kind: 'addWorktree', path, newBranch: 'with-lib' });
+    await test.runner.run({ cwd: path, args: ['submodule', 'update', '--init', '-q'] });
+    const file = join(path, 'libs/lib/notes.txt');
+    await writeFile(file, 'draft v1');
+    const plan = await ops.plan({ kind: 'removeWorktree', path, force: true });
+    await writeFile(file, 'draft v2');
+    expect(await ops.execute(plan.id)).toMatchObject({ status: 'refused', errorKind: 'stale' });
+    expect(await readFile(file, 'utf8')).toBe('draft v2');
+  });
+
   it('removes a worktree with a submodule checked out only when forced, though nothing changed', async () => {
     const folder = join(outside, 'with-lib');
     await run({ kind: 'addWorktree', path: folder, newBranch: 'with-lib' });
@@ -248,7 +390,12 @@ describe('worktrees with submodules (real git)', () => {
     expect(plan.notices[0]!.text).toBe(
       'It has the submodule libs/lib checked out: git removes it only when forced, and its repository goes with it.',
     );
-    expect(plan.clean).toEqual({ entries: ['libs/lib/'], total: 1, changed: [], submodules: ['libs/lib/'] });
+    expect(plan.clean).toMatchObject({
+      entries: ['libs/lib/'],
+      total: 1,
+      changed: [],
+      submodules: ['libs/lib/'],
+    });
 
     const forced = await ops.plan({ kind: 'removeWorktree', path: folder, force: true });
     expect(forced.blocked).toBeFalsy();

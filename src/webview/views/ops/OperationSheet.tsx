@@ -1556,8 +1556,11 @@ export function OperationSheet() {
                 type="button"
                 data-primary
                 className={[styles.run, plan?.destructive ? styles.danger : ''].join(' ')}
-                // While the plan is refreshed, a click waits for it (and runs it if it can).
-                disabled={!!sheet.running || (!sheet.busy && (!plan || !!plan.blocked))}
+                // A removal always needs a click on the finished review.
+                disabled={
+                  !!sheet.running ||
+                  (sheet.busy ? sheet.operation.kind === 'removeWorktree' : !plan || !!plan.blocked)
+                }
                 aria-busy={sheet.queued || sheet.running ? true : undefined}
                 onClick={() => void confirmSheet()}
               >
