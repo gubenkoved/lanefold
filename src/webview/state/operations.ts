@@ -104,6 +104,7 @@ function activeRepo(): string | undefined {
 /** Whether a plan should be reviewed before running, per the `lanefold.confirm` setting. */
 function needsReview(plan: OperationPlan): boolean {
   if (plan.blocked) return true;
+  if (plan.operation.kind === 'push' && plan.operation.noVerify) return true;
   // A rebase that starts where Lanefold picked, not where git would: never without a look.
   if (plan.rebase?.auto) return true;
   // A pull git has no setting for, of a branch with commits of its own: how is chosen there.
@@ -238,6 +239,28 @@ export function report(
       break;
     case 'failed': {
       const entry = result.entry;
+      if (operation?.kind === 'push') {
+        // A generic push failure might be local or remote. Show the output and let the
+        // user review again without carrying over the one-off bypass or force.
+        toast(`Failed: ${result.title}`, {
+          kind: 'error',
+          detail: result.message,
+          action: {
+            label: 'Review push…',
+            run: () => {
+              if (repoId !== activeRepo()) {
+                toast('Switch back to the original repository to review this push.');
+                return;
+              }
+              void runOperation({ ...operation, noVerify: false, force: false }, { review: true });
+            },
+          },
+          secondary: { label: 'Git Console', run: () => useApp.getState().showConsole() },
+          durationMs: 15000,
+          group: 'operation',
+        });
+        break;
+      }
       // A file a program held open: once it is closed, the same again (what git had written
       // is back as it was).
       const retryIt =
@@ -399,10 +422,11 @@ async function replan(repoId: string, operation: Operation, form: boolean): Prom
     if (token !== planToken) return;
     const before = useOperations.getState().sheet;
     const queued = before?.queued;
-    // Run as asked, unless it cannot run or now puts more at risk than what was on screen.
+    // A force push or a skipped hook needs the final command on screen before confirmation.
     const riskier =
       !!queued &&
-      ((planned.destructive && planned.risk !== queued.risk) ||
+      ((operation.kind === 'push' && (operation.noVerify || operation.force)) ||
+        (planned.destructive && planned.risk !== queued.risk) ||
         (!!planned.conflicts?.predicted && !queued.conflicts));
     useOperations.setState({
       sheet: {
@@ -492,8 +516,12 @@ export async function confirmSheet(): Promise<void> {
     if (result.status === 'refused' && result.errorKind === 'stale') {
       // Things moved: show the fresh plan instead of failing.
       toast('The repository changed — here is the updated plan', { kind: 'info' });
-      useOperations.setState({ sheet: { ...sheet, plan: undefined, busy: true, running: false } });
-      void replan(sheet.repoId, sheet.operation, sheet.form);
+      const operation =
+        sheet.operation.kind === 'push'
+          ? { ...sheet.operation, noVerify: false, force: false }
+          : sheet.operation;
+      useOperations.setState({ sheet: { ...sheet, operation, plan: undefined, busy: true, running: false } });
+      void replan(sheet.repoId, operation, sheet.form);
       return;
     }
     const done = sheetDone;

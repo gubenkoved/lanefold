@@ -516,10 +516,50 @@ function RebaseMore({
   );
 }
 
-/**
- * Where a push to another branch goes: the remote (chosen among the repository's, when it has
- * several), the branch's name there, and whether the branch tracks it from then on.
- */
+/** Fetch can address all remotes together. A push always names one. */
+function RemoteField({
+  operation,
+  remotes,
+  remote,
+}: {
+  operation: Extract<Operation, { kind: 'fetch' | 'push' }>;
+  remotes?: readonly string[];
+  remote?: string;
+}) {
+  if (!remotes || remotes.length < 2) return null;
+  const fetch = operation.kind === 'fetch';
+  return (
+    <div className={styles.field}>
+      <span className={styles.fieldLabel}>Remote</span>
+      <button
+        type="button"
+        className={styles.target}
+        title={fetch ? 'Fetch from another remote' : 'Push to another remote'}
+        onClick={(event) =>
+          openPicker(event.currentTarget, {
+            title: fetch ? 'Fetch from' : 'Push to',
+            placeholder: 'A remote',
+            items: [
+              ...(fetch ? [{ value: '', label: 'All remotes', icon: 'repo-fetch' }] : []),
+              ...remotes.map((name) => ({ value: name, label: name, icon: 'cloud' })),
+            ],
+            onPick: ([picked]) => {
+              if (picked === undefined || picked === remote) return;
+              if (operation.kind === 'fetch') editSheet({ ...operation, remote: picked || undefined });
+              else editSheet({ ...operation, remote: picked, force: false, noVerify: false });
+            },
+          })
+        }
+      >
+        <Icon name="cloud" />
+        <span>{remote ?? 'All remotes'}</span>
+        <Icon name="chevron-down" />
+      </button>
+    </div>
+  );
+}
+
+/** Where a push goes and whether the branch should track its new destination. */
 function PushElsewhere({
   operation,
   preview,
@@ -530,33 +570,9 @@ function PushElsewhere({
   error: FieldError | undefined;
 }) {
   const remote = operation.remote ?? preview?.remote;
-  const remotes = preview?.remotes ?? [];
   return (
     <>
-      {remotes.length > 1 ? (
-        <div className={styles.field}>
-          <span className={styles.fieldLabel}>Remote</span>
-          <button
-            type="button"
-            className={styles.target}
-            title="Push to another remote"
-            onClick={(event) =>
-              openPicker(event.currentTarget, {
-                title: 'Push to',
-                placeholder: 'A remote',
-                items: remotes.map((name) => ({ value: name, label: name, icon: 'cloud' })),
-                onPick: ([picked]) => {
-                  if (picked && picked !== remote) editSheet({ ...operation, remote: picked });
-                },
-              })
-            }
-          >
-            <Icon name="cloud" />
-            <span>{remote}</span>
-            <Icon name="chevron-down" />
-          </button>
-        </div>
-      ) : null}
+      <RemoteField operation={operation} remote={remote} remotes={preview?.remotes} />
       <TextField
         label={remote ? `Branch on ${remote}` : 'Branch on the remote'}
         value={operation.to ?? ''}
@@ -565,7 +581,14 @@ function PushElsewhere({
         hint="A name the remote does not have creates the branch there; another branch’s name moves that branch."
         error={error}
         suggestions={preview?.branches}
-        onChange={(to) => editSheet({ ...operation, to: to.trim() === to ? to : to.replace(/\s/g, '-') })}
+        onChange={(to) =>
+          editSheet({
+            ...operation,
+            force: false,
+            noVerify: false,
+            to: to.trim() === to ? to : to.replace(/\s/g, '-'),
+          })
+        }
       />
       <Checkbox
         label={`Make it the upstream of ${preview?.branch ?? operation.branch ?? 'the branch'} (pull and push go there from now on)`}
@@ -785,6 +808,22 @@ function Fields({
         </>
       );
     }
+    case 'fetch':
+      return (
+        <>
+          <RemoteField operation={operation} remote={operation.remote} remotes={plan?.fetchRemotes} />
+          <Checkbox
+            label="Prune stale remote branches (keep local branches)"
+            checked={!!operation.prune}
+            onChange={(prune) => editSheet({ ...operation, prune })}
+          />
+          <Checkbox
+            label="Fetch all tags"
+            checked={!!operation.tags}
+            onChange={(tags) => editSheet({ ...operation, tags })}
+          />
+        </>
+      );
     case 'pull': {
       // As asked; else what the plan made of git's settings (none before the first plan).
       const mode = operation.mode ?? plan?.pull?.mode;
@@ -821,6 +860,11 @@ function Fields({
             label="Also push annotated tags on these commits"
             checked={!!operation.tags}
             onChange={(tags) => editSheet({ ...operation, tags })}
+          />
+          <Checkbox
+            label="Skip local pre-push hook for this push"
+            checked={!!operation.noVerify}
+            onChange={(noVerify) => editSheet({ ...operation, noVerify })}
           />
         </>
       );
@@ -1273,6 +1317,8 @@ export function OperationSheet() {
   useEffect(() => {
     if (!sheet) return;
     const onKeyDown = (event: KeyboardEvent) => {
+      // The target picker handles its own Escape, Enter and Tab.
+      if (event.target instanceof Element && event.target.closest('[data-lf-picker]')) return;
       // Enter that confirms an input method's word (Japanese, Chinese…) is not a submit.
       if (event.isComposing || event.keyCode === 229) return;
       const dialog = dialogRef.current;

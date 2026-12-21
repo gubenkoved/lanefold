@@ -9,6 +9,7 @@ import { showSubmodulesList } from '../views/log/submodules';
 import { Icon } from './Icon';
 import { IconButton } from './IconButton';
 import { openMenu, type MenuEntry } from './Menu';
+import { fetchMenu, pullMenu, pushMenu } from './syncMenus';
 import { TabStrip } from './TabStrip';
 import styles from './TopBar.module.css';
 
@@ -138,6 +139,68 @@ function UndoButtons() {
   );
 }
 
+/** The primary action keeps its normal confirmation policy. The menu always reviews. */
+function SyncButton({
+  kind,
+  label,
+  title,
+  icon,
+  count,
+  running,
+  disabled,
+  menu,
+  needsSource,
+}: {
+  kind: 'fetch' | 'pull' | 'push';
+  label: string;
+  title: string;
+  icon: string;
+  count?: number;
+  running?: string;
+  disabled?: boolean;
+  menu: (anchor: HTMLButtonElement) => void;
+  needsSource?: boolean;
+}) {
+  const showMenu = (anchor: HTMLButtonElement) => {
+    if (anchor.disabled) return;
+    anchor.focus({ preventScroll: true });
+    menu(anchor);
+  };
+  return (
+    <button
+      type="button"
+      className={styles.syncButton}
+      title={
+        disabled
+          ? title
+          : title +
+            (needsSource ? ' · Choose a remote branch' : ' · Right-click for options · Shift+click to review')
+      }
+      aria-label={label}
+      aria-haspopup="menu"
+      aria-keyshortcuts="Shift+F10"
+      disabled={disabled || !!running}
+      onClick={(event) => {
+        if (needsSource) showMenu(event.currentTarget);
+        else void runOperation({ kind }, { review: event.shiftKey });
+      }}
+      onContextMenu={(event) => {
+        event.preventDefault();
+        showMenu(event.currentTarget);
+      }}
+      onKeyDown={(event) => {
+        if (event.key === 'ContextMenu' || (event.key === 'F10' && event.shiftKey)) {
+          event.preventDefault();
+          showMenu(event.currentTarget);
+        }
+      }}
+    >
+      <Icon name={running === kind ? 'loading' : icon} spin={running === kind} />
+      {count ? <span className={styles.count}>{count}</span> : null}
+    </button>
+  );
+}
+
 /**
  * Fetch, pull (with the incoming count) and push (with the outgoing count) for the current branch;
  * without a remote to sync with, the way to add one.
@@ -153,7 +216,7 @@ function SyncButtons() {
   const remotes = useRemotes(repoId);
   const running = useOperations((state) => state.running);
   const snapshot = refs.data;
-  if (!snapshot || !remotes) return null;
+  if (!repoId || !snapshot || !remotes) return null;
   if (remotes.length === 0)
     return (
       <button
@@ -173,56 +236,61 @@ function SyncButtons() {
   const ahead = branch?.ahead ?? 0;
   const behind = branch?.behind ?? 0;
   const upstream = branch?.upstream;
-  const busy = (kind: string) => running === kind;
-
   return (
     <div className={styles.sync} role="group" aria-label="Sync">
-      <button
-        type="button"
-        className={styles.syncButton}
+      <SyncButton
+        kind="fetch"
+        label="Fetch"
+        icon="repo-fetch"
+        running={running}
         title="Fetch: download what is new on the remotes (your branches do not change)"
-        aria-label="Fetch"
-        disabled={!!running}
-        onClick={() => void runOperation({ kind: 'fetch' })}
-      >
-        <Icon name={busy('fetch') ? 'loading' : 'repo-fetch'} spin={busy('fetch')} />
-      </button>
-      <button
-        type="button"
-        className={styles.syncButton}
+        menu={(anchor) => fetchMenu(anchor, remotes)}
+      />
+      <SyncButton
+        kind="pull"
+        label="Pull"
+        icon="arrow-down"
+        count={behind}
+        running={running}
         title={
-          !upstream
-            ? 'Pull: this branch has no upstream yet'
-            : behind > 0
-              ? `Pull ${behind} commit${behind === 1 ? '' : 's'} from ${upstream} (as of the last fetch)`
-              : `Pull from ${upstream}`
+          !branch
+            ? 'Pull: check out a branch first'
+            : branch.gone
+              ? `Pull: ${upstream} is gone`
+              : !upstream
+                ? 'Pull: this branch has no upstream yet'
+                : behind > 0
+                  ? `Pull ${behind} commit${behind === 1 ? '' : 's'} from ${upstream} (as of the last fetch)`
+                  : `Pull from ${upstream}`
         }
-        aria-label="Pull"
-        disabled={!upstream || !!running}
-        onClick={() => void runOperation({ kind: 'pull' })}
-      >
-        <Icon name={busy('pull') ? 'loading' : 'arrow-down'} spin={busy('pull')} />
-        {behind > 0 ? <span className={styles.count}>{behind}</span> : null}
-      </button>
-      <button
-        type="button"
-        className={styles.syncButton}
+        disabled={!branch}
+        needsSource={!upstream || branch?.gone}
+        menu={(anchor) => {
+          if (branch) void pullMenu(anchor, repoId, branch, snapshot.refs);
+        }}
+      />
+      <SyncButton
+        kind="push"
+        label={upstream || !branch ? 'Push' : 'Publish branch'}
+        icon={upstream || !branch ? 'arrow-up' : 'cloud-upload'}
+        count={ahead}
+        running={running}
         title={
           !name
             ? 'Push: check out a branch first'
-            : !upstream
-              ? `Publish ${name} to the remote`
-              : ahead > 0
-                ? `Push ${ahead} commit${ahead === 1 ? '' : 's'} to ${upstream}`
-                : `Push to ${upstream}`
+            : branch?.gone
+              ? `Push: ${upstream} is gone`
+              : !upstream
+                ? `Publish ${name} to the remote`
+                : ahead > 0
+                  ? `Push ${ahead} commit${ahead === 1 ? '' : 's'} to ${upstream}`
+                  : `Push to ${upstream}`
         }
-        aria-label={upstream ? 'Push' : 'Publish branch'}
-        disabled={!name || !!running}
-        onClick={() => void runOperation({ kind: 'push' })}
-      >
-        <Icon name={busy('push') ? 'loading' : upstream ? 'arrow-up' : 'cloud-upload'} spin={busy('push')} />
-        {ahead > 0 ? <span className={styles.count}>{ahead}</span> : null}
-      </button>
+        disabled={!branch}
+        menu={(anchor) => {
+          if (branch) pushMenu(anchor, branch, remotes);
+        }}
+      />
     </div>
   );
 }

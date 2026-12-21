@@ -213,6 +213,7 @@ export class PlanBuilder {
   rewritePreview: RewritePreview | undefined;
   /** A plain rebase: its commits and where it starts, for the review. */
   rebasePreview: RebasePreview | undefined;
+  fetchRemotes: readonly string[] | undefined;
   /** A pull: how it brings the incoming commits in, for the review. */
   pullPreview: PullPreview | undefined;
   /** A push to another branch: where it goes, for the review. */
@@ -525,6 +526,7 @@ export async function planOperation(ctx: PlanContext, operation: Operation): Pro
     carryOver: b.carryOver,
     rewrite: b.rewritePreview,
     rebase: b.rebasePreview,
+    fetchRemotes: b.fetchRemotes,
     pull: b.pullPreview,
     push: b.pushPreview,
     merge: b.mergePreview,

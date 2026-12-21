@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Right-click Fetch, Pull or Push to review an operation with options already selected.
+  Shift+click opens the review directly. A fetch can combine pruning and fetching all tags.
+  A push can skip the local pre-push hook once. Server checks still apply.
+
 ## 1.2.1
 
 - In the history editor, a branch or tag pill beside a long commit subject is no longer cut off

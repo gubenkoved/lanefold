@@ -36,6 +36,7 @@ import {
 } from '../repo/lineStaging';
 import { formatPatches, patchFileName } from '../repo/patches';
 import { readLostCommits } from '../repo/lostCommits';
+import { readPullSettings } from '../repo/pullSettings';
 import { readReflog, readReflogRefs } from '../repo/reflog';
 import type { RepositoryRegistry } from '../repo/registry';
 import { RemoteTags } from '../repo/remoteTags';
@@ -721,6 +722,8 @@ export class Backend implements Disposable {
       'reflog.lost': ({ repoId }, { signal }) => readLostCommits(this.repo(repoId), signal),
       'worktree.list': ({ repoId }) => readWorktrees(this.repo(repoId)),
       'repo.remotes': ({ repoId }) => this.data(repoId).remotes({ shared: true }),
+      'repo.pullSetting': async ({ repoId, branch }) =>
+        (await readPullSettings(this.repo(repoId), checkRefName(branch))).configured,
       'repo.codeHosts': ({ repoId }) => readCodeHosts(this.repo(repoId), platform.getSettings().links),
       'submodule.list': ({ repoId }) => readSubmodules(this.repo(repoId)),
       // Only a submodule or worktree of a repository already open: never any folder asked for.

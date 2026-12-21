@@ -1,6 +1,6 @@
 import { request as httpRequest, type ClientRequest } from 'node:http';
 import { execFileSync } from 'node:child_process';
-import { mkdtemp } from 'node:fs/promises';
+import { chmod, mkdtemp } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -68,11 +68,49 @@ describe('fetch, pull and push (real git)', () => {
     expect(ops.undoInfo.undo).toBeUndefined();
   });
 
+  it('skips the local pre-push hook once, without bypassing the receiving hook or losing the lease', async () => {
+    const before = await remote.rev('main');
+    const tip = await local.commit('ready');
+    await local.git('tag', '-a', 'v1', '-m', 'Version 1');
+    await local.write('.git/hooks/pre-push', '#!/bin/sh\nexit 1\n');
+    await chmod(join(local.path, '.git/hooks/pre-push'), 0o755);
+    const push = async () => ops.execute((await ops.plan({ kind: 'push' })).id);
+    expect((await push()).status).toBe('failed');
+    expect(await remote.rev('main')).toBe(before);
+
+    await remote.write('hooks/pre-receive', '#!/bin/sh\nexit 1\n');
+    await chmod(join(remote.path, 'hooks/pre-receive'), 0o755);
+    const options = { kind: 'push', noVerify: true, force: true, tags: true } as const;
+    const plan = await ops.plan(options);
+    expect(plan.commands[0]!.args).toEqual([
+      'push',
+      `--force-with-lease=refs/heads/main:${before}`,
+      '--follow-tags',
+      '--no-verify',
+      'origin',
+      'main',
+    ]);
+    expect(plan.notices).toContainEqual({
+      level: 'warning',
+      text: expect.stringContaining('Server checks still apply'),
+    });
+    expect((await ops.execute(plan.id)).status).toBe('failed');
+    expect(await remote.rev('main')).toBe(before);
+    await remote.remove('hooks/pre-receive');
+    await run(options);
+    expect(await remote.rev('main')).toBe(tip);
+    expect(await remote.git('tag', '--list')).toBe('v1');
+    await local.commit('later');
+    expect((await push()).status).toBe('failed');
+    expect(await remote.rev('main')).toBe(tip);
+  });
+
   it('refuses a push the remote would reject, and force-pushes with a lease', async () => {
     const theirs = pushFromElsewhere('their change');
     await local.commit('my change');
     await run({ kind: 'fetch' });
     const refused = await ops.plan({ kind: 'push' });
+    expect((await ops.plan({ kind: 'push', noVerify: true })).blocked).toBe(true);
     expect(refused.blocked).toBe(true);
     expect(refused.notices[0]!.text).toMatch(/has 1 commit that main lacks/);
 

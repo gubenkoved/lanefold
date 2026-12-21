@@ -33,6 +33,7 @@ function splitRemoteRef(ref: RefInfo): { remote: string; branch: string } | unde
 
 export async function planFetch(ctx: PlanContext, op: Extract<Operation, { kind: 'fetch' }>, b: PlanBuilder) {
   const remotes = await remoteNames(ctx.repo);
+  if (remotes.length > 1) b.fetchRemotes = remotes;
   if (remotes.length === 0) {
     b.block('This repository has no remotes to fetch from.', { final: true });
     b.needsRemote = true;
@@ -322,6 +323,11 @@ export async function planPush(ctx: PlanContext, op: Extract<Operation, { kind: 
   if (op.tags) {
     args.push('--follow-tags');
     flags.push(['--follow-tags', 'also push annotated tags on the pushed commits']);
+  }
+  if (op.noVerify) {
+    args.push('--no-verify');
+    flags.push(['--no-verify', 'skip the local pre-push hook for this push only']);
+    b.notice('warning', 'This push skips the local pre-push hook. Server checks still apply.');
   }
   // Named in full where it is not the branch's usual place: a branch, never a tag of that name.
   args.push(

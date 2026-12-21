@@ -145,6 +145,15 @@ Everything Lanefold does, by area, followed by its keyboard shortcuts and settin
   and the commit a stash was made on carries a stash pill in the graph. Both have the stash's menu.
 - Fetch, pull and push, with results in plain words. Force pushes, and deleting or renaming
   branches on a remote, always use `--force-with-lease`.
+- Right-click Fetch, Pull or Push (or press <kbd>Shift</kbd>+<kbd>F10</kbd> on the button) to
+  choose options for one operation. Each shortcut opens a review, even with confirmations off.
+  <kbd>Shift</kbd>+click opens the review directly.
+  - Fetch from one remote or all of them, prune deleted remote branches and fetch all tags.
+  - Pull from another branch or choose fast-forward only, rebase or merge. Without an upstream,
+    Pull opens the menu so you can choose a remote branch.
+  - Push to another branch, include annotated tags or skip the local pre-push hook for this
+    push (`--no-verify`). Server checks still apply. The commit box’s Skip hooks applies to the
+    commit alone. When the branches have diverged, the menu also offers a force push with lease.
 - A pull does what git is set to do: fast-forward only (`pull.ff=only`), or a rebase or a merge
   (`branch.<name>.rebase`, then `pull.rebase`). Its review names the setting and lets you choose
   otherwise. With none set, it moves a branch with no commits of its own forward, and reviews a

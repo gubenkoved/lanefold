@@ -285,6 +285,15 @@ for (const theme of THEMES) {
         );
         await expect(page.getByRole('dialog', { name: title })).toBeVisible();
       };
+      const sync = page.getByRole('group', { name: 'Sync', exact: true });
+      await sync.getByRole('button', { name: 'Push' }).press('Shift+F10');
+      await expect(page.getByRole('menuitem', { name: 'Skip local pre-push hook…' })).toBeVisible();
+      await audit(page, 'push shortcuts');
+      await page.getByRole('menuitem', { name: 'Skip local pre-push hook…' }).click();
+      await expect(sheet).toContainText('git push --no-verify origin main');
+      await audit(page, 'one-time hook bypass');
+      await review({ kind: 'fetch', prune: true }, 'Fetch all remotes');
+      await audit(page, 'fetch options');
       await review({ kind: 'pull' }, 'Pull main');
       await expect(sheet).toContainText('As git is set to: pull.rebase');
       await audit(page, 'pull review, as git is set to');

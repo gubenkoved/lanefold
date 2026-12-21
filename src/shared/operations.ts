@@ -295,6 +295,8 @@ export type Operation =
       readonly force?: boolean;
       /** Also push annotated tags that point at the pushed commits (--follow-tags). */
       readonly tags?: boolean;
+      /** Skip the local pre-push hook for this branch push only (--no-verify). */
+      readonly noVerify?: boolean;
       /**
        * The branch's name on the remote, when it is neither its upstream's nor its own: a branch
        * created there, or another one moved. The branch's upstream stays, unless `setUpstream`.
@@ -455,6 +457,8 @@ export interface OperationPlan {
   readonly rewrite?: RewritePreview;
   /** A plain rebase: its commits and where it starts. */
   readonly rebase?: RebasePreview;
+  /** Available fetch targets when the review can switch between remotes. */
+  readonly fetchRemotes?: readonly string[];
   /** A pull: how it brings the incoming commits in, and what decided that. */
   readonly pull?: PullPreview;
   /** A push to another branch: where it goes, to show and change. */

@@ -8,7 +8,7 @@
   display: flex;
   flex-direction: column;
   min-width: 200px;
-  max-width: 420px;
+  max-width: min(420px, calc(100vw - 12px));
   max-height: calc(100vh - 12px);
   overflow: hidden;
   border-radius: var(--lf-radius);

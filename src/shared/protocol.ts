@@ -35,7 +35,7 @@ import type {
   WorktreeChanges,
   WorktreeInfo,
 } from './models';
-import type { Operation, OperationPlan, OperationResult, OpState, UndoInfo } from './operations';
+import type { Operation, OperationPlan, OperationResult, OpState, PullMode, UndoInfo } from './operations';
 import type { RebaseStart, ReplayOptions, RewriteEntry, RewriteRange, RewriteSimulation } from './rewrite';
 import type { SignatureStatus } from './signature';
 import type {
@@ -275,6 +275,11 @@ export interface HostApi {
   'worktree.list'(params: { repoId: string }): readonly WorktreeInfo[];
   /** The repository's remotes, fetched or not (URLs with credentials hidden). */
   'repo.remotes'(params: { repoId: string }): readonly RemoteInfo[];
+  /** The Pull menu names the configured strategy. The planner reads it again on review. */
+  'repo.pullSetting'(params: {
+    repoId: string;
+    branch: string;
+  }): { mode: PullMode; setting: string } | undefined;
   /**
    * The repository's remotes on a code host (GitHub, GitLab…), in the order links prefer them:
    * the remote and its repository, and where it is on the web. Empty when none is.
