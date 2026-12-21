@@ -55,6 +55,7 @@ import {
 } from './journal';
 import { putBackHalfDone, staleFiles, writtenVersions, type HalfDone } from './halfDone';
 import { describeHookRefusal, hookRefusal } from './hooks';
+import { ignoredInWay, incomingPaths, isRegularFile } from './ignored';
 import { conflictedPaths, operationOrigin, readOpState, workSinceStop, type StopRecord } from './opState';
 import { HISTORY_EDIT_MARKER } from './opState';
 import { planOperation, type PlanRecord } from './planner';
@@ -489,6 +490,12 @@ export class RepoOperations {
     if (control && this.pending && this.pending.origin !== (await operationOrigin(this.repo, opState)))
       this.setPending(undefined);
 
+    // Never force-add a private copy that changed while the review was open.
+    // The usual recheck below still runs immediately before the commands.
+    if (record.snapshotIgnored?.length) {
+      const changed = await record.recheck?.();
+      if (changed) return this.refused(plan.title, changed, 'stale');
+    }
     let snapshot: string | undefined;
     let filesBefore: WorkState | undefined;
     let stashBefore: string | undefined;
@@ -1369,6 +1376,28 @@ export class RepoOperations {
     return this.travelTo(direction, settled ? await readRefState(this.repo) : current);
   }
 
+  private ignoredRefusal(title: string, verb: string, path: string): OperationResult {
+    return this.refused(
+      title,
+      `${verb} would overwrite the ignored file ${path}. Move it to a safe place and try again.`,
+      'dirtyWorkTree',
+    );
+  }
+
+  /** Neither the ref state nor a normal worktree snapshot accounts for ignored files. */
+  private async protectRecovery(
+    title: string,
+    verb: string,
+    targets: (string | undefined)[],
+  ): Promise<OperationResult | undefined> {
+    for (const target of new Set(targets)) {
+      if (!target) continue;
+      const [path] = await ignoredInWay(this.repo, await incomingPaths(this.repo, target));
+      if (path) return this.ignoredRefusal(title, verb, path);
+    }
+    return undefined;
+  }
+
   private async travelTo(direction: 'undo' | 'redo', current: RefState): Promise<OperationResult> {
     const stack = direction === 'undo' ? this.undoStack : this.redoStack;
     const entry = stack.at(-1);
@@ -1410,6 +1439,13 @@ export class RepoOperations {
     if (entry.stash || entry.afterFiles) return this.undoExact(entry, title);
     const restoreFiles = direction === 'undo' && entry.snapshot;
     let untrackedSaved = false;
+    if (restoreFiles && entry.paths?.length) {
+      // Only a regular file with a known post-operation hash can be checked below.
+      // A dangling link, for example, hashes like a missing file.
+      const ignored = await ignoredInWay(this.repo, entry.paths);
+      const unsafe = ignored.find((path) => !entry.pathsAfter?.[path] || !isRegularFile(this.repo, path));
+      if (unsafe) return this.ignoredRefusal(title, verb, unsafe);
+    }
     if (restoreFiles && entry.paths && entry.pathsAfter) {
       // Some files come back: only those must be exactly as the operation left them.
       const now = await fingerprintPaths(this.repo, entry.paths);
@@ -1465,6 +1501,14 @@ export class RepoOperations {
         'lockFile',
       );
 
+    const soft = entry.kind === 'commit' || entry.kind === 'amendInto' || !!entry.keepFiles;
+    const movesFiles = current.head !== to.head && (!soft || current.branch !== to.branch);
+    const blocked = await this.protectRecovery(title, verb, [
+      movesFiles ? to.head : undefined,
+      restoreFiles && !entry.paths ? entry.snapshot : undefined,
+    ]);
+    if (blocked) return blocked;
+
     // (A typed command that did nothing but rename a branch is undone like Lanefold's own.)
     const renamed =
       entry.kind === 'renameBranch' || entry.kind === 'runGit' ? renamedBranches(from, to) : undefined;
@@ -1476,14 +1520,7 @@ export class RepoOperations {
       if (renamed)
         await this.repo.git(['branch', '-m', '--end-of-options', renamed.from, renamed.to], { label: title });
       // Undoing a commit, or an amend with staged changes, brings those changes back as staged.
-      else
-        printed = await moveRefs(
-          this.repo,
-          current,
-          to,
-          `lanefold: ${title}`,
-          entry.kind === 'commit' || entry.kind === 'amendInto' || !!entry.keepFiles,
-        );
+      else printed = await moveRefs(this.repo, current, to, `lanefold: ${title}`, soft);
       moved = true;
       // Branches it deleted come back with their settings (their upstream); Redo deletes those
       // again, as git did. The branches matter most: the settings are put back as far as they go.
@@ -1589,6 +1626,17 @@ export class RepoOperations {
         'Another git process is using the repository (index.lock exists).',
         'lockFile',
       );
+    if (files && entry.snapshot) {
+      // Switching back first resets the current checkout, then restores the old files.
+      const moving =
+        headMoved(entry.after, entry.before) || diffRefStates(entry.after, entry.before).length > 0;
+      const blocked = await this.protectRecovery(
+        title,
+        'Undo',
+        moving ? [entry.after.head, entry.before.head, entry.snapshot] : [entry.snapshot],
+      );
+      if (blocked) return blocked;
+    }
     const done: string[] = [];
     try {
       if (files && entry.snapshot && headMoved(entry.after, entry.before)) {

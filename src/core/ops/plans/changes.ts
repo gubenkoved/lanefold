@@ -24,7 +24,7 @@ import {
   dirtyCount,
   fileName,
   filesLabel,
-  ignoredOnDisk,
+  reviewIgnored,
   parentsOf,
   plural,
   predictConflicts,
@@ -329,8 +329,7 @@ export async function planRestoreFiles(
   if (paths.some((path) => conflicted.has(path))) b.block('Resolve the conflicts in those files first.');
   const edited = new Set([...changes.unstaged, ...changes.untracked].map((file) => file.path));
   // Ignored files are not "changes", but they are someone's only copy.
-  const ignored = await ignoredOnDisk(ctx.repo, paths);
-  if (ignored.length > 0) b.snapshotIgnored = ignored;
+  const ignored = await reviewIgnored(ctx, b, () => paths);
   const overwritten = paths.filter((path) => edited.has(path) || ignored.includes(path));
   b.command(
     ['restore', `--source=${source}`, '--worktree', ...filePaths(...paths)],

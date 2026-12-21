@@ -75,14 +75,14 @@ export async function moveRefs(
       if (target.head) staged = await stageAsTarget(repo, target.head, message);
       if (target.branch)
         printed = (
-          await repo.git(['switch', '--no-guess', target.branch], {
+          await repo.git(['switch', '--no-overwrite-ignore', '--no-guess', target.branch], {
             label: message,
             env: { GIT_REFLOG_ACTION: message },
           })
         ).stderr;
       else if (target.head)
         printed = (
-          await repo.git(['switch', '--detach', target.head], {
+          await repo.git(['switch', '--no-overwrite-ignore', '--detach', target.head], {
             label: message,
             env: { GIT_REFLOG_ACTION: message },
           })

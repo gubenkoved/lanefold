@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 import { harnessUrl } from './paths';
@@ -32,7 +32,7 @@ test('creates a branch from a commit through the review sheet, then undoes it', 
   expect(git(repo, 'branch', '--list', 'release/1.0')).toBe('');
 });
 
-test('a branch can be created without replacing an ignored local file', async ({ page }) => {
+function localSettingsRepo() {
   const repo = copyDemo({ stash: true });
   const file = join(repo, '.env');
   writeFileSync(file, 'shared\n');
@@ -43,6 +43,34 @@ test('a branch can be created without replacing an ignored local file', async ({
   writeFileSync(join(repo, '.gitignore'), '\n.env\n', { flag: 'a' });
   git(repo, 'add', '.gitignore');
   git(repo, 'commit', '-qm', 'Use local settings');
+  return { repo, file, target };
+}
+
+test('Undo names a new ignored file and stays available after refusing the switch', async ({ page }) => {
+  const { repo, file } = localSettingsRepo();
+  git(repo, 'branch', 'local-settings');
+  git(repo, 'switch', '-q', '-c', 'legacy', 'HEAD~1');
+  await page.goto(harnessUrl({ repo }));
+  await page
+    .getByRole('complementary', { name: 'Branches' })
+    .getByRole('treeitem', { name: 'local-settings' })
+    .dblclick();
+  const undo = page.getByRole('status').getByRole('button', { name: 'Undo', exact: true });
+  await expect(undo).toBeVisible();
+  writeFileSync(file, 'private\n');
+  await undo.click();
+  await expect(page.getByRole('alert')).toContainText('Undo would overwrite the ignored file .env');
+  expect(git(repo, 'branch', '--show-current')).toBe('local-settings');
+  expect(readFileSync(file, 'utf8')).toBe('private\n');
+  renameSync(file, file + '.saved');
+  await page.getByRole('button', { name: /^Undo:/ }).click();
+  await expect.poll(() => git(repo, 'branch', '--show-current')).toBe('legacy');
+  expect(readFileSync(file, 'utf8')).toBe('shared\n');
+  expect(readFileSync(file + '.saved', 'utf8')).toBe('private\n');
+});
+
+test('a branch can be created without replacing an ignored local file', async ({ page }) => {
+  const { repo, file, target } = localSettingsRepo();
   writeFileSync(file, 'personal\n');
   await page.goto(harnessUrl({ repo }));
   await graphRow(page, 'Track the environment').click({ button: 'right' });

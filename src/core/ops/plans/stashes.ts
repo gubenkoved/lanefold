@@ -71,7 +71,7 @@ export async function planStashBranch(
       'info',
       `The stash was made on ${short(entry.base)}${entry.branch ? ` (${entry.branch})` : ''}. The branch starts there, so its changes come back exactly as they were stashed, whatever ${from} looks like now.`,
     );
-    await protectIgnored(ctx, b, ctx.head.sha, entry.base);
+    await protectIgnored(ctx, b, entry.base);
   }
   b.notice(
     'info',

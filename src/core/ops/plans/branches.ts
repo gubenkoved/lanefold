@@ -2,15 +2,14 @@
  * Plans for checking out, creating, renaming, moving and deleting branches and tags, and reset.
  */
 
-import { lstatSync } from 'node:fs';
-import { join } from 'node:path';
 import type { RefInfo } from '../../../shared/models';
 import { isObjectId } from '../../../shared/oid';
 import type { Operation } from '../../../shared/operations';
-import { filePaths, revisions, validateRefName } from '../../git/args';
+import { revisions, validateRefName } from '../../git/args';
 import { readBranchSettings, readSettingsOfBranches } from '../../repo/branchSettings';
 import { readConfiguredRemotes, remoteBranchFor } from '../../repo/remotes';
 import { readWorktrees } from '../../repo/worktrees';
+import { ignoredInWay } from '../ignored';
 import type { PlanBuilder, PlanContext } from '../planner';
 import {
   blockIfInWorktree,
@@ -61,11 +60,6 @@ export async function changesInTheWay(ctx: PlanContext, target: string): Promise
   return [...paths(changed.stdout), ...paths(untracked.stdout)].filter((path) => differs.has(path));
 }
 
-/**
- * A new path can replace an ignored file, a link or file above it, or a folder
- * containing ignored files. Stop at the first non-directory, never following links.
- * Git checks the ignore rules (including nested ignore files) and excludes tracked paths.
- */
 async function ignoredSwitchPaths(ctx: PlanContext, target: string): Promise<string[]> {
   const from = ctx.head.sha;
   if (from === target) return [];
@@ -84,36 +78,7 @@ async function ignoredSwitchPaths(ctx: PlanContext, target: string): Promise<str
       : ['ls-tree', '-r', '-z', '--name-only', ...revisions(target)],
     options,
   );
-  const candidates = new Set<string>();
-  const folders = new Map<string, boolean>();
-  for (const added of stdout.split('\0')) {
-    if (!added) continue;
-    let path = '';
-    for (const part of added.split('/')) {
-      path = path ? path + '/' + part : part;
-      if (!folders.has(path)) {
-        const entry = lstatSync(join(ctx.repo.root, path), { throwIfNoEntry: false });
-        folders.set(path, !!entry?.isDirectory());
-        if (entry && (!entry.isDirectory() || path === added)) candidates.add(path);
-      }
-      if (!folders.get(path)) break;
-    }
-  }
-  const paths = [...candidates];
-  const ignored: string[] = [];
-  // Ask for individual files, even inside ignored folders. Collapsing directories
-  // can lose the path we need to show (or fail on a nested pathspec).
-  const args = ['ls-files', '--others', '--ignored', '--exclude-standard', '-z'];
-  // ls-files has no --pathspec-from-file. Bound the command line for large switches.
-  for (let start = 0; start < paths.length;) {
-    let end = start;
-    let length = 0;
-    while (end < paths.length && length < 8000) length += paths[end++]!.length + 1;
-    const result = await ctx.repo.git([...args, ...filePaths(...paths.slice(start, end))], options);
-    for (const path of result.stdout.split('\0')) if (path) ignored.push(path);
-    start = end;
-  }
-  return ignored;
+  return ignoredInWay(ctx.repo, stdout.split('\0'));
 }
 
 /** Review the actual destination and let Git guard against files appearing after review. */
@@ -132,7 +97,15 @@ async function planSwitch(
   ]);
   if (!target) return;
   const ignored = await ignoredSwitchPaths(ctx, target);
-  if (!ignored.length) return;
+  if (!ignored.length) {
+    b.recheck = async () => {
+      const [path] = await ignoredSwitchPaths(ctx, target);
+      return path
+        ? `Switching would overwrite the ignored file ${path}. Review the switch again.`
+        : undefined;
+    };
+    return;
+  }
   const next = creating
     ? 'Uncheck “Switch to the new branch” to create it without switching.'
     : 'Move the affected files to a safe place before switching.';
@@ -848,8 +821,7 @@ export async function planReset(ctx: PlanContext, op: Extract<Operation, { kind:
   // A mixed reset keeps the files but sets the index to the target: staged content that differs
   // from the files would be lost.
   if (op.mode === 'mixed' && ctx.workingTree.staged > 0) b.snapshot = true;
-  if (op.mode === 'hard' || op.mode === 'keep')
-    await protectIgnored(ctx, b, head, target, op.mode === 'hard');
+  if (op.mode === 'hard' || op.mode === 'keep') await protectIgnored(ctx, b, target, op.mode === 'hard');
   if (op.mode === 'hard' && (dirty > 0 || ctx.workingTree.untracked > 0)) {
     b.risk('Discards changes');
     b.notice(

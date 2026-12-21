@@ -10,7 +10,7 @@ import { addIgnorePatterns, GITIGNORE, missingIgnorePatterns } from '../../repo/
 import { isFilePath } from '../../repo/lineStaging';
 import type { Repository } from '../../repo/repository';
 import type { PlanBuilder, PlanContext } from '../planner';
-import { fileName, ignoredOnDisk, plural } from './common';
+import { fileName, plural, reviewIgnored } from './common';
 
 /** How many of the files and folders a clean would delete its plan lists (the review shows them). */
 export const CLEAN_LISTED = 50;
@@ -163,8 +163,7 @@ export async function planStopTracking(
         await addIgnorePatterns(ctx.repo, 'shared', lines);
       };
       // An ignore file that is itself ignored is in no snapshot unless asked for.
-      const hidden = await ignoredOnDisk(ctx.repo, [GITIGNORE]);
-      if (hidden.length > 0) b.snapshotIgnored = hidden;
+      await reviewIgnored(ctx, b, () => [GITIGNORE]);
     } else if (writable.length === patterns.length) {
       b.notice(
         'info',

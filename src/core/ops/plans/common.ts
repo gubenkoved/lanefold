@@ -2,8 +2,6 @@
  * Helpers the planners share: naming commits, reading the history, wording.
  */
 
-import { existsSync } from 'node:fs';
-import { resolve as resolvePath } from 'node:path';
 import type { RefInfo, WorkingTreeSummary } from '../../../shared/models';
 import type { OperationPlan } from '../../../shared/operations';
 import type { ReplayOptions } from '../../../shared/rewrite';
@@ -12,6 +10,8 @@ import { count, resolveCommit } from '../../git/queries';
 import type { Repository } from '../../repo/repository';
 import { readWorktrees } from '../../repo/worktrees';
 import { fileName, plural, short } from '../../util/wording';
+import { ignoredInWay, incomingPaths, isRegularFile } from '../ignored';
+import { fingerprintPaths } from '../snapshot';
 import type { PlanBuilder, PlanContext } from '../planner';
 
 // The plans' shared vocabulary, from where it lives.
@@ -394,40 +394,51 @@ export function filesLabel(paths: readonly string[]): string {
   return paths.length === 1 ? fileName(paths[0]!) : plural(paths.length, 'file');
 }
 
-/** Of these paths, the ones on disk that git ignores (and so overwrites without asking). */
-export async function ignoredOnDisk(repo: Repository, paths: readonly string[]): Promise<string[]> {
-  const present = paths.filter((path) => existsSync(resolvePath(repo.root, path)));
-  if (present.length === 0) return [];
-  const result = await repo.git(['check-ignore', '-z', '--stdin'], {
-    readOnly: true,
-    background: true,
-    stdin: `${present.join('\0')}\0`,
-    okExitCodes: [0, 1],
-  });
-  return result.stdout.split('\0').filter(Boolean);
-}
-
 /**
- * Ignored files that moving the working tree from `from` to `to` overwrites (files `to` tracks
- * that are ignored here): a snapshot keeps them, and Undo puts them back.
+ * Only the ignored copies reviewed here may be included in the safety snapshot.
+ * Recheck even an empty list: an ignored file can appear without moving a ref.
  */
-export async function protectIgnored(
+export async function reviewIgnored(
   ctx: PlanContext,
   b: PlanBuilder,
-  from: string | undefined,
-  to: string,
-  full = false,
-) {
-  if (!from || from === to) return;
-  const { stdout } = await ctx.repo.git(
-    ['diff-tree', '-r', '-z', '--name-only', '--no-renames', '--diff-filter=A', ...revisions(from, to)],
-    { readOnly: true, background: true },
-  );
-  const ignored = await ignoredOnDisk(ctx.repo, stdout.split('\0').filter(Boolean));
+  incoming: () => readonly string[] | Promise<readonly string[]>,
+): Promise<string[]> {
+  const repo = ctx.repo;
+  const paths = await incoming();
+  const ignored = await ignoredInWay(repo, paths);
+  // A file/folder swap or a link cannot be promised a lossless path restore.
+  const targets = new Set(paths);
+  const unsafe = ignored.find((path) => !targets.has(path) || !isRegularFile(repo, path));
+  if (unsafe) {
+    b.block(`Move the ignored path ${unsafe} to a safe place first. Undo cannot safely restore it.`);
+    return [];
+  }
+  const reviewed = await fingerprintPaths(repo, ignored);
+  const unreadable = ignored.find((path) => !reviewed[path]);
+  if (unreadable) {
+    b.block(`Cannot read the ignored file ${unreadable}. Move it to a safe place first.`);
+    return [];
+  }
+  b.recheck = async () => {
+    const now = await ignoredInWay(repo, await incoming());
+    const present = new Set(now);
+    const changed =
+      now.find((path) => !Object.hasOwn(reviewed, path) || !isRegularFile(repo, path)) ??
+      ignored.find((path) => !present.has(path));
+    if (changed) return `The ignored files in the way changed (${changed}). Review the operation again.`;
+    const prints = await fingerprintPaths(repo, now);
+    const edited = ignored.find((path) => reviewed[path] !== prints[path]);
+    return edited ? `The ignored file ${edited} changed. Review the operation again.` : undefined;
+  };
+  if (ignored.length) b.snapshotIgnored = ignored;
+  return ignored;
+}
+
+export async function protectIgnored(ctx: PlanContext, b: PlanBuilder, to: string, full = false) {
+  const ignored = await reviewIgnored(ctx, b, () => incomingPaths(ctx.repo, to));
   if (ignored.length === 0) return;
   b.risk('Replaces ignored files');
   b.snapshot = true;
-  b.snapshotIgnored = ignored;
   // A full snapshot (hard reset) restores everything; otherwise only these files come back.
   if (!full) b.restorePaths = ignored;
   b.notice(

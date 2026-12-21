@@ -203,12 +203,165 @@ describe('safety (real git)', () => {
     expect(await read('settings.local.json')).toBe('{"mine": true}\n');
   });
 
-  describe('ignored paths during a switch', () => {
+  describe('ignored paths during review and recovery', () => {
     async function targetWith(path: string, ignore: string) {
       const target = await test.commit('tracked once', { files: { [path]: 'shared\n' } });
       await test.commit('keep local', { files: { [path]: null, '.gitignore': ignore + '\n' } });
       return target;
     }
+
+    async function expectProtected(direction: 'undo' | 'redo', path = '.env') {
+      const before = await readRefState(repo);
+      const index = await test.git('ls-files', '--stage', '-z');
+      const history = ops.undoInfo;
+      await test.write(path, 'private v2\n');
+      expect(await ops[direction]()).toMatchObject({
+        status: 'refused',
+        errorKind: 'dirtyWorkTree',
+        message: expect.stringContaining(path),
+      });
+      expect(await read(path)).toBe('private v2\n');
+      expect(await readRefState(repo)).toEqual(before);
+      expect(await test.git('ls-files', '--stage', '-z')).toBe(index);
+      expect(ops.undoInfo).toEqual(history);
+      await test.remove(path);
+      expect((await ops[direction]()).status).toBe('done');
+    }
+
+    it.each(['undo', 'redo'] as const)(
+      'protects a new ignored file on %s and allows retry',
+      async (direction) => {
+        const at = await targetWith('.env', '.env');
+        await test.git('branch', 'legacy', at);
+        if (direction === 'undo') await test.checkout('legacy');
+        expect(
+          (await run({ kind: 'checkout', target: direction === 'undo' ? 'main' : 'legacy' })).status,
+        ).toBe('done');
+        if (direction === 'redo') expect((await ops.undo()).status).toBe('done');
+        await expectProtected(direction);
+        expect(await read('.env')).toBe('shared\n');
+      },
+    );
+
+    it('protects a new ignored file when undoing a hard reset', async () => {
+      const at = await targetWith('.env', '.env');
+      const to = await test.rev('HEAD');
+      await test.git('reset', '--hard', at);
+      expect((await run({ kind: 'reset', mode: 'hard', to })).status).toBe('done');
+      await expectProtected('undo');
+      expect(await read('.env')).toBe('shared\n');
+    });
+
+    it('keeps the reviewed ignored copy for Undo and protects later edits on Redo', async () => {
+      const to = await targetWith('.env', '.env');
+      await test.write('.env', 'private v1\n');
+      expect((await run({ kind: 'reset', mode: 'hard', to })).status).toBe('done');
+      expect(await read('.env')).toBe('shared\n');
+      expect((await ops.undo()).status).toBe('done');
+      expect(await read('.env')).toBe('private v1\n');
+      await expectProtected('redo');
+      expect(await read('.env')).toBe('shared\n');
+    });
+
+    for (const kind of ['reset', 'restoreFiles'] as const) {
+      it.each(['new', 'edited'])('protects %s ignored files after reviewing ' + kind, async (change) => {
+        const to = await targetWith('.env', '.env');
+        if (change === 'edited') await test.write('.env', 'private v1\n');
+        const plan = await ops.plan(
+          kind === 'reset' ? { kind, mode: 'hard', to } : { kind, source: to, paths: ['.env'] },
+        );
+        expect(plan.blocked).toBeFalsy();
+        const before = await readRefState(repo);
+        await test.write('.env', 'private v2\n');
+        const blob = await test.git('hash-object', '.env');
+        expect(await ops.execute(plan.id)).toMatchObject({
+          status: 'refused',
+          errorKind: 'stale',
+          message: expect.stringContaining('.env'),
+        });
+        expect(await read('.env')).toBe('private v2\n');
+        expect(await readRefState(repo)).toEqual(before);
+        await expect(test.git('cat-file', '-t', blob)).rejects.toThrow();
+      });
+    }
+
+    it.skipIf(process.platform === 'win32')(
+      'protects a dangling ignored link on Undo of a discard',
+      async () => {
+        await test.write('.env', 'original\n');
+        expect((await run({ kind: 'discard', paths: ['.env'] })).status).toBe('done');
+        await writeFile(join(test.path, '.git', 'info', 'exclude'), '.env\n', { flag: 'a' });
+        await symlink('absent', join(test.path, '.env'));
+        expect(await ops.undo()).toMatchObject({
+          status: 'refused',
+          message: expect.stringContaining('.env'),
+        });
+        expect(await readlink(join(test.path, '.env'))).toBe('absent');
+      },
+    );
+
+    it('rechecks an ignored .gitignore before Stop Tracking updates it', async () => {
+      await writeFile(join(test.path, '.git', 'info', 'exclude'), '.gitignore\n', { flag: 'a' });
+      await test.write('.gitignore', 'private-v1\n');
+      const plan = await ops.plan({ kind: 'stopTracking', paths: ['a.txt'], ignore: true });
+      await test.write('.gitignore', 'private-v2\n');
+      expect(await ops.execute(plan.id)).toMatchObject({
+        status: 'refused',
+        errorKind: 'stale',
+        message: expect.stringContaining('.gitignore'),
+      });
+      expect(await read('.gitignore')).toBe('private-v2\n');
+      expect(await test.git('ls-files', 'a.txt')).toBe('a.txt');
+    });
+
+    it('protects an ignored copy when only the stash snapshot would write that file', async () => {
+      await test.write('.env', 'original\n');
+      expect((await run({ kind: 'stashPush', includeUntracked: true })).status).toBe('done');
+      await writeFile(join(test.path, '.git', 'info', 'exclude'), '.env\n', { flag: 'a' });
+      await expectProtected('undo');
+      expect(await read('.env')).toBe('original\n');
+      expect(await stashes()).toBe('');
+    });
+
+    it('checks a hard reset to HEAD when the file is absent from the index', async () => {
+      await test.commit('local settings', { files: { '.env': 'shared\n' } });
+      await writeFile(join(test.path, '.git', 'info', 'exclude'), '.env\n', { flag: 'a' });
+      await test.git('rm', '-q', '.env');
+      const plan = await ops.plan({ kind: 'reset', mode: 'hard', to: 'HEAD' });
+      await test.write('.env', 'private\n');
+      expect(await ops.execute(plan.id)).toMatchObject({ status: 'refused', errorKind: 'stale' });
+      expect(await read('.env')).toBe('private\n');
+      expect(await test.git('ls-files', '.env')).toBe('');
+    });
+
+    it('protects the ignored file above an incoming path on Undo', async () => {
+      const at = await targetWith('settings/template', 'settings');
+      await test.git('branch', 'legacy', at);
+      await test.checkout('legacy');
+      expect((await run({ kind: 'checkout', target: 'main' })).status).toBe('done');
+      await expectProtected('undo', 'settings');
+      expect(await read('settings/template')).toBe('shared\n');
+    });
+
+    it('blocks a hard reset over an ignored folder and names the file inside', async () => {
+      const to = await targetWith('settings', 'settings/');
+      await test.write('settings/private', 'private\n');
+      const plan = await ops.plan({ kind: 'reset', mode: 'hard', to });
+      expect(plan.blocked).toBe(true);
+      expect(plan.notices.some((n) => n.text.includes('settings/private'))).toBe(true);
+      expect((await ops.execute(plan.id)).status).toBe('refused');
+      expect(await read('settings/private')).toBe('private\n');
+    });
+
+    it('leaves unrelated ignored files alone through review, reset, Undo and Redo', async () => {
+      const to = await targetWith('settings/template', 'settings/');
+      const plan = await ops.plan({ kind: 'reset', mode: 'hard', to });
+      await test.write('settings/private', 'private\n');
+      expect((await ops.execute(plan.id)).status).toBe('done');
+      expect((await ops.undo()).status).toBe('done');
+      expect((await ops.redo()).status).toBe('done');
+      expect(await read('settings/private')).toBe('private\n');
+    });
 
     it('blocks create and switch but can create and undo the branch without switching', async () => {
       const at = await targetWith('.env', '.env');
@@ -308,7 +461,11 @@ describe('safety (real git)', () => {
       expect(plan.blocked).toBeFalsy();
       const before = await readRefState(repo);
       await test.write('.env', 'personal\n');
-      expect((await ops.execute(plan.id)).status).not.toBe('done');
+      expect(await ops.execute(plan.id)).toMatchObject({
+        status: 'refused',
+        errorKind: 'stale',
+        message: expect.stringContaining('.env'),
+      });
       expect(await readRefState(repo)).toEqual(before);
       expect(await read('.env')).toBe('personal\n');
     });
