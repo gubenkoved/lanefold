@@ -1,10 +1,15 @@
 # Changelog
 
-## Unreleased
+## 1.3.0
 
-- Right-click Fetch, Pull or Push to review an operation with options already selected.
-  Shift+click opens the review directly. A fetch can combine pruning and fetching all tags.
-  A push can skip the local pre-push hook once. Server checks still apply.
+- Right-click **Fetch**, **Pull** or **Push** to choose a shortcut, then review the options
+  and Git command before running it. Shift+click opens the review directly.
+- Fetch from one remote or all of them, and combine pruning with fetching all tags.
+- Pull from another branch without changing the upstream, or choose fast-forward only,
+  rebase or merge for a single pull.
+- Push to another branch, include annotated tags or skip the local pre-push hook once.
+  Server checks still apply. When the branches have diverged, the menu also offers
+  **Force push with lease**.
 
 ## 1.2.1
 
