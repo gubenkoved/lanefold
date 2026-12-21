@@ -250,7 +250,7 @@ describe('RepoOperations (real git)', () => {
       expect(plan.blocked).toBeFalsy();
       expect(plan.commands.map((command) => command.args.slice(0, 2).join(' '))).toEqual([
         'stash push',
-        'switch --end-of-options',
+        'switch --no-overwrite-ignore',
         'stash pop',
       ]);
       const result = await ops.execute(plan.id);
@@ -414,7 +414,7 @@ describe('RepoOperations (real git)', () => {
 
   it('checks out a commit (detached) and comes back on undo', async () => {
     const plan = await ops.plan({ kind: 'checkout', target: 'HEAD~1', detach: true });
-    expect(plan.commands[0]!.args.slice(0, 2)).toEqual(['switch', '--detach']);
+    expect(plan.commands[0]!.args.slice(0, 3)).toEqual(['switch', '--no-overwrite-ignore', '--detach']);
     await ops.execute(plan.id);
     expect(await test.git('branch', '--show-current')).toBe('');
     await ops.undo();

@@ -225,11 +225,21 @@ describe('palette commands (real git)', () => {
       expect(await test.rev('HEAD')).toBe(feature[0]);
       // A branch typed is switched to; a revision that names a commit is checked out itself.
       const typed = await ops.plan(checkoutRun({ typed: 'feature' }).operation);
-      expect(typed.commands[0]!.args).toEqual(['switch', '--end-of-options', 'feature']);
+      expect(typed.commands[0]!.args).toEqual([
+        'switch',
+        '--no-overwrite-ignore',
+        '--end-of-options',
+        'feature',
+      ]);
       expect((await ops.execute(typed.id)).status).toBe('done');
       expect(await test.git('branch', '--show-current')).toBe('feature');
       const relative = await ops.plan(checkoutRun({ typed: 'main~2' }).operation);
-      expect(relative.commands[0]!.args).toEqual(['switch', '--detach', await test.rev('main~2')]);
+      expect(relative.commands[0]!.args).toEqual([
+        'switch',
+        '--no-overwrite-ignore',
+        '--detach',
+        await test.rev('main~2'),
+      ]);
       const nonsense = await ops.plan(checkoutRun({ typed: 'no such thing' }).operation);
       expect(nonsense.blocked).toBe(true);
     });

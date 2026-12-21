@@ -1,4 +1,5 @@
 import { execFileSync } from 'node:child_process';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 import { harnessUrl } from './paths';
@@ -18,7 +19,7 @@ test('creates a branch from a commit through the review sheet, then undoes it', 
   const sheet = page.getByRole('dialog');
   await sheet.getByRole('textbox', { name: /Branch name/ }).fill('release/1.0');
   // The plan follows the input: the command preview names the branch.
-  await expect(sheet).toContainText('switch -c release/1.0');
+  await expect(sheet).toContainText('switch --no-overwrite-ignore -c release/1.0');
   await sheet.getByRole('button', { name: 'Create branch' }).click();
   await expect(sheet).toBeHidden();
 
@@ -29,6 +30,39 @@ test('creates a branch from a commit through the review sheet, then undoes it', 
   await expect(graphRow(page, 'Polish dashboard layout')).not.toContainText('release/1.0');
   expect(git(repo, 'branch', '--show-current')).toBe('main');
   expect(git(repo, 'branch', '--list', 'release/1.0')).toBe('');
+});
+
+test('a branch can be created without replacing an ignored local file', async ({ page }) => {
+  const repo = copyDemo({ stash: true });
+  const file = join(repo, '.env');
+  writeFileSync(file, 'shared\n');
+  git(repo, 'add', '-f', '.env');
+  git(repo, 'commit', '-qm', 'Track the environment');
+  const target = git(repo, 'rev-parse', 'HEAD');
+  git(repo, 'rm', '-q', '.env');
+  writeFileSync(join(repo, '.gitignore'), '\n.env\n', { flag: 'a' });
+  git(repo, 'add', '.gitignore');
+  git(repo, 'commit', '-qm', 'Use local settings');
+  writeFileSync(file, 'personal\n');
+  await page.goto(harnessUrl({ repo }));
+  await graphRow(page, 'Track the environment').click({ button: 'right' });
+  await page.getByRole('menuitem', { name: /New branch here/ }).click();
+  const sheet = page.getByRole('dialog');
+  await sheet.getByRole('textbox', { name: 'Branch name' }).fill('legacy');
+  const switchBranch = sheet.getByRole('checkbox', { name: 'Switch to the new branch' });
+  await expect(switchBranch).toBeChecked();
+  await expect(sheet).toContainText('ignored file .env');
+  await expect(sheet.getByRole('button', { name: 'Not possible' })).toBeDisabled();
+  await page.keyboard.press('Control+Enter');
+  await expect(sheet).toBeVisible();
+  expect(git(repo, 'branch', '--list', 'legacy')).toBe('');
+  await switchBranch.uncheck();
+  await expect(sheet).toContainText('git branch legacy');
+  await sheet.getByRole('button', { name: 'Create branch' }).click();
+  await expect(sheet).toBeHidden();
+  expect(git(repo, 'rev-parse', 'legacy')).toBe(target);
+  expect(git(repo, 'branch', '--show-current')).toBe('main');
+  expect(readFileSync(file, 'utf8')).toBe('personal\n');
 });
 
 test('checking out a branch that local changes are in the way of carries them over', async ({ page }) => {

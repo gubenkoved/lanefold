@@ -1,5 +1,5 @@
 import { existsSync } from 'node:fs';
-import { readFile, writeFile } from 'node:fs/promises';
+import { readFile, readlink, symlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { RepoOperations } from '../../src/core/ops/operations';
@@ -203,20 +203,115 @@ describe('safety (real git)', () => {
     expect(await read('settings.local.json')).toBe('{"mine": true}\n');
   });
 
-  it('checking out a commit that tracks an ignored local file keeps that file for Undo', async () => {
-    await test.commit('tracked once', { files: { '.env': 'OLD=1\n' } });
-    const old = await test.rev('HEAD');
-    await test.git('rm', '-q', '--cached', '.env');
-    await test.commit('ignore it', { files: { '.gitignore': '.env\n' } });
-    await test.write('.env', 'SECRET=mine\n');
-    const plan = await ops.plan({ kind: 'checkout', target: old, detach: true });
-    expect(plan.destructive).toBe(true);
-    expect(plan.notices.map((n) => n.text).join('\n')).toMatch(/\.env is ignored here but tracked there/);
-    await ops.execute(plan.id);
-    expect(await read('.env')).toBe('OLD=1\n');
-    expect((await ops.undo()).status).toBe('done');
-    expect(await test.git('branch', '--show-current')).toBe('main');
-    expect(await read('.env')).toBe('SECRET=mine\n');
+  describe('ignored paths during a switch', () => {
+    async function targetWith(path: string, ignore: string) {
+      const target = await test.commit('tracked once', { files: { [path]: 'shared\n' } });
+      await test.commit('keep local', { files: { [path]: null, '.gitignore': ignore + '\n' } });
+      return target;
+    }
+
+    it('blocks create and switch but can create and undo the branch without switching', async () => {
+      const at = await targetWith('.env', '.env');
+      await test.write('.env', 'personal\n');
+      const before = await readRefState(repo);
+      const create = { kind: 'createBranch', name: 'legacy', at } as const;
+      const plan = await ops.plan({ ...create, checkout: true });
+      expect(plan.blocked).toBe(true);
+      expect(plan.notices).toContainEqual(
+        expect.objectContaining({
+          level: 'danger',
+          text: expect.stringMatching(/ignored.*\.env.*Switch to the new branch/),
+        }),
+      );
+      expect((await ops.execute(plan.id)).status).toBe('refused');
+      expect(await readRefState(repo)).toEqual(before);
+      expect((await run({ ...create, checkout: false })).status).toBe('done');
+      expect(await test.rev('legacy')).toBe(at);
+      expect(await test.git('branch', '--show-current')).toBe('main');
+      expect(await read('.env')).toBe('personal\n');
+      expect((await ops.undo()).status).toBe('done');
+      expect(await readRefState(repo)).toEqual(before);
+      expect(await read('.env')).toBe('personal\n');
+    });
+
+    for (const kind of ['local', 'detached', 'new tracking branch', 'existing tracking branch'] as const) {
+      it(`checks the actual checkout destination (${kind})`, async () => {
+        const at = await targetWith('.env', '.env');
+        await test.write('.env', 'personal\n');
+        if (kind === 'local' || kind === 'existing tracking branch') await test.git('branch', 'legacy', at);
+        await test.git('remote', 'add', 'origin', test.path);
+        await test.git(
+          'update-ref',
+          'refs/remotes/origin/legacy',
+          kind === 'existing tracking branch' ? 'HEAD' : at,
+        );
+        const before = await readRefState(repo);
+        const target = kind === 'local' ? 'legacy' : kind === 'detached' ? at : 'origin/legacy';
+        const plan = await ops.plan({ kind: 'checkout', target, detach: kind === 'detached' });
+        expect(plan.blocked).toBe(true);
+        expect(plan.notices).toContainEqual(
+          expect.objectContaining({ level: 'danger', text: expect.stringMatching(/ignored.*\.env/) }),
+        );
+        expect((await ops.execute(plan.id)).status).toBe('refused');
+        expect(await readRefState(repo)).toEqual(before);
+        expect(await read('.env')).toBe('personal\n');
+      });
+    }
+
+    it.each([
+      ['config/template', 'config', 'config'],
+      ['config', 'config/local.env', 'config/'],
+      ['config', 'config/deep/local.env', '*.env'],
+    ])('protects the ignored path %s would replace at %s', async (tracked, local, ignore) => {
+      const at = await targetWith(tracked, ignore);
+      await test.write(local, 'personal\n');
+      const plan = await ops.plan({ kind: 'checkout', target: at, detach: true });
+      expect(plan.blocked).toBe(true);
+      expect(plan.notices.some((n) => n.text.includes('config'))).toBe(true);
+      expect((await ops.execute(plan.id)).status).toBe('refused');
+      expect(await read(local)).toBe('personal\n');
+    });
+
+    it.skipIf(process.platform === 'win32')(
+      'protects a dangling ignored link in a parent folder',
+      async () => {
+        const at = await targetWith('config/template', 'config');
+        await symlink('absent', join(test.path, 'config'));
+        const plan = await ops.plan({ kind: 'createBranch', name: 'legacy', at, checkout: true });
+        expect(plan.blocked).toBe(true);
+        expect((await ops.execute(plan.id)).status).toBe('refused');
+        expect(await readlink(join(test.path, 'config'))).toBe('absent');
+      },
+    );
+
+    it('names the specific file under an ignored parent', async () => {
+      const file = 'config/dev/settings';
+      const at = await targetWith(file, 'config/');
+      await test.write(file, 'personal\n');
+      const plan = await ops.plan({ kind: 'checkout', target: at, detach: true });
+      expect(plan.blocked).toBe(true);
+      expect(plan.notices.some((notice) => notice.text.includes(file))).toBe(true);
+      expect(await read(file)).toBe('personal\n');
+    });
+
+    it('does not block an ignored sibling of an incoming file', async () => {
+      const at = await targetWith('config/template', 'config/');
+      await test.write('config/local', 'personal\n');
+      expect((await run({ kind: 'createBranch', name: 'legacy', at, checkout: true })).status).toBe('done');
+      expect(await read('config/local')).toBe('personal\n');
+      expect(await read('config/template')).toBe('shared\n');
+    });
+
+    it('keeps an ignored file that appears after reviewing a new branch', async () => {
+      const at = await targetWith('.env', '.env');
+      const plan = await ops.plan({ kind: 'createBranch', name: 'legacy', at, checkout: true });
+      expect(plan.blocked).toBeFalsy();
+      const before = await readRefState(repo);
+      await test.write('.env', 'personal\n');
+      expect((await ops.execute(plan.id)).status).not.toBe('done');
+      expect(await readRefState(repo)).toEqual(before);
+      expect(await read('.env')).toBe('personal\n');
+    });
   });
 
   it('taking a side checks the file is conflicted and keeps an edited version as .orig', async () => {

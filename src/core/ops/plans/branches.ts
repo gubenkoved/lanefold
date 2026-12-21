@@ -2,10 +2,12 @@
  * Plans for checking out, creating, renaming, moving and deleting branches and tags, and reset.
  */
 
+import { lstatSync } from 'node:fs';
+import { join } from 'node:path';
 import type { RefInfo } from '../../../shared/models';
 import { isObjectId } from '../../../shared/oid';
 import type { Operation } from '../../../shared/operations';
-import { revisions, validateRefName } from '../../git/args';
+import { filePaths, revisions, validateRefName } from '../../git/args';
 import { readBranchSettings, readSettingsOfBranches } from '../../repo/branchSettings';
 import { readConfiguredRemotes, remoteBranchFor } from '../../repo/remotes';
 import { readWorktrees } from '../../repo/worktrees';
@@ -60,6 +62,88 @@ export async function changesInTheWay(ctx: PlanContext, target: string): Promise
 }
 
 /**
+ * A new path can replace an ignored file, a link or file above it, or a folder
+ * containing ignored files. Stop at the first non-directory, never following links.
+ * Git checks the ignore rules (including nested ignore files) and excludes tracked paths.
+ */
+async function ignoredSwitchPaths(ctx: PlanContext, target: string): Promise<string[]> {
+  const from = ctx.head.sha;
+  if (from === target) return [];
+  const options = { readOnly: true, background: true } as const;
+  const { stdout } = await ctx.repo.git(
+    from
+      ? [
+          'diff-tree',
+          '-r',
+          '-z',
+          '--name-only',
+          '--no-renames',
+          '--diff-filter=A',
+          ...revisions(from, target),
+        ]
+      : ['ls-tree', '-r', '-z', '--name-only', ...revisions(target)],
+    options,
+  );
+  const candidates = new Set<string>();
+  const folders = new Map<string, boolean>();
+  for (const added of stdout.split('\0')) {
+    if (!added) continue;
+    let path = '';
+    for (const part of added.split('/')) {
+      path = path ? path + '/' + part : part;
+      if (!folders.has(path)) {
+        const entry = lstatSync(join(ctx.repo.root, path), { throwIfNoEntry: false });
+        folders.set(path, !!entry?.isDirectory());
+        if (entry && (!entry.isDirectory() || path === added)) candidates.add(path);
+      }
+      if (!folders.get(path)) break;
+    }
+  }
+  const paths = [...candidates];
+  const ignored: string[] = [];
+  // Ask for individual files, even inside ignored folders. Collapsing directories
+  // can lose the path we need to show (or fail on a nested pathspec).
+  const args = ['ls-files', '--others', '--ignored', '--exclude-standard', '-z'];
+  // ls-files has no --pathspec-from-file. Bound the command line for large switches.
+  for (let start = 0; start < paths.length;) {
+    let end = start;
+    let length = 0;
+    while (end < paths.length && length < 8000) length += paths[end++]!.length + 1;
+    const result = await ctx.repo.git([...args, ...filePaths(...paths.slice(start, end))], options);
+    for (const path of result.stdout.split('\0')) if (path) ignored.push(path);
+    start = end;
+  }
+  return ignored;
+}
+
+/** Review the actual destination and let Git guard against files appearing after review. */
+async function planSwitch(
+  ctx: PlanContext,
+  b: PlanBuilder,
+  target: string | undefined,
+  args: string[],
+  explanation: string,
+  flags: [string, string][] = [],
+  creating = false,
+) {
+  b.command(['switch', '--no-overwrite-ignore', ...args], explanation, [
+    ...flags,
+    ['--no-overwrite-ignore', 'stop if switching would overwrite ignored files'],
+  ]);
+  if (!target) return;
+  const ignored = await ignoredSwitchPaths(ctx, target);
+  if (!ignored.length) return;
+  const next = creating
+    ? 'Uncheck “Switch to the new branch” to create it without switching.'
+    : 'Move the affected files to a safe place before switching.';
+  const what =
+    ignored.length === 1 && !ignored[0]!.endsWith('/')
+      ? `the ignored file ${ignored[0]}`
+      : `ignored files at ${describePaths(ignored)}`;
+  b.block(`Switching would overwrite ${what}. ${next}`);
+}
+
+/**
  * Wraps the switch planned so far: when uncommitted changes are in its way, either says so (and
  * offers to carry them) or, asked to carry them, stashes them first and restores them after.
  */
@@ -70,6 +154,7 @@ async function carryChanges(
   target: string,
   where: string,
 ): Promise<void> {
+  if (b.blocked) return;
   const inTheWay = await changesInTheWay(ctx, target);
   if (inTheWay.length === 0) {
     if (dirtyCount(ctx.workingTree) + ctx.workingTree.untracked > 0)
@@ -112,9 +197,14 @@ export async function planCheckout(
     if (local.isHead) b.block(`${local.short} is already checked out.`, { final: true });
     // Checked out in another worktree: that is where to work on it (its files are there).
     const elsewhere = !local.isHead && (await blockIfInWorktree(ctx, b, local.short, CHECKED_OUT_ELSEWHERE));
-    b.command(['switch', '--end-of-options', local.short], `Switch to the branch ${local.short}.`);
+    await planSwitch(
+      ctx,
+      b,
+      local.target,
+      ['--end-of-options', local.short],
+      `Switch to the branch ${local.short}.`,
+    );
     b.changes.push({ ref: 'HEAD', from: ctx.head.branch ?? short(ctx.head.sha), to: local.short });
-    await protectIgnored(ctx, b, ctx.head.sha, local.target);
     if (!local.isHead && !elsewhere) await carryChanges(ctx, op, b, local.target, local.short);
     return `Check out ${local.short}`;
   }
@@ -125,7 +215,13 @@ export async function planCheckout(
     const existing = findRef(ctx, name, 'branch');
     if (existing) {
       const elsewhere = !existing.isHead && (await blockIfInWorktree(ctx, b, name, CHECKED_OUT_ELSEWHERE));
-      b.command(['switch', '--end-of-options', name], `Switch to the local branch ${name}.`);
+      await planSwitch(
+        ctx,
+        b,
+        existing.target,
+        ['--end-of-options', name],
+        `Switch to the local branch ${name}.`,
+      );
       if (!existing.isHead && !elsewhere) await carryChanges(ctx, op, b, existing.target, name);
       b.notice(
         'info',
@@ -134,8 +230,11 @@ export async function planCheckout(
           : `${name} already exists (at ${short(existing.target)}); ${remote.short} is at ${short(remote.target)}. Pull to update it.`,
       );
     } else {
-      b.command(
-        ['switch', '-c', name, '--track', remote.short],
+      await planSwitch(
+        ctx,
+        b,
+        remote.target,
+        ['-c', name, '--track', remote.short],
         `Create the branch ${name} from ${remote.short} and switch to it.`,
         [
           ['-c', 'create a new branch'],
@@ -153,10 +252,9 @@ export async function planCheckout(
     b.block(`${op.target} is not a commit.`, { final: true });
     return `Check out ${op.target}`;
   }
-  b.command(['switch', '--detach', commit], `Check out the commit ${short(commit)} itself.`, [
+  await planSwitch(ctx, b, commit, ['--detach', commit], `Check out the commit ${short(commit)} itself.`, [
     ['--detach', 'no branch: HEAD points at the commit directly (“detached HEAD”)'],
   ]);
-  await protectIgnored(ctx, b, ctx.head.sha, commit);
   if (commit !== ctx.head.sha) await carryChanges(ctx, op, b, commit, short(commit));
   b.notice(
     'info',
@@ -184,10 +282,14 @@ export async function planCreateBranch(
   // Until a name is typed, the sheet says what will happen without one.
   const named = op.name !== '';
   if (op.checkout) {
-    b.command(
-      ['switch', '-c', op.name, commit ?? op.at],
+    await planSwitch(
+      ctx,
+      b,
+      commit,
+      ['-c', op.name, commit ?? op.at],
       `Create ${named ? op.name : 'the branch'} at ${short(commit)} and switch to it.`,
       [['-c', 'create the branch before switching']],
+      true,
     );
     if (named) b.changes.push({ ref: 'HEAD', from: ctx.head.branch ?? short(ctx.head.sha), to: op.name });
   } else {
