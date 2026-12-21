@@ -1,8 +1,8 @@
 import { chmodSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 import { fixtureDir, harnessUrl } from './paths';
-import { git, graphRow } from './support';
+import { git, graphRow, switchRepository } from './support';
 
 /*
  * Operations git cannot finish because it cannot replace dir/a.txt (on Windows, a file another
@@ -82,6 +82,33 @@ test('once the file is free, Update the file… finishes the switch', async ({ p
     await expect.poll(() => git(repo, 'status', '--porcelain')).toBe('');
     expect(readFileSync(join(repo, 'dir/a.txt'), 'utf8')).toBe('2\n');
     expect(branch(repo)).toBe('other');
+  } finally {
+    unlock(repo);
+  }
+});
+
+test('Update the file expires when switching repositories and Undo stays available on return', async ({
+  page,
+}) => {
+  const repo = twoBranches();
+  const other = join(dirname(repo), 'nimbus');
+  git(repo, 'clone', '-q', repo, other);
+  const draft = join(other, 'dir/a.txt');
+  writeFileSync(draft, 'unrelated local draft');
+  try {
+    lock(repo);
+    await page.goto(harnessUrl({ repo }) + '&repo=' + encodeURIComponent(other));
+    await switchToOther(page);
+    const update = page.getByRole('button', { name: 'Update the file…' });
+    await expect(update).toBeVisible();
+    unlock(repo);
+    await switchRepository(page, repo, other);
+    await expect(update).toBeHidden({ timeout: 2000 });
+    await switchRepository(page, other, repo);
+    await expect(update).toBeHidden();
+    await page.getByRole('button', { name: /^Undo:/ }).click();
+    await expect.poll(() => branch(repo)).toBe('main');
+    expect(readFileSync(draft, 'utf8')).toBe('unrelated local draft');
   } finally {
     unlock(repo);
   }

@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { cpSync, mkdirSync } from 'node:fs';
 import { basename, join } from 'node:path';
-import { test, type Locator, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import { DEMO_REPO, fixtureDir } from './paths';
 
 /*
@@ -59,6 +59,14 @@ export function copyDemo(options: { stash?: true | 'including untracked' } = {})
   if (options.stash === true) git(repo, 'stash', '-q');
   else if (options.stash) git(repo, 'stash', 'push', '-q', '--include-untracked');
   return repo;
+}
+
+/** Selects a fixture repository and waits until the header reflects the change. */
+export async function switchRepository(page: Page, from: string, to: string): Promise<void> {
+  const banner = page.getByRole('banner');
+  await banner.getByTitle(from, { exact: true }).click();
+  await page.getByRole('menuitemcheckbox', { name: basename(to) }).click();
+  await expect(banner.getByTitle(to, { exact: true })).toBeVisible();
 }
 
 /** The graph's rows in the visible tab (kept-alive tabs are hidden; ghosts and spare rows excluded). */

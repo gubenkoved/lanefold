@@ -239,14 +239,22 @@ export function report(
       const undoIt = entry ? { label: 'Undo', run: () => void undo(entry.id, repoId) } : undefined;
       const stale = result.errorKind === 'fileInUse' ? result.files : undefined;
       if (stale?.length) {
+        if (repoId && repoId !== activeRepo()) {
+          repositoryNotice(repoId, headline, result.message, 'error', entry?.id);
+          break;
+        }
         // Done, but files a program held open still have their old content: once it lets go,
         // they are updated like any change thrown away (Undo works meanwhile too).
         toast(headline, {
+          repoId,
           kind: 'error',
           detail: result.message,
           action: {
             label: stale.length === 1 ? 'Update the file…' : 'Update the files…',
-            run: () => void runOperation({ kind: 'discard', paths: stale }, { review: true }),
+            run: () => {
+              if (!repoId || repoId !== activeRepo()) return;
+              void runOperation({ kind: 'discard', paths: stale }, { repoId, review: true });
+            },
           },
           secondary:
             undoIt ?? (result.redoable ? { label: 'Redo', run: () => void redo(repoId) } : undefined),

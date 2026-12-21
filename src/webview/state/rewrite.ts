@@ -795,7 +795,7 @@ async function execute(id: number): Promise<void> {
     }
     if (result.status === 'refused') {
       patch({ applying: false });
-      report(result);
+      report(result, undefined, session.repoId);
       return;
     }
     if (result.rewritten) noteRenames(session.repoId, result.rewritten);
@@ -807,7 +807,7 @@ async function execute(id: number): Promise<void> {
         exec: session.exec,
       });
     cancelRewrite();
-    report(result);
+    report(result, undefined, session.repoId);
     void refreshOpState(session.repoId);
   } catch (error) {
     patch({ applying: false, error: errorText(error) });
