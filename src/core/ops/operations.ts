@@ -97,6 +97,7 @@ import {
   snapshotExists,
   stagedSince,
   takeSnapshot,
+  verifySnapshot,
   workStateOf,
 } from './snapshot';
 import {
@@ -1594,7 +1595,7 @@ export class RepoOperations {
       if (restoreFiles && entry.stoppedTracking)
         await restoreIndexPaths(this.repo, entry.snapshot!, entry.stoppedTracking);
       if (restoreFiles && entry.paths) await restorePaths(this.repo, entry.snapshot!, entry.paths);
-      else if (restoreFiles) await restoreSnapshot(this.repo, entry.snapshot!);
+      else if (restoreFiles) await restoreSnapshot(this.repo, entry.snapshot!, to.head);
       if (restoreFiles && entry.cleaned) await restoreDeleted(this.repo, entry.snapshot!);
     } catch (error) {
       // Files that cannot come back must not leave the refs moved: all or nothing.
@@ -1713,11 +1714,13 @@ export class RepoOperations {
         await this.switchBackExactly(entry, files, title);
         done.push(`files restored, ${describeChanges(entry.after, entry.before)}`);
       } else if (files && entry.snapshot) {
-        await restoreExact(this.repo, entry.snapshot, files);
+        await restoreExact(this.repo, entry.snapshot, files, files.worktree);
         done.push('Files restored');
       }
       const { created, removed } = entry.stash ?? {};
       if (created) {
+        if (entry.snapshot && files && !(await verifySnapshot(this.repo, entry.snapshot)))
+          throw new Error('The restored files or staging area differ from the snapshot. The stash was kept.');
         const made = (await readStashList(this.repo)).find((stash) => stash.sha === created);
         if (made) {
           await this.repo.git(['stash', 'drop', '-q', `stash@{${made.index}}`], { label: title });
@@ -1784,14 +1787,14 @@ export class RepoOperations {
         await this.repo.git(['clean', '-f', '-q', ...filePaths(...brought)], { label: title });
       await moveRefs(this.repo, entry.after, entry.before, message);
       switched = true;
-      await restoreExact(this.repo, entry.snapshot!, files);
+      await restoreExact(this.repo, entry.snapshot!, files, entry.before.head);
     } catch (error) {
       if (switched)
         await readRefState(this.repo)
           .then((now) => moveRefs(this.repo, now, entry.after, `lanefold: rollback of ${title}`))
           .catch(() => undefined);
       await this.repo.git(['reset', '--hard', '--quiet'], { label: title }).catch(() => undefined);
-      await restoreSnapshot(this.repo, carried).catch(() => undefined);
+      await restoreSnapshot(this.repo, carried, entry.after.head).catch(() => undefined);
       throw error;
     }
   }

@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { existsSync, lstatSync } from 'node:fs';
-import { copyFile, readFile, rm, stat, utimes } from 'node:fs/promises';
+import { lstatSync, type BigIntStats } from 'node:fs';
+import { copyFile, readFile, rm, stat, unlink, utimes } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { isObjectId } from '../../shared/oid';
@@ -9,6 +9,7 @@ import { filePaths } from '../git/args';
 import { INTERNAL_IDENTITY } from '../git/identity';
 import { emptyTree } from '../repo/repoData';
 import type { Repository } from '../repo/repository';
+import { diskVersions, pathspecList } from './leftovers';
 
 /** Private ref whose reflog lists every safety snapshot (for recovery by hand). */
 export const BACKUP_REF = 'refs/lanefold/backup';
@@ -28,7 +29,7 @@ export const KEEP_REFS = 'refs/lanefold/keep';
  */
 const BATCH_FSYNC = ['-c', 'core.fsyncMethod=batch'];
 
-async function git(repo: Repository, args: string[], env?: Record<string, string>, stdin?: string) {
+async function git(repo: Repository, args: string[], env?: Record<string, string>, stdin?: string | Buffer) {
   const result = await repo.git(args, { env, stdin, label: 'Safety snapshot', background: true });
   return result.stdout.trim();
 }
@@ -177,8 +178,14 @@ async function worktreeTree(repo: Repository, include: readonly string[] = []): 
     }
     const env = { ...INTERNAL_IDENTITY, GIT_INDEX_FILE: tempIndex };
     await git(repo, [...BATCH_FSYNC, 'add', '-A', '--', ':/'], env);
-    const ignored = include.filter((path) => existsSync(join(repo.root, path)));
-    if (ignored.length > 0) await git(repo, [...BATCH_FSYNC, 'add', '-f', ...filePaths(...ignored)], env);
+    const extra = include.filter((path) => onDisk(join(repo.root, path)));
+    if (extra.length > 0)
+      await git(
+        repo,
+        [...BATCH_FSYNC, 'add', '-f', '--pathspec-from-file=-', '--pathspec-file-nul'],
+        env,
+        pathspecList(extra),
+      );
     return await git(repo, ['write-tree'], env);
   } finally {
     await rm(tempIndex, { force: true });
@@ -211,6 +218,98 @@ export function sameWorkState(a: WorkState | undefined, b: WorkState | undefined
   return !!a && !!b && a.index === b.index && a.worktree === b.worktree;
 }
 
+/** Files in the first tree but absent from the second. Raw -z gives a mode
+ * and full blob ID followed by a literal path, even for renames and odd names. */
+async function deletedFiles(repo: Repository, from: string, to: string) {
+  const { stdout } = await repo.git(
+    [
+      'diff-tree',
+      '-r',
+      '-z',
+      '--raw',
+      '--no-renames',
+      '--no-abbrev',
+      '--diff-filter=D',
+      from,
+      `${to}^{tree}`,
+    ],
+    { readOnly: true, background: true, label: 'Safety snapshot' },
+  );
+  const files = new Map<string, { oid: string; link: boolean }>();
+  const fields = stdout.split('\0');
+  for (let i = 0; i + 1 < fields.length; i += 2) {
+    const [mode, , oid] = fields[i]!.split(' ');
+    if (mode === ':160000' || !oid) continue; // Never unlink a submodule.
+    files.set(fields[i + 1]!, { oid, link: mode === ':120000' });
+  }
+  return files;
+}
+
+/** Never follow a replacement symlink in a parent folder. */
+function deletionTarget(repo: Repository, path: string) {
+  let full = repo.root;
+  for (const part of path.split('/').slice(0, -1)) {
+    full = join(full, part);
+    const parent = lstatSync(full, { throwIfNoEntry: false });
+    if (!parent) return;
+    if (!parent.isDirectory())
+      throw new Error(`Cannot restore the deletion of ${path}. A parent folder changed.`);
+  }
+  return lstatSync(join(repo.root, path), { bigint: true, throwIfNoEntry: false });
+}
+
+/** The saved index identifies unstaged deletions, even a staged addition since
+ * removed from disk. A reset can also bring back staged deletions. Only unlink
+ * tracked files that still match what the operation put there. */
+async function restoreDeletions(repo: Repository, snapshot: string, tracked: Set<string>, expected: string) {
+  const [index, disk] = await Promise.all([
+    deletedFiles(repo, `${snapshot}^1^{tree}`, snapshot),
+    deletedFiles(repo, expected, snapshot),
+  ]);
+  const missing = new Set(index.keys());
+  for (const path of disk.keys()) if (tracked.has(path)) missing.add(path);
+  const remove = new Map<string, BigIntStats>();
+  for (const path of missing) {
+    const entry = deletionTarget(repo, path);
+    if (!entry) continue;
+    const version = disk.get(path);
+    if (!tracked.has(path) || !version || !(version.link ? entry.isSymbolicLink() : entry.isFile()))
+      throw new Error(`Cannot restore the deletion of ${path}. Move the replacement first.`);
+    remove.set(path, entry);
+  }
+
+  // Check the whole batch before the first unlink, then catch replacements
+  // made while Git was hashing the files. Never recursively remove anything.
+  const current = await diskVersions(repo, [...remove.keys()]);
+  for (const path of remove.keys())
+    if (current.get(path) !== disk.get(path)!.oid)
+      throw new Error(`Cannot restore the deletion of ${path}. The file changed.`);
+  for (const [path, original] of remove) {
+    const now = deletionTarget(repo, path);
+    if (!now || now.ino !== original.ino || now.size !== original.size || now.ctimeNs !== original.ctimeNs)
+      throw new Error(`Cannot restore the deletion of ${path}. The file changed.`);
+    await unlink(join(repo.root, path));
+  }
+}
+
+/** Do not discard the stash until both trees, including all deletions, are back. */
+export async function verifySnapshot(repo: Repository, snapshot: string): Promise<boolean> {
+  // A file that was untracked when stashed may now be ignored. Verify its
+  // restored contents too, without including unrelated ignored files.
+  const untracked = await untrackedInSnapshot(repo, snapshot);
+  for (const path of untracked) {
+    const entry = lstatSync(join(repo.root, path), { throwIfNoEntry: false });
+    if (!entry || !(entry.isFile() || entry.isSymbolicLink())) return false;
+  }
+  const [index, worktree, trees] = await Promise.all([
+    git(repo, ['write-tree']),
+    worktreeTree(repo, untracked),
+    git(repo, ['rev-parse', `${snapshot}^1^{tree}`, `${snapshot}^{tree}`]),
+  ]);
+  const [savedIndex, savedWorktree] = trees.split('\n');
+  return index === savedIndex && worktree === savedWorktree;
+}
+
 /**
  * Puts the index and working tree back as a snapshot recorded them. The caller makes sure
  * HEAD is where it was when the snapshot was taken and that nothing would be overwritten.
@@ -218,7 +317,11 @@ export function sameWorkState(a: WorkState | undefined, b: WorkState | undefined
  * Only files that differ from the snapshot are written: rewriting every file would wake every
  * file watcher and rebuild everything in a large project, for an Undo that changed a few.
  */
-export async function restoreSnapshot(repo: Repository, snapshot: string): Promise<void> {
+export async function restoreSnapshot(
+  repo: Repository,
+  snapshot: string,
+  expected: string | undefined,
+): Promise<void> {
   const options = { readOnly: true, background: true, label: 'Safety snapshot' } as const;
   const [diff, tree] = await Promise.all([
     // Decided before the index is replaced: its stat data tells unchanged files apart cheaply.
@@ -238,9 +341,11 @@ export async function restoreSnapshot(repo: Repository, snapshot: string): Promi
     ),
     repo.git(['ls-tree', '-r', '-z', '--name-only', `${snapshot}^{tree}`], options),
   ]);
-  // Files the snapshot does not have are left alone, as before (callers remove them if needed).
   const inSnapshot = new Set(tree.stdout.split('\0'));
-  const differing = diff.stdout.split('\0').filter((path) => path && inSnapshot.has(path));
+  const paths = diff.stdout.split('\0').filter(Boolean);
+  const differing = paths.filter((path) => inSnapshot.has(path));
+  const added = new Set(paths.filter((path) => !inSnapshot.has(path)));
+  await restoreDeletions(repo, snapshot, added, expected ?? emptyTree(repo.objectFormat));
   await git(repo, ['read-tree', `${snapshot}^1^{tree}`]);
   if (differing.length > 0) await writeFromTree(repo, `${snapshot}^{tree}`, differing);
 }
@@ -337,32 +442,19 @@ function onDisk(path: string): boolean {
   }
 }
 
+async function untrackedInSnapshot(repo: Repository, snapshot: string): Promise<string[]> {
+  // Reverse the comparison to find files present on disk but absent from the index.
+  const files = await deletedFiles(repo, `${snapshot}^{tree}`, `${snapshot}^1`);
+  return [...files.keys()];
+}
+
 /**
  * Brings back the untracked files a snapshot recorded that are gone from the working tree (a
  * clean deleted them). A file that is there is left as it is.
  */
 export async function restoreDeleted(repo: Repository, snapshot: string): Promise<void> {
-  // What the working tree had beyond the index: the files git did not track.
-  const { stdout } = await repo.git(
-    [
-      'diff-tree',
-      '-r',
-      '-z',
-      '--no-renames',
-      '--diff-filter=A',
-      `${snapshot}^1^{tree}`,
-      `${snapshot}^{tree}`,
-    ],
-    { readOnly: true, background: true, label: 'Safety snapshot' },
-  );
-  const fields = stdout.split('\0');
-  const gone: string[] = [];
-  for (let i = 0; i + 1 < fields.length; i += 2) {
-    const path = fields[i + 1]!;
-    // A repository of its own (recorded as a commit, not as files) is not a clean's to delete.
-    if (fields[i]!.split(' ')[1] === '160000') continue;
-    if (!onDisk(join(repo.root, path))) gone.push(path);
-  }
+  const paths = await untrackedInSnapshot(repo, snapshot);
+  const gone = paths.filter((path) => !onDisk(join(repo.root, path)));
   if (gone.length > 0) await writeFromTree(repo, `${snapshot}^{tree}`, gone);
 }
 
@@ -388,8 +480,14 @@ export async function fingerprintPaths(
  * Puts the index and working tree back exactly as `snapshot` recorded them, when they are now
  * exactly `after` (the caller checks): files that did not exist before are removed again.
  */
-export async function restoreExact(repo: Repository, snapshot: string, after: WorkState): Promise<void> {
-  await restoreSnapshot(repo, snapshot);
+export async function restoreExact(
+  repo: Repository,
+  snapshot: string,
+  after: WorkState,
+  // The checked post-operation tree, or the clean HEAD after switching back.
+  expected: string | undefined,
+): Promise<void> {
+  await restoreSnapshot(repo, snapshot, expected);
   const { stdout } = await repo.git(
     [
       'diff-tree',

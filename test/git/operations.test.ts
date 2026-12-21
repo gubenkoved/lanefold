@@ -1,6 +1,6 @@
 import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { conflictStages } from '../../src/core/ops/opState';
 import type { RepoOperations } from '../../src/core/ops/operations';
 import { readRefState } from '../../src/core/ops/refState';
@@ -8,7 +8,7 @@ import { BACKUP_REF } from '../../src/core/ops/snapshot';
 import type { Repository } from '../../src/core/repo/repository';
 import type { Operation } from '../../src/shared/operations';
 import { openOps, type OpsHarness } from '../fixtures/opsHarness';
-import { BOB, TestRepo } from '../fixtures/repoBuilder';
+import { ANY_FILE_NAME, BOB, TestRepo } from '../fixtures/repoBuilder';
 
 describe('RepoOperations (real git)', () => {
   let test: TestRepo;
@@ -90,6 +90,63 @@ describe('RepoOperations (real git)', () => {
     expect(await readFile(join(test.path, 'notes/new.txt'), 'utf8')).toBe('untracked\n');
     // Staged stays staged, unstaged stays unstaged.
     expect(await test.git('status', '--porcelain=v1', '--untracked-files=all')).toBe(status);
+  });
+
+  it.each(['HEAD', 'HEAD~1'])('restores staged and unstaged deletions after hard reset to %s', async (to) => {
+    const name = ANY_FILE_NAME ? 'nested/[old]*\nname' : 'nested/[old] name';
+    await test.commit('more files', { files: { [name]: 'old\n', 'nested/keep': 'same\n' } });
+    await test.remove(name);
+    await test.git('rm', '-q', 'file-1.txt');
+    await test.write('file-2.txt', 'staged version\n');
+    await test.git('add', 'file-2.txt');
+    await test.remove('file-2.txt');
+    await test.write('file-3.txt', 'other edit\n');
+    const before = await test.git('status', '--porcelain=v1', '-z', '--untracked-files=all');
+    const index = await test.git('write-tree');
+    const head = await test.rev('HEAD');
+    expect((await run({ kind: 'reset', to, mode: 'hard' })).status).toBe('done');
+    await test.write('later.txt', 'keep me');
+    const result = await ops.undo();
+    expect(result, result.message).toMatchObject({ status: 'done' });
+    expect(await test.rev('HEAD')).toBe(head);
+    expect(await test.git('write-tree')).toBe(index);
+    expect(await test.git('status', '--porcelain=v1', '-z', '--untracked-files=all')).toBe(
+      before + '?? later.txt\0',
+    );
+    expect(await test.git('show', ':file-2.txt')).toBe('staged version');
+    for (const path of ['file-1.txt', 'file-2.txt', name])
+      await expect(readFile(join(test.path, path))).rejects.toMatchObject({ code: 'ENOENT' });
+    expect(await readFile(join(test.path, 'file-3.txt'), 'utf8')).toBe('other edit\n');
+    expect(await readFile(join(test.path, 'later.txt'), 'utf8')).toBe('keep me');
+  });
+
+  it('does not remove a later replacement for a staged addition deleted before reset', async () => {
+    await test.write('new.txt', 'staged');
+    await test.git('add', 'new.txt');
+    await test.remove('new.txt');
+    await run({ kind: 'reset', to: 'HEAD', mode: 'hard' });
+    await test.write('new.txt', 'later');
+    expect((await ops.undo()).status).not.toBe('done');
+    expect(await readFile(join(test.path, 'new.txt'), 'utf8')).toBe('later');
+    expect(await test.git('ls-files', 'new.txt')).toBe('');
+  });
+
+  it('stops if a file is replaced while Undo checks its contents', async () => {
+    await test.remove('file-1.txt');
+    await test.remove('file-2.txt');
+    expect((await run({ kind: 'reset', to: 'HEAD', mode: 'hard' })).status).toBe('done');
+    const git = repo.git.bind(repo);
+    vi.spyOn(repo, 'git').mockImplementation(async (args, options) => {
+      const result = await git(args, options);
+      if (args.includes('hash-object')) await test.write('file-1.txt', 'new work during Undo');
+      return result;
+    });
+    expect(await ops.undo()).toMatchObject({
+      status: 'failed',
+      message: expect.stringContaining('file-1.txt'),
+    });
+    expect(await readFile(join(test.path, 'file-1.txt'), 'utf8')).toBe('new work during Undo');
+    expect(await readFile(join(test.path, 'file-2.txt'), 'utf8')).toBe('two\n');
   });
 
   it('refuses to undo when the repository moved on since the operation', async () => {

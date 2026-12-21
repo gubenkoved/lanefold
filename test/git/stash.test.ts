@@ -60,6 +60,77 @@ describe('stash (real git)', () => {
     expect(ops.undoInfo.redo).toBeUndefined();
   });
 
+  it.each([false, true])(
+    'restores a staged edit deleted on disk, a staged deletion and a control edit (keepIndex %s)',
+    async (keepIndex) => {
+      await test.commit('extra', { files: { 'other.txt': 'other\n', 'gone.txt': 'gone\n' } });
+      await test.write('a.txt', 'staged\n');
+      await test.git('add', 'a.txt');
+      await test.remove('a.txt');
+      await test.remove('b.txt');
+      await test.git('rm', '-q', 'gone.txt');
+      await test.write('other.txt', 'keep edit\n');
+      const before = await status();
+      const index = await test.git('write-tree');
+      await run({ kind: 'stashPush', keepIndex });
+      expect(await stashes()).not.toBe('');
+      const result = await ops.undo();
+      expect(result, result.message).toMatchObject({ status: 'done' });
+      expect(await status()).toBe(before);
+      expect(await test.git('write-tree')).toBe(index);
+      expect(await read('other.txt')).toBe('keep edit\n');
+      for (const file of ['a.txt', 'b.txt', 'gone.txt'])
+        expect(existsSync(join(test.path, file))).toBe(false);
+      expect(await stashes()).toBe('');
+    },
+  );
+
+  it('keeps the stash and later work when a deleted path becomes a directory', async () => {
+    await test.remove('b.txt');
+    await run({ kind: 'stashPush' });
+    const saved = await stashes();
+    await test.remove('b.txt');
+    await test.write('b.txt/keep', 'after');
+    expect((await ops.undo()).status).toBe('refused');
+    expect(await read('b.txt/keep')).toBe('after');
+    expect(await stashes()).toBe(saved);
+  });
+
+  it('leaves an ignored replacement directory alone before restoring a staged addition', async () => {
+    await test.write('new.txt', 'staged');
+    await test.git('add', 'new.txt');
+    await test.remove('new.txt');
+    await test.write('b.txt', 'also stashed');
+    await run({ kind: 'stashPush' });
+    const saved = await stashes();
+    expect(saved).not.toBe('');
+    await test.write('.git/info/exclude', 'new.txt/\n');
+    await test.write('new.txt/private', 'after');
+    expect(await status()).toBe('');
+    expect(await ops.undo()).toMatchObject({ status: 'failed', message: expect.stringContaining('new.txt') });
+    expect(await read('new.txt/private')).toBe('after');
+    expect(await read('b.txt')).toBe('b\n');
+    expect(await test.git('ls-files', 'new.txt')).toBe('');
+    expect(await stashes()).toBe(saved);
+  });
+
+  it('retains the stash when a checkout filter changes the restored contents', async () => {
+    await test.remove('a.txt');
+    await test.write('b.txt', 'edited\n');
+    await run({ kind: 'stashPush' });
+    const saved = await stashes();
+    expect(saved).not.toBe('');
+    await test.write('.git/info/attributes', 'b.txt filter=alter\n');
+    await test.git('config', 'filter.alter.smudge', 'echo rewritten');
+    expect(await ops.undo()).toMatchObject({
+      status: 'failed',
+      message: expect.stringContaining('stash was kept'),
+    });
+    expect(await read('b.txt')).toBe('rewritten\n');
+    expect(await stashes()).toBe(saved);
+    expect(await test.git('show', 'stash@{0}:b.txt')).toBe('edited');
+  });
+
   it('keeps staged changes in place with --keep-index, and still undoes exactly', async () => {
     await makeChanges();
     await run({ kind: 'stashPush', keepIndex: true });
