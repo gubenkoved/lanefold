@@ -2,7 +2,7 @@ import { computePosition, flip, offset, shift, type Placement, type VirtualEleme
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { create } from 'zustand';
 import { chooseAction } from '../state/reviewFirst';
-import { Icon } from './Icon';
+import { DirectionArrow, Icon } from './Icon';
 import { hintKind } from './menuHint';
 import styles from './Menu.module.css';
 
@@ -41,7 +41,16 @@ export type MenuEntry =
   /** A section label ("Order", "Bisect"). */
   | { readonly kind: 'header'; readonly label: string }
   /** What the menu acts on (a branch, a commit), named as written: case and all. */
-  | { readonly kind: 'title'; readonly label: string };
+  | {
+      readonly kind: 'title';
+      readonly label: string;
+      readonly direction?: { readonly from: string; readonly to: string };
+    };
+
+/** Keep the accessible name and tooltip readable even when either label is truncated. */
+export function directionTitle(from: string, to: string): MenuEntry {
+  return { kind: 'title', label: `${from} to ${to}`, direction: { from, to } };
+}
 
 export type MenuAnchor = Element | { readonly x: number; readonly y: number };
 
@@ -283,7 +292,15 @@ function MenuPanel({ entries, reference, placement, keyboard, onBack }: PanelPro
             if (entry.kind === 'title')
               return (
                 <div key={`title-${index}`} className={styles.title} title={entry.label}>
-                  {entry.label}
+                  {entry.direction ? (
+                    <span className={styles.direction} aria-hidden="true">
+                      <span className={styles.labelText}>{entry.direction.from}</span>
+                      <DirectionArrow />
+                      <span className={styles.labelText}>{entry.direction.to}</span>
+                    </span>
+                  ) : (
+                    entry.label
+                  )}
                 </div>
               );
             const submenu = isSubmenu(entry);

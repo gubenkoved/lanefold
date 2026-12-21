@@ -146,6 +146,15 @@
   white-space: nowrap;
 }
 
+/* Both names can truncate independently. The arrow keeps its full width. */
+.direction {
+  display: grid;
+  grid-template-columns: auto max-content auto;
+  justify-content: start;
+  align-items: center;
+  gap: 6px;
+}
+
 .footer {
   flex: none;
   /*

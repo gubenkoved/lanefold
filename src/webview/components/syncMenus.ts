@@ -3,7 +3,7 @@ import type { Operation, PullMode } from '../../shared/operations';
 import { runOperation } from '../state/operations';
 import { hostRpc, useApp } from '../state/store';
 import { upstreamLabel } from '../views/log/upstreams';
-import { openMenu, type MenuEntry } from './Menu';
+import { directionTitle, openMenu, type MenuEntry } from './Menu';
 import { openPicker } from './Picker';
 
 type SyncOperation = Extract<Operation, { kind: 'fetch' | 'pull' | 'push' }>;
@@ -108,7 +108,7 @@ export async function pullMenu(
     ? `Configured by ${configured.setting} (${configured.mode}). Change it for this pull only.`
     : 'Choose how to bring in commits for this pull.';
   openMenu(anchor, [
-    { kind: 'title', label: `${source} → ${branch.short}` },
+    directionTitle(source, branch.short),
     {
       id: 'review',
       label: 'Review pull…',
@@ -157,7 +157,7 @@ export function pushMenu(anchor: HTMLElement, branch: RefInfo, remotes: readonly
   const diverged = !!upstream && !!branch.ahead && !!branch.behind;
   const blocked = !!upstream && (!branch.ahead || !!branch.behind);
   const entries: MenuEntry[] = [
-    { kind: 'title', label: `${name} → ${target}` },
+    directionTitle(name, target),
     {
       id: 'review',
       label: branch.upstream ? 'Review push…' : 'Review publish…',

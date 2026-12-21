@@ -33,7 +33,11 @@ test('even with confirmation off, push shortcuts open an editable, one-time revi
   const push = button('Push');
   const skip = sheet.getByLabel('Skip local pre-push hook for this push');
   await push.click({ button: 'right' });
-  await expect(page.getByRole('menu', { name: 'main → origin/main' })).toBeVisible();
+  const title = page
+    .getByRole('menu', { name: 'main to origin/main', exact: true })
+    .getByTitle('main to origin/main');
+  await expect(title.locator('svg[aria-hidden="true"]')).toBeVisible();
+  await expect(title).not.toContainText('→');
   await expect(item('Force push with lease…')).toHaveCount(0);
   await item('Skip local pre-push hook…').click();
   await expect(skip).toBeChecked();
@@ -215,8 +219,12 @@ test('a long branch name fits in a narrow menu and a missing upstream still allo
   await page.setViewportSize({ width: 320, height: 500 });
   const { button, item } = await open(page, repo);
   await button('Pull').click();
-  const menu = page.getByRole('menu', { name: `origin/main (gone) → ${branch}` });
+  const menu = page.getByRole('menu', { name: `origin/main (gone) to ${branch}` });
   await expect(menu).toBeVisible();
+  const title = menu.getByTitle(`origin/main (gone) to ${branch}`);
+  const arrow = title.locator('svg');
+  await expect(arrow).toBeInViewport({ ratio: 1 });
+  await expect(title.getByText(branch, { exact: true })).toBeInViewport();
   const bounds = await menu.boundingBox();
   expect(bounds!.x).toBeGreaterThanOrEqual(0);
   expect(bounds!.x + bounds!.width).toBeLessThanOrEqual(320);
@@ -232,7 +240,7 @@ test('the sync menus, reviews and results name the server branch with custom tra
   git(repo, 'fetch', '-q', 'team/ci');
   const { button, sheet, item, cancel } = await open(page, repo);
   await button('Push').click({ button: 'right' });
-  await expect(page.getByRole('menu', { name: 'main → team/ci/main' })).toBeVisible();
+  await expect(page.getByRole('menu', { name: 'main to team/ci/main' })).toBeVisible();
   await item('Review push…').click();
   await expect(sheet).toContainText('git push team/ci main:refs/heads/main');
   await expect(sheet).not.toContainText('cache/branches');
@@ -242,7 +250,7 @@ test('the sync menus, reviews and results name the server branch with custom tra
   expect(git(remote, 'rev-parse', 'main')).toBe(git(repo, 'rev-parse', 'main'));
   const tip = pushFromElsewhere(demo, 'A clean fast-forward');
   await button('Pull').click({ button: 'right' });
-  await expect(page.getByRole('menu', { name: 'team/ci/main → main' })).toBeVisible();
+  await expect(page.getByRole('menu', { name: 'team/ci/main to main' })).toBeVisible();
   await item('Review pull…').click();
   await expect(sheet).toContainText('team/ci refs/heads/main');
   await cancel();

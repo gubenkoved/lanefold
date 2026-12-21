@@ -132,7 +132,7 @@ test('dragging a commit onto another names both, and the fold names the commit',
   await open(page);
   await graphRow(page, 'Update dependencies').click();
   await drag(page, 'Update dependencies', 'Improve README');
-  const menu = page.getByRole('menu', { name: 'Update dependencies → 1c1a40e3' });
+  const menu = page.getByRole('menu', { name: 'Update dependencies to 1c1a40e3' });
   await expect(menu.getByRole('menuitem', { name: 'Squash into “Improve README”…' })).toBeVisible();
   await expect(menu.getByRole('menuitem', { name: 'Fixup into “Improve README”…' })).toBeVisible();
   await expect(page.getByText(/drop commit/i)).toHaveCount(0);
@@ -189,7 +189,7 @@ test('uncommitted changes dropped with nothing staged: stage all and amend', asy
   // With something staged, the drop offers the amend itself.
   await graphRow(page, 'Uncommitted changes').click();
   await drag(page, 'Uncommitted changes', 'Improve README');
-  const menu = page.getByRole('menu', { name: 'Uncommitted changes → 1c1a40e3' });
+  const menu = page.getByRole('menu', { name: 'Uncommitted changes to 1c1a40e3' });
   await expect(
     menu.getByRole('menuitem', { name: 'Amend “Improve README” with the staged changes…' }),
   ).toBeEnabled();

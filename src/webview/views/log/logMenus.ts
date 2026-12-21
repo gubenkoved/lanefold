@@ -1,7 +1,7 @@
 import type { RefInfo, RemoteInfo } from '../../../shared/models';
 import { errorText } from '../../bridge/errorText';
 import type { HostRpc } from '../../bridge/host';
-import { openMenu, type MenuAnchor, type MenuEntry } from '../../components/Menu';
+import { directionTitle, openMenu, type MenuAnchor, type MenuEntry } from '../../components/Menu';
 import { openPicker } from '../../components/Picker';
 import { toast } from '../../components/Toast';
 import { isWorkingTreeSha, shortSha } from '../../graph/format';
@@ -1226,7 +1226,7 @@ export function showDropMenu(
       return;
     }
     openMenu(anchor, [
-      { kind: 'title', label: `Uncommitted changes → ${targetLabel}` },
+      directionTitle('Uncommitted changes', targetLabel),
       {
         id: 'amend-into',
         label: `Amend ${name} with the staged changes…`,
@@ -1245,7 +1245,7 @@ export function showDropMenu(
     const inBranch = item.shas.every((sha) => chain.has(sha));
     const dragged =
       n === 1 ? (model.metaOf(item.shas[0]!)?.subject ?? shortSha(item.shas[0]!)) : `${n} commits`;
-    const entries: MenuEntry[] = [{ kind: 'title', label: `${dragged} → ${targetLabel}` }];
+    const entries: MenuEntry[] = [directionTitle(dragged, targetLabel)];
     const pick = () => {
       if (useApp.getState().activeRepoId !== context.repoId) return;
       void runOperation(
@@ -1300,7 +1300,7 @@ export function showDropMenu(
     toast(`${ref.short} is already there`);
     return;
   }
-  const entries: MenuEntry[] = [{ kind: 'title', label: `${ref.short} → ${targetLabel}` }];
+  const entries: MenuEntry[] = [directionTitle(ref.short, targetLabel)];
   if (ref.kind === 'branch' && ref.isHead) {
     // Onto a commit the branch already has: rebasing or merging does nothing.
     const has = headContains(model, targetSha) ? `${ref.short} already contains ${targetLabel}` : undefined;
