@@ -60,6 +60,7 @@ import { conflictedPaths, operationOrigin, readOpState, workSinceStop, type Stop
 import { HISTORY_EDIT_MARKER } from './opState';
 import { planOperation, type PlanRecord } from './planner';
 import { isControl } from './planner';
+import { stagedDiff, stagingChanges } from './stagedReview';
 import { isRemoteOperation, remoteResult } from './plans/remotes';
 import { submoduleFailure, submoduleMessage } from './plans/submodules';
 import { NO_EDITOR_ENV, typedTitle } from './plans/typed';
@@ -191,6 +192,8 @@ function sameState(a: RefState, b: RefState): boolean {
   return !headMoved(a, b) && a.head === b.head && diffRefStates(a, b).length === 0;
 }
 
+type StoredPlan = PlanRecord & { created: number; staged?: Buffer };
+
 /**
  * Runs operations on one repository, one at a time, under the safety model:
  * plans are checked against the current state before running (refs must be exactly as planned,
@@ -198,7 +201,7 @@ function sameState(a: RefState, b: RefState): boolean {
  * working tree first, and every change is journaled so Undo can restore the exact refs.
  */
 export class RepoOperations {
-  private readonly plans = new Map<string, PlanRecord & { created: number }>();
+  private readonly plans = new Map<string, StoredPlan>();
   private undoStack: JournalEntry[];
   private redoStack: JournalEntry[];
   private pending: PendingEntry | undefined;
@@ -283,7 +286,12 @@ export class RepoOperations {
   }
 
   async plan(operation: Operation): Promise<OperationPlan> {
-    const [state, head, refs, opState, workingTree] = await Promise.all([
+    return (await this.preparePlan(operation)).plan;
+  }
+
+  private async preparePlan(operation: Operation): Promise<StoredPlan> {
+    const [staged, state, head, refs, opState, workingTree] = await Promise.all([
+      operation.kind === 'commit' || operation.kind === 'amendInto' ? stagedDiff(this.repo) : undefined,
       readRefState(this.repo),
       this.repo.head(),
       this.data.refs(),
@@ -309,8 +317,9 @@ export class RepoOperations {
     );
     const now = Date.now();
     for (const [id, old] of this.plans) if (now - old.created > PLAN_TTL_MS) this.plans.delete(id);
-    this.plans.set(record.plan.id, { ...record, created: now });
-    return record.plan;
+    const stored = { ...record, staged, created: now };
+    this.plans.set(record.plan.id, stored);
+    return stored;
   }
 
   /**
@@ -422,6 +431,26 @@ export class RepoOperations {
     return { status: 'refused', title, message, errorKind };
   }
 
+  /** Compare against the exact replacement plan, even if staging changed again during refresh. */
+  private async staleReview(record: StoredPlan, stagingChanged = false): Promise<OperationResult> {
+    const { plan, staged } = record;
+    if (staged) {
+      const updated = await this.preparePlan(plan.operation);
+      if (updated.staged && (stagingChanged || !updated.staged.equals(staged))) {
+        return {
+          ...this.refused(plan.title, 'Staging changed. Nothing was committed.', 'stale'),
+          revisedCommit: { plan: updated.plan, changes: stagingChanges(staged, updated.staged) },
+        };
+      }
+      this.plans.delete(updated.plan.id);
+    }
+    return this.refused(
+      plan.title,
+      'The repository changed since this was planned. Review the operation again.',
+      'stale',
+    );
+  }
+
   /** Waits briefly for another git process to release index.lock. */
   private async waitForLock(): Promise<boolean> {
     const lock = this.repo.gitPath('index.lock');
@@ -446,13 +475,7 @@ export class RepoOperations {
 
     // Optimistic concurrency: nothing may have changed since the plan was made.
     const [before, opState] = await Promise.all([readRefState(this.repo), readOpState(this.repo)]);
-    if (!sameState(before, record.expected)) {
-      return this.refused(
-        plan.title,
-        'The repository changed since this was planned. Review the operation again.',
-        'stale',
-      );
-    }
+    if (!sameState(before, record.expected)) return this.staleReview(record);
     if (record.requiresOpState === 'none' ? opState.kind : opState.kind !== record.requiresOpState) {
       return this.refused(
         plan.title,
@@ -539,6 +562,16 @@ export class RepoOperations {
     // Likewise what the plan was built from (a file's diff, for a patch of some of its lines).
     const changed = await record.recheck?.();
     if (changed) return this.refused(plan.title, changed, 'stale');
+    // A ref check cannot see staging by another client, even while we waited for index.lock.
+    if (record.staged) {
+      const current = await stagedDiff(this.repo).catch(() => undefined);
+      if (!current)
+        return this.refused(
+          plan.title,
+          'Could not verify the staged files. Nothing was committed. Review them again.',
+        );
+      if (!current.equals(record.staged)) return this.staleReview(record, true);
+    }
     // A fetch, pull or push moves remote branches the journal does not compare: read them first,
     // to tell afterwards what happened.
     const syncBefore = isSyncOperation(plan.operation)

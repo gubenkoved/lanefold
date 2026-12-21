@@ -25,6 +25,7 @@ import {
   type ResolvedStart,
 } from '../../rebase/setup';
 import type { Repository } from '../../repo/repository';
+import { stagedDiff } from '../stagedReview';
 import type { PlanBuilder, PlanContext } from '../planner';
 import {
   otherBranchesAt,
@@ -354,26 +355,6 @@ export async function planRevert(
   return stop ? `${title} without committing` : title;
 }
 
-// --raw -z gives pairs of mode/object/status and path. Compare the bytes, including names,
-// modes and full object IDs, so a different version of the same path also expires consent.
-async function stagedForSquash(repo: Repository, head: string) {
-  const { stdout } = await repo.gitBuffer(
-    [
-      'diff-index',
-      '--cached',
-      '--raw',
-      '-z',
-      '--no-abbrev',
-      '--no-renames',
-      '--ignore-submodules=none',
-      head,
-      '--',
-    ],
-    IN_THE_WAY,
-  );
-  return stdout;
-}
-
 async function reviewSquash(
   ctx: PlanContext,
   b: PlanBuilder,
@@ -382,9 +363,9 @@ async function reviewSquash(
   fastForward: boolean,
   expected: string | undefined,
 ) {
-  const staged = await stagedForSquash(ctx.repo, head);
+  const staged = await stagedDiff(ctx.repo, head);
   b.recheck = async () => {
-    const now = await stagedForSquash(ctx.repo, head).catch(() => undefined);
+    const now = await stagedDiff(ctx.repo, head).catch(() => undefined);
     return now?.equals(staged) ? undefined : 'The staging area changed. Review the squash merge again.';
   };
   if (staged.length) {

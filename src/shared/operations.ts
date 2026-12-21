@@ -677,7 +677,14 @@ export interface RewrittenBranch {
 
 export type OperationStatus = 'done' | 'conflicts' | 'stopped' | 'failed' | 'refused';
 
+export interface StagingChange {
+  readonly path: string;
+  readonly kind: 'added' | 'updated' | 'unstaged';
+}
+
 export interface OperationResult {
+  /** A refused commit or amend. The paths compare the original review with this exact replacement. */
+  readonly revisedCommit?: { readonly plan: OperationPlan; readonly changes: readonly StagingChange[] };
   readonly status: OperationStatus;
   /** Destination identity from before Commit & Push. Null if none was configured, absent if unsafe. */
   readonly pushDestination?: string | null;

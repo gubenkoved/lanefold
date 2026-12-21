@@ -295,6 +295,31 @@
   flex: 0 0 auto;
 }
 
+.notice[role='alert'] {
+  scroll-margin-top: 14px;
+}
+
+.staging {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.staging > div {
+  display: grid;
+  grid-template-columns: min(36%, 9em) minmax(0, 1fr);
+  gap: 8px;
+}
+
+.staging > div > span {
+  color: var(--lf-fg-muted);
+}
+
+.staging bdi {
+  white-space: pre-wrap;
+  min-width: 0;
+}
+
 .notice[data-level='warning'] {
   --c: var(--lf-warning);
 }

@@ -13,6 +13,9 @@ export interface SheetState {
   readonly repoId: string;
   readonly operation: Operation;
   readonly plan?: OperationPlan;
+  /** A stale commit needs an explicit acknowledgement of this replacement plan. */
+  readonly stagingChanges?: NonNullable<OperationResult['revisedCommit']>['changes'];
+  readonly stagingAccepted?: boolean;
   /** Planning or running. */
   readonly busy: boolean;
   /** Running: the sheet cannot be cancelled now (git is at work). */
@@ -494,6 +497,16 @@ export async function runOperation(asked: Operation, options: RunOptions = {}): 
       return;
     }
     result = await execute(repoId, planned.id, operation.kind);
+    if (result.revisedCommit) {
+      // A direct Commit also needs the fresh review, even with confirmations turned off.
+      if (repoId !== activeRepo() || useOperations.getState().sheet) {
+        repositoryNotice(repoId, 'Commit stopped', result.message);
+        return;
+      }
+      sheetDone = options.onDone;
+      reviewStaging(repoId, result.revisedCommit);
+      return;
+    }
     rememberRebaseRan(repoId, operation, planned, result);
     report(result, () => openSheet(repoId, operation, false), repoId, operation);
     void refreshOpState(repoId);
@@ -549,6 +562,12 @@ type Removal = Extract<Operation, { kind: 'removeWorktree' }>;
 
 function freshRemoval({ kind, path, missing }: Removal): Removal {
   return { kind, path, missing };
+}
+
+function reviewStaging(repoId: string, { plan, changes }: NonNullable<OperationResult['revisedCommit']>) {
+  useOperations.setState({
+    sheet: { repoId, operation: plan.operation, plan, busy: false, form: false, stagingChanges: changes },
+  });
 }
 
 function reviewRemovalAgain(repoId: string, operation: Removal): void {
@@ -642,6 +661,7 @@ export function closeSheet(): void {
 export async function confirmSheet(): Promise<void> {
   const sheet = useOperations.getState().sheet;
   if (!sheet || sheet.running) return;
+  if (sheet.stagingChanges && !sheet.stagingAccepted) return;
   if (sheet.busy) {
     if (sheet.operation.kind === 'removeWorktree') return;
     if (!sheet.queued)
@@ -679,6 +699,10 @@ export async function confirmSheet(): Promise<void> {
       return;
     }
     if (result.status === 'refused' && result.errorKind === 'stale') {
+      if (result.revisedCommit) {
+        reviewStaging(sheet.repoId, result.revisedCommit);
+        return;
+      }
       if (sheet.operation.kind === 'removeWorktree') {
         reviewRemovalAgain(sheet.repoId, sheet.operation);
         return;

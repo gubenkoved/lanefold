@@ -8,6 +8,7 @@ import type {
   PlanNotice,
   PullMode,
   ResetMode,
+  StagingChange,
 } from '../../../shared/operations';
 import { displayRev } from '../../../shared/oid';
 import type { RebaseTargetList } from '../../../shared/protocol';
@@ -314,6 +315,25 @@ function Checkbox({
       <input type="checkbox" checked={checked} onChange={(event) => onChange(event.target.checked)} />
       <span>{label}</span>
     </label>
+  );
+}
+
+const stagingLabels = { added: 'Newly staged', updated: 'Updated', unstaged: 'No longer staged' };
+
+function StagingNotice({ changes }: { changes: readonly StagingChange[] }) {
+  return (
+    <div className={styles.notice} data-level="warning" role="alert">
+      <Icon name="warning" />
+      <div className={styles.staging}>
+        <strong>Staging changed. Nothing was committed.</strong>
+        {changes.map(({ kind, path }, i) => (
+          <div key={i}>
+            <span>{stagingLabels[kind]}</span>
+            <bdi>{JSON.stringify(path).slice(1, -1)}</bdi>
+          </div>
+        ))}
+      </div>
+    </div>
   );
 }
 
@@ -1361,6 +1381,12 @@ export function OperationSheet() {
   const dialogRef = useRef<HTMLDivElement>(null);
   const noticeId = useId();
   const plan = sheet?.plan;
+  const revision = sheet?.stagingChanges ? plan?.id : undefined;
+  useEffect(() => {
+    // A user reading the commands lower down must see the new warning, including on a second refresh.
+    if (revision) dialogRef.current?.querySelector('[role="alert"]')?.scrollIntoView({ block: 'start' });
+  }, [revision]);
+  const needsStagingApproval = !!sheet?.stagingChanges && !sheet.stagingAccepted;
   // Keep the branch input and discard checkbox anchored as the proposed command changes.
   const summary =
     sheet?.operation.kind === 'removeWorktree' && (sheet.operation.missing || plan?.detachedReview)
@@ -1531,6 +1557,20 @@ export function OperationSheet() {
               ) : null}
             </header>
             <div className={styles.body} data-busy={sheet.busy}>
+              {sheet.stagingChanges ? (
+                <>
+                  <StagingNotice key={plan?.id} changes={sheet.stagingChanges} />
+                  {!plan?.blocked ? (
+                    <Checkbox
+                      label="I reviewed the updated staged changes"
+                      checked={!!sheet.stagingAccepted}
+                      onChange={(accepted) =>
+                        useOperations.setState({ sheet: { ...sheet, stagingAccepted: accepted } })
+                      }
+                    />
+                  ) : null}
+                </>
+              ) : null}
               {/* Nothing in the form changes a plan that cannot run at all. */}
               <fieldset className={styles.fields} disabled={!!plan?.impossible}>
                 <Fields operation={sheet.operation} plan={plan} errors={errors} />
@@ -1649,13 +1689,18 @@ export function OperationSheet() {
                 // A removal always needs a click on the finished review.
                 disabled={
                   !!sheet.running ||
+                  needsStagingApproval ||
                   (sheet.busy ? sheet.operation.kind === 'removeWorktree' : !plan || !!plan.blocked)
                 }
                 aria-busy={sheet.queued || sheet.running ? true : undefined}
                 onClick={() => void confirmSheet()}
               >
                 {sheet.queued || sheet.running ? <Icon name="loading" spin /> : null}
-                {notPossible ? 'Not possible' : (plan?.action ?? 'Run')}
+                {notPossible
+                  ? 'Not possible'
+                  : sheet.stagingChanges && sheet.operation.kind === 'commit' && sheet.operation.pushFrom
+                    ? 'Commit & Push'
+                    : (plan?.action ?? 'Run')}
               </button>
             </footer>
           </motion.div>

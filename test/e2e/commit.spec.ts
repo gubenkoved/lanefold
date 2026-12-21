@@ -1,8 +1,9 @@
-import { readFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { harnessUrl } from './paths';
-import { copyDemo, git, graphRow } from './support';
+import { copyDemo, debugUrl, git, graphRow } from './support';
+import { copyDemoWithRemote } from './syncFixtures';
 
 /** Opens the repository with the uncommitted changes selected. */
 async function openChanges(page: Page, repo: string) {
@@ -69,4 +70,81 @@ test('discards a file’s changes after review, and Undo brings them back', asyn
   await page.getByRole('status').getByRole('button', { name: 'Undo' }).click();
   await expect.poll(() => readFileSync(join(repo, 'src/dashboard.css'), 'utf8')).toBe(edited);
   expect(git(repo, 'diff', '--cached', '--name-only')).toBe('NOTES.md');
+});
+
+for (const andPush of [false, true]) {
+  test(`staging changes during ${andPush ? 'Commit & Push' : 'Commit'} require review even with confirmations off`, async ({
+    page,
+  }) => {
+    const { repo, remote } = copyDemoWithRemote();
+    const head = git(repo, 'rev-parse', 'HEAD');
+    const remoteHead = git(remote, 'rev-parse', 'main');
+    // Another client replaces a staged blob just after planning and before execution.
+    let changed = false;
+    await page.routeWebSocket(/\/rpc/, (socket) => {
+      const server = socket.connectToServer();
+      socket.onMessage((message) => {
+        if (!changed && typeof message === 'string' && JSON.parse(message).method === 'op.execute') {
+          changed = true;
+          writeFileSync(join(repo, 'NOTES.md'), 'later');
+          git(repo, 'add', 'NOTES.md');
+        }
+        server.send(message);
+      });
+    });
+    const details = await openChanges(page, repo);
+    await page.request.get(debugUrl(page, 'settings', { set: JSON.stringify({ confirm: 'never' }) }));
+    const message = details.getByRole('textbox', { name: 'Commit message' });
+    await message.fill('Notes draft');
+    await message.press(andPush ? 'Control+Shift+Enter' : 'Control+Enter');
+    const sheet = page.getByRole('dialog');
+    await expect(sheet).toContainText('Staging changed');
+    await expect(sheet).toContainText('NOTES.md');
+    await expect(sheet).toContainText('Notes draft');
+    const confirm = sheet.getByRole('button', { name: andPush ? 'Commit & Push' : 'Commit', exact: true });
+    await expect(confirm).toBeDisabled();
+    await page.keyboard.press('Control+Enter');
+    expect(git(repo, 'rev-parse', 'HEAD')).toBe(head);
+    expect(git(remote, 'rev-parse', 'main')).toBe(remoteHead);
+    if (!andPush) {
+      await sheet.getByRole('button', { name: 'Cancel' }).click();
+      await expect(sheet).toBeHidden();
+      await expect(message).toHaveValue('Notes draft');
+      expect(git(repo, 'show', ':NOTES.md')).toBe('later');
+      return;
+    }
+    await sheet.getByRole('checkbox', { name: 'I reviewed the updated staged changes' }).check();
+    await confirm.click();
+    await expect.poll(() => git(remote, 'log', '-1', '--format=%s', 'main')).toBe('Notes draft');
+    expect(git(remote, 'show', 'main:NOTES.md')).toBe('later');
+  });
+}
+
+test('replacing a reviewed blob again resets consent before an older commit can be amended', async ({
+  page,
+}) => {
+  const repo = copyDemo();
+  const head = git(repo, 'rev-parse', 'HEAD');
+  await page.goto(harnessUrl({ repo }));
+  await graphRow(page, 'Update dependencies').click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'Amend with the staged changes…' }).click();
+  const sheet = page.getByRole('dialog');
+  const amend = sheet.getByRole('button', { name: 'Amend', exact: true });
+  await expect(amend).toBeEnabled();
+  const check = sheet.getByRole('checkbox', { name: 'I reviewed the updated staged changes' });
+  for (const text of ['replacement', 'another replacement']) {
+    writeFileSync(join(repo, 'NOTES.md'), text);
+    git(repo, 'add', 'NOTES.md');
+    await amend.click();
+    await expect(sheet).toContainText('Staging changed');
+    await expect(check).not.toBeChecked();
+    await expect(amend).toBeDisabled();
+    await page.keyboard.press('Control+Enter');
+    expect(git(repo, 'rev-parse', 'HEAD')).toBe(head);
+    await check.check();
+    await expect(amend).toBeEnabled();
+  }
+  await amend.click();
+  await expect(sheet).toBeHidden();
+  expect(git(repo, 'show', 'HEAD~2:NOTES.md')).toBe('another replacement');
 });
