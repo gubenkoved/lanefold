@@ -1233,7 +1233,13 @@ export function showDropMenu(
     const dragged =
       n === 1 ? (model.metaOf(item.shas[0]!)?.subject ?? shortSha(item.shas[0]!)) : `${n} commits`;
     const entries: MenuEntry[] = [{ kind: 'title', label: `${dragged} → ${targetLabel}` }];
-    const pick = () => void runOperation({ kind: 'cherryPick', commits: item.shas }, { review: n > 1 });
+    const pick = () => {
+      if (useApp.getState().activeRepoId !== context.repoId) return;
+      void runOperation(
+        { kind: 'cherryPick', commits: item.shas },
+        { repoId: context.repoId, review: n > 1 },
+      );
+    };
     // Commits of the current branch are already there: they can be folded together instead.
     const contained = !inBranch && headContains(model, item.shas) === true;
     const missedHead = !inBranch && !contained && !onHead && !head.unborn;
@@ -1264,7 +1270,11 @@ export function showDropMenu(
       else if (inBranch) toast(`Drop it on another commit of ${current} to fold it in`);
       // Dropped short of HEAD: picking it is still one click away.
       else if (missedHead && blocked)
-        toast(blocked, { action: { label: `Cherry-pick onto ${current}`, run: pick }, durationMs: 6000 });
+        toast(blocked, {
+          repoId: context.repoId,
+          action: { label: `Cherry-pick onto ${current}`, run: pick },
+          durationMs: 6000,
+        });
       else toast(blocked ?? 'Nothing to do there');
       return;
     }

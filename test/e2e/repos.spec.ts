@@ -351,6 +351,29 @@ async function pauseForSwitch(page: Page, method: 'op.execute' | 'op.plan' | 'in
   };
 }
 
+test('the cherry-pick suggestion expires when leaving its repository', async ({ page }) => {
+  // Both repositories have the same main and the commit to pick, so the wrong pick would succeed.
+  const aurora = copyDemo({ stash: true });
+  const nimbus = join(dirname(aurora), 'nimbus');
+  git(aurora, 'clone', '-q', aurora, nimbus);
+  const head = git(aurora, 'rev-parse', 'HEAD');
+  await page.goto('/?' + params([aurora, nimbus], randomUUID()));
+  await graphRow(page, 'Show recent searches').click();
+  await drag(page, 'Show recent searches', 'Update dependencies');
+  const pick = page.getByRole('button', { name: 'Cherry-pick onto main' });
+  await expect(pick).toBeVisible();
+  await switchToNimbus(page);
+  // Check well before the suggestion's normal six-second timeout.
+  await expect(pick).toBeHidden({ timeout: 2000 });
+  const banner = page.getByRole('banner');
+  await banner.getByRole('button', { name: /^nimbus/ }).click();
+  await page.getByRole('menuitemcheckbox', { name: /aurora/ }).click();
+  await expect(banner.getByRole('button', { name: /^aurora/ })).toBeVisible();
+  await expect(pick).toBeHidden();
+  expect(git(aurora, 'rev-parse', 'HEAD')).toBe(head);
+  expect(git(nimbus, 'rev-parse', 'HEAD')).toBe(head);
+});
+
 for (const timing of ['before clicking', 'while staging'] as const) {
   test(`Stage all and amend expires on a repository switch ${timing}`, async ({ page }) => {
     // Both repositories have the target commit. A review in the wrong one could really run.
