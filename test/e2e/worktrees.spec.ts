@@ -1,6 +1,6 @@
 import { appendFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 import { harnessUrl } from './paths';
 import { copyDemo, debugUrl, git } from './support';
 
@@ -34,6 +34,87 @@ test('opens a branch in a new worktree from the branches pane', async ({ page, r
       return response.json() as Promise<unknown[]>;
     })
     .toEqual([{ command: 'openFolder', args: { path: folder } }]);
+});
+
+async function detachedReview(page: Page, dirty = false) {
+  const repo = copyDemo({ stash: true });
+  const folder = join(dirname(repo), 'aurora-prototype');
+  git(repo, 'worktree', 'add', '-q', '--detach', folder, 'HEAD');
+  git(folder, 'commit', '--allow-empty', '-qm', 'Try a chart');
+  const tip = git(folder, 'rev-parse', 'HEAD');
+  if (dirty) writeFileSync(join(folder, 'notes.txt'), 'only copy');
+  await page.goto(harnessUrl({ repo }));
+  await page
+    .getByRole('group', { name: 'Worktrees' })
+    .getByText('aurora-prototype')
+    .click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'Remove worktree…' }).click();
+  const sheet = page.getByRole('dialog');
+  await expect(sheet).toContainText('could lose 1 commit.');
+  await expect(sheet).toContainText(tip.slice(0, 8));
+  await expect(sheet).not.toContainText('worktree remove');
+  const discard = sheet.getByRole('checkbox', { name: /Remove without keeping this commit/ });
+  await expect(discard).not.toBeChecked();
+  const create = sheet.getByRole('button', { name: 'Create branch first' });
+  await expect(create).toBeDisabled();
+  return { repo, folder, tip, sheet, discard, create };
+}
+
+test('saving detached work creates the branch first and requires a separate removal click', async ({
+  page,
+}) => {
+  const { repo, folder, tip, sheet, discard, create } = await detachedReview(page);
+  const field = sheet.getByRole('textbox', { name: 'Branch name' });
+  const position = async () => (await discard.boundingBox())!.y;
+  await expect(field).toBeFocused();
+  // Let the sheet's entrance finish before measuring.
+  await page.waitForTimeout(350);
+  const top = await position();
+  await field.fill('feature/charts');
+  await expect(create).toBeEnabled();
+  expect(await position()).toBeCloseTo(top, 0);
+  await discard.check();
+  const remove = sheet.getByRole('button', { name: 'Remove worktree', exact: true });
+  await expect(remove).toBeEnabled();
+  expect(await position()).toBeCloseTo(top, 0);
+  await discard.uncheck();
+  await expect(field).toHaveValue('feature/charts');
+  await expect(create).toBeEnabled();
+  await create.click();
+  await expect(remove).toBeEnabled();
+  await expect(sheet).toContainText('A branch or tag already contains');
+  expect(existsSync(folder)).toBe(true);
+  expect(git(repo, 'branch', '--show-current')).toBe('main');
+  expect(git(repo, 'rev-parse', 'refs/heads/feature/charts')).toBe(tip);
+  await remove.click();
+  await expect.poll(() => existsSync(folder)).toBe(false);
+  expect(git(repo, 'rev-parse', 'refs/heads/feature/charts')).toBe(tip);
+});
+
+test('discarding a detached commit is separate from deleting drafts and expires on a new commit', async ({
+  page,
+}) => {
+  const { repo, folder, sheet, discard } = await detachedReview(page, true);
+  await discard.check();
+  const files = sheet.getByRole('checkbox', { name: /Delete its uncommitted changes/ });
+  await expect(files).not.toBeChecked();
+  await expect(sheet.getByRole('button', { name: 'Not possible' })).toBeDisabled();
+  await files.check();
+  const force = sheet.getByRole('button', { name: 'Force remove' });
+  await expect(force).toBeEnabled();
+  git(folder, 'commit', '--allow-empty', '-qm', 'A later change');
+  await force.click();
+  await expect(sheet).toContainText('could lose 2 commits.');
+  const updated = sheet.getByRole('checkbox', { name: /Remove without keeping these commits/ });
+  await expect(updated).not.toBeChecked();
+  await expect(files).toBeHidden();
+  expect(readFileSync(join(folder, 'notes.txt'), 'utf8')).toBe('only copy');
+  await updated.check();
+  await expect(files).not.toBeChecked();
+  await files.check();
+  await force.click();
+  await expect.poll(() => existsSync(folder)).toBe(false);
+  expect(git(repo, 'branch', '--show-current')).toBe('main');
 });
 
 test('worktree removal shows untracked files hidden by status before asking for deletion', async ({

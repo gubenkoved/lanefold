@@ -444,11 +444,11 @@ export async function runOperation(asked: Operation, options: RunOptions = {}): 
     return;
   }
   if (waitsForCommand(repoId)) return;
+  // Both deletion choices belong to a single review, even on Retry.
+  let operation: Operation =
+    asked.kind === 'removeWorktree' ? { kind: 'removeWorktree', path: asked.path } : asked;
   // A rebase starts with the options chosen last time, where it sets none itself. (Reading them
   // takes a moment the first time: a second click meanwhile is the same request.)
-  // Force belongs to a single review, including when a failed removal offers Retry.
-  let operation: Operation =
-    asked.kind === 'removeWorktree' && asked.force ? { ...asked, force: false } : asked;
   if (asked.kind === 'rebase') {
     if (starting.has(repoId)) return;
     starting.add(repoId);
@@ -560,8 +560,9 @@ async function replan(repoId: string, operation: Operation, form: boolean): Prom
     // Checking the box replans. Consent was for the list already on screen.
     if (
       operation.kind === 'removeWorktree' &&
-      operation.force &&
-      (!planned.clean?.fingerprint || before?.plan?.clean?.fingerprint !== planned.clean.fingerprint)
+      ((operation.detached && operation.detached.review !== planned.detachedReview) ||
+        (operation.force &&
+          (!planned.clean?.fingerprint || before?.plan?.clean?.fingerprint !== planned.clean.fingerprint)))
     ) {
       reviewRemovalAgain(repoId, operation.path);
       return;
@@ -659,6 +660,18 @@ export async function confirmSheet(): Promise<void> {
   useOperations.setState({ sheet: { ...sheet, busy: true, running: true, held: undefined } });
   try {
     const result = await execute(sheet.repoId, sheet.plan.id, sheet.operation.kind);
+    if (
+      result.status === 'done' &&
+      sheet.operation.kind === 'removeWorktree' &&
+      sheet.operation.detached &&
+      'branch' in sheet.operation.detached
+    ) {
+      // Only a branch was created. Removing the folder requires a separate review,
+      // even with confirmations turned off. Never carry over file deletion consent.
+      report(result, undefined, sheet.repoId, sheet.operation);
+      openSheet(sheet.repoId, { kind: 'removeWorktree', path: sheet.operation.path }, false);
+      return;
+    }
     if (result.status === 'refused' && result.errorKind === 'stale') {
       if (sheet.operation.kind === 'removeWorktree') {
         reviewRemovalAgain(sheet.repoId, sheet.operation.path);

@@ -6,6 +6,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, readdirSync } from 'node:fs';
 import { join, resolve as resolvePath } from 'node:path';
 import type { WorktreeInfo } from '../../../shared/models';
+import { isObjectId } from '../../../shared/oid';
 import type { Operation } from '../../../shared/operations';
 import { filePaths, validateRefName } from '../../git/args';
 import { parseStatus } from '../../parsers/status';
@@ -13,7 +14,7 @@ import { isSafeSubmodulePath, parseGitlinks, parseSubmoduleConfig } from '../../
 import { readWorktrees } from '../../repo/worktrees';
 import type { PlanBuilder, PlanContext } from '../planner';
 import { worktreeFingerprint, worktreeIdentity } from '../worktreeReview';
-import { describePaths, findRef, plural, resolveCommit, short } from './common';
+import { describePaths, findRef, orphanedCommits, plural, resolveCommit, short } from './common';
 import { listOf } from './remotes';
 import { CLEAN_LISTED } from './tidy';
 
@@ -155,6 +156,80 @@ function untrackedCount(paths: readonly string[]): string {
   return `${plural(files, 'untracked file')} and ${plural(folders, 'folder')}`;
 }
 
+// --all would also count detached worktree HEADs and Lanefold's private snapshots.
+// Only branches, remote-tracking branches and tags count as keeping these commits.
+async function detachedCommits(ctx: PlanContext, tree: WorktreeInfo) {
+  if (tree.branch) return undefined;
+  if (!isObjectId(tree.head)) throw new Error('Missing worktree HEAD');
+  const commits = await orphanedCommits(ctx.repo, [tree.head], [], []);
+  if (!commits.length) return undefined;
+  const review = createHash('sha256')
+    .update(await worktreeIdentity(tree))
+    .update(commits.sort().join('\n'))
+    .digest('hex');
+  return { head: tree.head, count: commits.length, review };
+}
+
+const STALE = 'The worktree changed or could not be checked. Review it again before removing it.';
+
+/** Saving the tip and deleting the folder are two separate decisions and commands. */
+async function reviewDetached(
+  ctx: PlanContext,
+  tree: WorktreeInfo,
+  decision: Extract<Operation, { kind: 'removeWorktree' }>['detached'],
+  b: PlanBuilder,
+): Promise<boolean> {
+  const detached = await detachedCommits(ctx, tree).catch(() => null);
+  if (detached === null) {
+    b.block('Cannot verify which commits this worktree keeps. Check its HEAD before removing it.', {
+      final: true,
+    });
+    return false;
+  }
+  if (decision && (!detached || decision.review !== detached.review)) {
+    b.block(STALE, { final: true });
+    return false;
+  }
+  if (!detached) return true;
+  const { head, count, review } = detached;
+  b.orphaned = count;
+  b.detachedReview = review;
+  const discard = decision && 'discard' in decision && decision.discard === true;
+  b.notice(
+    discard ? 'danger' : 'warning',
+    `Removing this worktree could lose ${plural(count, 'commit')}. No branch or tag contains the latest commit (${short(head)}).`,
+  );
+  if (discard) return true;
+
+  b.action = 'Create branch first';
+  b.notice(
+    'info',
+    'Creating a branch keeps the commits without switching branches. You’ll review removal separately.',
+  );
+  const branch = decision && 'branch' in decision ? decision.branch : '';
+  const error = validateRefName(branch);
+  if (!branch) b.block('Enter a branch name to keep these commits.', { field: 'name', missing: true });
+  else if (error) b.block(`${error}.`, { field: 'name' });
+  else if (ctx.state.refs[`refs/heads/${branch}`])
+    b.block(`A branch named ${branch} already exists.`, { field: 'name' });
+  else {
+    b.command(['branch', branch, head], `Create ${branch} at ${short(head)}. The worktree stays open.`);
+    b.changes.push({ ref: `refs/heads/${branch}`, to: head });
+    b.outcome = `Created branch ${branch}`;
+    b.doneMessage = `${branch} keeps ${plural(count, 'commit')} at ${short(head)}.`;
+    b.recheck = async () => {
+      try {
+        const current = (await readWorktrees(ctx.repo)).find((t) => t.path === tree.path);
+        if (current && (await detachedCommits(ctx, current))?.review === review) return undefined;
+      } catch {
+        // A missing or unreadable worktree invalidates the branch choice too.
+      }
+      return STALE;
+    };
+  }
+  return false;
+}
+
 export async function planRemoveWorktree(
   ctx: PlanContext,
   op: Extract<Operation, { kind: 'removeWorktree' }>,
@@ -171,9 +246,10 @@ export async function planRemoveWorktree(
   if (tree.main) b.block('The main worktree cannot be removed.', { final: true });
   else if (tree.current) b.block('This window has that worktree open.', { final: true });
   else if (tree.locked) b.block(`It is locked (${tree.locked}).`, { final: true });
-  b.risk('Deletes a folder');
-  const name = tree.branch ? `Remove the worktree of ${tree.branch}` : title;
+  const name = tree.branch ? `Remove the worktree of ${tree.branch}` : 'Remove detached worktree';
   if (b.blocked) return name;
+  if (!(await reviewDetached(ctx, tree, op.detached, b))) return name;
+  b.risk(b.detachedReview ? 'Discards commits' : 'Deletes a folder');
   const contents = await inspectWorktree(ctx, tree).catch(() => undefined);
   const paths = contents
     ? [...contents.changed, ...contents.untracked, ...contents.ignored, ...contents.submodules]
@@ -191,16 +267,18 @@ export async function planRemoveWorktree(
   // Check the reviewed files first. A large folder can take time to read, so
   // check the worktree registration, HEAD, index and file list again last.
   b.recheck = async () => {
-    const stale = 'The worktree changed or could not be checked. Review it again before removing it.';
     try {
-      if ((await worktreeIdentity(tree)) !== identity) return stale;
-      if ((await worktreeFingerprint(tree.path, signature, paths)) !== fingerprint) return stale;
+      if ((await worktreeIdentity(tree)) !== identity) return STALE;
+      if ((await worktreeFingerprint(tree.path, signature, paths)) !== fingerprint) return STALE;
       const current = (await readWorktrees(ctx.repo)).find((candidate) => candidate.path === tree.path);
-      if (!current || current.main || current.current || current.locked) return stale;
+      if (!current || current.main || current.current || current.locked) return STALE;
       const now = await inspectWorktree(ctx, current);
-      return now?.signature === signature ? undefined : stale;
+      if (now?.signature !== signature) return STALE;
+      // Fetch and prune can move remote-tracking refs outside the journal.
+      if ((await detachedCommits(ctx, current))?.review !== b.detachedReview) return STALE;
+      return undefined;
     } catch {
-      return stale;
+      return STALE;
     }
   };
   const files = changed.length + untracked.length;
@@ -269,10 +347,13 @@ export async function planRemoveWorktree(
       [['-c', 'check for untracked files even if hidden in git status']],
     );
   }
-  b.notice(
-    'warning',
-    `The folder is deleted. ${tree.branch ? `The branch ${tree.branch} and its commits stay.` : 'Its commits stay.'}`,
-  );
+  if (!b.detachedReview)
+    b.notice(
+      'warning',
+      tree.branch
+        ? `The folder is deleted. The branch ${tree.branch} and its commits stay.`
+        : `The folder is deleted. A branch or tag already contains ${short(tree.head)}.`,
+    );
   // git deletes ignored files without asking (an .env, local settings): say which.
   if (ignored.length > 0) {
     const shown = ignored.slice(0, 5).join(', ');

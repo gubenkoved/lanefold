@@ -139,6 +139,126 @@ describe('worktrees (real git)', () => {
     },
   );
 
+  describe('detached worktree removal', () => {
+    let path: string;
+    const removal = () => ({ kind: 'removeWorktree', path }) as const;
+    async function commit(subject: string) {
+      await test.git('-C', path, 'commit', '-qm', subject, '--allow-empty');
+      return test.git('-C', path, 'rev-parse', 'HEAD');
+    }
+
+    beforeEach(async () => {
+      path = join(outside, 'prototype');
+      await test.git('worktree', 'add', '-q', '--detach', path, 'HEAD');
+    });
+
+    it('requires an explicit choice even with force, then saves the tip without switching or removing', async () => {
+      const main = await test.rev('HEAD');
+      const first = await commit('first');
+      const head = await commit('second');
+      const review = await ops.plan({ ...removal(), force: true });
+      expect(review.orphaned).toBe(2);
+      expect(review.blocked).toBe(true);
+      expect(review.commands).toEqual([]);
+      expect(review.notices.some((n) => n.text.includes(head.slice(0, 8)))).toBe(true);
+      expect((await ops.execute(review.id)).status).toBe('refused');
+      expect(existsSync(path)).toBe(true);
+      const save = await ops.plan({
+        ...removal(),
+        detached: { review: review.detachedReview!, branch: 'save/prototype' },
+      });
+      expect(save.commands.map((c) => c.args[0])).toEqual(['branch']);
+      expect((await ops.execute(save.id)).status).toBe('done');
+      expect(await test.rev('save/prototype')).toBe(head);
+      expect(await test.rev('save/prototype^')).toBe(first);
+      expect(await test.rev('HEAD')).toBe(main);
+      expect(await test.git('branch', '--show-current')).toBe('main');
+      expect(await test.git('-C', path, 'branch', '--show-current')).toBe('');
+      expect(ops.undoInfo.undo).toBeUndefined();
+      expect((await run(removal())).status).toBe('done');
+      expect(existsSync(path)).toBe(false);
+      expect(await test.git('branch', '--contains', head)).toContain('save/prototype');
+    });
+
+    it.each(['branch', 'tag', 'remote'])('accepts a tip kept by a %s', async (kind) => {
+      const head = await commit('kept');
+      if (kind === 'tag') await test.git('tag', '-a', 'preview', '-m', 'preview', head);
+      else if (kind === 'remote') await test.git('update-ref', 'refs/remotes/origin/kept', head);
+      else await test.git('branch', 'kept', head);
+      const plan = await ops.plan(removal());
+      expect(plan.blocked).toBeFalsy();
+      expect(plan.detachedReview).toBeUndefined();
+      expect((await ops.execute(plan.id)).status).toBe('done');
+      expect(await test.git('for-each-ref', '--contains=' + head)).not.toBe('');
+    });
+
+    it('counts only the unprotected tail, ignoring private backup refs and other detached worktrees', async () => {
+      const shared = await commit('shared');
+      await test.git('branch', 'kept', shared);
+      const head = await commit('unique');
+      await test.git('update-ref', 'refs/lanefold/backup', head);
+      await test.git('worktree', 'add', '--detach', join(outside, 'second'), head);
+      const plan = await ops.plan(removal());
+      expect(plan.orphaned).toBe(1);
+      expect(plan.blocked).toBe(true);
+      expect(plan.notices.some((n) => n.text.includes('1 commit') && !n.text.includes('1 commits'))).toBe(
+        true,
+      );
+    });
+
+    it('does not replace an existing branch or accept an invalid name', async () => {
+      const feature = await test.rev('feature');
+      await commit('unique');
+      const { detachedReview } = await ops.plan(removal());
+      for (const branch of ['feature', 'bad..name', '-f', '']) {
+        const plan = await ops.plan({ ...removal(), detached: { review: detachedReview!, branch } });
+        expect(plan.blocked).toBe(true);
+        expect((await ops.execute(plan.id)).status).toBe('refused');
+      }
+      expect(await test.rev('feature')).toBe(feature);
+      expect(existsSync(path)).toBe(true);
+    });
+
+    it('never applies an earlier decision to a new detached tip', async () => {
+      await commit('unique');
+      const review = (await ops.plan(removal())).detachedReview!;
+      const discard = { ...removal(), detached: { review, discard: true } } as const;
+      const save = { ...removal(), detached: { review, branch: 'saved' } } as const;
+      const pending = [await ops.plan(discard), await ops.plan(save)];
+      const head = await commit('later');
+      for (const plan of pending)
+        expect(await ops.execute(plan.id)).toMatchObject({ status: 'refused', errorKind: 'stale' });
+      for (const op of [discard, save]) expect((await ops.plan(op)).blocked).toBe(true);
+      expect(await test.git('-C', path, 'rev-parse', 'HEAD')).toBe(head);
+      expect(await test.git('branch', '--list', 'saved')).toBe('');
+    });
+
+    it('checks reachability again even when only a remote-tracking ref disappears', async () => {
+      const head = await commit('remote only');
+      await test.git('update-ref', 'refs/remotes/origin/only', head);
+      const plan = await ops.plan(removal());
+      await test.git('update-ref', '-d', 'refs/remotes/origin/only');
+      expect(await ops.execute(plan.id)).toMatchObject({ status: 'refused', errorKind: 'stale' });
+      expect((await ops.plan(removal())).blocked).toBe(true);
+      expect(existsSync(path)).toBe(true);
+    });
+
+    it('requires independent consent for uncommitted files and unique commits', async () => {
+      await commit('unique');
+      await writeFile(join(path, 'notes'), 'draft');
+      const review = (await ops.plan(removal())).detachedReview!;
+      const discard = { ...removal(), detached: { review, discard: true } } as const;
+      const files = await ops.plan(discard);
+      expect(files.blocked).toBe(true);
+      expect(files.clean?.entries).toContain('notes');
+      const confirmed = await ops.plan({ ...discard, force: true });
+      expect(confirmed.blocked).toBeFalsy();
+      expect(confirmed.notices.some((n) => n.text.includes('Its commits stay'))).toBe(false);
+      expect((await ops.execute(confirmed.id)).status).toBe('done');
+      expect(existsSync(path)).toBe(false);
+    });
+  });
+
   describe('worktree deletion approval', () => {
     let path: string;
     beforeEach(async () => {

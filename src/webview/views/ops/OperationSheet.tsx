@@ -147,6 +147,7 @@ type FieldErrors = Readonly<Record<string, FieldError>>;
 /** The text fields a form shows, by the names plan notices use for them. */
 function fieldNames(operation: Operation): readonly string[] {
   switch (operation.kind) {
+    case 'removeWorktree':
     case 'createBranch':
     case 'createTag':
     case 'stashBranch':
@@ -599,6 +600,55 @@ function PushElsewhere({
   );
 }
 
+function DetachedCommits({
+  operation,
+  review,
+  count,
+  error,
+}: {
+  operation: Extract<Operation, { kind: 'removeWorktree' }>;
+  review: string;
+  count: number;
+  error?: FieldError;
+}) {
+  const { path, detached } = operation;
+  const discard = !!detached && 'discard' in detached;
+  // Toggling discard clears file consent, but keep the name if the user changes their mind.
+  const draft = useRef('');
+  return (
+    <>
+      <fieldset className={styles.fields} disabled={discard}>
+        <TextField
+          label="Branch name"
+          value={detached && 'branch' in detached ? detached.branch : ''}
+          placeholder={discard ? 'No branch will be created' : 'feature/my-change'}
+          autoFocus
+          error={error?.soft || discard ? undefined : error}
+          onChange={(name) => {
+            draft.current = name.replace(/\s/g, '-');
+            editSheet({ kind: 'removeWorktree', path, detached: { review, branch: draft.current } });
+          }}
+        />
+      </fieldset>
+      <Checkbox
+        label={`Remove without keeping ${count === 1 ? 'this commit (it may be lost)' : 'these commits (they may be lost)'}`}
+        checked={discard}
+        onChange={(checked) =>
+          editSheet({
+            kind: 'removeWorktree',
+            path,
+            detached: checked
+              ? { review, discard: true }
+              : draft.current
+                ? { review, branch: draft.current }
+                : undefined,
+          })
+        }
+      />
+    </>
+  );
+}
+
 /** Inputs for operations that need them; every change re-plans. */
 function Fields({
   operation,
@@ -948,20 +998,34 @@ function Fields({
         />
       );
     case 'removeWorktree': {
+      const review = plan?.detachedReview;
       // Only when there is work to discard or deletion was already selected.
       const kept = plan?.clean;
       const onlySubmodules = !!kept && kept.submodules?.length === kept.total;
-      return kept || operation.force ? (
-        <Checkbox
-          label={
-            onlySubmodules
-              ? 'Delete the submodules checked out in it too (Undo cannot bring them back)'
-              : 'Delete its uncommitted changes and untracked files too (Undo cannot bring them back)'
-          }
-          checked={!!operation.force}
-          onChange={(force) => editSheet({ ...operation, force })}
-        />
-      ) : null;
+      return (
+        <>
+          {review ? (
+            <DetachedCommits
+              key={review}
+              review={review}
+              operation={operation}
+              count={plan.orphaned!}
+              error={errors.name}
+            />
+          ) : null}
+          {kept || operation.force ? (
+            <Checkbox
+              label={
+                onlySubmodules
+                  ? 'Delete the submodules checked out in it too (Undo cannot bring them back)'
+                  : 'Delete its uncommitted changes and untracked files too (Undo cannot bring them back)'
+              }
+              checked={!!operation.force}
+              onChange={(force) => editSheet({ ...operation, force })}
+            />
+          ) : null}
+        </>
+      );
     }
     case 'addWorktree':
       return (
@@ -1288,8 +1352,14 @@ export function OperationSheet() {
   const dialogRef = useRef<HTMLDivElement>(null);
   const noticeId = useId();
   const plan = sheet?.plan;
+  // Keep the branch input and discard checkbox anchored as the proposed command changes.
+  const summary =
+    plan?.detachedReview && sheet?.operation.kind === 'removeWorktree' ? sheet.operation.path : plan?.summary;
   /** A form not filled in yet (and not asked to run): what it still needs is a hint, not an error. */
-  const pristine = !!sheet?.form && !sheet.edited && !sheet.attempts;
+  const pristine =
+    !sheet?.attempts &&
+    ((sheet?.form && !sheet.edited) ||
+      (!!plan?.detachedReview && sheet?.operation.kind === 'removeWorktree' && !sheet.operation.detached));
   const soft = (notice: PlanNotice) => pristine && !!notice.missing && notice.level === 'danger';
   // What the plan says about the form's fields shows at the field (and describes it).
   const shownFields = sheet ? fieldNames(sheet.operation) : [];
@@ -1321,6 +1391,11 @@ export function OperationSheet() {
       if (event.target instanceof Element && event.target.closest('[data-lf-picker]')) return;
       // Enter that confirms an input method's word (Japanese, Chinese…) is not a submit.
       if (event.isComposing || event.keyCode === 229) return;
+      // Holding Enter to create a branch must never confirm the next removal.
+      if (event.repeat && event.key === 'Enter' && sheet.operation.kind === 'removeWorktree') {
+        event.preventDefault();
+        return;
+      }
       const dialog = dialogRef.current;
       if (event.key === 'Escape') {
         event.preventDefault();
@@ -1438,9 +1513,9 @@ export function OperationSheet() {
                 ) : null}
                 {sheet.busy ? <Icon name="loading" spin className={styles.spinner} /> : null}
               </div>
-              {plan?.summary ? (
+              {summary ? (
                 <p className={styles.summary} data-dimmed={blocked || undefined}>
-                  {plan.summary}
+                  {summary}
                 </p>
               ) : null}
             </header>

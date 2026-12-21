@@ -343,7 +343,15 @@ export type Operation =
    * Delete a working tree's folder. git refuses while it has uncommitted changes or untracked
    * files, or a submodule checked out: `force` deletes those with it (`--force`), for good.
    */
-  | { readonly kind: 'removeWorktree'; readonly path: string; readonly force?: boolean }
+  | {
+      readonly kind: 'removeWorktree';
+      readonly path: string;
+      readonly force?: boolean;
+      /** A branch saves the reviewed commits only. Discard authorizes their loss, independently of files. */
+      readonly detached?: {
+        readonly review: string;
+      } & ({ readonly branch: string } | { readonly discard: true });
+    }
   /** Forget working trees whose folders are gone. */
   | { readonly kind: 'pruneWorktrees' }
   /**
@@ -451,6 +459,8 @@ export interface OperationPlan {
   readonly changes: readonly RefChange[];
   /** Commits that will no longer be on any branch or tag (still recoverable with Undo). */
   readonly orphaned?: number;
+  /** Identifies this detached worktree and the exact commits no branch or tag keeps. */
+  readonly detachedReview?: string;
   /** Conflicts git will stop on, predicted without touching the working tree. */
   readonly conflicts?: { readonly predicted: boolean; readonly files: readonly string[] };
   /** The plan cannot run as is (the reason is in a 'danger' notice). */
