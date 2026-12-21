@@ -237,6 +237,10 @@ export function report(
       // Undoes exactly this operation, in its repository (refused if something else was
       // journaled since).
       const undoIt = entry ? { label: 'Undo', run: () => void undo(entry.id, repoId) } : undefined;
+      const followUp = (next: Operation, review = false) => {
+        if (!repoId || repoId !== activeRepo()) return;
+        void runOperation(next, { repoId, review });
+      };
       const stale = result.errorKind === 'fileInUse' ? result.files : undefined;
       if (stale?.length) {
         if (repoId && repoId !== activeRepo()) {
@@ -251,10 +255,7 @@ export function report(
           detail: result.message,
           action: {
             label: stale.length === 1 ? 'Update the file…' : 'Update the files…',
-            run: () => {
-              if (!repoId || repoId !== activeRepo()) return;
-              void runOperation({ kind: 'discard', paths: stale }, { repoId, review: true });
-            },
+            run: () => followUp({ kind: 'discard', paths: stale }, true),
           },
           secondary:
             undoIt ?? (result.redoable ? { label: 'Redo', run: () => void redo(repoId) } : undefined),
@@ -265,13 +266,24 @@ export function report(
       }
       const at = result.detached;
       if (at) {
+        if (repoId && repoId !== activeRepo()) {
+          repositoryNotice(
+            repoId,
+            headline,
+            'HEAD is detached. New commits won’t belong to a branch.',
+            'success',
+            entry?.id,
+          );
+          break;
+        }
         // On no branch now: say what that means, and offer the branch that keeps new work.
         toast(headline, {
+          repoId,
           kind: 'success',
           detail: 'You’re not on a branch now: new commits won’t belong to one.',
           action: {
             label: 'New branch here…',
-            run: () => void runOperation({ kind: 'createBranch', name: '', at, checkout: true }),
+            run: () => followUp({ kind: 'createBranch', name: '', at, checkout: true }),
           },
           secondary: undoIt,
           durationMs: 10000,

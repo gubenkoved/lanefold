@@ -351,6 +351,32 @@ async function pauseForSwitch(page: Page, method: 'op.execute' | 'op.plan' | 'in
   };
 }
 
+for (const timing of ['after checkout', 'while checkout is finishing'] as const) {
+  test(`New branch here cannot follow a repository switch ${timing}`, async ({ page }) => {
+    const aurora = copyDemo({ stash: true });
+    const nimbus = join(dirname(aurora), 'nimbus');
+    git(aurora, 'clone', '-q', aurora, nimbus);
+    const switchPending =
+      timing === 'while checkout is finishing' && (await pauseForSwitch(page, 'op.execute'));
+    await page.goto('/?' + params([aurora, nimbus], randomUUID()));
+    await graphRow(page, 'Update dependencies').click({ button: 'right' });
+    await page.getByRole('menuitem', { name: /Check out this commit/ }).click();
+    const status = page.getByRole('status');
+    const create = status.getByRole('button', { name: 'New branch here…' });
+    if (switchPending) {
+      await switchPending();
+      await expect(status).toContainText('aurora · Checked out', { timeout: 3000 });
+      await expect(status.getByRole('button', { name: 'Open aurora' })).toBeVisible();
+    } else {
+      await expect(create).toBeVisible();
+      await switchToNimbus(page);
+    }
+    await expect(create).toBeHidden({ timeout: 2000 });
+    expect(git(aurora, 'branch', '--show-current')).toBe('');
+    expect(git(nimbus, 'branch', '--show-current')).toBe('main');
+  });
+}
+
 test('the cherry-pick suggestion expires when leaving its repository', async ({ page }) => {
   // Both repositories have the same main and the commit to pick, so the wrong pick would succeed.
   const aurora = copyDemo({ stash: true });
