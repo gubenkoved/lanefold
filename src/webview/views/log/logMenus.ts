@@ -99,8 +99,10 @@ function rewriteEntries(model: LogModel, sha: string): MenuEntry[] {
 
 /** Stages every uncommitted change (conflicts aside), then reviews amending `commit` with them. */
 async function stageAllAndAmend({ rpc, repoId }: MenuContext, commit: string): Promise<void> {
+  if (useApp.getState().activeRepoId !== repoId) return;
   try {
     const changes = await rpc.call('repo.worktreeChanges', { repoId });
+    if (useApp.getState().activeRepoId !== repoId) return;
     const paths = [...changes.unstaged, ...changes.untracked]
       // A submodule whose folder is gone is checked out again, not staged as removed.
       .filter((file) => !(file.submodule && file.status === 'D'))
@@ -110,7 +112,7 @@ async function stageAllAndAmend({ rpc, repoId }: MenuContext, commit: string): P
       return;
     }
     await changeIndex(repoId, rpc.call('index.stage', { repoId, paths }));
-    void runOperation({ kind: 'amendInto', commit }, { review: true });
+    void runOperation({ kind: 'amendInto', commit }, { repoId, review: true });
   } catch (error) {
     toast('Could not stage the changes', { kind: 'error', detail: errorText(error) });
   }
@@ -1203,6 +1205,7 @@ export function showDropMenu(
     const name = commitName(model, targetSha);
     if ((model.workingTree?.staged ?? 0) === 0) {
       toast(`Nothing is staged to amend ${name} with`, {
+        repoId: context.repoId,
         detail: 'Stage what goes into it, or all of it.',
         action: { label: 'Stage all and amend…', run: () => void stageAllAndAmend(context, targetSha) },
         durationMs: 8000,

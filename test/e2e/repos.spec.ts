@@ -4,7 +4,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 import { copyDemoWithRemote } from './syncFixtures';
-import { copyDemo, debugUrl, git, graphRow, openedDiffs } from './support';
+import { copyDemo, debugUrl, drag, git, graphRow, openedDiffs } from './support';
 
 test.use({ viewport: { width: 1440, height: 560 } });
 
@@ -307,6 +307,13 @@ test('All repositories refreshes tag badges when a remote check completes', asyn
   await expect(graphRow(page, 'Add dark mode toggle')).toBeVisible();
 });
 
+async function switchToNimbus(page: Page) {
+  const banner = page.getByRole('banner');
+  await banner.getByRole('button', { name: /^aurora/ }).click();
+  await page.getByRole('menuitemcheckbox', { name: /nimbus/ }).click();
+  await expect(banner.getByRole('button', { name: /^nimbus/ })).toBeVisible();
+}
+
 /** Switch while staging is pending or while the commit result is on its way back. */
 async function pauseForSwitch(page: Page, method: 'op.execute' | 'op.plan' | 'index.stage') {
   let resume: (() => void) | undefined;
@@ -339,14 +346,43 @@ async function pauseForSwitch(page: Page, method: 'op.execute' | 'op.plan' | 'in
   });
   return async () => {
     await expect.poll(() => !!resume).toBe(true);
-    await page
-      .getByRole('banner')
-      .getByRole('button', { name: /^aurora/ })
-      .click();
-    await page.getByRole('menuitemcheckbox', { name: /nimbus/ }).click();
-    await expect(graphRow(page, 'Log slow requests')).toBeVisible();
+    await switchToNimbus(page);
     resume!();
   };
+}
+
+for (const timing of ['before clicking', 'while staging'] as const) {
+  test(`Stage all and amend expires on a repository switch ${timing}`, async ({ page }) => {
+    // Both repositories have the target commit. A review in the wrong one could really run.
+    const aurora = copyDemo();
+    const nimbus = join(dirname(aurora), 'nimbus');
+    git(aurora, 'clone', '-q', aurora, nimbus);
+    git(aurora, 'reset', '-q');
+    writeFileSync(join(nimbus, 'private.md'), 'unrelated');
+    git(nimbus, 'add', 'private.md');
+    const head = git(aurora, 'rev-parse', 'HEAD');
+    const index = git(nimbus, 'write-tree');
+    const switchPending = timing === 'while staging' && (await pauseForSwitch(page, 'index.stage'));
+    await page.goto('/?' + params([aurora, nimbus], randomUUID()));
+    await graphRow(page, 'Uncommitted changes').click();
+    await drag(page, 'Uncommitted changes', 'Add dark mode toggle');
+    const action = page.getByRole('button', { name: 'Stage all and amend…' });
+    await expect(action).toBeVisible();
+    if (switchPending) {
+      await action.click();
+      await switchPending();
+      await expect(page.getByRole('status')).toContainText('aurora · Amend stopped');
+      expect(git(aurora, 'diff', '--cached', '--name-only')).toBe('NOTES.md\nsrc/dashboard.css');
+    } else {
+      await switchToNimbus(page);
+      await expect(action).toBeHidden({ timeout: 2000 });
+      expect(git(aurora, 'diff', '--cached', '--name-only')).toBe('');
+    }
+    await expect(page.getByRole('dialog')).toBeHidden();
+    expect(git(aurora, 'rev-parse', 'HEAD')).toBe(head);
+    expect(git(nimbus, 'rev-parse', 'HEAD')).toBe(head);
+    expect(git(nimbus, 'write-tree')).toBe(index);
+  });
 }
 
 for (const trigger of ['button', 'shortcut'] as const) {

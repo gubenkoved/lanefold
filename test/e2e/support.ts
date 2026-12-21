@@ -71,6 +71,17 @@ export function graphRow(page: Page, text: string | RegExp): Locator {
   return graphRows(page).filter({ hasText: text }).first();
 }
 
+/** Drags a commit's row (by its subject, not a pill on it) onto another row. */
+export async function drag(page: Page, from: string, to: string): Promise<void> {
+  const start = (await graphRow(page, from).locator('[class*="subject"]').boundingBox())!;
+  const end = (await graphRow(page, to).boundingBox())!;
+  await page.mouse.move(start.x + 12, start.y + start.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(start.x + 20, start.y + start.height / 2 + 8, { steps: 4 });
+  await page.mouse.move(end.x + end.width / 2, end.y + end.height / 2, { steps: 8 });
+  await page.mouse.up();
+}
+
 /** The history editor, editing main. */
 export function historyEditor(page: Page): Locator {
   return page.getByRole('region', { name: /Edit history of main/ });

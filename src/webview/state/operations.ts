@@ -2,7 +2,7 @@ import { create } from 'zustand';
 import { isReadOnlyGitCommand, parseCommandLine } from '../../shared/commandLine';
 import type { Operation, OperationPlan, OperationResult, OpState, UndoInfo } from '../../shared/operations';
 import { errorText } from '../bridge/errorText';
-import { toast, type ToastKind } from '../components/Toast';
+import { dismissInactiveRepoToasts, toast, type ToastKind } from '../components/Toast';
 import { hostRpc, useApp } from './store';
 import { noteCommand, noteRebase, primeRebaseMemory, withRebaseMemory } from './rebaseMemory';
 import { reviewFirstAsked } from './reviewFirst';
@@ -409,6 +409,14 @@ export async function runOperation(asked: Operation, options: RunOptions = {}): 
   const repoId = options.repoId ?? activeRepo();
   if (!repoId) return;
   if (asked.kind === 'commit' && repoId !== activeRepo()) return commitStopped(repoId);
+  if (asked.kind === 'amendInto' && repoId !== activeRepo()) {
+    repositoryNotice(
+      repoId,
+      'Amend stopped',
+      'You switched repositories. The files remain staged in the original repository.',
+    );
+    return;
+  }
   // A second click while the first is still planning or running: that one is already on it.
   if (inFlight.has(repoId) || useOperations.getState().sheet?.running) {
     if (asked.kind === 'push' && asked.afterCommit)
@@ -844,6 +852,7 @@ export function connectOperations(): void {
   useApp.subscribe((state) => {
     if (state.activeRepoId === lastRepo) return;
     lastRepo = state.activeRepoId;
+    dismissInactiveRepoToasts(lastRepo);
     useOperations.setState({ undo: {}, opState: undefined });
     if (lastRepo) {
       void refreshUndo(lastRepo);

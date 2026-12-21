@@ -16,6 +16,8 @@ interface ToastEntry {
   readonly secondary?: { readonly label: string; readonly run: () => void };
   /** A newer toast of the same group replaces this one (operation results: only the latest offers Undo). */
   readonly group?: string;
+  /** A suggestion that only makes sense while this repository stays active. */
+  readonly repoId?: string;
 }
 
 interface ToastState {
@@ -68,6 +70,7 @@ export function toast(
     secondary?: ToastEntry['secondary'];
     durationMs?: number;
     group?: string;
+    repoId?: string;
   } = {},
 ): void {
   const id = nextId++;
@@ -79,6 +82,7 @@ export function toast(
     action: options.action,
     secondary: options.secondary,
     group: options.group,
+    repoId: options.repoId,
   };
   // At most three at a time; the newest replaces the oldest (and any older one of its group).
   useToasts.setState(({ toasts }) => ({
@@ -87,6 +91,12 @@ export function toast(
   const duration = options.durationMs ?? (entry.kind === 'error' ? 7000 : 2600);
   timers.set(id, { remaining: duration, started: Date.now() });
   if (!paused) schedule(id);
+}
+
+export function dismissInactiveRepoToasts(activeRepoId: string | undefined): void {
+  for (const entry of useToasts.getState().toasts) {
+    if (entry.repoId !== undefined && entry.repoId !== activeRepoId) dismiss(entry.id);
+  }
 }
 
 function dismiss(id: number): void {

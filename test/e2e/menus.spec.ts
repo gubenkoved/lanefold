@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { harnessUrl } from './paths';
-import { copyDemo, git, graphRow } from './support';
+import { copyDemo, drag, git, graphRow } from './support';
 
 // Room for the whole demo history (rows out of view are not in the page) and its menus.
 test.use({ viewport: { width: 1400, height: 800 } });
@@ -8,17 +8,6 @@ test.use({ viewport: { width: 1400, height: 800 } });
 async function open(page: Page, repo?: string): Promise<void> {
   await page.goto(harnessUrl(repo ? { repo } : {}));
   await expect(graphRow(page, 'Add dark mode toggle')).toBeVisible();
-}
-
-/** Drags a commit's row (by its subject, not a pill on it) onto another row. */
-async function drag(page: Page, from: string, to: string): Promise<void> {
-  const start = (await graphRow(page, from).locator('[class*="subject"]').boundingBox())!;
-  const end = (await graphRow(page, to).boundingBox())!;
-  await page.mouse.move(start.x + 12, start.y + start.height / 2);
-  await page.mouse.down();
-  await page.mouse.move(start.x + 20, start.y + start.height / 2 + 8, { steps: 4 });
-  await page.mouse.move(end.x + end.width / 2, end.y + end.height / 2, { steps: 8 });
-  await page.mouse.up();
 }
 
 test('a disabled item says why when pointed at, and stays put when chosen', async ({ page }) => {
