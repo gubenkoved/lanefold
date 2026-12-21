@@ -1,4 +1,4 @@
-import { cpSync, readFileSync, writeFileSync } from 'node:fs';
+import { chmodSync, cpSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { harnessUrl } from './paths';
@@ -69,6 +69,31 @@ test('discards a file’s changes after review, and Undo brings them back', asyn
 
   await page.getByRole('status').getByRole('button', { name: 'Undo' }).click();
   await expect.poll(() => readFileSync(join(repo, 'src/dashboard.css'), 'utf8')).toBe(edited);
+  expect(git(repo, 'diff', '--cached', '--name-only')).toBe('NOTES.md');
+});
+
+test('Undo protects a later executable change and can be retried from the toolbar', async ({ page }) => {
+  test.skip(process.platform === 'win32', 'Requires POSIX file modes.');
+  const repo = copyDemo();
+  const file = join(repo, 'src/dashboard.css');
+  const edited = readFileSync(file, 'utf8');
+  const details = await openChanges(page, repo);
+  const css = fileRow(details, 'dashboard.css');
+  await css.hover();
+  await css.getByRole('button', { name: /Discard changes/ }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Discard', exact: true }).click();
+  const undo = page.getByRole('status').getByRole('button', { name: 'Undo', exact: true });
+  await expect(undo).toBeVisible();
+  const mode = statSync(file).mode;
+  const discarded = readFileSync(file, 'utf8');
+  chmodSync(file, mode ^ 0o100);
+  await undo.click();
+  await expect(page.getByRole('alert')).toContainText('executable');
+  expect(statSync(file).mode).toBe(mode ^ 0o100);
+  expect(readFileSync(file, 'utf8')).toBe(discarded);
+  chmodSync(file, mode);
+  await page.getByRole('button', { name: /^Undo:/ }).click();
+  await expect.poll(() => readFileSync(file, 'utf8')).toBe(edited);
   expect(git(repo, 'diff', '--cached', '--name-only')).toBe('NOTES.md');
 });
 

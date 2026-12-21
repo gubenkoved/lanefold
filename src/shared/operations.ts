@@ -644,8 +644,8 @@ export interface JournalEntry {
   readonly mixedReset?: boolean;
   /** Only these files are restored from the snapshot on Undo (a discard of some files). */
   readonly paths?: readonly string[];
-  /** Content hashes of those files as the operation left them (`null`: absent); Undo checks them. */
-  readonly pathsAfter?: Readonly<Record<string, string | null>>;
+  /** Git mode and content hash after the operation. Null means absent, an omitted path could not be verified. */
+  readonly pathsAfter?: Readonly<Partial<Record<string, string | null>>>;
   /**
    * Files and folders it stopped tracking: Undo puts them back in the index as the snapshot has
    * them, if none of them is tracked again by then.

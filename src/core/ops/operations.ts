@@ -86,6 +86,7 @@ import {
 import {
   fingerprintPaths,
   indexMatches,
+  pathRestoreConflict,
   readWorkState,
   releaseSnapshots,
   restoreDeleted,
@@ -1570,39 +1571,7 @@ export class RepoOperations {
     if (entry.stash || entry.afterFiles) return this.undoExact(entry, title);
     const restoreFiles = direction === 'undo' && !entry.mixedReset && entry.snapshot;
     let untrackedSaved = false;
-    if (restoreFiles && entry.paths?.length) {
-      // Only a regular file with a known post-operation hash can be checked below.
-      // A dangling link, for example, hashes like a missing file.
-      const ignored = await ignoredInWay(this.repo, entry.paths);
-      const unsafe = ignored.find((path) => !entry.pathsAfter?.[path] || !isRegularFile(this.repo, path));
-      if (unsafe) return this.ignoredRefusal(title, verb, unsafe);
-    }
-    if (restoreFiles && entry.paths && entry.pathsAfter) {
-      // Some files come back: only those must be exactly as the operation left them.
-      const now = await fingerprintPaths(this.repo, entry.paths);
-      const changed = entry.paths.find((path) => now[path] !== entry.pathsAfter![path]);
-      if (changed) {
-        return this.refused(
-          title,
-          `${changed} changed since ${quote(entry.title)}; Undo would overwrite that. Commit or stash it first.`,
-          'dirtyWorkTree',
-        );
-      }
-    } else if (restoreFiles && entry.paths) {
-      // A discard of some files: only those come back, so only those must be untouched since.
-      const changes = await this.data.worktreeChanges();
-      const touched = new Set(
-        [...changes.unstaged, ...changes.untracked, ...changes.conflicted].map((file) => file.path),
-      );
-      const busy = entry.paths.find((path) => touched.has(path));
-      if (busy) {
-        return this.refused(
-          title,
-          `${busy} changed since the discard; Undo would overwrite that. Commit or stash it first.`,
-          'dirtyWorkTree',
-        );
-      }
-    } else if (restoreFiles) {
+    if (restoreFiles && !entry.paths) {
       const tree = await this.data.workingTree();
       if (tree.staged + tree.unstaged + tree.conflicted > 0) {
         return this.refused(title, 'Commit or stash the changes you made since, then undo.', 'dirtyWorkTree');
@@ -1640,6 +1609,27 @@ export class RepoOperations {
       restoreFiles && !entry.paths ? entry.snapshot : undefined,
     ]);
     if (blocked) return blocked;
+
+    // Validate the entire selection after any lock wait, before moving refs or writing files.
+    if (restoreFiles && entry.paths?.length) {
+      const saved = entry.pathsAfter;
+      const ignored = await ignoredInWay(this.repo, entry.paths).catch(() => undefined);
+      if (!ignored)
+        return this.refused(
+          title,
+          'Undo cannot check for ignored files. Check folder permissions and try again.',
+          'dirtyWorkTree',
+        );
+      const unsafe = ignored.find((path) => !saved?.[path] || !isRegularFile(this.repo, path));
+      if (unsafe) return this.ignoredRefusal(title, verb, unsafe);
+
+      const now = await fingerprintPaths(this.repo, entry.paths);
+      for (const path of entry.paths) {
+        const previous = saved && Object.hasOwn(saved, path) ? saved[path] : undefined;
+        const reason = pathRestoreConflict(path, previous, now[path]);
+        if (reason) return this.refused(title, reason, 'dirtyWorkTree');
+      }
+    }
 
     // (A typed command that did nothing but rename a branch is undone like Lanefold's own.)
     const renamed =

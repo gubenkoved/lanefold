@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { lstatSync, type BigIntStats } from 'node:fs';
-import { copyFile, readFile, rm, stat, unlink, utimes } from 'node:fs/promises';
+import { constants, lstatSync, type BigIntStats } from 'node:fs';
+import { copyFile, readFile, readlink, rm, stat, unlink, utimes } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { isObjectId } from '../../shared/oid';
@@ -265,14 +265,13 @@ async function deletedFiles(repo: Repository, from: string, to: string) {
 }
 
 /** Never follow a replacement symlink in a parent folder. */
-function deletionTarget(repo: Repository, path: string) {
+function worktreeEntry(repo: Repository, path: string) {
   let full = repo.root;
   for (const part of path.split('/').slice(0, -1)) {
     full = join(full, part);
     const parent = lstatSync(full, { throwIfNoEntry: false });
     if (!parent) return;
-    if (!parent.isDirectory())
-      throw new Error(`Cannot restore the deletion of ${path}. A parent folder changed.`);
+    if (!parent.isDirectory()) throw new Error(`Cannot check ${path}. A parent folder changed.`);
   }
   return lstatSync(join(repo.root, path), { bigint: true, throwIfNoEntry: false });
 }
@@ -289,7 +288,7 @@ async function restoreDeletions(repo: Repository, snapshot: string, tracked: Set
   for (const path of disk.keys()) if (tracked.has(path)) missing.add(path);
   const remove = new Map<string, BigIntStats>();
   for (const path of missing) {
-    const entry = deletionTarget(repo, path);
+    const entry = worktreeEntry(repo, path);
     if (!entry) continue;
     const version = disk.get(path);
     if (!tracked.has(path) || !version || !(version.link ? entry.isSymbolicLink() : entry.isFile()))
@@ -304,7 +303,7 @@ async function restoreDeletions(repo: Repository, snapshot: string, tracked: Set
     if (current.get(path) !== disk.get(path)!.oid)
       throw new Error(`Cannot restore the deletion of ${path}. The file changed.`);
   for (const [path, original] of remove) {
-    const now = deletionTarget(repo, path);
+    const now = worktreeEntry(repo, path);
     if (!now || now.ino !== original.ino || now.size !== original.size || now.ctimeNs !== original.ctimeNs)
       throw new Error(`Cannot restore the deletion of ${path}. The file changed.`);
     await unlink(join(repo.root, path));
@@ -477,22 +476,60 @@ export async function restoreDeleted(repo: Repository, snapshot: string): Promis
   if (gone.length > 0) await writeFromTree(repo, `${snapshot}^{tree}`, gone);
 }
 
-/** A content hash of each file in the working tree (`null`: it does not exist). */
+/**
+ * Record Git's file type and owner execute bit as well as the bytes. A symlink
+ * stores its target text, even when dangling. Never read through it.
+ * Only a confirmed absence is null. Omit an unverifiable path so that even
+ * two failed reads cannot authorize overwriting it.
+ */
 export async function fingerprintPaths(
   repo: Repository,
   paths: readonly string[],
-): Promise<Record<string, string | null>> {
-  const prints: Record<string, string | null> = {};
+): Promise<Partial<Record<string, string | null>>> {
+  // Every Git path, including __proto__, is a plain key.
+  const prints: Partial<Record<string, string | null>> = Object.create(null);
   for (const path of paths) {
     try {
-      prints[path] = createHash('sha256')
-        .update(await readFile(join(repo.root, path)))
-        .digest('hex');
+      const entry = worktreeEntry(repo, path);
+      if (!entry) {
+        prints[path] = null;
+        continue;
+      }
+      if (!entry.isFile() && !entry.isSymbolicLink()) continue;
+      const full = join(repo.root, path);
+      const link = entry.isSymbolicLink();
+      const mode = link ? '120000' : entry.mode & 0o100n ? '100755' : '100644';
+      const bytes = link
+        ? await readlink(full, { encoding: 'buffer' })
+        : await readFile(full, { flag: constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK });
+      const now = worktreeEntry(repo, path);
+      if (!now || entry.ino !== now.ino || entry.ctimeNs !== now.ctimeNs || entry.size !== now.size) continue;
+      prints[path] = `${mode}:${createHash('sha256').update(bytes).digest('hex')}`;
     } catch {
-      prints[path] = null;
+      // An inaccessible parent, an unreadable file or a change during the read.
+      continue;
     }
   }
   return prints;
+}
+
+/** Older journals only hashed the contents, so cannot prove the path is unchanged. */
+export function pathRestoreConflict(
+  path: string,
+  previous: string | null | undefined,
+  current: string | null | undefined,
+): string | undefined {
+  if (previous !== null && (typeof previous !== 'string' || !previous.includes(':')))
+    return `Undo cannot verify how ${path} was left after the operation. Nothing was changed.`;
+  if (current === undefined)
+    return `Undo cannot safely read ${path}. Check the file type and permissions, then try again.`;
+  if (previous === current) return;
+  const before = previous?.split(':', 1)[0];
+  const after = current?.split(':', 1)[0];
+  if (before === '120000' && after === '120000') return `Undo would replace the new link target of ${path}.`;
+  if (before?.startsWith('100') && after?.startsWith('100') && before !== after)
+    return `The executable bit on ${path} changed. Undo would overwrite it.`;
+  return `Undo would overwrite newer changes to ${path}.`;
 }
 
 /**
