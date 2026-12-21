@@ -164,7 +164,6 @@ const NOT_JOURNALED = new Set<OperationKind>([
   // Worktrees are folders: Undo cannot sensibly delete or recreate them.
   'addWorktree',
   'removeWorktree',
-  'pruneWorktrees',
   // Submodules are repositories of their own (clones, checkouts, their settings).
   'updateSubmodules',
   'addSubmodule',

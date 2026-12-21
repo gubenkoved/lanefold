@@ -1,5 +1,15 @@
 import { existsSync } from 'node:fs';
-import { appendFile, chmod, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
+import {
+  appendFile,
+  chmod,
+  mkdir,
+  mkdtemp,
+  readFile,
+  rename,
+  rm,
+  symlink,
+  writeFile,
+} from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -55,15 +65,126 @@ describe('worktrees (real git)', () => {
     expect(await test.git('branch', '--list', 'feature')).toContain('feature');
   });
 
-  it('creates a new branch for the worktree, and prunes worktrees whose folder is gone', async () => {
+  it('creates a new branch for the worktree, and forgets it after its folder goes missing', async () => {
     const folder = join(outside, 'spike');
     await run({ kind: 'addWorktree', path: folder, newBranch: 'spike', at: 'HEAD~1' });
     expect(await test.git('rev-parse', 'spike')).toBe(await test.rev('HEAD~1'));
     await rm(folder, { recursive: true, force: true });
     expect((await readWorktrees(repo)).find((tree) => tree.branch === 'spike')?.prunable).toBeTruthy();
-    await run({ kind: 'pruneWorktrees' });
+    await run({ kind: 'removeWorktree', path: folder, missing: true });
     expect((await readWorktrees(repo)).length).toBe(1);
-    expect((await ops.plan({ kind: 'pruneWorktrees' })).blocked).toBe(true);
+    expect((await ops.plan({ kind: 'removeWorktree', path: folder, missing: true })).blocked).toBe(true);
+  });
+
+  describe('forgetting a missing worktree', () => {
+    let path: string;
+    let admin: string;
+    const forget = () => ({ kind: 'removeWorktree', path, missing: true }) as const;
+    const move = () => rename(path, path + '-moved');
+
+    beforeEach(async () => {
+      path = join(outside, 'charts');
+      await test.git('worktree', 'add', '-q', '--detach', path, 'HEAD');
+      admin = await test.git('-C', path, 'rev-parse', '--absolute-git-dir');
+    });
+
+    it('saves the selected tip before forgetting only its registration', async () => {
+      await test.git('-C', path, 'commit', '--allow-empty', '-qm', 'charts');
+      const tip = await test.git('-C', path, 'rev-parse', 'HEAD');
+      await move();
+      const other = join(outside, 'second');
+      await test.git('worktree', 'add', '-q', '--detach', other, 'HEAD');
+      await test.git('-C', other, 'commit', '--allow-empty', '-qm', 'other');
+      const otherTip = await test.git('-C', other, 'rev-parse', 'HEAD');
+      await rename(other, other + '-moved');
+      const review = await ops.plan(forget());
+      expect(review.blocked).toBe(true);
+      expect(review.orphaned).toBe(1);
+      expect(review.commands).toEqual([]);
+      expect(
+        (await run({ ...forget(), detached: { review: review.detachedReview!, branch: 'save/charts' } }))
+          .status,
+      ).toBe('done');
+      expect(await test.rev('save/charts')).toBe(tip);
+      expect(await readWorktrees(repo)).toHaveLength(3);
+      const plan = await ops.plan(forget());
+      expect(plan.action).toBe('Forget worktree');
+      expect(plan.commands.map((c) => c.args)).toEqual([['worktree', 'remove', '--', path]]);
+      expect((await ops.execute(plan.id)).status).toBe('done');
+      expect(await readWorktrees(repo)).toMatchObject([{ main: true }, { path: other, head: otherTip }]);
+      expect(existsSync(path + '-moved')).toBe(true);
+    });
+
+    it('allows explicit discard and expires consent on a changed tip', async () => {
+      await test.git('-C', path, 'commit', '--allow-empty', '-qm', 'unique');
+      const earlier = await test.git('-C', path, 'rev-parse', 'HEAD');
+      await test.git('-C', path, 'commit', '--allow-empty', '-qm', 'later');
+      await move();
+      const review = (await ops.plan(forget())).detachedReview!;
+      const discard = { ...forget(), detached: { review, discard: true } } as const;
+      const plan = await ops.plan(discard);
+      await test.git('--git-dir=' + admin, 'update-ref', 'HEAD', earlier);
+      expect(await ops.execute(plan.id)).toMatchObject({ status: 'refused', errorKind: 'stale' });
+      expect((await ops.plan(discard)).blocked).toBe(true);
+      const fresh = (await ops.plan(forget())).detachedReview!;
+      expect((await run({ ...forget(), detached: { review: fresh, discard: true } })).status).toBe('done');
+      expect(await readWorktrees(repo)).toHaveLength(1);
+    });
+
+    it('never converts a missing-folder review into removal of a returned folder or vice versa', async () => {
+      expect((await ops.plan(forget())).blocked).toBe(true);
+      const live = await ops.plan({ kind: 'removeWorktree', path });
+      await move();
+      expect((await ops.execute(live.id)).status).toBe('refused');
+      expect((await ops.plan({ kind: 'removeWorktree', path })).blocked).toBe(true);
+      const plan = await ops.plan(forget());
+      await rename(path + '-moved', path);
+      expect(await ops.execute(plan.id)).toMatchObject({ status: 'refused', errorKind: 'stale' });
+      expect((await ops.plan(forget())).blocked).toBe(true);
+      expect(existsSync(join(path, '.git'))).toBe(true);
+    });
+
+    it('blocks if a new folder occupies the old path, even if Git still marks it prunable', async () => {
+      await move();
+      await mkdir(path);
+      await writeFile(join(path, 'local.txt'), 'precious');
+      expect((await ops.plan({ ...forget(), force: true })).impossible).toBe(true);
+      expect(await readFile(join(path, 'local.txt'), 'utf8')).toBe('precious');
+    });
+
+    it('checks the right index when missing folders have the same name', async () => {
+      const other = join(outside, 'archive', 'charts');
+      await test.git('worktree', 'add', '-q', '--detach', other, 'HEAD');
+      await writeFile(join(other, 'only-copy'), 'draft');
+      await test.git('-C', other, 'add', 'only-copy');
+      await rename(other, other + '-moved');
+      await move();
+      expect((await ops.plan({ ...forget(), path: other })).impossible).toBe(true);
+      expect((await run(forget())).status).toBe('done');
+      expect(await test.git('-C', other + '-moved', 'show', ':only-copy')).toBe('draft');
+    });
+
+    it('refuses staged changes even when they arrive after review', async () => {
+      await writeFile(join(path, 'only-copy'), 'draft');
+      await move();
+      const plan = await ops.plan(forget());
+      expect(plan.blocked).toBeFalsy();
+      await test.git('-C', path + '-moved', 'add', 'only-copy');
+      expect(await ops.execute(plan.id)).toMatchObject({ status: 'refused', errorKind: 'stale' });
+      const blocked = await ops.plan({ ...forget(), force: true });
+      expect(blocked.impossible).toBe(true);
+      expect(blocked.notices.some((n) => n.text.includes('staged changes'))).toBe(true);
+      expect(await test.git('-C', path + '-moved', 'show', ':only-copy')).toBe('draft');
+    });
+
+    it('refuses an unreadable index or a registration being updated', async () => {
+      await move();
+      await writeFile(join(admin, 'index.lock'), '');
+      expect((await ops.plan(forget())).impossible).toBe(true);
+      await rm(join(admin, 'index.lock'));
+      await writeFile(join(admin, 'index'), 'broken');
+      expect((await ops.plan(forget())).impossible).toBe(true);
+    });
   });
 
   it('never removes the main worktree', async () => {

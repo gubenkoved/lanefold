@@ -88,9 +88,7 @@ export function actionLabel(operation: Operation): string {
     case 'addWorktree':
       return 'Create worktree';
     case 'removeWorktree':
-      return 'Remove worktree';
-    case 'pruneWorktrees':
-      return 'Prune';
+      return operation.missing ? 'Forget worktree' : 'Remove worktree';
     case 'updateSubmodules':
       return operation.init ? 'Initialize' : 'Update';
     case 'addSubmodule':
@@ -148,13 +146,13 @@ const PAST: readonly (readonly [string, string])[] = [
   ['Edit', 'Edited'],
   ['Fetch', 'Fetched'],
   ['Finish', 'Finished'],
+  ['Forget', 'Forgot'],
   ['Initialize', 'Initialized'],
   ['Mark', 'Marked'],
   ['Merge', 'Merged'],
   ['Move', 'Moved'],
   ['Open', 'Opened'],
   ['Pop', 'Popped'],
-  ['Prune', 'Pruned'],
   ['Pull', 'Pulled'],
   ['Push', 'Pushed'],
   ['Put', 'Put'],

@@ -345,6 +345,8 @@ export type Operation =
    */
   | {
       readonly kind: 'removeWorktree';
+      /** Forget only this registration. Never delete a folder that has returned. */
+      readonly missing?: true;
       readonly path: string;
       readonly force?: boolean;
       /** A branch saves the reviewed commits only. Discard authorizes their loss, independently of files. */
@@ -352,8 +354,6 @@ export type Operation =
         readonly review: string;
       } & ({ readonly branch: string } | { readonly discard: true });
     }
-  /** Forget working trees whose folders are gone. */
-  | { readonly kind: 'pruneWorktrees' }
   /**
    * Check out, in submodules (these `paths`, or all), the commits this repository records for
    * them; `init` also clones those not initialized yet, `recursive` their own submodules too.

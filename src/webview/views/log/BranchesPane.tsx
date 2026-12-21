@@ -492,11 +492,11 @@ function worktreeMenu(repoId: string, tree: WorktreeInfo, x: number, y: number, 
     { kind: 'separator' },
     tree.prunable
       ? {
-          id: 'prune',
-          label: 'Forget worktrees whose folder is gone',
+          id: 'forget',
+          label: 'Forget this worktree…',
           icon: 'trash',
-          hint: 'git worktree prune',
-          onSelect: () => void runOperation({ kind: 'pruneWorktrees' }),
+          hint: 'Only this missing worktree',
+          onSelect: () => void runOperation({ kind: 'removeWorktree', path: tree.path, missing: true }),
         }
       : {
           id: 'remove',

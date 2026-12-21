@@ -611,7 +611,7 @@ function DetachedCommits({
   count: number;
   error?: FieldError;
 }) {
-  const { path, detached } = operation;
+  const { path, missing, detached } = operation;
   const discard = !!detached && 'discard' in detached;
   // Toggling discard clears file consent, but keep the name if the user changes their mind.
   const draft = useRef('');
@@ -626,17 +626,18 @@ function DetachedCommits({
           error={error?.soft || discard ? undefined : error}
           onChange={(name) => {
             draft.current = name.replace(/\s/g, '-');
-            editSheet({ kind: 'removeWorktree', path, detached: { review, branch: draft.current } });
+            editSheet({ kind: 'removeWorktree', path, missing, detached: { review, branch: draft.current } });
           }}
         />
       </fieldset>
       <Checkbox
-        label={`Remove without keeping ${count === 1 ? 'this commit (it may be lost)' : 'these commits (they may be lost)'}`}
+        label={`${missing ? 'Forget' : 'Remove'} without keeping ${count === 1 ? 'this commit (it may be lost)' : 'these commits (they may be lost)'}`}
         checked={discard}
         onChange={(checked) =>
           editSheet({
             kind: 'removeWorktree',
             path,
+            missing,
             detached: checked
               ? { review, discard: true }
               : draft.current
@@ -1354,7 +1355,9 @@ export function OperationSheet() {
   const plan = sheet?.plan;
   // Keep the branch input and discard checkbox anchored as the proposed command changes.
   const summary =
-    plan?.detachedReview && sheet?.operation.kind === 'removeWorktree' ? sheet.operation.path : plan?.summary;
+    sheet?.operation.kind === 'removeWorktree' && (sheet.operation.missing || plan?.detachedReview)
+      ? sheet.operation.path
+      : plan?.summary;
   /** A form not filled in yet (and not asked to run): what it still needs is a hint, not an error. */
   const pristine =
     !sheet?.attempts &&

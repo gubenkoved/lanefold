@@ -1,5 +1,5 @@
 /*
- * Plans for linked worktrees: add, remove and prune.
+ * Plans for linked worktrees: add, remove and forget.
  */
 
 import { createHash } from 'node:crypto';
@@ -13,7 +13,7 @@ import { parseStatus } from '../../parsers/status';
 import { isSafeSubmodulePath, parseGitlinks, parseSubmoduleConfig } from '../../parsers/submodules';
 import { readWorktrees } from '../../repo/worktrees';
 import type { PlanBuilder, PlanContext } from '../planner';
-import { worktreeFingerprint, worktreeIdentity } from '../worktreeReview';
+import { inspectMissingWorktree, worktreeFingerprint, worktreeIdentity } from '../worktreeReview';
 import { describePaths, findRef, orphanedCommits, plural, resolveCommit, short } from './common';
 import { listOf } from './remotes';
 import { CLEAN_LISTED } from './tidy';
@@ -76,8 +76,6 @@ const READ = { readOnly: true, background: true, label: 'What is in the worktree
 async function inspectWorktree(ctx: PlanContext, tree: WorktreeInfo) {
   const folder = tree.path;
   const identity = await worktreeIdentity(tree);
-  if (tree.prunable && !existsSync(folder))
-    return { changed: [], untracked: [], ignored: [], submodules: [], identity, signature: identity };
   const status = await ctx.repo.git(
     ['-C', folder, 'status', '--porcelain=v2', '-z', '--untracked-files=normal', '--ignore-submodules=none'],
     READ,
@@ -158,13 +156,13 @@ function untrackedCount(paths: readonly string[]): string {
 
 // --all would also count detached worktree HEADs and Lanefold's private snapshots.
 // Only branches, remote-tracking branches and tags count as keeping these commits.
-async function detachedCommits(ctx: PlanContext, tree: WorktreeInfo) {
+async function detachedCommits(ctx: PlanContext, tree: WorktreeInfo, missingIdentity?: string) {
   if (tree.branch) return undefined;
   if (!isObjectId(tree.head)) throw new Error('Missing worktree HEAD');
   const commits = await orphanedCommits(ctx.repo, [tree.head], [], []);
   if (!commits.length) return undefined;
   const review = createHash('sha256')
-    .update(await worktreeIdentity(tree))
+    .update(missingIdentity ?? (await worktreeIdentity(tree)))
     .update(commits.sort().join('\n'))
     .digest('hex');
   return { head: tree.head, count: commits.length, review };
@@ -178,8 +176,9 @@ async function reviewDetached(
   tree: WorktreeInfo,
   decision: Extract<Operation, { kind: 'removeWorktree' }>['detached'],
   b: PlanBuilder,
+  missingIdentity?: string,
 ): Promise<boolean> {
-  const detached = await detachedCommits(ctx, tree).catch(() => null);
+  const detached = await detachedCommits(ctx, tree, missingIdentity).catch(() => null);
   if (detached === null) {
     b.block('Cannot verify which commits this worktree keeps. Check its HEAD before removing it.', {
       final: true,
@@ -197,14 +196,16 @@ async function reviewDetached(
   const discard = decision && 'discard' in decision && decision.discard === true;
   b.notice(
     discard ? 'danger' : 'warning',
-    `Removing this worktree could lose ${plural(count, 'commit')}. No branch or tag contains the latest commit (${short(head)}).`,
+    `${tree.prunable ? 'Forgetting' : 'Removing'} this worktree could lose ${plural(count, 'commit')}. No branch or tag contains the latest commit (${short(head)}).`,
   );
   if (discard) return true;
 
   b.action = 'Create branch first';
   b.notice(
     'info',
-    'Creating a branch keeps the commits without switching branches. You’ll review removal separately.',
+    tree.prunable
+      ? 'Save on a branch without switching. You can then decide whether to forget this worktree.'
+      : 'Creating a branch keeps the commits without switching branches. You’ll review removal separately.',
   );
   const branch = decision && 'branch' in decision ? decision.branch : '';
   const error = validateRefName(branch);
@@ -213,14 +214,19 @@ async function reviewDetached(
   else if (ctx.state.refs[`refs/heads/${branch}`])
     b.block(`A branch named ${branch} already exists.`, { field: 'name' });
   else {
-    b.command(['branch', branch, head], `Create ${branch} at ${short(head)}. The worktree stays open.`);
+    b.command(['branch', branch, head], `Create ${branch} at ${short(head)}. The worktree stays registered.`);
     b.changes.push({ ref: `refs/heads/${branch}`, to: head });
     b.outcome = `Created branch ${branch}`;
     b.doneMessage = `${branch} keeps ${plural(count, 'commit')} at ${short(head)}.`;
     b.recheck = async () => {
       try {
         const current = (await readWorktrees(ctx.repo)).find((t) => t.path === tree.path);
-        if (current && (await detachedCommits(ctx, current))?.review === review) return undefined;
+        if (!current) return STALE;
+        if (missingIdentity) {
+          const now = await inspectMissingWorktree(ctx.repo, current);
+          if (!now || now.staged || now.identity !== missingIdentity) return STALE;
+        }
+        if ((await detachedCommits(ctx, current, missingIdentity))?.review === review) return undefined;
       } catch {
         // A missing or unreadable worktree invalidates the branch choice too.
       }
@@ -235,10 +241,17 @@ export async function planRemoveWorktree(
   op: Extract<Operation, { kind: 'removeWorktree' }>,
   b: PlanBuilder,
 ) {
-  const title = `Remove the worktree ${op.path}`;
-  const tree = (await readWorktrees(ctx.repo)).find(
+  const title = op.missing ? 'Forget missing worktree' : `Remove the worktree ${op.path}`;
+  const matches = (await readWorktrees(ctx.repo)).filter(
     (candidate) => resolvePath(candidate.path) === resolvePath(op.path),
   );
+  const tree = matches[0];
+  if (matches.length > 1) {
+    b.block('Multiple worktrees are registered at this path. Repair the registrations before continuing.', {
+      final: true,
+    });
+    return title;
+  }
   if (!tree) {
     b.block(`${op.path} is not a worktree of this repository.`, { final: true });
     return title;
@@ -246,6 +259,12 @@ export async function planRemoveWorktree(
   if (tree.main) b.block('The main worktree cannot be removed.', { final: true });
   else if (tree.current) b.block('This window has that worktree open.', { final: true });
   else if (tree.locked) b.block(`It is locked (${tree.locked}).`, { final: true });
+  else if (!!tree.prunable !== !!op.missing)
+    b.block('The folder changed. Refresh the worktree list and choose the worktree again.', { final: true });
+  if (op.missing) {
+    if (!b.blocked) await planForget(ctx, tree, op.detached, b);
+    return title;
+  }
   const name = tree.branch ? `Remove the worktree of ${tree.branch}` : 'Remove detached worktree';
   if (b.blocked) return name;
   if (!(await reviewDetached(ctx, tree, op.detached, b))) return name;
@@ -365,12 +384,50 @@ export async function planRemoveWorktree(
   return name;
 }
 
-export async function planPruneWorktrees(ctx: PlanContext, b: PlanBuilder) {
-  const stale = (await readWorktrees(ctx.repo)).filter((tree) => tree.prunable);
-  if (stale.length === 0) b.block('Every worktree still has its folder: nothing to prune.', { final: true });
+// A repository-wide prune can also forget other worktrees, including newly missing ones.
+async function planForget(
+  ctx: PlanContext,
+  tree: WorktreeInfo,
+  decision: Extract<Operation, { kind: 'removeWorktree' }>['detached'],
+  b: PlanBuilder,
+) {
+  const checked = await inspectMissingWorktree(ctx.repo, tree).catch(() => undefined);
+  if (!checked || checked.staged) {
+    b.block(
+      checked?.staged
+        ? 'Git still holds staged changes. Reconnect the worktree and save them before forgetting it.'
+        : 'Cannot verify that the folder is missing and its Git index is clean. Check the folder and worktree registration first.',
+      { final: true },
+    );
+    return;
+  }
+  if (!(await reviewDetached(ctx, tree, decision, b, checked.identity))) return;
+  b.risk(b.detachedReview ? 'Discards commits' : 'No Undo');
   b.command(
-    ['worktree', 'prune'],
-    `Forget ${plural(stale.length, 'worktree')} whose folder${stale.length === 1 ? ' is' : 's are'} gone.`,
+    ['worktree', 'remove', '--', tree.path],
+    'Forget only this worktree. Other worktrees stay registered.',
   );
-  return 'Prune worktrees';
+  if (!b.detachedReview)
+    b.notice(
+      'info',
+      tree.branch
+        ? `The branch ${tree.branch} and its commits stay.`
+        : `A branch or tag already contains ${short(tree.head)}.`,
+    );
+  b.notice(
+    'warning',
+    'If you moved the folder or disconnected a drive, reconnect it instead. Undo cannot restore this worktree.',
+  );
+  b.recheck = async () => {
+    try {
+      const matches = (await readWorktrees(ctx.repo)).filter((t) => t.path === tree.path);
+      const current = matches[0];
+      if (matches.length !== 1 || !current || current.main || current.current || current.locked) return STALE;
+      if ((await detachedCommits(ctx, current, checked.identity))?.review !== b.detachedReview) return STALE;
+      const now = await inspectMissingWorktree(ctx.repo, current);
+      return now && !now.staged && now.identity === checked.identity ? undefined : STALE;
+    } catch {
+      return STALE;
+    }
+  };
 }

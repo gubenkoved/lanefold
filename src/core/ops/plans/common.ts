@@ -274,7 +274,7 @@ export async function blockIfInWorktree(
   if (!tree) return false;
   if (tree.prunable) {
     b.block(
-      `${branch} is checked out in a worktree whose folder is gone (${tree.path}). Prune worktrees first.`,
+      `${branch} is checked out in a worktree whose folder is gone (${tree.path}). Reconnect it or choose “Forget this worktree” first.`,
       { final: true },
     );
   } else {

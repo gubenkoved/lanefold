@@ -172,7 +172,7 @@ describe('deleting several branches at once (real git)', () => {
     expect(await ops.execute(none.id)).toMatchObject({ status: 'refused' });
     await rm(folder, { recursive: true, force: true });
     expect(said(await ops.plan(deleteBranches('stacked')), 'danger')).toBe(
-      `stacked is checked out in a worktree whose folder is gone (${folder}), so it stays: prune worktrees first.`,
+      `stacked is checked out in a worktree whose folder is gone (${folder}), so it stays. Reconnect it or choose “Forget this worktree” first.`,
     );
     expect((await ops.plan(deleteBranches())).notices).toEqual([
       { level: 'danger', text: 'There are no branches to delete.' },

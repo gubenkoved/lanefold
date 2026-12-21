@@ -1,4 +1,4 @@
-import { appendFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 import { harnessUrl } from './paths';
@@ -34,6 +34,62 @@ test('opens a branch in a new worktree from the branches pane', async ({ page, r
       return response.json() as Promise<unknown[]>;
     })
     .toEqual([{ command: 'openFolder', args: { path: folder } }]);
+});
+
+async function missingReview(page: Page, unique: boolean) {
+  const repo = copyDemo({ stash: true });
+  const folder = join(dirname(repo), 'charts');
+  const sibling = join(dirname(repo), 'calendar');
+  for (const path of [folder, sibling]) {
+    git(repo, 'worktree', 'add', '-q', '--detach', path, 'HEAD');
+    if (unique || path === sibling) git(path, 'commit', '--allow-empty', '-qm', 'New work');
+    renameSync(path, path + '-moved');
+  }
+  await page.goto(harnessUrl({ repo }));
+  const row = page.getByRole('group', { name: 'Worktrees' }).getByText('charts', { exact: true });
+  await expect(row).toBeVisible();
+  const response = await page.request.get(
+    debugUrl(page, 'settings', { set: JSON.stringify({ confirm: 'never' }) }),
+  );
+  expect(response.ok()).toBe(true);
+  await row.click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'Forget this worktree…' }).click();
+  const sheet = page.getByRole('dialog');
+  await expect(sheet).toContainText('Forget missing worktree');
+  await expect(sheet).toContainText(folder);
+  await expect(sheet).not.toContainText('worktree prune');
+  const forget = sheet.getByRole('button', { name: 'Forget worktree', exact: true });
+  return { repo, folder, sibling, sheet, forget };
+}
+
+test('forgetting a missing worktree keeps the saved branch and all other registrations', async ({ page }) => {
+  const { repo, folder, sibling, sheet, forget } = await missingReview(page, true);
+  const tip = git(folder + '-moved', 'rev-parse', 'HEAD');
+  const discard = sheet.getByRole('checkbox', { name: /Forget without keeping this commit/ });
+  await expect(discard).not.toBeChecked();
+  await discard.check();
+  await expect(forget).toBeEnabled();
+  await discard.uncheck();
+  await sheet.getByRole('textbox', { name: 'Branch name' }).fill('save/charts');
+  await sheet.getByRole('button', { name: 'Create branch first' }).click();
+  await expect(forget).toBeEnabled();
+  expect(git(repo, 'rev-parse', 'save/charts')).toBe(tip);
+  expect(git(repo, 'worktree', 'list')).toContain(folder);
+  await forget.click();
+  await expect.poll(() => git(repo, 'worktree', 'list')).not.toContain(folder);
+  expect(git(repo, 'worktree', 'list')).toContain(sibling);
+  expect(git(repo, 'rev-parse', 'save/charts')).toBe(tip);
+});
+
+test('with confirmations off, still review and stop if a missing folder returns', async ({ page }) => {
+  const { repo, folder, sheet, forget } = await missingReview(page, false);
+  await expect(forget).toBeEnabled();
+  renameSync(folder + '-moved', folder);
+  await forget.click();
+  await expect(sheet).toContainText('The folder changed');
+  await expect(sheet.getByRole('button', { name: 'Not possible' })).toBeDisabled();
+  expect(existsSync(join(folder, '.git'))).toBe(true);
+  expect(git(repo, 'worktree', 'list')).toContain(folder);
 });
 
 async function detachedReview(page: Page, dirty = false) {

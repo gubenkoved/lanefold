@@ -162,6 +162,7 @@ export function pushCommitted(repoId: string, branch: string | undefined, result
 /** Whether a plan should be reviewed before running, per the `lanefold.confirm` setting. */
 function needsReview(plan: OperationPlan): boolean {
   if (plan.blocked) return true;
+  if (plan.operation.kind === 'removeWorktree' && plan.operation.missing) return true;
   if (plan.operation.kind === 'push' && plan.operation.noVerify) return true;
   // A rebase that starts where Lanefold picked, not where git would: never without a look.
   if (plan.rebase?.auto) return true;
@@ -445,8 +446,7 @@ export async function runOperation(asked: Operation, options: RunOptions = {}): 
   }
   if (waitsForCommand(repoId)) return;
   // Both deletion choices belong to a single review, even on Retry.
-  let operation: Operation =
-    asked.kind === 'removeWorktree' ? { kind: 'removeWorktree', path: asked.path } : asked;
+  let operation: Operation = asked.kind === 'removeWorktree' ? freshRemoval(asked) : asked;
   // A rebase starts with the options chosen last time, where it sets none itself. (Reading them
   // takes a moment the first time: a second click meanwhile is the same request.)
   if (asked.kind === 'rebase') {
@@ -545,10 +545,16 @@ export function openSheet(repoId: string, operation: Operation, form: boolean): 
   void replan(repoId, operation, form);
 }
 
-function reviewRemovalAgain(repoId: string, path: string): void {
+type Removal = Extract<Operation, { kind: 'removeWorktree' }>;
+
+function freshRemoval({ kind, path, missing }: Removal): Removal {
+  return { kind, path, missing };
+}
+
+function reviewRemovalAgain(repoId: string, operation: Removal): void {
   toast('The worktree changed. Review it again before removing it.', { kind: 'info' });
   // Start without force or a queued confirmation, keeping the sheet in place.
-  openSheet(repoId, { kind: 'removeWorktree', path }, false);
+  openSheet(repoId, freshRemoval(operation), false);
 }
 
 async function replan(repoId: string, operation: Operation, form: boolean): Promise<void> {
@@ -564,7 +570,7 @@ async function replan(repoId: string, operation: Operation, form: boolean): Prom
         (operation.force &&
           (!planned.clean?.fingerprint || before?.plan?.clean?.fingerprint !== planned.clean.fingerprint)))
     ) {
-      reviewRemovalAgain(repoId, operation.path);
+      reviewRemovalAgain(repoId, operation);
       return;
     }
     const queued = before?.queued;
@@ -669,12 +675,12 @@ export async function confirmSheet(): Promise<void> {
       // Only a branch was created. Removing the folder requires a separate review,
       // even with confirmations turned off. Never carry over file deletion consent.
       report(result, undefined, sheet.repoId, sheet.operation);
-      openSheet(sheet.repoId, { kind: 'removeWorktree', path: sheet.operation.path }, false);
+      openSheet(sheet.repoId, freshRemoval(sheet.operation), false);
       return;
     }
     if (result.status === 'refused' && result.errorKind === 'stale') {
       if (sheet.operation.kind === 'removeWorktree') {
-        reviewRemovalAgain(sheet.repoId, sheet.operation.path);
+        reviewRemovalAgain(sheet.repoId, sheet.operation);
         return;
       }
       // Things moved: show the fresh plan instead of failing.

@@ -416,7 +416,7 @@ export async function planDeleteBranches(
       staying.push(`${name} is checked out, so it stays: switch to another branch to delete it.`);
     else if (tree?.prunable)
       staying.push(
-        `${name} is checked out in a worktree whose folder is gone (${tree.path}), so it stays: prune worktrees first.`,
+        `${name} is checked out in a worktree whose folder is gone (${tree.path}), so it stays. Reconnect it or choose “Forget this worktree” first.`,
       );
     else if (tree) staying.push(`${name} is checked out in another worktree, ${tree.path}, so it stays.`);
     else {

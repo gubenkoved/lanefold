@@ -78,7 +78,7 @@ import {
 } from './plans/sync';
 import { planMoveTag } from './plans/tags';
 import { planClean, planStopTracking } from './plans/tidy';
-import { planAddWorktree, planPruneWorktrees, planRemoveWorktree } from './plans/worktrees';
+import { planAddWorktree, planRemoveWorktree } from './plans/worktrees';
 import { actionLabel } from './verbs';
 
 /** Everything a planner looks at; read once per plan. */
@@ -462,9 +462,6 @@ export async function planOperation(ctx: PlanContext, operation: Operation): Pro
       break;
     case 'removeWorktree':
       title = await planRemoveWorktree(ctx, operation, b);
-      break;
-    case 'pruneWorktrees':
-      title = await planPruneWorktrees(ctx, b);
       break;
     case 'updateSubmodules':
       title = await planUpdateSubmodules(ctx, operation, b);
