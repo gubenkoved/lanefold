@@ -11,6 +11,7 @@ import { remoteNames } from '../../git/queries';
 import { readPullSettings } from '../../repo/pullSettings';
 import {
   branchesTracking,
+  effectivePushUrls,
   readConfiguredRemotes,
   remoteBranchFor,
   trackingRefFor,
@@ -303,13 +304,9 @@ export async function commitPushDestination(repo: Repository, branch: string) {
   const remote = name || (remotes.includes('origin') ? 'origin' : remotes[0]);
   if (!remote || !remotes.includes(remote)) return undefined;
   const target = ref || `refs/heads/${branch}`;
-  const { stdout } = await repo.git(['remote', 'get-url', '--push', '--all', '--', remote], {
-    readOnly: true,
-    background: true,
-    label: 'Push destination',
-  });
+  const urls = await effectivePushUrls(repo, remote);
   const key = createHash('sha256')
-    .update(JSON.stringify([repo.root, branch, remote, target, stdout]))
+    .update(JSON.stringify([repo.root, branch, remote, target, urls]))
     .digest('hex');
   return { remote, target, key };
 }
@@ -437,6 +434,7 @@ export async function planPush(ctx: PlanContext, op: Extract<Operation, { kind: 
   // Pushed elsewhere, or in part, the branch keeps the upstream it has (or none) unless asked.
   const setUpstream = !partly && (op.setUpstream ?? (!elsewhere && !branch.upstream));
 
+  b.pushRemote = remote;
   const args = ['push'];
   const flags: [string, string][] = [];
   if (setUpstream) {
@@ -596,6 +594,7 @@ export async function planPushTag(
   }
   const remote = await tagRemote(ctx, op.remote, b);
   if (!remote) return title;
+  b.pushRemote = remote;
   // What the remote has of tags, as Lanefold last read it (as of a fetch, a pull or a push).
   const known = ctx.remoteTags?.current(remote)?.tags;
   if (op.name === undefined) {
@@ -695,6 +694,7 @@ export async function planDeleteRemoteTag(
   }
   const remote = await tagRemote(ctx, op.remote, b);
   if (!remote) return title;
+  b.pushRemote = remote;
   b.command(
     ['push', remote, '--delete', `refs/tags/${op.name}`],
     `Delete the tag ${op.name} from ${remote}.`,
@@ -774,6 +774,7 @@ export function deleteOnRemote(
   { risk = 'Deletes it from the remote', doneFirst }: { risk?: string; doneFirst?: string } = {},
 ): void {
   const { remote, ref, branch, tracking } = target;
+  b.pushRemote = remote;
   if (doneFirst) b.doneFirst[b.commands.length] = doneFirst;
   b.command(
     ['push', `--force-with-lease=${ref}:${tracking.target}`, remote, '--delete', ref],

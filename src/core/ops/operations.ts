@@ -607,6 +607,20 @@ export class RepoOperations {
         let output: Buffer | undefined;
         // As planned, with any credentials in URLs (the plan shown has them hidden).
         for (const [index, command] of (record.commands ?? plan.commands).entries()) {
+          // A rename can push twice. A hook on the first step can change the next destination.
+          if (
+            record.verifyPush &&
+            (index === 0 || command.args[0] === 'push') &&
+            !(await record.verifyPush())
+          ) {
+            const message = 'The push destinations changed or could not be verified. Review them again.';
+            if (index === 0)
+              return { ...this.refused(plan.title, message, 'stale'), destinationsChanged: true };
+            failedAt = index;
+            if (command.onFailure)
+              await this.repo.git([...command.onFailure], { env, label: plan.title }).catch(() => undefined);
+            throw new Error(message);
+          }
           // A hook or another client may have staged something between the two commands.
           // Leave that work in place for review, outside automatic rollback and Undo.
           if (
@@ -1076,6 +1090,10 @@ export class RepoOperations {
     // A hook that refused the commit: git says nothing of its own then.
     const hook = inSubmodule ? undefined : await this.hookRejection(plan.operation, failure);
     const reason = inSubmodule || hook?.message || (error ? describeGitFailure(error) : String(failure));
+    const partialPush =
+      error?.args[0] === 'push' && (plan.pushDestinations?.urls.length ?? 0) > 1
+        ? ' Some destinations may already have updated. Check each before retrying.'
+        : '';
     // What the steps before the one that failed did, which git does not take back: said first.
     // (A branch from a stash is checked out before the stash's changes are brought back.)
     const doneFirst =
@@ -1090,6 +1108,7 @@ export class RepoOperations {
       message:
         (doneFirst ? sentences(doneFirst, capitalized(reason.replace(/^Not deleted: /, ''))) : reason) +
         (halfDone?.putBack.length ? ` ${PUT_BACK}` : '') +
+        partialPush +
         squashLeft +
         (partly ? ` ${partly}` : ''),
       entry,

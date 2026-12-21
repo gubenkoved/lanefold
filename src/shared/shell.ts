@@ -16,11 +16,12 @@ export function quoteShellArg(arg: string): string {
  * command or its output is shown or logged. An ssh user name (`ssh://git@host`) is no secret.
  */
 export function redactCredentials(text: string): string {
-  return text.replace(
-    /\b([a-z][a-z0-9+.-]*):\/\/([^\s/@'"]+)@/gi,
-    (match, scheme: string, userinfo: string) =>
+  // Signed URLs may also carry a token in the query or fragment.
+  return text
+    .replace(/(\b[a-z][a-z0-9+.-]*:\/\/[^\s?'"#]+)([?#])[^\s'"]+/gi, '$1$2***')
+    .replace(/\b([a-z][a-z0-9+.-]*):\/\/([^\s/'"]+)@/gi, (match, scheme: string, userinfo: string) =>
       /^https?$/i.test(scheme) || userinfo.includes(':') ? `${scheme}://***@` : match,
-  );
+    );
 }
 
 /** Renders `git <args>` the way a user would type it in a terminal. */

@@ -18,6 +18,7 @@ import type {
 } from '../../shared/operations';
 import type { RewriteEntry } from '../../shared/rewrite';
 import type { Range, RebaseScript } from '../rebase/rewrite';
+import { pushDestinations } from '../repo/remotes';
 import type { RemoteTags } from '../repo/remoteTags';
 import type { BranchSettings } from '../repo/branchSettings';
 import type { SplitStep } from '../rebase/split';
@@ -118,6 +119,8 @@ export interface RewriteExecution {
 export interface PlanRecord {
   readonly plan: OperationPlan;
   readonly pushDestination?: string | null;
+  /** Check before the first local step and again before each subsequent push. */
+  readonly verifyPush?: () => Promise<boolean>;
   /** Ref state the plan was made against (re-checked before running). */
   readonly expected: RefState;
   /** Take a working-tree snapshot first (the operation can discard uncommitted work). */
@@ -223,6 +226,7 @@ export class PlanBuilder {
   pullPreview: PullPreview | undefined;
   /** A push to another branch: where it goes, for the review. */
   syncTarget: OperationPlan['syncTarget'];
+  pushRemote: string | undefined;
   pushPreview: PushPreview | undefined;
   /** A merge: its two sides, for the review. */
   mergePreview: MergePreview | undefined;
@@ -523,6 +527,18 @@ export async function planOperation(ctx: PlanContext, operation: Operation): Pro
     );
   }
   // Credentials written into URLs stay here: the webview sees them hidden, git gets them as written.
+  let destinations: OperationPlan['pushDestinations'];
+  let verifyPush: PlanRecord['verifyPush'];
+  if (!typed && b.commands.some((command) => command.args[0] === 'push')) {
+    try {
+      if (!b.pushRemote) throw new Error('Missing push remote');
+      const captured = await pushDestinations(ctx.repo, b.pushRemote);
+      destinations = captured.review;
+      verifyPush = () => captured.unchanged().catch(() => false);
+    } catch {
+      b.block('Cannot verify the push destinations. Check the remote settings and try again.');
+    }
+  }
   const shown = withoutCredentials(b.commands);
   const plan: OperationPlan = {
     id: randomUUID(),
@@ -544,6 +560,7 @@ export async function planOperation(ctx: PlanContext, operation: Operation): Pro
     pull: b.pullPreview,
     syncTarget: b.syncTarget,
     push: b.pushPreview,
+    pushDestinations: destinations,
     merge: b.mergePreview,
     needsRemote: b.needsRemote || undefined,
     action: b.action ?? actionLabel(operation),
@@ -557,6 +574,7 @@ export async function planOperation(ctx: PlanContext, operation: Operation): Pro
   return {
     plan,
     pushDestination,
+    verifyPush,
     expected: ctx.state,
     snapshot: b.snapshot,
     requiresOpState:

@@ -1,4 +1,4 @@
-import { writeFileSync } from 'node:fs';
+import { cpSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 import { harnessUrl } from './paths';
@@ -249,4 +249,50 @@ test('the sync menus, reviews and results name the server branch with custom tra
   await button('Pull').click();
   await expect(page.getByRole('status')).toContainText('Fast-forwarded main by 1 commit from team/ci/main');
   expect(git(repo, 'rev-parse', 'main')).toBe(tip);
+});
+
+test('multiple push URLs require the finished review even with confirmation off', async ({ page }) => {
+  const { repo, remote, dir } = copyDemoWithRemote();
+  const mirror = join(dir, 'backup.git');
+  cpSync(remote, mirror, { recursive: true });
+  git(repo, 'remote', 'set-url', '--add', '--push', 'origin', remote);
+  git(repo, 'remote', 'set-url', '--add', '--push', 'origin', mirror);
+  const old = git(remote, 'rev-parse', 'main');
+  const tip = git(repo, 'rev-parse', 'main');
+  const { button, sheet } = await open(page, repo, 'never');
+  await button('Push').click();
+  await expect(sheet).toContainText('2 push destinations');
+  await expect(sheet).toContainText(remote);
+  await expect(sheet).toContainText(mirror);
+  await sheet.getByLabel(/Also push annotated tags/).check();
+  await page.keyboard.press('Control+Enter');
+  await expect(sheet).toContainText('Not run yet');
+  for (const path of [remote, mirror]) expect(git(path, 'rev-parse', 'main')).toBe(old);
+  await page.setViewportSize({ width: 416, height: 600 });
+  const confirm = sheet.getByRole('button', { name: 'Push to both' });
+  await expect(confirm).toBeInViewport();
+  expect(await confirm.evaluate((button) => button.scrollHeight <= button.clientHeight)).toBe(true);
+  await confirm.click();
+  for (const path of [remote, mirror]) await expect.poll(() => git(path, 'rev-parse', 'main')).toBe(tip);
+});
+
+test('a separate push URL requires review and a change refreshes it without sending', async ({ page }) => {
+  const { repo, remote, dir } = copyDemoWithRemote();
+  const mirror = join(dir, 'mirror.git');
+  cpSync(remote, mirror, { recursive: true });
+  git(repo, 'remote', 'set-url', '--push', 'origin', mirror);
+  const old = git(remote, 'rev-parse', 'main');
+  const { button, sheet } = await open(page, repo, 'never');
+  await button('Push').click();
+  await expect(sheet).toContainText(mirror);
+  await expect(sheet).toContainText('differs from the fetch URL');
+  git(repo, 'remote', 'set-url', '--push', 'origin', remote);
+  await sheet.locator('[data-primary]').click();
+  await expect(sheet.getByRole('alert')).toContainText('Push stopped');
+  await expect(sheet).toContainText(remote);
+  await expect(sheet).not.toContainText(mirror);
+  for (const path of [remote, mirror]) expect(git(path, 'rev-parse', 'main')).toBe(old);
+  await sheet.locator('[data-primary]').click();
+  await expect.poll(() => git(remote, 'rev-parse', 'main')).toBe(git(repo, 'rev-parse', 'main'));
+  expect(git(mirror, 'rev-parse', 'main')).toBe(old);
 });

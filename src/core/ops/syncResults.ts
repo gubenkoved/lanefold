@@ -286,6 +286,9 @@ export async function deletedAlready(
   const deletion = remoteDeletion(plan);
   if (
     !deletion ||
+    // ls-remote only checks the fetch URL. It cannot prove a deletion on other servers.
+    plan.pushDestinations?.separate ||
+    (plan.pushDestinations?.urls.length ?? 0) > 1 ||
     error.args[0] !== 'push' ||
     !error.args.includes('--delete') ||
     !/\(stale info\)/.test(error.stderr)

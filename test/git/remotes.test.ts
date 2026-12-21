@@ -1,3 +1,5 @@
+import { chmod } from 'node:fs/promises';
+import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { GitCommandEnd, GitCommandStart } from '../../src/core/git/runner';
 import type { RepoOperations } from '../../src/core/ops/operations';
@@ -62,6 +64,114 @@ describe('remotes (real git)', () => {
 
   const upstreamOf = (branch: string) =>
     local.git('for-each-ref', '--format=%(upstream:short)', `refs/heads/${branch}`);
+
+  it('reviews both push URLs and pushes the reviewed branch to both', async () => {
+    await local.git('remote', 'set-url', '--add', '--push', 'origin', origin.path);
+    await local.git('remote', 'set-url', '--add', '--push', 'origin', mirror.path);
+    const tip = await local.commit('publish');
+    const plan = await ops.plan({ kind: 'push' });
+    expect(plan.pushDestinations?.urls).toEqual([origin.path, mirror.path]);
+    expect((await ops.execute(plan.id)).status).toBe('done');
+    expect(await origin.rev('main')).toBe(tip);
+    expect(await mirror.rev('main')).toBe(tip);
+  });
+
+  it('includes all normal URLs when there is no separate push URL, and detects a changed second URL', async () => {
+    await local.git('remote', 'set-url', '--add', 'origin', mirror.path);
+    await local.commit('outgoing');
+    const plan = await ops.plan({ kind: 'push' });
+    expect(plan.pushDestinations?.urls).toEqual([origin.path, mirror.path]);
+    await local.git('remote', 'set-url', '--add', '--push', 'origin', origin.path);
+    expect(await ops.execute(plan.id)).toMatchObject({ status: 'refused', errorKind: 'stale' });
+  });
+
+  it('reads pushInsteadOf and refuses a change to the rule before sending', async () => {
+    await local.git('config', `url.${mirror.path}.pushInsteadOf`, origin.path);
+    await local.commit('outgoing');
+    const plan = await ops.plan({ kind: 'push' });
+    expect(plan.pushDestinations).toMatchObject({ urls: [mirror.path], separate: true });
+    await local.git('config', '--unset', `url.${mirror.path}.pushInsteadOf`);
+    expect(await ops.execute(plan.id)).toMatchObject({ status: 'refused', errorKind: 'stale' });
+  });
+
+  it('keeps secrets in all push URLs out of the webview and detects changes even behind redaction', async () => {
+    await local.commit('outgoing');
+    await local.git('remote', 'set-url', '--add', '--push', 'origin', origin.path);
+    const secret = SECRET_URL + '?token=hiddenValue';
+    await local.git('remote', 'set-url', '--add', '--push', 'origin', secret);
+    const plan = await ops.plan({ kind: 'push' });
+    expect(plan.pushDestinations?.urls).toEqual([
+      origin.path,
+      'https://***@example.invalid/team/app.git?***',
+    ]);
+    expect(JSON.stringify([plan, logged, await readRemotes(repo)])).not.toMatch(/s3cret|hiddenValue/);
+    await local.git(
+      'remote',
+      'set-url',
+      '--push',
+      'origin',
+      secret.replace('s3cret', 'other'),
+      'example.invalid',
+    );
+    expect(await ops.execute(plan.id)).toMatchObject({ status: 'refused', errorKind: 'stale' });
+  });
+
+  it('refuses changed URLs before any local or remote step of branch and tag operations', async () => {
+    const initial = await origin.rev('main');
+    const topic = await local.rev('topic');
+    await local.commit('outgoing');
+    await local.git('tag', 'v1');
+    const operations: Operation[] = [
+      { kind: 'push' },
+      { kind: 'push', force: true },
+      { kind: 'pushTag', name: 'v1' },
+      { kind: 'pushTag' },
+      { kind: 'pushTag', name: 'v1', replace: true },
+      { kind: 'deleteRemoteTag', name: 'v1' },
+      { kind: 'deleteRemoteBranch', name: 'origin/topic' },
+      { kind: 'renameBranch', from: 'topic', to: 'renamed', remote: true },
+      { kind: 'deleteBranch', name: 'topic', remote: true },
+    ];
+    const plans = await Promise.all(operations.map((operation) => ops.plan(operation)));
+    await local.git('remote', 'set-url', 'origin', mirror.path);
+    for (const plan of plans) {
+      expect(plan.blocked, plan.title).toBeFalsy();
+      expect(await ops.execute(plan.id), plan.title).toMatchObject({ status: 'refused', errorKind: 'stale' });
+      expect(plan.pushDestinations?.urls).toEqual([origin.path]);
+    }
+    expect(await origin.rev('main')).toBe(initial);
+    expect(await local.rev('topic')).toBe(topic);
+    expect(await mirror.git('branch', '--list')).toBe('  elsewhere');
+  });
+
+  it('checks again before deleting the old branch when the first push changes the URL', async () => {
+    const topic = await origin.rev('topic');
+    await local.git('push', '-q', mirror.path, 'topic');
+    await local.git('config', 'test.mirror', mirror.path);
+    await local.write(
+      '.git/hooks/pre-push',
+      '#!/bin/sh\ngit remote set-url --push origin "$(git config test.mirror)"\n',
+    );
+    await chmod(join(local.path, '.git/hooks/pre-push'), 0o755);
+    const plan = await ops.plan({ kind: 'renameBranch', from: 'topic', to: 'renamed', remote: true });
+    const result = await ops.execute(plan.id);
+    expect(result.status).toBe('failed');
+    expect(result.message).toMatch(/destinations changed/);
+    expect(await origin.rev('renamed')).toBe(topic);
+    expect(await origin.rev('topic')).toBe(topic);
+    expect(await mirror.rev('topic')).toBe(topic);
+  });
+
+  it('warns when one destination updated but the second push failed', async () => {
+    const tip = await local.commit('new work');
+    await local.git('remote', 'set-url', '--add', '--push', 'origin', origin.path);
+    await local.git('remote', 'set-url', '--add', '--push', 'origin', join(mirror.path, 'missing.git'));
+    const plan = await ops.plan({ kind: 'push' });
+    const result = await ops.execute(plan.id);
+    expect(result.status).toBe('failed');
+    expect(result.message).toContain('Some destinations may already have updated');
+    expect(await origin.rev('main')).toBe(tip);
+  });
 
   it('lists every remote, fetched or not, with credentials hidden', async () => {
     await local.git('remote', 'add', 'team', SECRET_URL);

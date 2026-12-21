@@ -42,15 +42,59 @@ export function parseRemotes(names: string, config: string): ConfiguredRemote[] 
 /** A remote as the webview may see it: the credentials in its URLs hidden. */
 export function describeRemote(remote: ConfiguredRemote): RemoteInfo {
   const url = remote.urls[0];
-  // Pushes go to the push URL, else to the URL.
-  const pushUrl = remote.pushUrls[0] ?? url;
+  const urls = remote.pushUrls.length ? remote.pushUrls : remote.urls;
   const shownUrl = url === undefined ? undefined : redactCredentials(url);
-  const shownPushUrl = pushUrl === undefined ? undefined : redactCredentials(pushUrl);
+  const shown = urls.map(redactCredentials);
   return {
     name: remote.name,
     url: shownUrl,
-    pushUrl: pushUrl !== url ? shownPushUrl : undefined,
-    credentialsHidden: shownUrl !== url || shownPushUrl !== pushUrl || undefined,
+    pushUrl: urls.length === 1 && urls[0] !== url ? shown[0] : undefined,
+    pushUrls: urls.length > 1 ? shown : undefined,
+    credentialsHidden: shownUrl !== url || shown.some((value, i) => value !== urls[i]) || undefined,
+  };
+}
+
+/** Git applies insteadOf and pushInsteadOf here. These raw values never leave the host. */
+export async function effectivePushUrls(repo: Repository, remote: string): Promise<string[]> {
+  const { stdout } = await repo.git(['remote', 'get-url', '--push', '--all', '--', remote], {
+    readOnly: true,
+    background: true,
+    label: 'Push destinations',
+  });
+  const urls = stdout.replace(/\r?\n$/, '').split(/\r?\n/);
+  if (urls.some((url) => !url.trim())) throw new Error('Empty push destination.');
+  return urls;
+}
+
+/** The fetch URL stays separate. A push can go elsewhere even when there is just one URL. */
+export async function pushDestinations(repo: Repository, remote: string) {
+  const read = async () => {
+    const [urls, fetch] = await Promise.all([
+      effectivePushUrls(repo, remote),
+      repo.git(['remote', 'get-url', '--', remote], {
+        readOnly: true,
+        background: true,
+        label: 'Fetch destination',
+      }),
+    ]);
+    const from = fetch.stdout.replace(/\r?\n$/, '');
+    return { from, urls };
+  };
+  const reviewed = await read();
+  return {
+    review: {
+      remote,
+      urls: reviewed.urls.map(redactCredentials),
+      separate: reviewed.urls.some((url) => url !== reviewed.from),
+    },
+    unchanged: async () => {
+      const current = await read();
+      return (
+        current.from === reviewed.from &&
+        current.urls.length === reviewed.urls.length &&
+        current.urls.every((url, i) => url === reviewed.urls[i])
+      );
+    },
   };
 }
 
@@ -72,7 +116,14 @@ export async function readConfiguredRemotes(repo: Repository): Promise<Configure
 
 /** The repository's remotes for the webview: URLs without their credentials. */
 export async function readRemotes(repo: Repository): Promise<RemoteInfo[]> {
-  return (await readConfiguredRemotes(repo)).map(describeRemote);
+  const remotes = await readConfiguredRemotes(repo);
+  return Promise.all(
+    remotes.map(async (remote) => {
+      // Preserve the configured fetch URL for the URL editor.
+      const pushUrls = await effectivePushUrls(repo, remote.name).catch(() => remote.pushUrls);
+      return describeRemote({ ...remote, pushUrls });
+    }),
+  );
 }
 
 /**

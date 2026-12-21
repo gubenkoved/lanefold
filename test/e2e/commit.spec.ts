@@ -1,4 +1,4 @@
-import { readFileSync, writeFileSync } from 'node:fs';
+import { cpSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { harnessUrl } from './paths';
@@ -147,4 +147,26 @@ test('replacing a reviewed blob again resets consent before an older commit can 
   await amend.click();
   await expect(sheet).toBeHidden();
   expect(git(repo, 'show', 'HEAD~2:NOTES.md')).toBe('another replacement');
+});
+
+test('Commit & Push commits locally and waits for review before pushing to a separate URL', async ({
+  page,
+}) => {
+  const { repo, remote, dir } = copyDemoWithRemote();
+  const mirror = join(dir, 'mirror.git');
+  cpSync(remote, mirror, { recursive: true });
+  git(repo, 'remote', 'set-url', '--push', 'origin', mirror);
+  const old = git(remote, 'rev-parse', 'main');
+  const details = await openChanges(page, repo);
+  await page.request.get(debugUrl(page, 'settings', { set: JSON.stringify({ confirm: 'never' }) }));
+  const message = details.getByRole('textbox', { name: 'Commit message' });
+  await message.fill('Ready for review');
+  await message.press('Control+Shift+Enter');
+  const sheet = page.locator('[data-operation-sheet]');
+  await expect(sheet).toContainText(mirror);
+  expect(git(repo, 'log', '-1', '--format=%s')).toBe('Ready for review');
+  expect(git(mirror, 'rev-parse', 'main')).toBe(old);
+  await sheet.locator('[data-primary]').click();
+  await expect.poll(() => git(mirror, 'rev-parse', 'main')).toBe(git(repo, 'rev-parse', 'main'));
+  expect(git(remote, 'rev-parse', 'main')).toBe(old);
 });

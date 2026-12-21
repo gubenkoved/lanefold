@@ -479,6 +479,12 @@ export interface OperationPlan {
   readonly syncTarget?: { readonly remote: string; readonly branch: string; readonly tracking?: string };
   /** A push to another branch: where it goes, to show and change. */
   readonly push?: PushPreview;
+  /** All effective push URLs, in Git's order, with credentials hidden. */
+  readonly pushDestinations?: {
+    readonly remote: string;
+    readonly urls: readonly string[];
+    readonly separate: boolean;
+  };
   /** A merge: its two sides and how they stand to each other. */
   readonly merge?: MergePreview;
   /** Blocked because the repository has no remote: adding one is the way on. */
@@ -690,6 +696,8 @@ export interface OperationResult {
   readonly status: OperationStatus;
   /** Destination identity from before Commit & Push. Null if none was configured, absent if unsafe. */
   readonly pushDestination?: string | null;
+  /** Refused before the first command because the reviewed destinations could not be verified. */
+  readonly destinationsChanged?: boolean;
   readonly title: string;
   /** What happened, for the toast ("main moved to 1a2b3c4"). */
   readonly message: string;

@@ -445,6 +445,8 @@ export interface RemoteInfo {
   readonly url?: string;
   /** Where pushes go, when that is not `url`. */
   readonly pushUrl?: string;
+  /** All destinations when one push goes to more than one URL. */
+  readonly pushUrls?: readonly string[];
   /** A password or token in one of its URLs was hidden. */
   readonly credentialsHidden?: boolean;
 }

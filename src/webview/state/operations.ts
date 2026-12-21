@@ -16,6 +16,8 @@ export interface SheetState {
   /** A stale commit needs an explicit acknowledgement of this replacement plan. */
   readonly stagingChanges?: NonNullable<OperationResult['revisedCommit']>['changes'];
   readonly stagingAccepted?: boolean;
+  /** A push was stopped before the first step. Keep the warning with its refreshed URLs. */
+  readonly destinationsChanged?: boolean;
   /** Planning or running. */
   readonly busy: boolean;
   /** Running: the sheet cannot be cancelled now (git is at work). */
@@ -162,9 +164,14 @@ export function pushCommitted(repoId: string, branch: string | undefined, result
   );
 }
 
+function needsDestinationReview(plan: OperationPlan): boolean {
+  const destinations = plan.pushDestinations;
+  return !!destinations && (destinations.urls.length > 1 || destinations.separate);
+}
+
 /** Whether a plan should be reviewed before running, per the `lanefold.confirm` setting. */
 function needsReview(plan: OperationPlan): boolean {
-  if (plan.blocked) return true;
+  if (plan.blocked || needsDestinationReview(plan)) return true;
   if (plan.operation.kind === 'removeWorktree' && plan.operation.missing) return true;
   if (plan.operation.kind === 'push' && plan.operation.noVerify) return true;
   // A rebase that starts where Lanefold picked, not where git would: never without a look.
@@ -596,7 +603,10 @@ async function replan(repoId: string, operation: Operation, form: boolean): Prom
     // A force push or a skipped hook needs the final command on screen before confirmation.
     const riskier =
       !!queued &&
-      ((operation.kind === 'push' && (operation.noVerify || operation.force)) ||
+      (needsDestinationReview(planned) ||
+        (planned.pushDestinations &&
+          JSON.stringify(planned.pushDestinations) !== JSON.stringify(before?.plan?.pushDestinations)) ||
+        (operation.kind === 'push' && (operation.noVerify || operation.force)) ||
         (planned.destructive && planned.risk !== queued.risk) ||
         (!!planned.conflicts?.predicted && !queued.conflicts));
     useOperations.setState({
@@ -609,6 +619,7 @@ async function replan(repoId: string, operation: Operation, form: boolean): Prom
         edited: before?.edited,
         attempts: (before?.attempts ?? 0) + (queued && planned.blocked ? 1 : 0) || undefined,
         held: riskier || undefined,
+        destinationsChanged: before?.destinationsChanged,
       },
     });
     if (queued && !planned.blocked && !riskier) await confirmSheet();
@@ -663,7 +674,7 @@ export async function confirmSheet(): Promise<void> {
   if (!sheet || sheet.running) return;
   if (sheet.stagingChanges && !sheet.stagingAccepted) return;
   if (sheet.busy) {
-    if (sheet.operation.kind === 'removeWorktree') return;
+    if (sheet.operation.kind === 'removeWorktree' || sheet.destinationsChanged) return;
     if (!sheet.queued)
       useOperations.setState({
         sheet: {
@@ -708,12 +719,23 @@ export async function confirmSheet(): Promise<void> {
         return;
       }
       // Things moved: show the fresh plan instead of failing.
-      toast('The repository changed — here is the updated plan', { kind: 'info' });
+      if (!result.destinationsChanged)
+        toast('The repository changed — here is the updated plan', { kind: 'info' });
       const operation =
         sheet.operation.kind === 'push'
           ? { ...sheet.operation, noVerify: false, force: false }
           : sheet.operation;
-      useOperations.setState({ sheet: { ...sheet, operation, plan: undefined, busy: true, running: false } });
+      useOperations.setState({
+        sheet: {
+          ...sheet,
+          operation,
+          plan: undefined,
+          busy: true,
+          running: false,
+          queued: undefined,
+          destinationsChanged: result.destinationsChanged,
+        },
+      });
       void replan(sheet.repoId, operation, sheet.form);
       return;
     }

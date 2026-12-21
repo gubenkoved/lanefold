@@ -635,9 +635,8 @@ export function BranchesPane({
     const info = configuredRemotes.find((candidate) => candidate.name === remote);
     if (!info)
       return `${remote}: its remote branches remain, but it is no longer a remote of this repository`;
-    return [remote, info.url ?? 'no URL', info.pushUrl ? `pushes to ${info.pushUrl}` : '']
-      .filter(Boolean)
-      .join(' · ');
+    const push = info.pushUrls?.join(' · ') ?? info.pushUrl;
+    return [remote, info.url ?? 'no URL', push ? `pushes to ${push}` : ''].filter(Boolean).join(' · ');
   };
   const remoteMenu = (remote: string, anchor: Element | { x: number; y: number }) =>
     showRemoteMenu(anchor, remote, configuredRemotes ?? [], refs);

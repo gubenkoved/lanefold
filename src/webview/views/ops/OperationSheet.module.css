@@ -380,6 +380,25 @@
   justify-content: space-between;
 }
 
+.destinations {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px;
+  padding: 10px 12px;
+  border: 1px solid var(--lf-hairline);
+  border-radius: 6px;
+  overflow-wrap: anywhere;
+}
+
+.destinations code {
+  white-space: pre-wrap;
+  font-family: var(--lf-mono);
+}
+
+.destinations span {
+  color: var(--lf-fg-muted);
+}
+
 .sectionTitle {
   margin: 0;
   font-size: var(--lf-text-xs);
@@ -536,6 +555,26 @@
   gap: 8px;
   padding: 10px 16px;
   border-top: 1px solid var(--lf-hairline);
+}
+
+/* Let the shortcut hint yield before a destination count wraps inside a fixed-height button. */
+.footer[data-push] .run {
+  flex-shrink: 0;
+}
+
+@media (max-width: 470px) {
+  .footer[data-push] {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
+
+  .footer[data-push] .keys {
+    display: none;
+  }
+
+  .footer[data-push] .held {
+    flex-basis: 100%;
+  }
 }
 
 .keys {

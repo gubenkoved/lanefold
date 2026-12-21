@@ -291,6 +291,11 @@ export async function planSetRemoteUrl(
     push ? [['--push', 'only where pushes go: fetching keeps its URL']] : [],
   );
   if (push) b.notice('info', `Fetching keeps using ${show(fetchUrl)}.`);
+  else if (remote.pushUrls.length > 1)
+    b.notice(
+      'info',
+      `Pushes keep going to all ${remote.pushUrls.length} push URLs. ${remote.pushUrls.map(show).join(' · ')}`,
+    );
   else if (remote.pushUrls.length > 0)
     b.notice('info', `Pushes keep going to ${show(remote.pushUrls[0])} (its push URL).`);
   if (redactCredentials(url) !== url) b.notice('warning', CREDENTIALS_NOTICE);

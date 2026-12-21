@@ -6,7 +6,8 @@ import { copyWithToast } from './parts';
 import { goneBranches } from './upstreams';
 
 /** The host hid credentials written into this URL (`https://***@…`). */
-const hidesCredentials = (url: string | undefined) => !!url && url.includes('://***@');
+const hidesCredentials = (url: string | undefined) =>
+  !!url && (url.includes('://***@') || /[?#]\*\*\*/.test(url));
 
 /**
  * Deleting the branches whose upstream is gone (on `remote` only, when given) all at once, after
@@ -129,7 +130,16 @@ export function remoteMenuEntries(
       onSelect: () => remote?.url && copyUrl(remote.url, 'URL'),
     },
   ];
-  if (remote?.pushUrl) {
+  if (remote?.pushUrls) {
+    const urls = remote.pushUrls;
+    entries.push({
+      id: 'copy-push-urls',
+      label: `Copy all ${urls.length} push URLs`,
+      icon: 'copy',
+      hint: urls.join(' · '),
+      onSelect: () => copyUrl(urls.join('\n'), 'push URLs'),
+    });
+  } else if (remote?.pushUrl) {
     const pushUrl = remote.pushUrl;
     entries.push({
       id: 'copy-push-url',

@@ -1,5 +1,5 @@
 import { AnimatePresence, motion } from 'motion/react';
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { Fragment, useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import type {
   CleanScope,
   MergeStrategy,
@@ -1375,13 +1375,56 @@ function Commands({ plan, dimmed }: { plan: OperationPlan; dimmed: boolean }) {
   );
 }
 
+function PushDestinations({
+  destinations,
+}: {
+  destinations: NonNullable<OperationPlan['pushDestinations']>;
+}) {
+  const { urls, remote, separate } = destinations;
+  return (
+    <section className={styles.destinations}>
+      <h3 className={styles.sectionTitle}>
+        {urls.length > 1 ? `${urls.length} push destinations` : 'Push destination'}
+      </h3>
+      {urls.map((url, i) => (
+        <code key={i} dir="ltr">
+          {url.split('/').map((part, index) => (
+            <Fragment key={index}>
+              {index > 0 && (
+                <>
+                  /<wbr />
+                </>
+              )}
+              {part}
+            </Fragment>
+          ))}
+        </code>
+      ))}
+      {urls.length > 1 ? (
+        <span>
+          {urls.length === 2
+            ? 'Git pushes to both. If one fails, the other may still update.'
+            : 'Git pushes to all of them. If one fails, others may still update.'}
+        </span>
+      ) : separate ? (
+        <span>This differs from the fetch URL for {remote}.</span>
+      ) : null}
+    </section>
+  );
+}
+
 /** Review sheet: inputs, effects, warnings and the exact commands, before anything runs. */
 export function OperationSheet() {
   const sheet = useOperations((state) => state.sheet);
   const dialogRef = useRef<HTMLDivElement>(null);
   const noticeId = useId();
   const plan = sheet?.plan;
-  const revision = sheet?.stagingChanges ? plan?.id : undefined;
+  const revision = sheet?.stagingChanges || sheet?.destinationsChanged ? plan?.id : undefined;
+  const destinations = plan?.pushDestinations ? (
+    <PushDestinations destinations={plan.pushDestinations} />
+  ) : null;
+  // Keep the editable target and rename fields anchored while the choice of remote changes.
+  const destinationAfterFields = sheet?.form || sheet?.operation.kind === 'deleteBranch';
   useEffect(() => {
     // A user reading the commands lower down must see the new warning, including on a second refresh.
     if (revision) dialogRef.current?.querySelector('[role="alert"]')?.scrollIntoView({ block: 'start' });
@@ -1429,7 +1472,13 @@ export function OperationSheet() {
       // Enter that confirms an input method's word (Japanese, Chinese…) is not a submit.
       if (event.isComposing || event.keyCode === 229) return;
       // Holding Enter to create a branch must never confirm the next removal.
-      if (event.repeat && event.key === 'Enter' && sheet.operation.kind === 'removeWorktree') {
+      if (
+        event.repeat &&
+        event.key === 'Enter' &&
+        (sheet.operation.kind === 'removeWorktree' ||
+          sheet.plan?.pushDestinations ||
+          sheet.destinationsChanged)
+      ) {
         event.preventDefault();
         return;
       }
@@ -1571,10 +1620,20 @@ export function OperationSheet() {
                   ) : null}
                 </>
               ) : null}
+              {sheet.destinationsChanged ? (
+                <div role="alert" className={styles.notice} data-level="warning">
+                  <Icon name="warning" />
+                  <span>
+                    Push stopped. The destination changed or couldn’t be verified. Nothing was sent.
+                  </span>
+                </div>
+              ) : null}
+              {!destinationAfterFields ? destinations : null}
               {/* Nothing in the form changes a plan that cannot run at all. */}
               <fieldset className={styles.fields} disabled={!!plan?.impossible}>
                 <Fields operation={sheet.operation} plan={plan} errors={errors} />
               </fieldset>
+              {destinationAfterFields ? destinations : null}
               {listed.length > 0 ? (
                 <ul className={styles.notices}>
                   {listed.map((notice, index) => {
@@ -1662,7 +1721,7 @@ export function OperationSheet() {
                 {announcement}
               </div>
             </div>
-            <footer className={styles.footer}>
+            <footer className={styles.footer} data-push={plan?.pushDestinations ? true : undefined}>
               {sheet.held ? (
                 <span className={styles.held} role="note">
                   <Icon name="warning" /> Not run yet: look over what changed, then run it.
@@ -1690,7 +1749,9 @@ export function OperationSheet() {
                 disabled={
                   !!sheet.running ||
                   needsStagingApproval ||
-                  (sheet.busy ? sheet.operation.kind === 'removeWorktree' : !plan || !!plan.blocked)
+                  (sheet.busy
+                    ? sheet.operation.kind === 'removeWorktree' || !!sheet.destinationsChanged
+                    : !plan || !!plan.blocked)
                 }
                 aria-busy={sheet.queued || sheet.running ? true : undefined}
                 onClick={() => void confirmSheet()}
@@ -1700,7 +1761,13 @@ export function OperationSheet() {
                   ? 'Not possible'
                   : sheet.stagingChanges && sheet.operation.kind === 'commit' && sheet.operation.pushFrom
                     ? 'Commit & Push'
-                    : (plan?.action ?? 'Run')}
+                    : plan?.action === 'Push' &&
+                        plan.pushDestinations &&
+                        plan.pushDestinations.urls.length > 1
+                      ? plan.pushDestinations.urls.length === 2
+                        ? 'Push to both'
+                        : `Push to all ${plan.pushDestinations.urls.length}`
+                      : (plan?.action ?? 'Run')}
               </button>
             </footer>
           </motion.div>
