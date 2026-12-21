@@ -115,8 +115,10 @@ export function refspecSource(
   const colon = spec.indexOf(':');
   // A negative refspec (“^refs/heads/x”) stores nothing, nor does one without a destination.
   if (spec.startsWith('^') || colon < 0) return undefined;
-  const source = spec.slice(0, colon);
-  const destination = spec.slice(colon + 1);
+  return mapPattern(spec.slice(colon + 1), spec.slice(0, colon), ref);
+}
+
+function mapPattern(destination: string, source: string, ref: string) {
   const star = destination.indexOf('*');
   if (star < 0)
     return destination === ref && !source.includes('*') ? { source, exact: ref.length } : undefined;
@@ -137,20 +139,40 @@ export function refspecSource(
   };
 }
 
+/** Local tracking ref Git updates for a server ref. An excluded or unmapped ref has no reliable tip. */
+export function trackingRefFor(remote: ConfiguredRemote, ref: string): string | undefined {
+  if (excluded(remote, ref)) return undefined;
+  for (const fetch of remote.fetch) {
+    const [source, destination] = fetch.replace(/^\+/, '').split(':');
+    if (!source || !destination) continue;
+    const match = mapPattern(source, destination, ref);
+    if (match) return match.source;
+  }
+  return undefined;
+}
+
+function excluded(remote: ConfiguredRemote, ref: string): boolean {
+  return remote.fetch.some((spec) => spec.startsWith('^') && mapPattern(spec.slice(1), spec.slice(1), ref));
+}
+
 /**
  * The remote, and the ref on it, that a remote branch here (“refs/remotes/origin/feature”) stands
  * for: read from the remotes' fetch settings, as git does (so a remote whose name holds “/” or
  * whose branches are stored elsewhere is no trouble). Undefined when no remote's settings store it.
+ * With `unique`, reject competing matches even when one has a more specific pattern.
  */
 export function remoteBranchFor(
   tracking: string,
   remotes: readonly ConfiguredRemote[],
+  { unique = false } = {},
 ): { readonly remote: string; readonly ref: string } | undefined {
   let best: { remote: string; ref: string; exact: number } | undefined;
   for (const remote of remotes) {
     for (const refspec of remote.fetch) {
       const stored = refspecSource(refspec, tracking);
-      if (stored && (!best || stored.exact > best.exact))
+      if (!stored || excluded(remote, stored.source)) continue;
+      if (unique && best && (best.remote !== remote.name || best.ref !== stored.source)) return undefined;
+      if (!best || stored.exact > best.exact)
         best = { remote: remote.name, ref: stored.source, exact: stored.exact };
     }
   }

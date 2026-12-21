@@ -173,7 +173,7 @@ describe('remotes (real git)', () => {
       '--ff-only',
       '--no-rebase',
       'upstream',
-      'main',
+      'refs/heads/main',
     ]);
   });
 

@@ -5,6 +5,7 @@ import {
   parseRemotes,
   remoteBranchesOf,
   remoteBranchFor,
+  trackingRefFor,
   validateRemoteName,
   validateRemoteUrl,
   type ConfiguredRemote,
@@ -185,6 +186,25 @@ describe('remoteBranchFor', () => {
     });
     // Left behind by a remote that is gone.
     expect(remoteBranchFor('refs/remotes/old/main', remotes)).toBeUndefined();
+  });
+
+  it('maps in both directions and never uses an excluded ref for a lease', () => {
+    const origin = remote(
+      'origin',
+      '+refs/heads/topic/*:refs/remotes/cache/*/tip',
+      '^refs/heads/topic/private',
+      '^refs/heads/topic/wip/*',
+    );
+    const remotes = [origin];
+    expect(trackingRefFor(origin, 'refs/heads/topic/docs')).toBe('refs/remotes/cache/docs/tip');
+    expect(remoteBranchFor('refs/remotes/cache/docs/tip', remotes)).toEqual({
+      remote: 'origin',
+      ref: 'refs/heads/topic/docs',
+    });
+    for (const name of ['private', 'wip/one']) {
+      expect(trackingRefFor(origin, `refs/heads/topic/${name}`)).toBeUndefined();
+      expect(remoteBranchFor(`refs/remotes/cache/${name}/tip`, remotes)).toBeUndefined();
+    }
   });
 
   it('follows settings that store branches under other names, and skips negative ones', () => {

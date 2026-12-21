@@ -1,4 +1,4 @@
-import type { RefInfo } from '../../../shared/models';
+import type { RefInfo, RemoteInfo } from '../../../shared/models';
 import { errorText } from '../../bridge/errorText';
 import type { HostRpc } from '../../bridge/host';
 import { openMenu, type MenuAnchor, type MenuEntry } from '../../components/Menu';
@@ -26,13 +26,14 @@ import { openAllDiffs } from './diffActions';
 import { copyWithToast } from './parts';
 import { containsCommits, editBlocker, headContains, mergeSince } from './reach';
 import { deleteGoneEntries } from './remoteMenu';
-import { goneBranches } from './upstreams';
+import { goneBranches, remoteOfName, upstreamLabel } from './upstreams';
 
 export interface MenuContext {
   readonly rpc: HostRpc;
   readonly repoId: string;
   readonly model: LogModel;
   readonly graph: GraphView;
+  readonly remotes?: readonly RemoteInfo[];
 }
 
 const nothing = () => undefined;
@@ -551,7 +552,7 @@ export function showRowMenu(context: MenuContext, row: number, x: number, y: num
     branch?.upstream && !branch.gone
       ? model.refs.refs.find((ref) => ref.kind === 'remote' && ref.short === branch.upstream)
       : undefined;
-  const upstreamRemote = upstream?.remote ?? upstream?.short.split('/')[0] ?? '';
+  const target = branch?.upstreamTarget;
   const pushUpTo: MenuEntry[] =
     contained &&
     upstream &&
@@ -562,7 +563,9 @@ export function showRowMenu(context: MenuContext, row: number, x: number, y: num
             id: 'push-up-to',
             label: `Push ${current} up to here…`,
             icon: 'arrow-up',
-            hint: `git push ${upstreamRemote} ${shortSha(sha)}:refs/heads/${upstream.short.slice(upstreamRemote.length + 1)}`,
+            hint: target
+              ? `git push ${target.remote} ${shortSha(sha)}:refs/heads/${target.branch}`
+              : 'Review the destination and commits to push.',
             onSelect: () => void runOperation({ kind: 'push', upTo: sha }, { review: true }),
           },
         ]
@@ -874,14 +877,12 @@ export function showRefMenu(
   const upstream = ref.upstream
     ? model.refs.refs.find((r) => r.kind === 'remote' && r.short === ref.upstream)
     : undefined;
-  const remotes = [
-    ...new Set(model.refs.refs.flatMap((r) => (r.kind === 'remote' && r.remote ? [r.remote] : []))),
-  ].sort();
+  const remotes = context.remotes?.map((remote) => remote.name) ?? [];
   const refOps: MenuEntry[] = [];
   if (ref.kind === 'branch') {
-    // Its upstream as last fetched (not when the remote deleted it): what pull and push go to.
     const live = upstream && !ref.gone ? upstream : undefined;
-    const pushedTo = live?.remote ?? (remotes.includes('origin') ? 'origin' : remotes[0]);
+    const target = ref.upstreamTarget;
+    const pushedTo = target?.remote ?? (remotes.includes('origin') ? 'origin' : remotes[0]);
     refOps.push(
       // The branch checked out is not checked out, merged or rebased onto again.
       ...(ref.isHead
@@ -901,18 +902,22 @@ export function showRefMenu(
         ? ([
             {
               id: 'pull',
-              label: `Pull from ${ref.upstream}`,
+              label: `Pull from ${upstreamLabel(ref)}`,
               icon: 'arrow-down',
-              hint: `git pull ${ref.upstream.replace('/', ' ')}`,
+              hint: target
+                ? `git pull ${target.remote} refs/heads/${target.branch}`
+                : 'Pull from the upstream branch.',
               onSelect: () => void runOperation({ kind: 'pull' }),
             },
           ] satisfies MenuEntry[])
         : []),
       {
         id: 'push',
-        label: ref.upstream ? `Push to ${ref.upstream}` : 'Publish branch',
+        label: ref.upstream ? `Push to ${upstreamLabel(ref)}` : 'Publish branch',
         icon: ref.upstream ? 'arrow-up' : 'cloud-upload',
-        hint: ref.upstream ? `git push ${ref.upstream.replace('/', ' ')}` : `git push -u origin ${ref.short}`,
+        hint: target
+          ? `git push ${target.remote} ${ref.short}:refs/heads/${target.branch}`
+          : 'Push the local branch to its remote.',
         // Also to a remote never fetched (the first push), and without one: the plan offers to add it.
         onSelect: () => void runOperation({ kind: 'push', branch: ref.short }),
       },
@@ -923,7 +928,7 @@ export function showRefMenu(
           id: `push-${remote}`,
           label: `Push to ${remote}`,
           icon: 'cloud-upload',
-          hint: `git push ${remote} ${ref.short}`,
+          hint: `git push ${remote} ${ref.short}:refs/heads/${ref.short}`,
           onSelect: () => void runOperation({ kind: 'push', branch: ref.short, remote }),
         })),
       // Under another name there: a branch created on the remote, or another one moved.
@@ -932,7 +937,8 @@ export function showRefMenu(
         label: 'Push to another branch…',
         icon: 'cloud-upload',
         hint: `git push ${pushedTo ?? '<remote>'} ${ref.short}:refs/heads/<name>`,
-        onSelect: () => void runOperation({ kind: 'push', branch: ref.short, remote: pushedTo, to: '' }),
+        onSelect: () =>
+          void runOperation({ kind: 'push', branch: ref.short, remote: target?.remote, to: '' }),
       },
       ...fastForwardEntries(ref, live),
       { kind: 'separator' },
@@ -971,7 +977,9 @@ export function showRefMenu(
               id: 'delete-both',
               label: `Delete branch and ${live.short}…`,
               icon: 'trash',
-              hint: `git branch -d ${ref.short}, git push ${live.short.replace('/', ' --delete ')}`,
+              hint: target
+                ? `git branch -d ${ref.short}, git push ${target.remote} --delete ${target.branch}`
+                : 'Review both branches before deleting.',
               danger: true,
               onSelect: () =>
                 void runOperation({ kind: 'deleteBranch', name: ref.short, remote: true }, { review: true }),
@@ -984,13 +992,18 @@ export function showRefMenu(
         : []),
     );
   } else if (ref.kind === 'remote') {
+    const owner =
+      model.refs.refs.find((r) => r.upstream === ref.short && r.upstreamTarget)?.upstreamTarget?.remote ??
+      remoteOfName(ref.short, remotes);
     refOps.push(
       {
         id: 'fetch',
-        label: `Fetch ${ref.remote ?? 'remote'}`,
+        label: `Fetch ${owner ?? 'remote'}`,
         icon: 'repo-fetch',
-        hint: `git fetch ${ref.remote ?? ''}`.trim(),
-        onSelect: () => void runOperation({ kind: 'fetch', remote: ref.remote }),
+        hint: `git fetch ${owner ?? ''}`.trim(),
+        onSelect: () => void runOperation({ kind: 'fetch', remote: owner }),
+        disabled: !owner,
+        reason: 'Choose a remote from the Fetch menu.',
       },
       { kind: 'separator' },
       {
@@ -1007,7 +1020,7 @@ export function showRefMenu(
         id: 'pull-from',
         label: `Pull into ${current ?? 'HEAD'}…`,
         icon: 'arrow-down',
-        hint: `git pull ${ref.short.replace('/', ' ')}`,
+        hint: 'Review the remote branch and how to bring in its commits.',
         disabled: !current || !!unbornReason(model),
         reason: unbornReason(model) ?? 'Check out a branch to pull into',
         onSelect: () => void runOperation({ kind: 'pull', from: ref.short }, { review: true }),
@@ -1015,9 +1028,9 @@ export function showRefMenu(
       { kind: 'separator' },
       {
         id: 'delete-remote',
-        label: `Delete from ${ref.remote ?? 'the remote'}…`,
+        label: `Delete from ${owner ?? 'the remote'}…`,
         icon: 'trash',
-        hint: `git push ${ref.short.replace('/', ' --delete ')}`,
+        hint: 'Review the remote branch before deleting it.',
         danger: true,
         // Always reviewed: Undo cannot bring it back.
         onSelect: () => void runOperation({ kind: 'deleteRemoteBranch', name: ref.short }, { review: true }),

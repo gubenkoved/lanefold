@@ -6,6 +6,7 @@ import { isWorkingTreeSha } from '../../graph/format';
 import { GraphPane } from '../../graph/GraphPane';
 import type { EmptyNote, GraphView, Highlight } from '../../graph/GraphView';
 import { useHost } from '../../hostContext';
+import { useRemotes } from '../../state/remotes';
 import { useCodeHosts } from '../../state/codeHosts';
 import { useOperations } from '../../state/operations';
 import { operationMarks } from './marks';
@@ -120,6 +121,7 @@ export interface LogViewProps {
 /** A log tab: toolbar with search, the commit graph and the details pane. */
 export function LogView({ tab, repoId, active }: LogViewProps) {
   const host = useHost();
+  const remotes = useRemotes(repoId);
   const view = tab.view!;
   const graphRef = useRef<GraphView | undefined>(undefined);
   const rootRef = useRef<HTMLDivElement>(null);
@@ -230,7 +232,9 @@ export function LogView({ tab, repoId, active }: LogViewProps) {
   }, [model, repoId]);
 
   const context = (): MenuContext | undefined =>
-    graphRef.current && model ? { rpc: host.rpc, repoId, model, graph: graphRef.current } : undefined;
+    graphRef.current && model
+      ? { rpc: host.rpc, repoId, model, graph: graphRef.current, remotes }
+      : undefined;
 
   const stepMatch = (delta: number) => {
     const graph = graphRef.current;

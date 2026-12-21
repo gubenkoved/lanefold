@@ -11,6 +11,7 @@ import { GraphPane } from '../../graph/GraphPane';
 import type { GraphView } from '../../graph/GraphView';
 import type { LogModel } from '../../graph/logModel';
 import { useHost } from '../../hostContext';
+import { useRemotes } from '../../state/remotes';
 import { useQuery, useRepoVersion } from '../../state/queries';
 import { useApp } from '../../state/store';
 import {
@@ -118,6 +119,7 @@ function SidePane({
   onSelect: (shas: readonly string[]) => void;
 }) {
   const host = useHost();
+  const remotes = useRemotes(repoId);
   const empty = count === 0;
   return (
     <section className={styles.side} data-empty={empty}>
@@ -138,12 +140,12 @@ function SidePane({
           onContextMenu={(row, x, y) =>
             model &&
             graphRef.current &&
-            showRowMenu({ rpc: host.rpc, repoId, model, graph: graphRef.current }, row, x, y)
+            showRowMenu({ rpc: host.rpc, repoId, model, graph: graphRef.current, remotes }, row, x, y)
           }
           onRefClick={(ref, event) =>
             model &&
             graphRef.current &&
-            showRefMenu({ rpc: host.rpc, repoId, model, graph: graphRef.current }, ref, event)
+            showRefMenu({ rpc: host.rpc, repoId, model, graph: graphRef.current, remotes }, ref, event)
           }
         />
       )}

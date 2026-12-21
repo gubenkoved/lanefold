@@ -49,14 +49,14 @@ test('pulls another remote branch into the current one, after a review; Undo tak
   // Nothing says how, and main has commits of its own: another branch is merged in, which
   // rewrites nothing. A rebase would move commits origin/main has, and says so.
   await expect(sheet.getByRole('radio', { name: 'Merge' })).toBeChecked();
-  await expect(sheet).toContainText('git pull --no-rebase --no-edit origin review/maps');
+  await expect(sheet).toContainText('git pull --no-rebase --no-edit origin refs/heads/review/maps');
   await expect(sheet).not.toContainText('Rewrites commits');
   await sheet.getByRole('radio', { name: 'Rebase' }).click();
   await expect(sheet).toContainText('Rewrites commits');
   await expect(sheet).toContainText('already on origin/main. Publishing the result will need a force push');
 
   await sheet.getByRole('radio', { name: 'Merge' }).click();
-  await expect(sheet).toContainText('git pull --no-rebase --no-edit origin review/maps');
+  await expect(sheet).toContainText('git pull --no-rebase --no-edit origin refs/heads/review/maps');
   await expect(sheet).not.toContainText('Rewrites commits');
   await sheet.getByRole('button', { name: 'Pull', exact: true }).click();
   await expect(sheet).toBeHidden();

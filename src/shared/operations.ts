@@ -475,6 +475,8 @@ export interface OperationPlan {
   readonly fetchRemotes?: readonly string[];
   /** A pull: how it brings the incoming commits in, and what decided that. */
   readonly pull?: PullPreview;
+  /** The branch on the server and, when mapped, its full local tracking ref. */
+  readonly syncTarget?: { readonly remote: string; readonly branch: string; readonly tracking?: string };
   /** A push to another branch: where it goes, to show and change. */
   readonly push?: PushPreview;
   /** A merge: its two sides and how they stand to each other. */

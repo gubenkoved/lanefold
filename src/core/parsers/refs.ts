@@ -2,18 +2,20 @@ import type { RefInfo } from '../../shared/models';
 
 /**
  * `git for-each-ref` format producing one NUL-separated record per line: refname, objecttype,
- * objectname, peeled objectname, upstream, track, HEAD marker, symref, creator date.
+ * objectname, peeled objectname, upstream, track, HEAD marker, symref, creator date, upstream remote and server ref.
  */
 export const REFS_FORMAT = [
   '%(refname)',
   '%(objecttype)',
   '%(objectname)',
   '%(*objectname)',
-  '%(upstream:short)',
+  '%(upstream)',
   '%(upstream:track,nobracket)',
   '%(HEAD)',
   '%(symref)',
   '%(creatordate:unix)',
+  '%(upstream:remotename)',
+  '%(upstream:remoteref)',
 ].join('%00');
 
 export const REFS_PATTERNS = ['refs/heads', 'refs/remotes', 'refs/tags'];
@@ -36,17 +38,19 @@ export const REFS_NAMES_FORMAT = [
 
 /**
  * The fields of {@link REFS_FORMAT} that need no object read: refname, objectname, upstream,
- * track, HEAD marker, symref. The rest (type, peeled object, date) depend only on the object, so
+ * track, HEAD marker, symref and server identity. The rest (type, peeled object, date) depend only on the object, so
  * they can be remembered per object ID: with tens of thousands of tags, opening every object is
  * what makes reading refs slow.
  */
 export const REFS_FAST_FORMAT = [
   '%(refname)',
   '%(objectname)',
-  '%(upstream:short)',
+  '%(upstream)',
   '%(upstream:track,nobracket)',
   '%(HEAD)',
   '%(symref)',
+  '%(upstream:remotename)',
+  '%(upstream:remoteref)',
 ].join('%00');
 
 /** What a ref's object says about the ref (the same for every ref to that object). */
@@ -94,11 +98,24 @@ export function composeRefRecords(
   fast: readonly (readonly string[])[],
   objects: ReadonlyMap<string, RefObject>,
 ): string[][] {
-  return fast.map(([name = '', object = '', upstream = '', track = '', head = '', symref = '']) => {
-    const info = objects.get(object);
-    const date = info?.date === undefined ? '' : String(info.date);
-    return [name, info?.type ?? '', object, info?.peeled ?? '', upstream, track, head, symref, date];
-  });
+  return fast.map(
+    ([name = '', object = '', upstream = '', track = '', head = '', symref = '', ...server]) => {
+      const info = objects.get(object);
+      const date = info?.date === undefined ? '' : String(info.date);
+      return [
+        name,
+        info?.type ?? '',
+        object,
+        info?.peeled ?? '',
+        upstream,
+        track,
+        head,
+        symref,
+        date,
+        ...server,
+      ];
+    },
+  );
 }
 
 /** Parses `%(upstream:track,nobracket)`: "", "ahead 2", "behind 1", "ahead 2, behind 1" or "gone". */
@@ -118,7 +135,7 @@ export function parseRefs(output: string): RefInfo[] {
 export function parseRefRecords(records: readonly (readonly string[])[]): RefInfo[] {
   const refs: RefInfo[] = [];
   for (const record of records) {
-    const [name, type, object, peeled, upstream, track, head, symref, created] = record;
+    const [name, type, object, peeled, upstream, track, head, symref, created, remote, ref] = record;
     if (!name || symref) continue; // e.g. refs/remotes/origin/HEAD
     const annotated = type === 'tag';
     const target = annotated ? peeled : object;
@@ -130,7 +147,10 @@ export function parseRefRecords(records: readonly (readonly string[])[]): RefInf
         short: name.slice('refs/heads/'.length),
         kind: 'branch',
         target,
-        upstream: upstream || undefined,
+        upstream: upstream?.replace(/^refs\/(?:remotes|heads)\//, '') || undefined,
+        ...(remote && remote !== '.' && ref?.startsWith('refs/heads/')
+          ? { upstreamTarget: { remote, branch: ref.slice('refs/heads/'.length) } }
+          : {}),
         ...(upstream ? parseTrack(track ?? '') : {}),
         isHead: head === '*' || undefined,
         date,

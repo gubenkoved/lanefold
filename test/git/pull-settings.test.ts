@@ -55,7 +55,7 @@ describe('a pull that names no mode follows how git is set to pull (real git)', 
   it('moves forward only when nothing is set and the branch has nothing of its own', async () => {
     const theirs = await incoming();
     const { plan, args, pull } = await planned();
-    expect(args).toEqual(['pull', '--ff-only', '--no-rebase', 'origin', 'main']);
+    expect(args).toEqual(['pull', '--ff-only', '--no-rebase', 'origin', 'refs/heads/main']);
     expect(pull).toEqual({ mode: 'ff-only' });
     expect(plan.destructive).toBe(false);
     expect((await ops.execute(plan.id)).status).toBe('done');
@@ -68,7 +68,7 @@ describe('a pull that names no mode follows how git is set to pull (real git)', 
     expect((await planned()).pull).toEqual({ mode: 'rebase', undecided: true });
     await incoming();
     const { args, pull } = await planned();
-    expect(args).toEqual(['pull', '--rebase', '--no-autostash', 'origin', 'main']);
+    expect(args).toEqual(['pull', '--rebase', '--no-autostash', 'origin', 'refs/heads/main']);
     expect(pull).toEqual({ mode: 'rebase', undecided: true });
   });
 
@@ -77,7 +77,7 @@ describe('a pull that names no mode follows how git is set to pull (real git)', 
     const mine = await local.commit('mine');
     const theirs = await incoming();
     const { plan, args, pull } = await planned();
-    expect(args).toEqual(['pull', '--rebase', '--no-autostash', 'origin', 'main']);
+    expect(args).toEqual(['pull', '--rebase', '--no-autostash', 'origin', 'refs/heads/main']);
     expect(pull).toEqual({ mode: 'rebase', setting: 'pull.rebase' });
     expect((await ops.execute(plan.id)).status).toBe('done');
     expect(await local.log('main', '%s')).toEqual(['mine', 'incoming', 'two', 'one']);
@@ -95,7 +95,7 @@ describe('a pull that names no mode follows how git is set to pull (real git)', 
     for (const value of ['merges', 'interactive']) {
       await local.git('config', 'pull.rebase', value);
       const { args, pull } = await planned();
-      expect(args).toEqual(['pull', '--rebase', '--no-autostash', 'origin', 'main']);
+      expect(args).toEqual(['pull', '--rebase', '--no-autostash', 'origin', 'refs/heads/main']);
       expect(pull).toEqual({ mode: 'rebase', setting: 'pull.rebase' });
     }
   });
@@ -105,7 +105,7 @@ describe('a pull that names no mode follows how git is set to pull (real git)', 
     await local.commit('mine');
     const theirs = await incoming();
     const { plan, args, pull } = await planned();
-    expect(args).toEqual(['pull', '--no-rebase', '--no-edit', 'origin', 'main']);
+    expect(args).toEqual(['pull', '--no-rebase', '--no-edit', 'origin', 'refs/heads/main']);
     expect(pull).toEqual({ mode: 'merge', setting: 'pull.rebase' });
     expect((await ops.execute(plan.id)).status).toBe('done');
     expect(await local.rev('main^2')).toBe(theirs);
@@ -132,7 +132,7 @@ describe('a pull that names no mode follows how git is set to pull (real git)', 
     await local.git('config', 'pull.rebase', 'true');
     await local.commit('mine');
     const ahead = await planned();
-    expect(ahead.args).toEqual(['pull', '--ff-only', '--no-rebase', 'origin', 'main']);
+    expect(ahead.args).toEqual(['pull', '--ff-only', '--no-rebase', 'origin', 'refs/heads/main']);
     expect(ahead.pull).toEqual({ mode: 'ff-only', setting: 'pull.ff' });
     expect(ahead.plan.blocked).toBeFalsy();
 
@@ -155,14 +155,27 @@ describe('a pull that names no mode follows how git is set to pull (real git)', 
     await local.commit('mine');
     const theirs = await incoming();
     const merge = await ops.plan({ kind: 'pull', mode: 'merge' });
-    expect(merge.commands[0]!.args).toEqual(['pull', '--no-rebase', '--no-edit', 'origin', 'main']);
+    expect(merge.commands[0]!.args).toEqual([
+      'pull',
+      '--no-rebase',
+      '--no-edit',
+      'origin',
+      'refs/heads/main',
+    ]);
     // Chosen, not configured: no setting is named.
     expect(merge.pull).toEqual({ mode: 'merge' });
 
     // Asked to merge where git is set to move forward only: the merge is made all the same.
     await local.git('config', 'pull.ff', 'only');
     const forced = await ops.plan({ kind: 'pull', mode: 'merge' });
-    expect(forced.commands[0]!.args).toEqual(['pull', '--no-rebase', '--ff', '--no-edit', 'origin', 'main']);
+    expect(forced.commands[0]!.args).toEqual([
+      'pull',
+      '--no-rebase',
+      '--ff',
+      '--no-edit',
+      'origin',
+      'refs/heads/main',
+    ]);
     expect(forced.pull).toEqual({ mode: 'merge' });
     expect((await ops.execute(forced.id)).status).toBe('done');
     expect(await local.rev('main^2')).toBe(theirs);

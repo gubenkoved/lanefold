@@ -2,6 +2,7 @@ import type { RefInfo, RemoteInfo } from '../../shared/models';
 import type { Operation, PullMode } from '../../shared/operations';
 import { runOperation } from '../state/operations';
 import { hostRpc, useApp } from '../state/store';
+import { upstreamLabel } from '../views/log/upstreams';
 import { openMenu, type MenuEntry } from './Menu';
 import { openPicker } from './Picker';
 
@@ -89,9 +90,9 @@ export async function pullMenu(
   refs: readonly RefInfo[],
 ): Promise<void> {
   const upstream = branch.gone ? undefined : branch.upstream;
-  const source = branch.gone ? `${branch.upstream} (gone)` : (upstream ?? 'No upstream');
+  const source = branch.gone ? `${upstreamLabel(branch)} (gone)` : (upstreamLabel(branch) ?? 'No upstream');
   const unavailable = branch.gone
-    ? `${branch.upstream} no longer exists. Choose another branch.`
+    ? `${upstreamLabel(branch)} no longer exists. Choose another branch.`
     : 'No upstream yet. Choose a remote branch to pull from.';
   const others = refs.filter(
     (r) => r.kind === 'remote' && r.remote && !r.short.endsWith('/HEAD') && r.short !== upstream,
@@ -151,7 +152,7 @@ export function pushMenu(anchor: HTMLElement, branch: RefInfo, remotes: readonly
   const name = branch.short;
   const upstream = branch.gone ? undefined : branch.upstream;
   const remote = remotes.find((r) => r.name === 'origin') ?? remotes[0]!;
-  const target = upstream ?? `${remote.name}/${name}`;
+  const target = upstreamLabel(branch) ?? `${remote.name}/${name}`;
   const push = { kind: 'push', branch: name } as const;
   const diverged = !!upstream && !!branch.ahead && !!branch.behind;
   const blocked = !!upstream && (!branch.ahead || !!branch.behind);
@@ -162,7 +163,7 @@ export function pushMenu(anchor: HTMLElement, branch: RefInfo, remotes: readonly
       label: branch.upstream ? 'Review push…' : 'Review publish…',
       icon: 'checklist',
       hint: branch.gone
-        ? `The upstream ${branch.upstream} is gone. Check the destination before pushing.`
+        ? `The upstream ${upstreamLabel(branch)} is gone. Check the destination before pushing.`
         : upstream
           ? 'Check the destination, options and command before pushing.'
           : `Publish ${name} and set ${target} as its upstream.`,

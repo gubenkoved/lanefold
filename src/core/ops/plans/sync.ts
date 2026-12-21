@@ -9,7 +9,13 @@ import type { Operation } from '../../../shared/operations';
 import { revisions, validateRefName } from '../../git/args';
 import { remoteNames } from '../../git/queries';
 import { readPullSettings } from '../../repo/pullSettings';
-import { branchesTracking, readConfiguredRemotes, remoteBranchFor } from '../../repo/remotes';
+import {
+  branchesTracking,
+  readConfiguredRemotes,
+  remoteBranchFor,
+  trackingRefFor,
+  type ConfiguredRemote,
+} from '../../repo/remotes';
 import type { Repository } from '../../repo/repository';
 import type { PlanBuilder, PlanContext } from '../planner';
 import {
@@ -26,10 +32,57 @@ import {
 } from './common';
 import { commitsOnlyOn, listOf } from './remotes';
 
-/** The remote and remote branch name of a remote-tracking ref ("origin/feature/x"). */
-function splitRemoteRef(ref: RefInfo): { remote: string; branch: string } | undefined {
-  if (ref.kind !== 'remote' || !ref.remote || !ref.short.startsWith(`${ref.remote}/`)) return undefined;
-  return { remote: ref.remote, branch: ref.short.slice(ref.remote.length + 1) };
+/** A tracking ref must resolve to just one server branch before it can guide a pull or a lease. */
+function mappedBranch(tracking: string, remotes: readonly ConfiguredRemote[]) {
+  const match = remoteBranchFor(tracking, remotes, { unique: true });
+  if (!match?.ref.startsWith('refs/heads/') || match.remote.startsWith('-')) return undefined;
+  return { remote: match.remote, branch: match.ref.slice('refs/heads/'.length) };
+}
+
+/** Git omits the upstream atoms when no fetch setting maps the configured merge ref.
+ * Do not turn that into a first push to origin. Recheck settings separately from ref tips. */
+async function syncSettings(repo: Repository, branch: RefInfo, b: PlanBuilder, useUpstream: boolean) {
+  const read = async () => {
+    const option = async (key: string) =>
+      (
+        await repo.git(['config', '-z', '--get-all', `branch.${branch.short}.${key}`], {
+          readOnly: true,
+          background: true,
+          okExitCodes: [0, 1],
+          label: 'Branch settings',
+        })
+      ).stdout
+        .split('\0')
+        .slice(0, -1);
+    const [remotes, owners, merges] = await Promise.all([
+      readConfiguredRemotes(repo),
+      option('remote'),
+      option('merge'),
+    ]);
+    const key = JSON.stringify([owners, merges, remotes.map((r) => [r.name, r.fetch])]);
+    return { remotes, owners, merges, key };
+  };
+  const { remotes, owners, merges, key } = await read();
+  const upstream = branch.upstreamTarget;
+  if (
+    useUpstream &&
+    (branch.upstream || merges.length) &&
+    (!upstream ||
+      upstream.remote !== owners.at(-1) ||
+      merges.length !== 1 ||
+      merges[0] !== `refs/heads/${upstream.branch}`)
+  ) {
+    b.block(
+      `Cannot resolve a single upstream branch for ${branch.short}. Check its upstream and fetch settings.`,
+      { final: true },
+    );
+    return undefined;
+  }
+  b.recheck = async () =>
+    (await read()).key === key
+      ? undefined
+      : 'The upstream or fetch settings changed. Review the branch again.';
+  return remotes;
 }
 
 export async function planFetch(ctx: PlanContext, op: Extract<Operation, { kind: 'fetch' }>, b: PlanBuilder) {
@@ -77,7 +130,7 @@ export async function planFetch(ctx: PlanContext, op: Extract<Operation, { kind:
 
 export async function planPull(ctx: PlanContext, op: Extract<Operation, { kind: 'pull' }>, b: PlanBuilder) {
   const name = ctx.head.branch;
-  const title = op.from === undefined ? `Pull ${name ?? 'HEAD'}` : `Pull ${op.from} into ${name ?? 'HEAD'}`;
+  let title = op.from === undefined ? `Pull ${name ?? 'HEAD'}` : `Pull ${op.from} into ${name ?? 'HEAD'}`;
   const branch = name ? findRef(ctx, name, 'branch') : undefined;
   if (!name || !branch) {
     b.block('Check out a branch to pull into.', { final: true });
@@ -102,16 +155,23 @@ export async function planPull(ctx: PlanContext, op: Extract<Operation, { kind: 
       return title;
     }
   }
-  const remote = splitRemoteRef(source);
-  if (!remote) {
+  const remotes = await syncSettings(ctx.repo, branch, b, op.from === undefined);
+  if (!remotes) return title;
+  const remote = mappedBranch(source.name, remotes);
+  if (
+    !remote ||
+    (op.from === undefined &&
+      (branch.upstreamTarget?.remote !== remote.remote || branch.upstreamTarget.branch !== remote.branch))
+  ) {
     b.block(
-      op.from === undefined
-        ? `${source.short} no longer exists on the remote.`
-        : `${source.short} belongs to no remote of this repository: there is nothing to pull it from.`,
+      `Cannot tell which remote branch ${source.short} tracks. Check the fetch settings before pulling.`,
       { final: true },
     );
     return title;
   }
+  const server = `${remote.remote}/${remote.branch}`;
+  if (op.from !== undefined) title = `Pull ${server} into ${name}`;
+  b.syncTarget = { ...remote, tracking: source.name };
   const head = ctx.head.sha!;
   const incoming = await count(ctx.repo, revisions(source.target, `^${head}`));
   const outgoing = await count(ctx.repo, revisions(head, `^${source.target}`));
@@ -137,7 +197,7 @@ export async function planPull(ctx: PlanContext, op: Extract<Operation, { kind: 
       flags.push(['--ff-only', 'only move forward; stop if your branch has commits the remote lacks']);
       if (outgoing > 0 && incoming > 0)
         b.block(
-          `${name} and ${source.short} have diverged (${outgoing} local, ${incoming} incoming): choose rebase or merge.`,
+          `${name} and ${server} have diverged (${outgoing} local, ${incoming} incoming): choose rebase or merge.`,
         );
       else if (outgoing > 0)
         b.notice(
@@ -184,13 +244,13 @@ export async function planPull(ctx: PlanContext, op: Extract<Operation, { kind: 
       flags.push(['--no-edit', 'use the default merge message']);
       break;
   }
-  args.push(remote.remote, remote.branch);
-  b.command(args, `Fetch ${source.short} and bring its new commits into ${name}.`, flags);
+  args.push(remote.remote, `refs/heads/${remote.branch}`);
+  b.command(args, `Fetch ${server} and bring its new commits into ${name}.`, flags);
   b.notice(
     'info',
     incoming > 0
-      ? `As of the last fetch, ${source.short} has ${plural(incoming, 'commit')} ${name} lacks; pull fetches first, so there may be more.`
-      : `As of the last fetch, ${name} ${op.from === undefined ? 'is up to date with' : 'has everything in'} ${source.short}; pull checks for anything newer.`,
+      ? `As of the last fetch, ${server} has ${plural(incoming, 'commit')} ${name} lacks; pull fetches first, so there may be more.`
+      : `As of the last fetch, ${name} ${op.from === undefined ? 'is up to date with' : 'has everything in'} ${server}; pull checks for anything newer.`,
   );
   if (dirty && mode !== 'rebase') {
     b.notice(
@@ -264,23 +324,29 @@ export async function planPush(ctx: PlanContext, op: Extract<Operation, { kind: 
     b.block(name ? `There is no branch named ${name}.` : 'Check out a branch to push.', { final: true });
     return title;
   }
-  const remotes = await remoteNames(ctx.repo);
+  const configured = await syncSettings(ctx.repo, branch, b, !elsewhere);
+  if (!configured) return title;
+  const remotes = configured.map((r) => r.name);
   if (remotes.length === 0) {
     b.block('This repository has no remote to push to. Add one first.', { final: true });
     b.needsRemote = true;
     return title;
   }
-  const upstreamRef = branch.upstream ? findRef(ctx, branch.upstream, 'remote') : undefined;
-  const upstream = upstreamRef && splitRemoteRef(upstreamRef);
+  const upstream = branch.upstreamTarget;
   const remote = op.remote ?? upstream?.remote ?? (remotes.includes('origin') ? 'origin' : remotes[0]!);
-  if (!remotes.includes(remote)) {
-    b.block(`There is no remote named ${remote}.`, { final: true });
+  const selected = configured.find((r) => r.name === remote);
+  if (!selected || remote.startsWith('-')) {
+    b.block(
+      !selected
+        ? `There is no remote named ${remote}.`
+        : `Git would read the remote name ${remote} as an option.`,
+      { final: true },
+    );
     return title;
   }
-  // Pushing to the branch asked for; else to the upstream (when it is on this remote), else to
-  // a same-named branch.
   const asked = op.to?.trim();
-  const target = asked ?? (upstream && upstream.remote === remote ? upstream.branch : name);
+  const toUpstream = !elsewhere && upstream?.remote === remote;
+  const target = asked ?? (toUpstream ? upstream.branch : name);
   if (op.afterCommit) {
     const { head, destination } = op.afterCommit;
     const recheck = async () => {
@@ -304,13 +370,16 @@ export async function planPush(ctx: PlanContext, op: Extract<Operation, { kind: 
       b.block(changed, { final: true });
       return title;
     }
-    b.recheck = recheck;
+    const settingsChanged = b.recheck;
+    b.recheck = async () => (await settingsChanged?.()) ?? recheck();
   }
   let named = true;
   if (asked !== undefined) {
-    const onRemote = ctx.refs.refs
-      .filter((ref) => ref.kind === 'remote' && ref.remote === remote && !ref.short.endsWith('/HEAD'))
-      .map((ref) => ref.short.slice(remote.length + 1));
+    const onRemote = ctx.refs.refs.flatMap((ref) => {
+      if (ref.kind !== 'remote') return [];
+      const mapped = mappedBranch(ref.name, configured);
+      return mapped?.remote === remote ? [mapped.branch] : [];
+    });
     b.pushPreview = {
       branch: name,
       remote,
@@ -324,12 +393,26 @@ export async function planPush(ctx: PlanContext, op: Extract<Operation, { kind: 
     named = !problem;
     if (named) title = `Push ${name} to ${remote}/${target}`;
   }
-  const remoteRef =
-    !elsewhere && upstream && upstream.remote === remote
-      ? upstreamRef
-      : named
-        ? findRef(ctx, `${remote}/${target}`, 'remote')
-        : undefined;
+  const tracking = named ? trackingRefFor(selected, `refs/heads/${target}`) : undefined;
+  const mapped = tracking && mappedBranch(tracking, configured);
+  if (
+    (tracking &&
+      (!tracking.startsWith('refs/remotes/') ||
+        !mapped ||
+        mapped.remote !== remote ||
+        mapped.branch !== target)) ||
+    (toUpstream && tracking !== `refs/remotes/${branch.upstream}`)
+  ) {
+    b.block(
+      `Cannot verify which local ref tracks ${remote}/${target}. Check the fetch settings before pushing.`,
+      { final: true },
+    );
+    return title;
+  }
+  const remoteRef = tracking
+    ? ctx.refs.refs.find((ref) => ref.kind === 'remote' && ref.name === tracking)
+    : undefined;
+  if (named) b.syncTarget = { remote, branch: target, tracking };
   // What is pushed: the branch, or its commits up to the one asked for.
   let tip = branch.target;
   let staying = 0;
@@ -386,14 +469,8 @@ export async function planPush(ctx: PlanContext, op: Extract<Operation, { kind: 
   // Pin the object sent by Commit & Push even if another tool advances the branch while
   // Git starts. A first publication needs the branch name for --set-upstream.
   const pinned = partly || (!!op.afterCommit && !setUpstream);
-  args.push(
-    remote,
-    pinned || elsewhere
-      ? `${pinned ? tip : name}:refs/heads/${target}`
-      : target === name
-        ? name
-        : `${name}:${target}`,
-  );
+  // A bare branch name lets remote.<name>.push redirect even an explicit "git push origin main".
+  args.push(remote, `${pinned ? tip : name}:refs/heads/${target}`);
   const left =
     staying > 0 ? ` ${plural(staying, 'newer commit')} ${staying === 1 ? 'stays' : 'stay'} local.` : '';
   b.command(
@@ -438,11 +515,11 @@ export async function planPush(ctx: PlanContext, op: Extract<Operation, { kind: 
     );
   else if (elsewhere && remoteRef && incoming === 0 && outgoing > 0)
     b.notice('info', `${remote}/${target} exists: it moves forward by ${plural(outgoing, 'commit')}.`);
-  if (elsewhere && named && !setUpstream && branch.upstream !== `${remote}/${target}`)
+  if (elsewhere && named && !setUpstream && (upstream?.remote !== remote || upstream.branch !== target))
     b.notice(
       'info',
-      branch.upstream
-        ? `${name} keeps its upstream, ${branch.upstream}: pull and push still go there.`
+      upstream
+        ? `${name} keeps its upstream, ${upstream.remote}/${upstream.branch}: pull and push still go there.`
         : `${name} still has no upstream after this.`,
     );
   if (op.force && incoming > 0) {

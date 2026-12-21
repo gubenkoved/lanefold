@@ -222,6 +222,7 @@ export class PlanBuilder {
   /** A pull: how it brings the incoming commits in, for the review. */
   pullPreview: PullPreview | undefined;
   /** A push to another branch: where it goes, for the review. */
+  syncTarget: OperationPlan['syncTarget'];
   pushPreview: PushPreview | undefined;
   /** A merge: its two sides, for the review. */
   mergePreview: MergePreview | undefined;
@@ -541,6 +542,7 @@ export async function planOperation(ctx: PlanContext, operation: Operation): Pro
     rebase: b.rebasePreview,
     fetchRemotes: b.fetchRemotes,
     pull: b.pullPreview,
+    syncTarget: b.syncTarget,
     push: b.pushPreview,
     merge: b.mergePreview,
     needsRemote: b.needsRemote || undefined,

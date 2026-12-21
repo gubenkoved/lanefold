@@ -153,26 +153,19 @@ async function pushMessage(
   after: SyncRefs,
   stateBefore: RefState,
 ): Promise<string | undefined> {
-  // The plan's push ends with the remote and `branch`, `branch:target` or (for some of the
-  // branch's commits) `commit:refs/heads/target`.
-  const args = plan.commands[0]?.args ?? [];
-  const remote = args.at(-2);
-  const spec = args.at(-1);
-  if (!remote || !spec) return undefined;
-  const operation = plan.operation.kind === 'push' ? plan.operation : undefined;
-  const partly = operation?.upTo !== undefined;
-  const [source = spec, destination = source] = spec.split(':');
-  const branch =
-    partly || operation?.afterCommit ? (operation.branch ?? stateBefore.branch ?? source) : source;
-  const target = destination.replace(/^refs\/heads\//, '');
+  const operation = plan.operation;
+  if (operation.kind !== 'push' || !plan.syncTarget) return undefined;
+  const { remote, branch: target, tracking } = plan.syncTarget;
+  const branch = operation.branch ?? stateBefore.branch;
+  if (!branch) return undefined;
+  const partly = operation.upTo !== undefined;
   const where = target === branch ? remote : `${remote}/${target}`;
-  const ref = `refs/remotes/${remote}/${target}`;
-  const was = before.get(ref);
-  const now = after.get(ref);
-  // A remote without fetch settings keeps no remote branch for it: nothing more to tell.
-  if (now === undefined) return `Pushed ${branch} to ${where}.`;
+  const was = tracking ? before.get(tracking) : undefined;
+  const now = tracking ? after.get(tracking) : undefined;
+  // A missing or unrelated tracking update cannot establish that the server was up to date.
+  if (!now || now !== plan.changes[0]?.to) return `Pushed ${branch} to ${where}.`;
   if (now === was)
-    return operation?.tags
+    return operation.tags
       ? `${branch} was already on ${where}; git pushed the annotated tags it lacked.`
       : `Everything was already on ${where}.`;
   // Pushed up to a commit: where to, and how many newer commits stay behind.
@@ -201,28 +194,17 @@ async function pullMessage(
   stateBefore: RefState,
   stateAfter: RefState,
   after: SyncRefs,
-  /** The remote branch pulled, when it is not the upstream (“origin/feature”). */
-  from?: string,
+  plan: OperationPlan,
 ): Promise<string | undefined> {
   const branch = stateBefore.branch;
-  if (!branch) return undefined;
+  if (!branch || plan.operation.kind !== 'pull' || !plan.syncTarget?.tracking) return undefined;
   const ref = `refs/heads/${branch}`;
   const was = stateBefore.refs[ref];
   const now = stateAfter.refs[ref];
-  const [upstreamRef, upstream] =
-    from === undefined
-      ? (
-          await repo.git(['for-each-ref', '--format=%(upstream)%00%(upstream:short)', ref], {
-            readOnly: true,
-            background: true,
-            label: 'Upstream',
-          })
-        ).stdout
-          .trim()
-          .split('\0')
-      : [`refs/remotes/${from}`, from];
-  const incoming = upstreamRef ? after.get(upstreamRef) : undefined;
-  if (!was || !now || !incoming || !upstream) return undefined;
+  const { from } = plan.operation;
+  const upstream = `${plan.syncTarget.remote}/${plan.syncTarget.branch}`;
+  const incoming = after.get(plan.syncTarget.tracking);
+  if (!was || !now || !incoming) return undefined;
   if (now === was)
     return from === undefined
       ? `${branch} is up to date with ${upstream}.`
@@ -372,7 +354,7 @@ export async function syncMessage(
     case 'push':
       return pushMessage(repo, plan, before, await readSyncRefs(repo), stateBefore);
     case 'pull':
-      return pullMessage(repo, stateBefore, stateAfter, await readSyncRefs(repo), plan.operation.from);
+      return pullMessage(repo, stateBefore, stateAfter, await readSyncRefs(repo), plan);
     case 'pushTag':
     case 'deleteRemoteTag':
       return tagMessage(plan, printed);

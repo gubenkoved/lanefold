@@ -119,6 +119,8 @@ export interface RefInfo {
   readonly remote?: string;
   /** Upstream short name (local branches). */
   readonly upstream?: string;
+  /** Server-side identity reported by Git, independent of the local tracking name. */
+  readonly upstreamTarget?: { readonly remote: string; readonly branch: string };
   readonly ahead?: number;
   readonly behind?: number;
   /** The upstream branch no longer exists. */

@@ -4,6 +4,7 @@ import { useQuery, useRepoVersion } from '../state/queries';
 import { addRemote, useRemotes } from '../state/remotes';
 import { useEditorShowing } from '../state/rewrite';
 import { refreshView, showStashes, useApp } from '../state/store';
+import { upstreamLabel } from '../views/log/upstreams';
 import { remotesMenuEntries } from '../views/log/remoteMenu';
 import { showSubmodulesList } from '../views/log/submodules';
 import { Icon } from './Icon';
@@ -235,7 +236,7 @@ function SyncButtons() {
   const branch = name ? snapshot.refs.find((ref) => ref.kind === 'branch' && ref.short === name) : undefined;
   const ahead = branch?.ahead ?? 0;
   const behind = branch?.behind ?? 0;
-  const upstream = branch?.upstream;
+  const upstream = branch && upstreamLabel(branch);
   return (
     <div className={styles.sync} role="group" aria-label="Sync">
       <SyncButton

@@ -28,11 +28,11 @@ test('a pull does as git is set to, names the setting, and can be changed in the
   const sheet = page.getByRole('dialog', { name: 'Pull main' });
   await expect(sheet.getByRole('radio', { name: 'Rebase' })).toBeChecked();
   await expect(sheet).toContainText('As git is set to: pull.rebase');
-  await expect(sheet).toContainText('git pull --rebase --no-autostash origin main');
+  await expect(sheet).toContainText('git pull --rebase --no-autostash origin refs/heads/main');
 
   // Chosen here instead: no setting chose it any more.
   await sheet.getByRole('radio', { name: 'Merge' }).click();
-  await expect(sheet).toContainText('git pull --no-rebase --no-edit origin main');
+  await expect(sheet).toContainText('git pull --no-rebase --no-edit origin refs/heads/main');
   await expect(sheet).not.toContainText('As git is set to');
   await sheet.locator('[data-primary]').click();
   await expect(sheet).toBeHidden();
@@ -77,7 +77,7 @@ test('set to move forward only, a diverged branch is pulled once rebase or merge
   await expect(sheet.getByRole('button', { name: 'Not possible' })).toBeDisabled();
 
   await sheet.getByRole('radio', { name: 'Rebase' }).click();
-  await expect(sheet).toContainText('git pull --rebase --no-autostash origin main');
+  await expect(sheet).toContainText('git pull --rebase --no-autostash origin refs/heads/main');
   await expect(sheet).not.toContainText('As git is set to');
   await sheet.getByRole('button', { name: 'Pull', exact: true }).click();
   await expect(sheet).toBeHidden();

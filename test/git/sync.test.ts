@@ -75,6 +75,81 @@ describe('fetch, pull and push (real git)', () => {
     };
   }
 
+  it.each([
+    ['origin', 'origin/branches'],
+    ['team/ci', 'team/ci'],
+  ])(
+    'pushes to and pulls from the server branch on %s, independently of the tracking name',
+    async (name, prefix) => {
+      if (name !== 'origin') await local.git('remote', 'rename', 'origin', name);
+      await local.git('config', `remote.${name}.fetch`, `+refs/heads/*:refs/remotes/${prefix}/*`);
+      await local.git('fetch', '-q', name);
+      const before = await remote.rev('main');
+      const tip = await local.commit('mine');
+      const plan = await ops.plan({ kind: 'push' });
+      expect(plan.blocked).toBeFalsy();
+      const result = await ops.execute(plan.id);
+      expect(await remote.git('for-each-ref', '--format=%(refname)', 'refs/heads')).toBe('refs/heads/main');
+      expect(await remote.rev('main')).toBe(tip);
+      expect(await remote.rev('main^')).toBe(before);
+      expect(result.message).toBe(`Pushed main to ${name} (1 commit).`);
+      other('pull', '-q', '--ff-only');
+      const theirs = pushFromElsewhere('incoming');
+      expect((await run({ kind: 'pull' })).message).toBe(
+        `Fast-forwarded main by 1 commit from ${name}/main.`,
+      );
+      expect(await local.rev('main')).toBe(theirs);
+      const push = await commitToPush();
+      expect((await run(push)).status).toBe('done');
+      expect(await remote.rev('main')).toBe(push.afterCommit.head);
+    },
+  );
+
+  it('uses the fetched tip for a renamed server branch, including suggestions, a lease and explicit pull', async () => {
+    await local.git('config', 'remote.origin.fetch', '+refs/heads/review/*:refs/remotes/cache/*');
+    await local.git('push', '-q', '-u', 'origin', 'main:refs/heads/review/maps');
+    const before = await remote.rev('review/maps');
+    const mine = await local.commit('mine');
+    const plan = await ops.plan({ kind: 'push', to: 'review/maps', force: true });
+    expect(plan.push?.branches).toEqual(['review/maps']);
+    expect(plan.commands[0]?.args).toContain(`--force-with-lease=refs/heads/review/maps:${before}`);
+    expect((await run({ kind: 'push' })).message).toBe('Pushed main to origin/review/maps (1 commit).');
+    expect(await remote.rev('review/maps')).toBe(mine);
+    await local.git('reset', '--hard', 'HEAD^');
+    expect((await run({ kind: 'pull', from: 'cache/maps' })).message).toBe(
+      'Fast-forwarded main by 1 commit from origin/review/maps.',
+    );
+    expect(await local.rev('main')).toBe(mine);
+  });
+
+  it('pins the reviewed destination even when a configured push refspec redirects a bare branch name', async () => {
+    await local.git('config', 'remote.origin.push', 'refs/heads/main:refs/heads/another');
+    const mine = await local.commit('mine');
+    await run({ kind: 'push' });
+    expect(await remote.rev('main')).toBe(mine);
+    expect(await remote.git('branch', '--list', 'another')).toBe('');
+  });
+
+  it('does not guess between conflicting mappings or fall back to publishing an unresolved upstream', async () => {
+    await local.commit('mine');
+    await local.git('config', '--add', 'remote.origin.fetch', '+refs/heads/other:refs/remotes/origin/main');
+    expect((await ops.plan({ kind: 'pull', from: 'origin/main' })).blocked).toBe(true);
+    expect((await ops.plan({ kind: 'push', force: true })).blocked).toBe(true);
+    await local.git('config', '--unset-all', 'remote.origin.fetch');
+    expect((await ops.plan({ kind: 'push' })).blocked).toBe(true);
+  });
+
+  it('refuses changed fetch settings between review and execution', async () => {
+    const before = await remote.rev('main');
+    await local.commit('mine');
+    const push = await ops.plan({ kind: 'push' });
+    const pull = await ops.plan({ kind: 'pull', from: 'origin/main' });
+    await local.git('config', 'remote.origin.fetch', '+refs/heads/*:refs/remotes/elsewhere/*');
+    for (const plan of [push, pull])
+      expect(await ops.execute(plan.id)).toMatchObject({ status: 'refused', errorKind: 'stale' });
+    expect(await remote.rev('main')).toBe(before);
+  });
+
   it('Commit & Push refuses a new tip or a different checkout even at the same commit', async () => {
     const before = await remote.rev('main');
     const push = await commitToPush(true);
@@ -129,7 +204,7 @@ describe('fetch, pull and push (real git)', () => {
     await local.checkoutNew('topic');
     await local.commit('topic work');
     const plan = await ops.plan({ kind: 'push' });
-    expect(plan.commands[0]!.args).toEqual(['push', '--set-upstream', 'origin', 'topic']);
+    expect(plan.commands[0]!.args).toEqual(['push', '--set-upstream', 'origin', 'topic:refs/heads/topic']);
     expect((await ops.execute(plan.id)).status).toBe('done');
     expect(await remote.git('rev-parse', 'topic')).toBe(await local.rev('topic'));
     expect(await local.git('rev-parse', '--abbrev-ref', 'topic@{upstream}')).toBe('origin/topic');
@@ -156,7 +231,7 @@ describe('fetch, pull and push (real git)', () => {
       '--follow-tags',
       '--no-verify',
       'origin',
-      'main',
+      'main:refs/heads/main',
     ]);
     expect(plan.notices).toContainEqual({
       level: 'warning',
@@ -189,7 +264,7 @@ describe('fetch, pull and push (real git)', () => {
       'push',
       `--force-with-lease=refs/heads/main:${theirs}`,
       'origin',
-      'main',
+      'main:refs/heads/main',
     ]);
     // Their commit came with a fetch and was never in main: the plan says so.
     expect(forced.notices.map((n) => n.text).join('\n')).toMatch(/never was in your main/);
@@ -213,7 +288,7 @@ describe('fetch, pull and push (real git)', () => {
     const before = await local.rev('main');
     const theirs = pushFromElsewhere('incoming');
     const plan = await ops.plan({ kind: 'pull', mode: 'ff-only' });
-    expect(plan.commands[0]!.args).toEqual(['pull', '--ff-only', '--no-rebase', 'origin', 'main']);
+    expect(plan.commands[0]!.args).toEqual(['pull', '--ff-only', '--no-rebase', 'origin', 'refs/heads/main']);
     expect((await ops.execute(plan.id)).status).toBe('done');
     expect(await local.rev('main')).toBe(theirs);
     expect((await ops.undo()).status).toBe('done');

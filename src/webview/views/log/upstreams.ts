@@ -34,6 +34,12 @@ export function goneBranches(
   );
 }
 
+/** Server name for sync actions. Navigation still uses the local tracking ref. */
+export function upstreamLabel(branch: RefInfo): string | undefined {
+  const target = branch.upstreamTarget;
+  return target ? `${target.remote}/${target.branch}` : branch.upstream;
+}
+
 /** How a local branch stands with its upstream, in words: "tracks origin/main (2 ahead)", "origin/main is gone". */
 export function upstreamText(ref: RefInfo): string | undefined {
   if (!ref.upstream) return undefined;

@@ -65,7 +65,13 @@ describe('pulling from and pushing to another branch, and pushing up to a commit
 
       const plan = await ops.plan({ kind: 'pull', from: 'origin/feature' });
       expect(plan.title).toBe('Pull origin/feature into main');
-      expect(plan.commands[0]!.args).toEqual(['pull', '--ff-only', '--no-rebase', 'origin', 'feature']);
+      expect(plan.commands[0]!.args).toEqual([
+        'pull',
+        '--ff-only',
+        '--no-rebase',
+        'origin',
+        'refs/heads/feature',
+      ]);
       expect(plan.summary).toBe('Fetch origin/feature and bring its new commits into main.');
       expect(texts(plan)).toContain('As of the last fetch, origin/feature has 1 commit main lacks');
       const result = await ops.execute(plan.id);
@@ -96,10 +102,22 @@ describe('pulling from and pushing to another branch, and pushing up to a commit
       await local.git('config', 'pull.rebase', 'false');
       const configured = await ops.plan({ kind: 'pull', from: 'origin/feature' });
       expect(configured.pull).toEqual({ mode: 'merge', setting: 'pull.rebase' });
-      expect(configured.commands[0]!.args).toEqual(['pull', '--no-rebase', '--no-edit', 'origin', 'feature']);
+      expect(configured.commands[0]!.args).toEqual([
+        'pull',
+        '--no-rebase',
+        '--no-edit',
+        'origin',
+        'refs/heads/feature',
+      ]);
 
       const rebase = await ops.plan({ kind: 'pull', from: 'origin/feature', mode: 'rebase' });
-      expect(rebase.commands[0]!.args).toEqual(['pull', '--rebase', '--no-autostash', 'origin', 'feature']);
+      expect(rebase.commands[0]!.args).toEqual([
+        'pull',
+        '--rebase',
+        '--no-autostash',
+        'origin',
+        'refs/heads/feature',
+      ]);
       expect(rebase).toMatchObject({ destructive: true, risk: 'Rewrites commits' });
 
       const merged = await run({ kind: 'pull', from: 'origin/feature', mode: 'merge' });

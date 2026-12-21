@@ -138,7 +138,7 @@ test('pull choices override the configured mode for one review, with force offer
     page.getByText('Configured by pull.rebase (merge). Change it for this pull only.'),
   ).toBeVisible();
   await item('Pull with rebase…').click();
-  await expect(sheet).toContainText('git pull --rebase --no-autostash origin main');
+  await expect(sheet).toContainText('git pull --rebase --no-autostash origin refs/heads/main');
   await cancel();
   await pull.click({ button: 'right' });
   await item('Fast-forward only…').click();
@@ -222,4 +222,31 @@ test('a long branch name fits in a narrow menu and a missing upstream still allo
   expect(bounds!.x + bounds!.width).toBeLessThanOrEqual(320);
   await expect(item('Review pull…')).toBeDisabled();
   await expect(item('Pull from another branch…')).toBeEnabled();
+});
+
+test('the sync menus, reviews and results name the server branch with custom tracking', async ({ page }) => {
+  const demo = copyDemoWithRemote({ stash: 'including untracked' });
+  const { repo, remote } = demo;
+  git(repo, 'remote', 'rename', 'origin', 'team/ci');
+  git(repo, 'config', 'remote.team/ci.fetch', '+refs/heads/*:refs/remotes/cache/branches/*');
+  git(repo, 'fetch', '-q', 'team/ci');
+  const { button, sheet, item, cancel } = await open(page, repo);
+  await button('Push').click({ button: 'right' });
+  await expect(page.getByRole('menu', { name: 'main → team/ci/main' })).toBeVisible();
+  await item('Review push…').click();
+  await expect(sheet).toContainText('git push team/ci main:refs/heads/main');
+  await expect(sheet).not.toContainText('cache/branches');
+  await cancel();
+  await button('Push').click();
+  await expect(page.getByRole('status')).toContainText('Pushed main to team/ci (1 commit)');
+  expect(git(remote, 'rev-parse', 'main')).toBe(git(repo, 'rev-parse', 'main'));
+  const tip = pushFromElsewhere(demo, 'A clean fast-forward');
+  await button('Pull').click({ button: 'right' });
+  await expect(page.getByRole('menu', { name: 'team/ci/main → main' })).toBeVisible();
+  await item('Review pull…').click();
+  await expect(sheet).toContainText('team/ci refs/heads/main');
+  await cancel();
+  await button('Pull').click();
+  await expect(page.getByRole('status')).toContainText('Fast-forwarded main by 1 commit from team/ci/main');
+  expect(git(repo, 'rev-parse', 'main')).toBe(tip);
 });
