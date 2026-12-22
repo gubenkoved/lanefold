@@ -49,6 +49,32 @@
   margin-top: 1px;
 }
 
+.modeHeading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 10px;
+  margin-bottom: 2px;
+}
+
+.modeHeading strong {
+  color: var(--lf-fg-strong);
+  font-weight: 600;
+}
+
+.modeHeading code {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-family: var(--lf-mono);
+  white-space: nowrap;
+}
+
+.modeHeading svg {
+  width: 14px;
+  height: 12px;
+}
+
 .link {
   padding: 0;
   border: 0;

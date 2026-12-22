@@ -1,8 +1,8 @@
-import { readFileSync, writeFileSync } from 'node:fs';
+import { chmodSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { harnessUrl } from './paths';
-import { copyDemo, gitRaw, graphRow, openedDiffs } from './support';
+import { copyDemo, git, gitRaw, graphRow, openedDiffs } from './support';
 
 const FORECAST = 'src/forecast.ts';
 const BASE_URL = "const BASE_URL = 'https://api.aurora.dev/v2';";
@@ -191,6 +191,39 @@ test('discards a hunk after review, and Undo brings it back exactly', async ({ p
   await page.getByRole('status').getByRole('button', { name: 'Undo' }).click();
   await expect.poll(() => readFileSync(join(repo, FORECAST), 'utf8')).toBe(edited);
   await expect(changes.getByRole('listbox')).toHaveCount(2);
+});
+
+test('a permission change keeps both modes visible and content changes read-only', async ({ page }) => {
+  test.skip(process.platform === 'win32', 'Requires POSIX file modes.');
+  const repo = copyDemo({ stash: true });
+  git(repo, 'config', 'core.filemode', 'true');
+  // The index adds execute permission. The worktree removes it and edits the content.
+  git(repo, 'update-index', '--chmod=+x', FORECAST);
+  chmodSync(join(repo, FORECAST), 0o644);
+  edit(repo, FORECAST, [BASE_URL, BASE_URL.replace('/v2', '/v3')]);
+  const details = await openChanges(page, repo);
+  const staged = group(details, 'Staged');
+  const changes = group(details, 'Changes');
+  await staged.getByRole('button', { name: 'Show changes in forecast.ts' }).click();
+  await expect(staged.getByText('Now executable', { exact: true })).toBeVisible();
+  await expect(staged).toContainText('Only the mode changed. Unstage the whole file.');
+  expect(await staged.ariaSnapshot()).toContain('Mode changed from 100644 to 100755');
+  await staged.getByRole('button', { name: 'Hide changes in forecast.ts' }).click();
+  await changes.getByRole('button', { name: 'Show changes in forecast.ts' }).click();
+  const diff = changes.getByRole('group', { name: 'Changes in forecast.ts' });
+  await expect(diff.getByText('No longer executable', { exact: true })).toBeVisible();
+  await expect(diff).toContainText('Contents also changed. Stage or discard the whole file.');
+  await expect(diff.getByRole('listbox')).toHaveAttribute('aria-readonly', 'true');
+  await expect(diff.getByRole('button', { name: 'Stage hunk' })).toHaveCount(0);
+  await page.setViewportSize({ width: 320, height: 720 });
+  const modes = diff.locator('code');
+  await expect(modes).toHaveText('100755100644');
+  await expect(modes.locator('svg')).toBeVisible();
+  expect(await modes.evaluate((e) => e.scrollWidth <= e.clientWidth)).toBe(true);
+  await diff.getByRole('button', { name: 'Open in diff editor' }).click();
+  await expect
+    .poll(async () => (await openedDiffs(page)).map((item) => item.right))
+    .toContain('WORKTREE:src/forecast.ts');
 });
 
 test('shows a note for a binary file, with the diff editor a click away', async ({ page }) => {

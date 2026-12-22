@@ -21,7 +21,7 @@ import {
 } from '../../../shared/hunks';
 import type { ChangedFile } from '../../../shared/models';
 import { errorText } from '../../bridge/errorText';
-import { Icon } from '../../components/Icon';
+import { DirectionArrow, Icon } from '../../components/Icon';
 import { toast } from '../../components/Toast';
 import { useHost } from '../../hostContext';
 import { changeIndex } from '../../state/indexChanges';
@@ -446,7 +446,7 @@ function DiffView({
         <div className={styles.note}>
           <Icon name={diff.wholeFile === 'binary' ? 'file-binary' : 'info'} />
           <span>
-            {inlinePath(note)} {diff.wholeFile ? `It can only be ${WHOLE[diff.area]} as a whole.` : null}{' '}
+            {note}{' '}
             <button type="button" className={styles.link} onClick={onOpen}>
               Open in diff editor
             </button>
@@ -483,7 +483,19 @@ function DiffView({
 }
 
 /** Why the diff is not (all) shown, or why it is shown read-only. */
-function noteFor(diff: FileHunks): string | undefined {
+function noteFor(diff: FileHunks) {
+  if (diff.wholeFile === 'modeChange') return <ModeNote diff={diff} />;
+  const reason = diffReason(diff);
+  if (!reason) return null;
+  return (
+    <>
+      {inlinePath(reason)}
+      {diff.wholeFile ? ` It can only be ${WHOLE[diff.area]} as a whole.` : null}
+    </>
+  );
+}
+
+function diffReason(diff: FileHunks): string | undefined {
   switch (diff.wholeFile) {
     case 'binary':
       return 'A binary file: its changes cannot be shown here.';
@@ -491,10 +503,6 @@ function noteFor(diff: FileHunks): string | undefined {
       return `Too many changes to show here (+${diff.additions.toLocaleString()} −${diff.deletions.toLocaleString()}).`;
     case 'renamed':
       return `Renamed from ${diff.renamedFrom ?? 'another path'}.`;
-    case 'modeChange': {
-      const modes = diff.modes ? ` (${describeModes(diff.modes)})` : '';
-      return diff.hunks.length > 0 ? `Its mode changed too${modes}.` : `Only its mode changed${modes}.`;
-    }
     case 'submodule':
       return diff.area === 'untracked'
         ? 'A repository of its own (it is added as a submodule).'
@@ -508,12 +516,35 @@ function noteFor(diff: FileHunks): string | undefined {
   }
 }
 
-/** "100644 → 100755: now executable". */
-function describeModes({ from, to }: { readonly from: string; readonly to: string }): string {
-  const change = `${from} → ${to}`;
-  if (from === '100644' && to === '100755') return `${change}: now executable`;
-  if (from === '100755' && to === '100644') return `${change}: no longer executable`;
-  return change;
+function ModeNote({ diff }: { diff: FileHunks }) {
+  const { modes, area, hunks } = diff;
+  const heading =
+    modes?.from === '100644' && modes.to === '100755'
+      ? 'Now executable'
+      : modes?.from === '100755' && modes.to === '100644'
+        ? 'No longer executable'
+        : 'File mode changed';
+  return (
+    <>
+      <span className={styles.modeHeading}>
+        <strong>{heading}</strong>
+        {modes && (
+          <>
+            <code aria-hidden="true">
+              {modes.from}
+              <DirectionArrow />
+              {modes.to}
+            </code>
+            <span className="visually-hidden">
+              Mode changed from {modes.from} to {modes.to}.
+            </span>
+          </>
+        )}
+      </span>
+      {hunks.length ? 'Contents also changed.' : 'Only the mode changed.'}{' '}
+      {area === 'staged' ? 'Unstage the whole file.' : 'Stage or discard the whole file.'}
+    </>
+  );
 }
 
 const SIGNS: Record<DiffLine['kind'], string> = { context: ' ', added: '+', removed: '-' };
