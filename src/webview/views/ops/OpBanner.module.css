@@ -58,8 +58,8 @@
 .count {
   padding: 0 7px;
   border-radius: var(--lf-radius-pill);
-  background: color-mix(in srgb, var(--lf-conflict) 22%, transparent);
-  color: var(--lf-conflict);
+  background: color-mix(in srgb, var(--lf-conflict) 12%, transparent);
+  color: color-mix(in srgb, var(--lf-conflict) 60%, var(--lf-fg-strong));
   font-size: var(--lf-text-xs);
   font-weight: 600;
   line-height: 18px;
@@ -252,6 +252,12 @@
   color: var(--lf-success);
 }
 
+/* The testing icon green alone is too faint for small text on the warning tint. */
+:global(body.vscode-light) .resolve,
+:global(body.vscode-light) .ready {
+  color: color-mix(in srgb, var(--lf-success) 25%, var(--lf-fg-strong));
+}
+
 /* Splitting a commit: what to do, and the parts so far. */
 .split {
   display: flex;
@@ -338,4 +344,107 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* Keep the graph mounted so returning to it preserves selection and scroll. */
+.banner[data-conflicts='list'] + main {
+  display: none;
+}
+
+.banner[data-conflicts='list'] {
+  flex: 1 1 0;
+  min-height: 0;
+}
+
+.banner[data-conflicts] .inner {
+  height: 100%;
+  gap: 3px;
+  padding: 2px 8px;
+  overflow-y: auto;
+}
+
+.banner[data-conflicts] .head {
+  flex: none;
+  gap: 4px 8px;
+}
+
+.banner[data-conflicts] .what {
+  flex: 1 1 0;
+  align-items: center;
+}
+
+.banner[data-conflicts] .what strong,
+.banner[data-conflicts] .small {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.banner[data-conflicts] .head .actions {
+  gap: 4px;
+}
+
+.banner[data-conflicts] .head button {
+  height: 22px;
+  padding: 0 6px;
+  font-size: var(--lf-text-xs);
+}
+
+.banner[data-conflicts] .head button:first-child {
+  margin-right: auto;
+}
+
+.banner[data-conflicts='graph'] .head button:first-child {
+  color: var(--lf-link);
+  background: var(--lf-bg);
+}
+
+.banner[data-conflicts] .files {
+  flex: 1 1 auto;
+  min-height: 48px;
+  max-height: none;
+  border-top: 1px solid var(--lf-hairline);
+  padding-top: 2px;
+}
+
+.banner[data-conflicts] .file {
+  flex: none;
+  border-radius: 0;
+  padding: 3px;
+}
+
+.banner[data-conflicts] .file + .file {
+  border-top: 1px solid var(--lf-hairline);
+}
+
+.banner[data-conflicts] .file .actions {
+  gap: 4px;
+  max-width: 100%;
+}
+
+.banner[data-conflicts] .small:not(.iconOnly) {
+  padding: 0 5px;
+}
+
+/* Text-only side choices need a block for ellipsis on a long ref name. */
+.banner[data-conflicts] .small:not(:has(*)) {
+  display: block;
+}
+
+@media (max-width: 360px) {
+  /* A stopped cherry-pick or rebase also has Skip. */
+  .banner[data-conflicts] .head .actions:has(> :nth-child(4)) button {
+    padding: 0 3px;
+  }
+}
+
+@media (max-width: 640px) {
+  .banner[data-conflicts] .head .actions {
+    width: 100%;
+  }
+
+  .banner[data-conflicts] .what {
+    font-size: var(--lf-text-xs);
+  }
 }

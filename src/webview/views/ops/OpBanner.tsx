@@ -1,5 +1,5 @@
 import { AnimatePresence, motion } from 'motion/react';
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { OpState, SplitState } from '../../../shared/operations';
 import { errorText } from '../../bridge/errorText';
 import { Icon } from '../../components/Icon';
@@ -220,6 +220,35 @@ export function sideLabels(state: OpState): {
   };
 }
 
+// The toolbar and file actions each wrap in narrow panels. Leave room for history
+// by showing one view at a time when the full inline banner would crowd it out.
+function useConflictView(stop: string | undefined) {
+  const [query] = useState(() =>
+    matchMedia('(max-height: 340px), (max-width: 640px) and (max-height: 440px)'),
+  );
+  const [short, setShort] = useState(query.matches);
+  useEffect(() => {
+    const update = () => setShort(query.matches);
+    query.addEventListener('change', update);
+    return () => query.removeEventListener('change', update);
+  }, [query]);
+
+  // Open the list once per stop. Resolving a file or refreshing the operation
+  // must not take the user back from the graph or another tab.
+  const tab = useApp((s) => s.tabs.activeTabId);
+  const kind = useApp((s) => s.tabs.tabs.find((t) => t.id === s.tabs.activeTabId)?.kind);
+  const [view, setView] = useState({ stop, tab, files: true });
+  if (view.stop !== stop) setView({ stop, tab, files: true });
+  else if (view.tab !== tab) setView({ stop, tab, files: false });
+  const compact = short && !!stop;
+  return {
+    compact,
+    showFiles: !compact || view.files,
+    backLabel: kind === 'log' || kind === 'repos' ? 'Back to graph' : 'Back to view',
+    toggle: () => setView({ stop, tab, files: !view.files }),
+  };
+}
+
 /** Shown while git is stopped in a merge, rebase, cherry-pick…: progress, conflicts, next steps. */
 export function OpBanner() {
   const host = useHost();
@@ -242,6 +271,12 @@ export function OpBanner() {
   // left once a file is resolved (its row, which had focus, is gone), and the way to stop a
   // command that started deciding a bisect (the button that started it is gone too).
   const bannerRef = useRef<HTMLElement>(null);
+  const { compact, showFiles, backLabel, toggle } = useConflictView(
+    visible && state?.conflicts.length
+      ? `${repoId}:${state.kind}:${state.commit ?? ''}:${state.step ?? ''}`
+      : undefined,
+  );
+  const viewButton = useRef<HTMLButtonElement>(null);
   const stop =
     visible && state
       ? `${state.kind}:${state.commit ?? ''}:${state.step ?? ''}:${state.conflicts.length}:${state.bisect?.running ? 'deciding' : ''}`
@@ -250,16 +285,17 @@ export function OpBanner() {
     if (!stop) return;
     const frame = requestAnimationFrame(() => {
       const active = document.activeElement;
-      if (active && active !== document.body) return;
+      const openingFiles = showFiles && active === viewButton.current;
+      if (active && active !== document.body && !openingFiles) return;
       const banner = bannerRef.current;
       const target =
-        banner?.querySelector<HTMLElement>('[data-conflict-file]') ??
+        banner?.querySelector<HTMLElement>('[data-conflict-file], [data-conflict-list] button:enabled') ??
         banner?.querySelector<HTMLElement>('button:not(:disabled)') ??
         banner;
-      target?.focus({ preventScroll: true });
+      target?.focus({ preventScroll: !compact });
     });
     return () => cancelAnimationFrame(frame);
-  }, [stop]);
+  }, [stop, showFiles, compact]);
 
   const call = async (action: () => Promise<unknown>, failure: string) => {
     try {
@@ -281,6 +317,7 @@ export function OpBanner() {
           ref={bannerRef}
           tabIndex={-1}
           className={styles.banner}
+          data-conflicts={compact ? (showFiles ? 'list' : 'graph') : undefined}
           aria-label="Operation in progress"
           initial={{ height: 0, opacity: 0 }}
           animate={{ height: 'auto', opacity: 1 }}
@@ -317,11 +354,14 @@ export function OpBanner() {
               <div className={styles.inner}>
                 <div className={styles.head}>
                   {/* The icon stays with the title, which wraps when it is long. */}
-                  <span className={styles.what}>
+                  <span
+                    className={styles.what}
+                    title={compact ? [title, detail].filter(Boolean).join('\n') : undefined}
+                  >
                     <Icon name={icon} className={styles.icon} />
                     <strong>{title}</strong>
                   </span>
-                  {detail ? <span className={styles.detail}>{detail}</span> : null}
+                  {detail && !compact ? <span className={styles.detail}>{detail}</span> : null}
                   {conflicts.length > 0 ? (
                     <span className={styles.count}>
                       {conflicts.length} conflict{conflicts.length === 1 ? '' : 's'}
@@ -346,9 +386,22 @@ export function OpBanner() {
                       <Icon name="pass" /> ready to continue
                     </span>
                   ) : null}
-                  <span className={styles.spacer} />
+                  {!compact && <span className={styles.spacer} />}
                   {/* The buttons stay together: at the end of the line, or on a line of their own. */}
                   <span className={styles.actions}>
+                    {compact && (
+                      <button type="button" className={styles.secondary} ref={viewButton} onClick={toggle}>
+                        {showFiles ? (
+                          <>
+                            <Icon name="arrow-left" /> {backLabel}
+                          </>
+                        ) : (
+                          <>
+                            Open conflicts <Icon name="chevron-right" />
+                          </>
+                        )}
+                      </button>
+                    )}
                     {split && !split.opened ? (
                       <button
                         type="button"
@@ -496,7 +549,11 @@ export function OpBanner() {
                         disabled={starting}
                         onClick={() => void runOperation({ kind: 'abort' }, { review: conflicts.length > 0 })}
                       >
-                        {state.kind === 'bisect' ? 'Stop bisecting' : 'Abort'}
+                        {state.kind === 'bisect'
+                          ? 'Stop bisecting'
+                          : compact
+                            ? `Abort ${state.kind === 'am' ? 'git am' : state.kind}`
+                            : 'Abort'}
                       </button>
                     )}
                   </span>
@@ -524,8 +581,8 @@ export function OpBanner() {
                   </p>
                 ) : null}
                 {split ? <SplitNote state={state} split={split} repoId={repoId} /> : null}
-                {conflicts.length > 0 ? (
-                  <ul className={styles.files}>
+                {conflicts.length > 0 && showFiles ? (
+                  <ul className={styles.files} data-conflict-list>
                     {fileConflicts.map((path) => (
                       <li key={path} className={styles.file}>
                         <Icon name="warning" className={styles.conflictIcon} />

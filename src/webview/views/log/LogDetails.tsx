@@ -49,6 +49,7 @@ export function useDetailsLayout(open: boolean, selection: readonly string[]) {
     width,
     stacked,
     hint,
+    tight: stacked && height < 24 + 30 + 32,
     compact,
     expanded,
     setShowFull,
@@ -123,6 +124,8 @@ export function LogDetails({
 }) {
   const { stacked, hint, compact, expanded, setShowFull, size, min, max, onResize } = layout;
   const split = !hint && !compact;
+  // An empty hint must not take the last visible row below a conflict banner.
+  if (hint && layout.tight) return null;
   return (
     <>
       {split ? (
@@ -142,7 +145,11 @@ export function LogDetails({
         aria-label="Commit details"
       >
         {compact ? (
-          <div className={styles.summary} data-picker-fallback={!expanded || undefined}>
+          <div
+            className={styles.summary}
+            data-tight={(layout.tight && !expanded) || undefined}
+            data-picker-fallback={!expanded || undefined}
+          >
             {!expanded ? <Summary model={model} selection={selection} repository={repository} /> : null}
             <ActionButton
               icon={expanded ? 'arrow-left' : 'screen-full'}

@@ -222,6 +222,66 @@ test('a conflicting merge stops with a banner and can be aborted', async ({ page
   expect(git(repo, 'status', '--porcelain')).toBe('');
 });
 
+test('a short panel opens conflicts first and keeps every file reachable', async ({ page }) => {
+  const repo = copyDemo({ stash: true });
+  for (const branch of ['feature/layout', 'main']) {
+    if (branch === 'main') git(repo, 'checkout', '-q', branch);
+    else git(repo, 'checkout', '-qb', branch);
+    for (const file of ['README.md', 'src/dashboard.css', 'src/forecast.ts']) {
+      writeFileSync(join(repo, file), branch + '\n');
+    }
+    git(repo, 'commit', '-qam', 'Refresh layout');
+  }
+  expect(() => git(repo, 'merge', 'feature/layout')).toThrow();
+  await page.setViewportSize({ width: 320, height: 240 });
+  await page.goto(harnessUrl({ repo }));
+  const banner = page.getByRole('region', { name: 'Operation in progress' });
+  const button = (name: string) => banner.getByRole('button', { name, exact: true });
+  const last = button('src/forecast.ts');
+  await expect(banner).toContainText('3 conflicts');
+  await last.focus();
+  await expect(last).toBeInViewport({ ratio: 1, timeout: 2000 });
+  await last.click();
+  await expect.poll(async () => JSON.stringify(await openedDiffs(page))).toContain('merge src/forecast.ts');
+  await expect(button('Continue')).toBeDisabled();
+  await expect(button('Abort merge')).toBeInViewport();
+  await button('Back to graph').click();
+  await expect(button('Open conflicts')).toBeFocused();
+  await expect(last).toBeHidden();
+  const changes = graphRow(page, 'Uncommitted changes');
+  await expect(changes).toBeInViewport({ ratio: 1 });
+  await changes.click();
+  await expect(page.getByRole('button', { name: 'View changes', exact: true })).toBeInViewport();
+  await expect(changes).toBeInViewport({ ratio: 1 });
+  await page.setViewportSize({ width: 520, height: 300 });
+  await expect(button('Open conflicts')).toBeVisible();
+  await button('Open conflicts').press('Enter');
+  await expect(button('README.md')).toBeFocused();
+  await page.setViewportSize({ width: 1280, height: 420 });
+  await expect(button('Back to graph')).toBeHidden();
+  await expect(last).toBeInViewport();
+  await expect(graphRow(page, 'Uncommitted changes')).toBeInViewport();
+
+  await page.setViewportSize({ width: 320, height: 240 });
+  await expect(button('Back to graph')).toBeVisible();
+  await page.getByRole('tab', { name: /Console/ }).click();
+  await expect(button('Open conflicts')).toBeVisible();
+  await expect(page.getByRole('tabpanel')).toBeVisible();
+  await button('Open conflicts').click();
+  for (const count of [3, 2, 1]) {
+    const row = banner.getByRole('listitem').last();
+    await row.getByRole('button', { name: 'Keep main' }).click();
+    // The merge was started outside Lanefold, so taking a side backs up the old contents.
+    await page.getByRole('status').getByRole('button', { name: 'Dismiss' }).click();
+    await row.getByRole('button', { name: 'Resolved', exact: true }).click();
+    await expect(banner.getByRole('listitem')).toHaveCount(count - 1);
+  }
+  await expect(button('Continue')).toBeEnabled();
+  await expect(button('Open conflicts')).toBeHidden();
+  await expect(page.getByRole('main')).toBeVisible();
+  expect(git(repo, 'diff', '--name-only', '--diff-filter=U')).toBe('');
+});
+
 async function dragTo(
   page: Page,
   from: { x: number; y: number },

@@ -61,6 +61,10 @@
   color: var(--lf-fg-strong);
 }
 
+.summary[data-tight] {
+  height: 26px;
+}
+
 .summary > strong,
 .summary > span {
   overflow: hidden;
