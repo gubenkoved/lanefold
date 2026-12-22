@@ -563,9 +563,14 @@ describe('worktrees (real git)', () => {
     expect(plan.blocked).toBe(true);
     // Not for good: the form can force it.
     expect(plan.impossible).toBeFalsy();
-    expect(plan.notices[0]!.text).toBe(
-      'It has uncommitted changes to file-1.txt, and 1 untracked file and 1 folder. Move or save them elsewhere before removing the worktree.',
-    );
+    expect(plan.notices).toMatchObject([
+      {
+        level: 'danger',
+        headline: 'The folder contains unsaved work.',
+        text: 'The folder contains unsaved work. Save the edits to file-1.txt, 1 untracked file and 1 untracked folder elsewhere before removing it.',
+      },
+      { level: 'warning', headline: 'The folder is deleted.' },
+    ]);
     expect(plan.clean).toMatchObject({
       entries: ['file-1.txt', 'notes.txt', 'scratch/'],
       total: 3,
@@ -591,7 +596,8 @@ describe('worktrees (real git)', () => {
     ]);
     expect(forced.notices[0]).toEqual({
       level: 'danger',
-      text: 'Its uncommitted changes to file-1.txt, and 1 untracked file and 1 folder are deleted with the folder, and Undo cannot bring them back.',
+      headline: 'Undo cannot restore local changes.',
+      text: 'Undo cannot restore local changes. Deleting the folder discards edits to file-1.txt, 1 untracked file and 1 untracked folder.',
     });
     expect((await ops.execute(forced.id)).status).toBe('done');
     expect(existsSync(folder)).toBe(false);

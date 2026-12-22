@@ -145,13 +145,14 @@ async function inspectWorktree(ctx: PlanContext, tree: WorktreeInfo) {
   };
 }
 
-/** “1 untracked file”, “2 untracked folders”, “1 untracked file and 1 folder”. */
-function untrackedCount(paths: readonly string[]): string {
-  const folders = paths.filter((path) => path.endsWith('/')).length;
-  const files = paths.length - folders;
-  if (folders === 0) return plural(files, 'untracked file');
-  if (files === 0) return plural(folders, 'untracked folder');
-  return `${plural(files, 'untracked file')} and ${plural(folders, 'folder')}`;
+function localWork(changed: readonly string[], untracked: readonly string[]): string {
+  const folders = untracked.filter((path) => path.endsWith('/')).length;
+  const files = untracked.length - folders;
+  const items = [];
+  if (changed.length) items.push(`edits to ${describePaths(changed)}`);
+  if (files) items.push(plural(files, 'untracked file'));
+  if (folders) items.push(plural(folders, 'untracked folder'));
+  return listOf(items);
 }
 
 // --all would also count detached worktree HEADs and Lanefold's private snapshots.
@@ -311,32 +312,29 @@ export async function planRemoveWorktree(
       changed: changed.filter((path) => listed.includes(path)),
       submodules: submodules.map((path) => `${path}/`).filter((path) => listed.includes(path)),
     };
-    const what = [
-      changed.length > 0 ? `uncommitted changes to ${describePaths(changed)}` : '',
-      untracked.length > 0 ? untrackedCount(untracked) : '',
-    ]
-      .filter(Boolean)
-      .join(', and ');
-    const subs = `${submodules.length === 1 ? 'the submodule' : 'the submodules'} ${listOf(submodules, 3)}`;
-    const them = files === 1 ? 'it' : 'them';
-    if (!op.force) {
-      b.block(
-        files > 0
-          ? `It has ${what}${submodules.length > 0 ? `, and ${subs} checked out` : ''}. Move or save ${them} elsewhere before removing the worktree.`
-          : `It has ${subs} checked out: git removes it only when forced, and ${submodules.length === 1 ? 'its repository goes' : 'their repositories go'} with it.`,
-      );
-    } else {
-      b.risk('Discards changes');
-      if (files > 0)
-        b.notice(
-          'danger',
-          `Its ${what} ${files === 1 ? 'is' : 'are'} deleted with the folder, and Undo cannot bring ${them} back.`,
-        );
-      if (submodules.length > 0)
+    if (op.force) b.risk('Discards changes');
+    if (files > 0) {
+      const what = localWork(changed, untracked);
+      if (op.force) {
+        b.notice('danger', 'Undo cannot restore local changes.', `Deleting the folder discards ${what}.`);
+      } else {
+        b.block('The folder contains unsaved work.', {
+          detail: `Save ${changed.length ? 'the ' : ''}${what} elsewhere before removing it.`,
+        });
+      }
+    }
+    if (submodules.length > 0) {
+      const subs = `${submodules.length === 1 ? 'the submodule' : 'the submodules'} ${listOf(submodules, 3)}`;
+      if (op.force) {
         b.notice(
           'danger',
           `${subs[0]!.toUpperCase()}${subs.slice(1)} ${submodules.length === 1 ? 'goes' : 'go'} with it, with ${submodules.length === 1 ? 'its repository' : 'their repositories'}: commits made there and not pushed are lost.`,
         );
+      } else {
+        b.block(
+          `It has ${subs} checked out: git removes it only when forced, and ${submodules.length === 1 ? 'its repository goes' : 'their repositories go'} with it.`,
+        );
+      }
     }
   }
   if (needsForce && op.force) {
@@ -369,7 +367,7 @@ export async function planRemoveWorktree(
     const loss = 'The folder is deleted.';
     const kept = keptCommits(tree);
     // Keep file and submodule loss prominent when the folder contains local work.
-    if (paths.length === 0) b.notice('warning', loss, kept);
+    if (ignored.length === 0) b.notice('warning', loss, kept);
     else b.notice('warning', `${loss} ${kept}`);
   }
   // git deletes ignored files without asking (an .env, local settings): say which.

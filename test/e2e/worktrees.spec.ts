@@ -327,8 +327,10 @@ test('removes a worktree with changes only once told to delete them too', async 
   await page.getByRole('menuitem', { name: 'Remove worktree…' }).click();
   const sheet = page.getByRole('dialog');
   // The list is visible before consent and stays visible when deletion is selected.
-  await expect(sheet.locator('[data-level="danger"]').first()).toHaveText(
-    'It has uncommitted changes to README.md, and 1 untracked file. Move or save them elsewhere before removing the worktree.',
+  const risks = sheet.locator('li[data-level] strong');
+  await expect(risks).toHaveText(['The folder contains unsaved work.', 'The folder is deleted.']);
+  await expect(sheet).toContainText(
+    'Save the edits to README.md and 1 untracked file elsewhere before removing it.',
   );
   await expect(sheet.getByRole('button', { name: 'Not possible' })).toBeDisabled();
   const lost = sheet.getByRole('list', { name: 'What is deleted' });
@@ -338,6 +340,7 @@ test('removes a worktree with changes only once told to delete them too', async 
     .getByRole('checkbox', { name: /^Delete its uncommitted changes and untracked files too/ })
     .check();
   await expect(sheet).toContainText('git worktree remove --force --');
+  await expect(risks).toHaveText(['Undo cannot restore local changes.', 'The folder is deleted.']);
   await expect(lost.getByRole('listitem')).toHaveText(['README.mdchanged', 'notes.txtuntracked']);
   await sheet.getByRole('button', { name: 'Force remove' }).click();
   await expect(sheet).toBeHidden();
