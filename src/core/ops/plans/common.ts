@@ -11,7 +11,7 @@ import { count, resolveCommit } from '../../git/queries';
 import type { Repository } from '../../repo/repository';
 import { readWorktrees } from '../../repo/worktrees';
 import { fileName, plural, short } from '../../util/wording';
-import { ignoredInWay, incomingPaths, isRegularFile } from '../ignored';
+import { filesInWay, ignoredInWay, incomingPaths, isRegularFile } from '../ignored';
 import { fingerprintPaths } from '../snapshot';
 import type { PlanBuilder, PlanContext } from '../planner';
 
@@ -423,6 +423,7 @@ export async function reviewIgnored(
   ctx: PlanContext,
   b: PlanBuilder,
   incoming: () => readonly string[] | Promise<readonly string[]>,
+  includeUntracked = false,
 ): Promise<string[]> {
   const repo = ctx.repo;
   const paths = await incoming();
@@ -440,13 +441,23 @@ export async function reviewIgnored(
     b.block(`Cannot read the ignored file ${unreadable}. Move it to a safe place first.`);
     return [];
   }
+  // Hard reset also overwrites ordinary untracked files. Only ignored paths
+  // need special snapshot handling, but both sets belong in the review.
+  const untracked = includeUntracked ? await filesInWay(repo, paths, 'untracked') : undefined;
+  if (untracked) b.resetFiles = [...ignored, ...untracked].sort();
   b.recheck = async () => {
-    const now = await ignoredInWay(repo, await incoming());
+    const latest = await incoming();
+    const now = await ignoredInWay(repo, latest);
     const present = new Set(now);
     const changed =
       now.find((path) => !Object.hasOwn(reviewed, path) || !isRegularFile(repo, path)) ??
       ignored.find((path) => !present.has(path));
     if (changed) return `The ignored files in the way changed (${changed}). Review the operation again.`;
+    if (untracked) {
+      const current = new Set(await filesInWay(repo, latest, 'untracked'));
+      if (current.size !== untracked.length || untracked.some((path) => !current.has(path)))
+        return 'The untracked files in the way changed. Review the operation again.';
+    }
     const prints = await fingerprintPaths(repo, now);
     const edited = ignored.find((path) => reviewed[path] !== prints[path]);
     return edited ? `The ignored file ${edited} changed. Review the operation again.` : undefined;
@@ -461,12 +472,13 @@ export async function protectIgnored(
   to: string,
   resetMode?: 'keep' | 'hard',
 ) {
-  const ignored = await reviewIgnored(ctx, b, () => incomingPaths(ctx.repo, to));
+  const ignored = await reviewIgnored(ctx, b, () => incomingPaths(ctx.repo, to), resetMode === 'hard');
   if (ignored.length === 0) return;
   b.risk('Replaces ignored files');
   b.snapshot = true;
   // A full snapshot (hard reset) restores everything; otherwise only these files come back.
-  if (resetMode !== 'hard') b.restorePaths = ignored;
+  if (resetMode === 'hard') return;
+  b.restorePaths = ignored;
   if (resetMode) {
     b.notice(
       'warning',

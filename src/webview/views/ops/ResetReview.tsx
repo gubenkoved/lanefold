@@ -1,8 +1,8 @@
 import { useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { displayRev } from '../../../shared/oid';
 import type { Operation, OperationPlan, ResetMode } from '../../../shared/operations';
-import { Icon } from '../../components/Icon';
-import { inlinePath } from '../../components/PathText';
+import { DirectionArrow, Icon } from '../../components/Icon';
+import { inlinePath, pathLabel } from '../../components/PathText';
 import { Segmented } from '../../components/Segmented';
 import { editSheet } from '../../state/operations';
 import styles from './ResetReview.module.css';
@@ -38,65 +38,79 @@ export function ResetReview({
 }) {
   const [expanded, setExpanded] = useState(false);
   const [details, setDetails] = useState(false);
-  const disclosure = useRef<HTMLButtonElement>(null);
+  const body = useRef<HTMLDivElement>(null);
+  const commands = useRef<HTMLDivElement>(null);
+  const detailsId = useId();
   const hint = useId();
   const change = plan?.changes[0];
   const detached = change?.ref === 'HEAD';
   const branch = change?.ref.replace(/^refs\/heads\//, '');
   const target = displayRev(change?.to ?? operation.to);
   const name = plan?.resetTarget;
+  const destination = name && name !== target ? name : undefined;
+  const route = `${detached ? 'Current revision' : 'Current branch'} ${branch ?? ''}, reset to ${destination ? destination + ' at ' : ''}${change?.to ?? operation.to}`;
   const mode = modes.find((option) => option.value === operation.mode)!;
   // The target stays the same. Never show the previous mode's consequences or command.
   const notices = pending ? [] : (plan?.notices ?? []);
   const risks = notices.filter((n) => n.level !== 'info');
   // Lead with the blocking reason or the changes at risk, ahead of any branch warnings.
   const first = error ? undefined : (risks.find((n) => n.level === 'danger') ?? risks[0]);
-  const headline = error || first?.text;
+  const headline = error || first?.headline || first?.text;
+  const detail = first?.headline ? first.text.slice(first.headline.length).trimStart() : undefined;
   const blocked = !!error || (plan?.blocked && !pending);
-  const guidance = notices.length
-    ? notices
-        .filter((n) => n.level === 'info')
-        .map((n) => n.text)
-        .join(' ')
-    : mode.title;
-  // Leave room for the consequences and the command disclosure in a crowded review.
-  // Mode still has its accessible description when the hint is hidden.
-  const showHint = pending || (notices.length > 0 && risks.length < 3);
+  const guidance = notices
+    .filter((n) => n.level === 'info')
+    .map((n) => n.text)
+    .join(' ');
+  // The selected mode keeps its accessible description even when warnings need the space.
+  const showHint = risks.length < 3;
   useLayoutEffect(() => {
-    if (details) disclosure.current?.scrollIntoView({ block: 'start' });
+    if (details) commands.current?.scrollIntoView({ block: 'start' });
+    else if (body.current) body.current.scrollTop = 0;
   }, [details, pending]);
 
   return (
     <>
       <header className={styles.title}>
         <h2>{detached ? 'Reset HEAD' : 'Reset branch'}</h2>
-        <span className={styles.label}>Target</span>
-        {name && name !== target ? <strong title={name}>{name}</strong> : null}
-        <code title={change?.to ?? operation.to}>{target}</code>
+        <button
+          type="button"
+          className={styles.toggle}
+          aria-label="Git commands and details"
+          aria-expanded={details}
+          aria-controls={details ? detailsId : undefined}
+          disabled={!plan}
+          onClick={() => setDetails(!details)}
+        >
+          <Icon name={details ? 'chevron-down' : 'chevron-right'} /> Git commands
+        </button>
       </header>
-      <div className={styles.body}>
+      <div className={styles.body} ref={body}>
         <button
           type="button"
           className={styles.branch}
-          aria-label={
-            branch ? `${detached ? 'Current revision' : 'Current branch'} ${branch}` : 'Current branch'
-          }
+          aria-label={pathLabel(route)}
           disabled={!change}
           aria-expanded={expanded}
           onClick={() => setExpanded(!expanded)}
-          title={branch}
+          title={route}
         >
           <Icon name={detached ? 'target' : 'git-branch'} />
           <span className={styles.name}>{branch ?? 'Current branch'}</span>
+          <DirectionArrow />
+          {destination ? <strong className={styles.name}>{destination}</strong> : null}
+          <code>{target}</code>
           <Icon name={expanded ? 'chevron-up' : 'chevron-down'} />
         </button>
-        {expanded && name ? (
+        {expanded ? (
           <div className={styles.target}>
-            Target <strong>{name}</strong> <code>{change?.to}</code>
+            <div>
+              {detached ? 'Current revision' : 'Current branch'} <strong>{branch}</strong>
+            </div>
+            Target <strong>{destination}</strong> <code>{change?.to ?? operation.to}</code>
           </div>
         ) : null}
         <div className={styles.choice}>
-          <span>Mode</span>
           <Segmented
             label="Mode"
             describedBy={hint}
@@ -126,6 +140,7 @@ export function ResetReview({
               <Icon name={blocked ? 'error' : 'warning'} />
               <div>
                 <strong>{inlinePath(headline)}</strong>
+                {detail ? <div>{inlinePath(detail)}</div> : null}
                 {risks.map((notice, index) =>
                   notice === first ? null : <div key={index}>{inlinePath(notice.text)}</div>,
                 )}
@@ -139,19 +154,26 @@ export function ResetReview({
             </div>
           ) : null}
         </div>
-        {plan ? (
-          <button
-            ref={disclosure}
-            type="button"
-            className={styles.toggle}
-            aria-expanded={details}
-            onClick={() => setDetails(!details)}
-          >
-            <Icon name={details ? 'chevron-down' : 'chevron-right'} /> Git commands and details
-          </button>
-        ) : null}
         {details ? (
-          <div className={styles.details}>{pending ? 'Updating Git commands…' : children}</div>
+          <div className={styles.details} ref={commands} id={detailsId}>
+            {pending ? (
+              'Updating Git commands…'
+            ) : (
+              <>
+                {children}
+                {plan?.resetFiles?.length ? (
+                  <section>
+                    <h3>Files to replace ({plan.resetFiles.length})</h3>
+                    <ul>
+                      {plan.resetFiles.map((path) => (
+                        <li key={path}>{inlinePath(path)}</li>
+                      ))}
+                    </ul>
+                  </section>
+                ) : null}
+              </>
+            )}
+          </div>
         ) : null}
       </div>
     </>

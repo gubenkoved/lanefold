@@ -111,6 +111,35 @@ test('Reset keeps the mode and action still while the updated plan is pending an
   expect(await position()).toEqual(mixed);
 });
 
+test('Reset previews the files in the way and lists them under Git commands', async ({ page }) => {
+  const repo = copyDemo({ stash: 'including untracked' });
+  git(repo, 'checkout', '-q', '-b', 'layout');
+  const files = ['chart.ts', 'layout.ts', 'theme.ts', 'widgets.ts', 'zoom.ts'];
+  for (const file of files) writeFileSync(join(repo, file), 'target\n');
+  git(repo, 'add', '--', ...files);
+  git(repo, 'commit', '-qm', 'New dashboard layout');
+  git(repo, 'checkout', '-q', 'main');
+  for (const file of [...files, 'unrelated.txt']) writeFileSync(join(repo, file), 'local\n');
+  await open(page, repo);
+  await graphRow(page, 'New dashboard layout').click({ button: 'right' });
+  await page.getByRole('menuitem', { name: /Reset main to here/ }).click();
+  const sheet = page.getByRole('dialog');
+  await sheet.getByRole('radio', { name: 'Hard' }).click();
+  await expect(sheet.getByText('Git replaces 5 untracked files.')).toBeInViewport({ ratio: 1 });
+  await expect(sheet.getByText('chart.ts, layout.ts and 3 more files.')).toBeInViewport({ ratio: 1 });
+  const toggle = sheet.getByRole('button', { name: 'Git commands and details' });
+  await toggle.click();
+  const list = sheet
+    .locator('section')
+    .filter({ has: page.getByRole('heading', { name: 'Files to replace (5)' }) });
+  await expect(list.getByRole('listitem')).toHaveText(files);
+  await toggle.click();
+  await expect(sheet.getByRole('button', { name: /Current branch main, reset to layout/ })).toBeInViewport({
+    ratio: 1,
+  });
+  await expect(list).toBeHidden();
+});
+
 test('Reset keeps the published commit warning and the command disclosure visible', async ({ page }) => {
   const repo = copyDemo();
   await open(page, repo);

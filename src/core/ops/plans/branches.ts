@@ -825,14 +825,21 @@ export async function planReset(ctx: PlanContext, op: Extract<Operation, { kind:
   if (op.mode === 'hard') b.snapshot = true;
   // Mixed reset checks for staging at execution time: it can change during review.
   if (op.mode === 'hard' || op.mode === 'keep') await protectIgnored(ctx, b, target, op.mode);
-  const untracked = ctx.workingTree.untracked;
-  const discards = op.mode === 'hard' && (dirty > 0 || untracked > 0);
-  if (discards) {
-    b.risk('Discards changes');
+  const files = b.resetFiles ?? [];
+  const ignored = b.snapshotIgnored?.length ?? 0;
+  const discards = op.mode === 'hard' && (dirty > 0 || files.length > 0);
+  if (op.mode === 'hard') {
+    // Keep the confirmation even when the current untracked files do not overlap.
+    if (dirty || ctx.workingTree.untracked || files.length > ignored) b.risk('Discards changes');
     if (dirty)
       b.notice('danger', `Discard local changes (${describeDirty({ ...ctx.workingTree, untracked: 0 })}).`);
-    if (untracked)
-      b.notice('danger', `Git can overwrite untracked files in the way (${untracked} untracked).`);
+    if (files.length) {
+      const kind = !ignored ? 'untracked' : ignored === files.length ? 'ignored' : 'untracked or ignored';
+      if (files.length === 1) b.notice('danger', `Git replaces the ${kind} file ${files[0]}.`);
+      else b.notice('danger', `Git replaces ${files.length} ${kind} files.`, `${describePaths(files)}.`);
+    } else if (!dirty && ctx.workingTree.untracked && !b.blocked) {
+      b.notice('info', 'No untracked files are in the way.');
+    }
   }
   if (!b.blocked) {
     const guidance: string[] = [];

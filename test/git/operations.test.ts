@@ -67,6 +67,60 @@ describe('RepoOperations (real git)', () => {
     expect(await test.rev('main')).toBe(head);
   });
 
+  it('names the one untracked file a hard reset replaces and restores it on Undo', async () => {
+    await test.write('feature.txt', 'mine\n');
+    await test.write('notes.txt', 'unrelated\n');
+    const plan = await ops.plan({ kind: 'reset', to: 'feature', mode: 'hard' });
+    expect(plan.resetFiles).toEqual(['feature.txt']);
+    expect(plan.notices).toContainEqual({
+      level: 'danger',
+      text: 'Git replaces the untracked file feature.txt.',
+    });
+    expect((await ops.execute(plan.id)).status).toBe('done');
+    expect(await readFile(join(test.path, 'feature.txt'), 'utf8')).toBe('feature\n');
+    expect((await ops.undo()).status).toBe('done');
+    expect(await readFile(join(test.path, 'feature.txt'), 'utf8')).toBe('mine\n');
+  });
+
+  it('counts replacements including file and directory swaps and keeps the full list', async () => {
+    await test.checkoutNew('layout');
+    await test.commit('layout', { files: { a: 'a', 'b/c': 'b', d: 'd', e: 'e' } });
+    await test.checkout('main');
+    for (const path of ['a/one', 'a/two', 'b', 'd', 'e', 'extra']) await test.write(path, 'local\n');
+    const plan = await ops.plan({ kind: 'reset', to: 'layout', mode: 'hard' });
+    expect(plan.resetFiles).toEqual(['a/one', 'a/two', 'b', 'd', 'e']);
+    expect(plan.notices).toContainEqual({
+      level: 'danger',
+      headline: 'Git replaces 5 untracked files.',
+      text: 'Git replaces 5 untracked files. a/one, a/two and 3 more files.',
+    });
+  });
+
+  it('includes untracked and ignored replacements of staged deletions at HEAD', async () => {
+    await test.git('rm', 'file-1.txt', 'file-2.txt');
+    await test.write('.gitignore', 'file-1.txt\n');
+    await test.write('file-1.txt', 'ignored\n');
+    await test.write('file-2.txt', 'untracked\n');
+    const plan = await ops.plan({ kind: 'reset', to: 'HEAD', mode: 'hard' });
+    expect(plan.resetFiles).toEqual(['file-1.txt', 'file-2.txt']);
+    expect(plan.notices).toContainEqual({
+      level: 'danger',
+      headline: 'Git replaces 2 untracked or ignored files.',
+      text: 'Git replaces 2 untracked or ignored files. file-1.txt and file-2.txt.',
+    });
+  });
+
+  it('requires a new review if a previously unrelated untracked file moves into the way', async () => {
+    await test.write('notes.txt', 'mine\n');
+    const plan = await ops.plan({ kind: 'reset', to: 'feature', mode: 'hard' });
+    expect(plan.resetFiles).toEqual([]);
+    expect(plan.notices.some((n) => n.text.includes('No untracked files are in the way.'))).toBe(true);
+    await test.remove('notes.txt');
+    await test.write('feature.txt', 'mine\n');
+    expect(await ops.execute(plan.id)).toMatchObject({ status: 'refused', errorKind: 'stale' });
+    expect(await readFile(join(test.path, 'feature.txt'), 'utf8')).toBe('mine\n');
+  });
+
   it('snapshots uncommitted work before reset --hard and restores it on undo', async () => {
     await test.write('file-1.txt', 'staged edit\n');
     await test.git('add', 'file-1.txt');
@@ -78,7 +132,6 @@ describe('RepoOperations (real git)', () => {
     expect(plan.destructive).toBe(true);
     expect(plan.notices).toEqual([
       { level: 'danger', text: 'Discard local changes (1 staged, 1 modified).' },
-      { level: 'danger', text: 'Git can overwrite untracked files in the way (1 untracked).' },
       { level: 'info', text: 'Undo restores the files.' },
     ]);
     const result = await ops.execute(plan.id);

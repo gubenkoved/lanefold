@@ -28,12 +28,20 @@ export async function incomingPaths(repo: Repository, target: string): Promise<s
   return stdout.split('\0').filter(Boolean);
 }
 
+export function ignoredInWay(repo: Repository, incoming: readonly string[]): Promise<string[]> {
+  return filesInWay(repo, incoming, 'ignored');
+}
+
 /**
- * A new path can replace an ignored file, a link or file above it, or a folder
+ * A new path can replace an untracked or ignored file, a link or file above it, or a folder
  * containing ignored files. Stop at the first non-directory, never following links.
  * Git checks the ignore rules (including nested ignore files) and excludes tracked paths.
  */
-export async function ignoredInWay(repo: Repository, incoming: readonly string[]): Promise<string[]> {
+export async function filesInWay(
+  repo: Repository,
+  incoming: readonly string[],
+  kind: 'ignored' | 'untracked',
+): Promise<string[]> {
   const candidates = new Set<string>();
   const folders = new Map<string, boolean>();
   for (const added of incoming) {
@@ -50,18 +58,24 @@ export async function ignoredInWay(repo: Repository, incoming: readonly string[]
     }
   }
   const paths = [...candidates];
-  const ignored: string[] = [];
+  const matches: string[] = [];
   // Ask for individual files, even inside ignored folders. Collapsing directories
   // can lose the path we need to show (or fail on a nested pathspec).
-  const args = ['ls-files', '--others', '--ignored', '--exclude-standard', '-z'];
+  const args = [
+    'ls-files',
+    '--others',
+    ...(kind === 'ignored' ? ['--ignored'] : []),
+    '--exclude-standard',
+    '-z',
+  ];
   // ls-files has no --pathspec-from-file. Bound the command line for large switches.
   for (let start = 0; start < paths.length;) {
     let end = start;
     let length = 0;
     while (end < paths.length && length < 8000) length += paths[end++]!.length + 1;
     const result = await repo.git([...args, ...filePaths(...paths.slice(start, end))], options);
-    for (const path of result.stdout.split('\0')) if (path) ignored.push(path);
+    for (const path of result.stdout.split('\0')) if (path) matches.push(path);
     start = end;
   }
-  return ignored;
+  return matches;
 }

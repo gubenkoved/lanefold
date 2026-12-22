@@ -462,6 +462,8 @@ export interface OperationPlan {
   readonly changes: readonly RefChange[];
   /** The branch, tag or subject naming the destination of a reset. */
   readonly resetTarget?: string;
+  /** Untracked and ignored paths a hard reset would replace, in display order. */
+  readonly resetFiles?: readonly string[];
   /** Commits that will no longer be on any branch or tag (still recoverable with Undo). */
   readonly orphaned?: number;
   /** Identifies this detached worktree and the exact commits no branch or tag keeps. */

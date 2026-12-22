@@ -6,8 +6,13 @@
   display: flex;
   gap: 8px;
   align-items: center;
-  padding: 0 14px;
+  padding: 0 var(--inset);
   font-size: var(--lf-text-sm);
+}
+
+.title,
+.body {
+  --inset: 14px;
 }
 
 .title {
@@ -23,15 +28,9 @@
   font-weight: 600;
 }
 
-.title strong {
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.title code,
-.label,
+.branch code,
 .hint,
-.choice > span,
+.branch svg,
 .branch :global(.codicon) {
   color: var(--lf-fg-muted);
 }
@@ -54,7 +53,6 @@
 .toggle {
   background: none;
   border: none;
-  width: 100%;
   text-align: left;
   color: inherit;
 }
@@ -71,41 +69,48 @@
 }
 
 .branch {
-  min-height: 48px;
-  padding-block: 4px;
+  min-height: 38px;
   font-size: var(--lf-text-md);
 }
 
-.name {
-  flex: 1;
-  min-width: 0;
-  line-height: 1.36;
+.branch svg,
+.branch code,
+.branch :global(.codicon) {
+  flex: none;
 }
 
-.branch[aria-expanded='false'] .name {
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
+.branch code {
+  font-size: var(--lf-text-sm);
+}
+
+.branch > :last-child {
+  margin-left: auto;
+}
+
+.name {
+  min-width: 0;
+  white-space: nowrap;
+  text-overflow: ellipsis;
   overflow: hidden;
 }
 
 .target {
-  padding: 0 14px 8px;
+  padding: 0 var(--inset) 8px;
 }
 
-.choice {
-  min-height: 34px;
-  gap: 12px;
+.choice > [role='radiogroup'] {
+  width: 100%;
+}
+
+.choice > [role='radiogroup'] > button {
+  flex: 1;
+  justify-content: center;
+  padding-inline: 4px;
 }
 
 .hint {
-  padding: 2px 14px 6px;
+  padding: 6px var(--inset) 8px;
   line-height: 1.4;
-}
-
-/* Let the stack absorb spare height, keeping colored bands tight to their text. */
-.messages {
-  flex: 1 0 auto;
 }
 
 .review {
@@ -142,11 +147,13 @@
 
 .toggle {
   min-height: 28px;
+  padding-inline: 4px;
+  gap: 4px;
   color: var(--lf-link);
 }
 
 .details {
-  padding: 6px 14px 14px;
+  padding: 8px var(--inset) 14px;
   display: grid;
   gap: 10px;
   grid-template-columns: minmax(0, 1fr);
@@ -156,51 +163,45 @@
   flex-wrap: wrap;
 }
 
+.details h3,
+.details ul {
+  margin: 0;
+  font-size: inherit;
+}
+
+.details ul {
+  list-style: none;
+  padding: 4px 0 0;
+  font-family: var(--lf-mono);
+  line-height: 1.5;
+}
+
 @media (max-width: 480px), (max-height: 325px) {
   .title,
+  .body {
+    --inset: 10px;
+  }
+
+  .title,
   .branch,
-  .choice,
-  .review,
-  .toggle {
-    padding-inline: 10px;
+  .review {
     gap: 6px;
   }
 
   .title,
-  .branch,
-  .toggle {
+  .branch {
     min-height: 32px;
   }
 
-  .branch[aria-expanded='false'] .name {
-    -webkit-line-clamp: 1;
-  }
-
-  .label,
-  .hint {
-    display: none;
-  }
-
+  .hint,
   .review {
     padding-block: 4px;
     line-height: 1.28;
   }
 }
 
-@media (max-width: 350px) {
-  .choice > span {
-    display: none;
-  }
-}
-
 @media (max-height: 285px) {
-  .title,
-  .branch,
-  .toggle {
-    min-height: 26px;
-  }
-
-  .choice {
-    min-height: 30px;
+  .hint {
+    font-size: var(--lf-text-xs);
   }
 }

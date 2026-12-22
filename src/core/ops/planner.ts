@@ -225,6 +225,7 @@ export class PlanBuilder {
   snapshot = false;
   orphaned: number | undefined;
   resetTarget: string | undefined;
+  resetFiles: string[] | undefined;
   detachedReview: string | undefined;
   conflicts: OperationPlan['conflicts'];
   rewrite: RewriteExecution | undefined;
@@ -566,6 +567,7 @@ export async function planOperation(ctx: PlanContext, operation: Operation): Pro
     changes: b.changes,
     orphaned: b.orphaned,
     resetTarget: b.resetTarget,
+    resetFiles: b.resetFiles,
     detachedReview: b.detachedReview,
     conflicts: b.conflicts,
     blocked: b.blocked || undefined,
