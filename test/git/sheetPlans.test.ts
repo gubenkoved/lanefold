@@ -267,28 +267,62 @@ describe('what review sheets say (real git)', () => {
     it('shows the missing folder and recovery steps without offering to open it', async () => {
       const where = join(folder, 'feature');
       await removeTemp(where);
-      const plan = await h.ops.plan({ kind: 'checkout', target: 'feature' });
-      expect(plan.blocked).toBe(true);
-      expect(plan.worktree).toBeUndefined();
-      expect(blocking(plan)).toMatchObject({
-        headline: 'The worktree for feature is missing.',
-        text: `The worktree for feature is missing. ${where} Reconnect the folder or choose “Forget this worktree” first.`,
-      });
+      for (const operation of [
+        { kind: 'checkout', target: 'feature' },
+        { kind: 'deleteBranch', name: 'feature' },
+        { kind: 'moveBranch', name: 'feature', to: 'main' },
+      ] as const) {
+        const plan = await h.ops.plan(operation);
+        expect(plan).toMatchObject({ blocked: true, impossible: true });
+        expect(plan.worktree).toBeUndefined();
+        expect(blocking(plan)).toMatchObject({
+          headline: 'The worktree for feature is missing.',
+          lines: [where, 'Reconnect the folder or choose “Forget this worktree” first.'],
+          text: `The worktree for feature is missing. ${where} Reconnect the folder or choose “Forget this worktree” first.`,
+        });
+      }
     });
 
-    it('keeps the existing move and delete instructions', async () => {
+    it('preserves the limit of Undo for a blocked deletion with an upstream', async () => {
+      await test.git('remote', 'add', 'origin', test.path);
+      await test.git('update-ref', 'refs/remotes/origin/feature', 'feature');
+      await test.git('branch', '--set-upstream-to=origin/feature', 'feature');
+      const plan = await h.ops.plan({ kind: 'deleteBranch', name: 'feature', remote: true });
+      expect(plan.blocked).toBe(true);
+      expect(plan.notices).toContainEqual(
+        expect.objectContaining({
+          level: 'danger',
+          text: 'Deleting feature and origin/feature would leave 1 commit off all branches. Undo restores only the local branch feature.',
+        }),
+      );
+    });
+
+    it('separates the cause, folder and next step from the conditional commit risk', async () => {
       const where = join(folder, 'feature');
       for (const operation of [
         { kind: 'deleteBranch', name: 'feature' },
         { kind: 'moveBranch', name: 'feature', to: 'main' },
       ] as const) {
         const plan = await h.ops.plan(operation);
-        expect(plan, operation.kind).toMatchObject({ blocked: true, impossible: true, worktree: where });
-        expect(blocking(plan)?.text).toMatch(
-          new RegExp(
-            `^feature is checked out in another worktree, ${where.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&')}\\. `,
-          ),
-        );
+        const move = operation.kind === 'moveBranch';
+        const remedy = move
+          ? 'Use Reset in that worktree to move feature.'
+          : 'Switch that worktree to another branch or remove it first.';
+        const impact = `${move ? 'Moving' : 'Deleting'} feature would leave 1 commit off all branches.`;
+        expect(plan).toMatchObject({ blocked: true, impossible: true, worktree: where, orphaned: 1 });
+        expect(plan.notices).toMatchObject([
+          {
+            level: 'danger',
+            headline: 'feature is already checked out in another worktree.',
+            lines: [where, remedy],
+            text: `feature is already checked out in another worktree. ${where} ${remedy}`,
+          },
+          {
+            level: move ? 'warning' : 'danger',
+            headline: impact,
+            text: `${impact} ${move ? 'Undo moves feature back.' : 'Undo restores the branch.'}`,
+          },
+        ]);
       }
       // A rename follows it there (git moves that worktree's HEAD along).
       expect((await h.ops.plan({ kind: 'renameBranch', from: 'feature', to: 'topic' })).blocked).toBeFalsy();

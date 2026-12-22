@@ -270,7 +270,7 @@ export async function commitName(
 
 /**
  * Blocks the plan when another worktree has `branch` checked out: git will not check it out
- * twice, move it or delete it under that worktree. `remedy` says what to do instead; opening
+ * twice, move it or delete it under that worktree. The action determines the next step. Opening
  * that worktree becomes the plan's way on. True when it blocked.
  */
 export async function blockIfInWorktree(
@@ -283,29 +283,18 @@ export async function blockIfInWorktree(
     (candidate) => !candidate.current && candidate.branch === branch,
   );
   if (!tree) return false;
-  if (action === 'checkout') {
-    if (tree.prunable) {
-      b.block(`The worktree for ${branch} is missing.`, {
-        detail: [tree.path, 'Reconnect the folder or choose “Forget this worktree” first.'],
-        final: true,
-      });
-    } else {
-      b.block(`${branch} is already checked out in another worktree.`, { detail: tree.path, final: true });
-      b.worktree = tree.path;
-    }
-    return true;
-  }
   if (tree.prunable) {
-    b.block(
-      `${branch} is checked out in a worktree whose folder is gone (${tree.path}). Reconnect it or choose “Forget this worktree” first.`,
-      { final: true },
-    );
+    b.block(`The worktree for ${branch} is missing.`, {
+      detail: [tree.path, 'Reconnect the folder or choose “Forget this worktree” first.'],
+      final: true,
+    });
   } else {
-    const remedy =
-      action === 'delete'
-        ? 'Switch that worktree to another branch, or remove it, first.'
-        : 'Move it there, with Reset.';
-    b.block(`${branch} is checked out in another worktree, ${tree.path}. ${remedy}`, { final: true });
+    const detail = {
+      checkout: tree.path,
+      delete: [tree.path, 'Switch that worktree to another branch or remove it first.'],
+      move: [tree.path, `Use Reset in that worktree to move ${branch}.`],
+    };
+    b.block(`${branch} is already checked out in another worktree.`, { detail: detail[action], final: true });
     b.worktree = tree.path;
   }
   return true;

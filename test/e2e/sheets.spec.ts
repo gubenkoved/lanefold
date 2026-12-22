@@ -457,9 +457,14 @@ test('a branch checked out in another worktree is opened there, not checked out 
   await branches.getByRole('treeitem', { name: 'login' }).click({ button: 'right' });
   await page.getByRole('menuitem', { name: 'Delete branch', exact: true }).click();
   await page.getByRole('menu').nth(1).getByRole('menuitem', { name: 'Delete branch', exact: true }).click();
-  await expect(sheet.locator('[data-level="danger"]')).toContainText(
-    `feature/login is checked out in another worktree, ${folder}.`,
+  const deletion = sheet.locator('[data-level="danger"]').first();
+  await expect(deletion.locator('strong')).toHaveText(
+    'feature/login is already checked out in another worktree.',
   );
+  await expect(deletion).toContainText(folder);
+  await expect(deletion).toContainText('Switch that worktree to another branch or remove it first.');
+  await expect(deletion).toHaveCSS('border-top-width', '0px');
+  await expect(sheet.getByRole('button', { name: 'Open its worktree' })).toBeVisible();
   await expect(sheet.getByRole('button', { name: 'Not possible' })).toBeDisabled();
   await sheet.getByRole('button', { name: 'Cancel' }).click();
   await expect(sheet).toBeHidden();
