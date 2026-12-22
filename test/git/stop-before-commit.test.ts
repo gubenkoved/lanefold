@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { Operation, OperationPlan } from '../../src/shared/operations';
 import { openOps, type OpsHarness } from '../fixtures/opsHarness';
-import { TestRepo } from '../fixtures/repoBuilder';
+import { ANY_FILE_NAME, TestRepo } from '../fixtures/repoBuilder';
 
 /**
  * A cherry-pick, revert or merge that stops before committing; a merge that settles conflicts
@@ -43,6 +43,68 @@ describe('merge, cherry-pick and revert options (real git)', () => {
       .map((notice) => notice.text)
       .join('\n');
   };
+
+  describe.runIf(ANY_FILE_NAME)('paths with line breaks', () => {
+    const path = 'notes\n\n\n\n\narchive';
+    for (const kind of ['cherryPick', 'revert'] as const) {
+      it.each([false, true])(
+        `${kind} preserves unrelated edits and refuses an exact collision (noCommit=%s)`,
+        async (noCommit) => {
+          test = await TestRepo.create();
+          await test.commit('base', { files: { notes: 'original\n' } });
+          if (kind === 'cherryPick') await test.checkoutNew('side');
+          const first = await test.commit('add notes archive', { files: { [path]: 'incoming\n' } });
+          const second = await test.commit('add leading and trailing breaks', {
+            files: { '\nleading': 'a', 'trailing\n': 'b' },
+          });
+          if (kind === 'cherryPick') await test.checkout('main');
+          await open();
+          const operation = { kind, commits: [first, second], noCommit };
+          await test.write('notes', 'local edit\n');
+          await test.write('archive', 'untracked\n');
+          const plan = await h.ops.plan(operation);
+          expect(plan.blocked, texts(plan)).toBeFalsy();
+          expect((await h.ops.execute(plan.id)).status).toBe('done');
+          expect(existsSync(join(test.path, path))).toBe(kind === 'cherryPick');
+          expect(await read('notes')).toBe('local edit\n');
+          expect(await read('archive')).toBe('untracked\n');
+          expect((await h.ops.undo()).status).toBe('done');
+
+          // Untracked for cherry-pick, modified for revert. Neither fragment can stand in for the path.
+          await test.write(path, 'mine\n');
+          const blocked = await h.ops.plan(operation);
+          expect(blocked.blocked).toBe(true);
+          if (!noCommit) expect(blocked.carryOver?.files).toEqual([path]);
+          expect((await h.ops.execute(blocked.id)).status).toBe('refused');
+          expect(await read(path)).toBe('mine\n');
+        },
+      );
+    }
+
+    it('checks both ends of a rename even when Git detects renames', async () => {
+      test = await TestRepo.create();
+      await test.git('config', 'diff.renames', 'true');
+      await test.commit('base', { files: { [path]: 'base\n' } });
+      await test.checkoutNew('side');
+      const renamed = await test.commit('move archive', { files: { [path]: null, '\nnew': 'base\n' } });
+      await test.checkout('main');
+      await test.write(path, 'local edit\n');
+      await test.write('\nnew', 'untracked\n');
+      await open();
+      const plan = await h.ops.plan({ kind: 'cherryPick', commits: [renamed] });
+      expect(plan.blocked).toBe(true);
+      expect(plan.carryOver?.files).toEqual([path, '\nnew']);
+    });
+
+    it('keeps staged paths intact when offering to carry changes', async () => {
+      const c = await picks();
+      await test.write(path, 'mine\n');
+      await test.git('add', '--', path);
+      const plan = await h.ops.plan({ kind: 'cherryPick', commits: [c.file] });
+      expect(plan.blocked).toBe(true);
+      expect(plan.carryOver?.files).toEqual([path]);
+    });
+  });
 
   /**
    * main: base, “main clash” (shared.txt). side, off base: “side file” (side.txt), “side clash”

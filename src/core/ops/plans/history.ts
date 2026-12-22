@@ -54,6 +54,11 @@ import {
   warnIfPublished,
 } from './common';
 
+// With -z only NUL separates records. Even a leading or trailing newline belongs to the path.
+function nulPaths(text: string): string[] {
+  return text.split('\0').filter(Boolean);
+}
+
 /**
  * What stops git from applying commits (cherry-pick, revert) here: anything staged, as git wants
  * the index to match HEAD, or uncommitted changes to files the commits change. Unless they are
@@ -80,13 +85,12 @@ async function changesInTheWayOfPicking(
     tree.staged > 0 ? ctx.repo.git(['diff', '--cached', '--name-only', '-z', '--no-renames'], options) : none,
     tree.untracked > 0 ? ctx.repo.git(['ls-files', '--others', '--exclude-standard', '-z'], options) : none,
   ]);
-  const paths = (text: string) => text.split(/[\0\n]/).filter(Boolean);
-  const changes = new Set(paths(touched.stdout));
-  const newFiles = paths(untracked.stdout).filter((path) => changes.has(path));
-  const inTheWay = [...paths(changed.stdout).filter((path) => changes.has(path)), ...newFiles];
+  const changes = new Set(nulPaths(touched.stdout));
+  const newFiles = nulPaths(untracked.stdout).filter((path) => changes.has(path));
+  const inTheWay = [...nulPaths(changed.stdout).filter((path) => changes.has(path)), ...newFiles];
   if (tree.staged === 0 && inTheWay.length === 0) return undefined;
   if (carry) return { untracked: newFiles.length > 0 };
-  b.carryOver = { files: [...new Set([...paths(staged.stdout), ...inTheWay])] };
+  b.carryOver = { files: [...new Set([...nulPaths(staged.stdout), ...inTheWay])] };
   b.block(
     tree.staged > 0
       ? `${plural(tree.staged, 'staged file')} ${tree.staged === 1 ? 'is' : 'are'} in the way: git ${action} only when nothing is staged. Carry your changes over, or commit or stash them first.`
@@ -110,9 +114,10 @@ function filesChangedBy(ctx: PlanContext, commits: readonly string[]) {
     [
       'log',
       '--no-walk=unsorted',
-      '--format=',
+      '--format=', // No commit headers or separators between the NUL-delimited paths.
       '--name-only',
       '-z',
+      '--no-renames', // Include both paths when a file moves.
       '-m',
       '--first-parent',
       ...revisions(...commits),
@@ -142,9 +147,8 @@ async function blockChangesInTheWayOfStaging(
       ? ctx.repo.git(['ls-files', '--others', '--exclude-standard', '-z'], IN_THE_WAY)
       : none,
   ]);
-  const paths = (text: string) => text.split(/[\0\n]/).filter(Boolean);
-  const changes = new Set(paths(touched.stdout));
-  const inTheWay = [...paths(unstaged.stdout), ...paths(untracked.stdout)].filter((path) =>
+  const changes = new Set(nulPaths(touched.stdout));
+  const inTheWay = [...nulPaths(unstaged.stdout), ...nulPaths(untracked.stdout)].filter((path) =>
     changes.has(path),
   );
   if (inTheWay.length > 0)
