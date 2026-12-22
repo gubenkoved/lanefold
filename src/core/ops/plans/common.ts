@@ -329,15 +329,14 @@ export function carryAround(
   b.carries = true;
 }
 
-/** Warn when commits that would leave the current branch were already pushed. */
-export async function warnIfPublished(
+/** Commits that would leave the branch and have already been pushed. */
+export async function publishedCommits(
   ctx: PlanContext,
-  b: PlanBuilder,
   removedFrom: string,
   /** Where the branch ends up (undefined: nothing of it stays, e.g. amending a root commit). */
   newTip: string | undefined,
   branchName = ctx.head.branch,
-): Promise<void> {
+) {
   const branch = branchName ? findRef(ctx, branchName, 'branch') : undefined;
   const upstream = branch?.upstream ? findRef(ctx, branch.upstream, 'remote') : undefined;
   if (!upstream) return;
@@ -345,12 +344,23 @@ export async function warnIfPublished(
   const published = await count(ctx.repo, [...revisions(removedFrom, ...kept, `^${upstream.target}`)]).then(
     async (unpublished) => (await count(ctx.repo, revisions(removedFrom, ...kept))) - unpublished,
   );
-  if (published > 0) {
-    b.notice(
-      'warning',
-      `${published === 1 ? '1 commit that leaves' : `${published} commits that leave`} ${branchName} ${published === 1 ? 'is' : 'are'} already on ${upstream.short}. Publishing the result will need a force push (Lanefold uses --force-with-lease).`,
-    );
-  }
+  if (published > 0) return { published, upstream: upstream.short };
+}
+
+export async function warnIfPublished(
+  ctx: PlanContext,
+  b: PlanBuilder,
+  removedFrom: string,
+  newTip: string | undefined,
+  branchName = ctx.head.branch,
+): Promise<void> {
+  const result = await publishedCommits(ctx, removedFrom, newTip, branchName);
+  if (!result) return;
+  const { published, upstream } = result;
+  b.notice(
+    'warning',
+    `${published === 1 ? '1 commit that leaves' : `${published} commits that leave`} ${branchName} ${published === 1 ? 'is' : 'are'} already on ${upstream}. Publishing the result will need a force push (Lanefold uses --force-with-lease).`,
+  );
 }
 
 export function describeDirty(tree: WorkingTreeSummary): string {
@@ -445,13 +455,27 @@ export async function reviewIgnored(
   return ignored;
 }
 
-export async function protectIgnored(ctx: PlanContext, b: PlanBuilder, to: string, full = false) {
+export async function protectIgnored(
+  ctx: PlanContext,
+  b: PlanBuilder,
+  to: string,
+  resetMode?: 'keep' | 'hard',
+) {
   const ignored = await reviewIgnored(ctx, b, () => incomingPaths(ctx.repo, to));
   if (ignored.length === 0) return;
   b.risk('Replaces ignored files');
   b.snapshot = true;
   // A full snapshot (hard reset) restores everything; otherwise only these files come back.
-  if (!full) b.restorePaths = ignored;
+  if (resetMode !== 'hard') b.restorePaths = ignored;
+  if (resetMode) {
+    b.notice(
+      'warning',
+      ignored.length === 1
+        ? `Git replaces the ignored file ${ignored[0]} with the version at the target.`
+        : `Git replaces ${ignored.length} ignored files tracked at the target.`,
+    );
+    return;
+  }
   b.notice(
     'warning',
     `${ignored.length === 1 ? ignored[0] : plural(ignored.length, 'ignored file')} ${ignored.length === 1 ? 'is ignored here but tracked there, so git replaces it' : 'are tracked there, so git replaces them'}. Lanefold saves ${ignored.length === 1 ? 'it' : 'them'} first, so Undo brings ${ignored.length === 1 ? 'it' : 'them'} back.`,

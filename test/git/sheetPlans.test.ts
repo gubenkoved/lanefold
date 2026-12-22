@@ -110,6 +110,26 @@ describe('what review sheets say (real git)', () => {
     });
   });
 
+  it('keeps Reset recovery separate from risks and omits it for a blocked reset', async () => {
+    await test.write('file-1.txt', 'edited\n');
+    const reset = { kind: 'reset', to: c.two } as const;
+    const hard = await h.ops.plan({ ...reset, mode: 'hard' });
+    expect(hard.notices.filter((n) => n.level === 'info')).toEqual([
+      { level: 'info', text: 'Undo restores the files and branch tip.' },
+    ]);
+    expect(hard.notices.filter((n) => n.level !== 'info').map((n) => n.text)).not.toContainEqual(
+      expect.stringContaining('Undo'),
+    );
+    const keep = await h.ops.plan({ ...reset, mode: 'keep' });
+    expect(keep.notices).toContainEqual({
+      level: 'info',
+      text: 'Undo restores the previous branch tip. Git stops before overwriting local changes.',
+    });
+    const blocked = await h.ops.plan({ ...reset, mode: 'keep', to: 'HEAD' });
+    expect(blocked.blocked).toBe(true);
+    expect(blocked.notices.every((n) => n.level === 'danger')).toBe(true);
+  });
+
   it('a destructive plan says how in its badge', async () => {
     await test.write('file-1.txt', 'edited\n');
     const hard = await h.ops.plan({ kind: 'reset', to: c.one, mode: 'hard' });

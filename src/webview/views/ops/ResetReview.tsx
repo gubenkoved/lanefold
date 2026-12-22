@@ -48,8 +48,20 @@ export function ResetReview({
   const mode = modes.find((option) => option.value === operation.mode)!;
   // The target stays the same. Never show the previous mode's consequences or command.
   const notices = pending ? [] : (plan?.notices ?? []);
-  const danger = notices.find((n) => n.level === 'danger');
-  const warning = !!error || !!danger || notices.some((n) => n.level === 'warning');
+  const risks = notices.filter((n) => n.level !== 'info');
+  // Lead with the blocking reason or the changes at risk, ahead of any branch warnings.
+  const first = error ? undefined : (risks.find((n) => n.level === 'danger') ?? risks[0]);
+  const headline = error || first?.text;
+  const blocked = !!error || (plan?.blocked && !pending);
+  const guidance = notices.length
+    ? notices
+        .filter((n) => n.level === 'info')
+        .map((n) => n.text)
+        .join(' ')
+    : mode.title;
+  // Leave room for the consequences and the command disclosure in a crowded review.
+  // Mode still has its accessible description when the hint is hidden.
+  const showHint = pending || (notices.length > 0 && risks.length < 3);
   useLayoutEffect(() => {
     if (details) disclosure.current?.scrollIntoView({ block: 'start' });
   }, [details, pending]);
@@ -99,25 +111,33 @@ export function ResetReview({
             }}
           />
         </div>
-        <div className={styles.hint} hidden={!notices.length && !pending} id={hint}>
+        <div className={styles.hint} hidden={!showHint} id={hint}>
           {mode.title}
         </div>
-        <div
-          className={styles.review}
-          data-level={error || (plan?.blocked && !pending) ? 'danger' : warning ? 'warning' : 'info'}
-          aria-live="polite"
-          aria-atomic="true"
-        >
-          <Icon name={pending ? 'loading' : warning ? 'warning' : 'info'} spin={pending} />
-          <div>
-            {pending ? <strong>Checking the {mode.label} reset…</strong> : null}
-            {error ? <strong>{error}</strong> : null}
-            {danger ? <strong>{inlinePath(danger.text)}</strong> : null}
-            {notices.map((notice, index) =>
-              notice === danger ? null : <div key={index}>{inlinePath(notice.text)}</div>,
-            )}
-            {!pending && !error && !notices.length ? mode.title : null}
-          </div>
+        <div className={styles.messages} aria-live="polite" aria-atomic="true">
+          {pending ? (
+            <div className={styles.review} data-level="info">
+              <Icon name="loading" spin />
+              <strong>Checking the {mode.label} reset…</strong>
+            </div>
+          ) : null}
+          {headline ? (
+            <div className={styles.review} data-level={blocked ? 'danger' : 'warning'}>
+              <Icon name={blocked ? 'error' : 'warning'} />
+              <div>
+                <strong>{inlinePath(headline)}</strong>
+                {risks.map((notice, index) =>
+                  notice === first ? null : <div key={index}>{inlinePath(notice.text)}</div>,
+                )}
+              </div>
+            </div>
+          ) : null}
+          {!pending && !error && guidance ? (
+            <div className={styles.review} data-level="info">
+              <Icon name="info" />
+              <div>{guidance}</div>
+            </div>
+          ) : null}
         </div>
         {plan ? (
           <button

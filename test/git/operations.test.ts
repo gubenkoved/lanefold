@@ -76,7 +76,11 @@ describe('RepoOperations (real git)', () => {
 
     const plan = await ops.plan({ kind: 'reset', to: 'HEAD', mode: 'hard' });
     expect(plan.destructive).toBe(true);
-    expect(plan.notices.some((n) => n.level === 'danger' && /discarded/.test(n.text))).toBe(true);
+    expect(plan.notices).toEqual([
+      { level: 'danger', text: 'Discard local changes (1 staged, 1 modified).' },
+      { level: 'danger', text: 'Git can overwrite untracked files in the way (1 untracked).' },
+      { level: 'info', text: 'Undo restores the files.' },
+    ]);
     const result = await ops.execute(plan.id);
     expect(result, result.message).toMatchObject({ status: 'done' });
     expect(result.entry?.snapshot).toBeDefined();

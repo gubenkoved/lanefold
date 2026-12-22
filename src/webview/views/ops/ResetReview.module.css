@@ -99,17 +99,28 @@
 }
 
 .hint {
-  padding: 3px 14px 7px;
+  padding: 2px 14px 6px;
   line-height: 1.4;
 }
 
-.review {
+/* Let the stack absorb spare height, keeping colored bands tight to their text. */
+.messages {
   flex: 1 0 auto;
+}
+
+.review {
   --accent: var(--lf-info);
-  background: color-mix(in srgb, var(--accent) 10%, transparent);
-  min-height: 56px;
-  padding-block: 7px;
+  align-items: flex-start;
+  padding-block: 5px;
   line-height: 1.4;
+}
+
+.review:not([data-level='info']) {
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+}
+
+.review :global(.codicon) {
+  margin-top: 1px;
 }
 
 .review[data-level='warning'] {
@@ -130,7 +141,7 @@
 }
 
 .toggle {
-  min-height: 34px;
+  min-height: 28px;
   color: var(--lf-link);
 }
 
@@ -171,7 +182,6 @@
   }
 
   .review {
-    min-height: 64px;
     padding-block: 4px;
     line-height: 1.28;
   }

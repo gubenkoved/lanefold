@@ -165,7 +165,12 @@ test('a hard reset is reviewed with its consequences before running', async ({ p
   // The consequences are visible before expanding the commands.
   await expect(sheet.getByRole('button', { name: 'Hard reset' })).toBeEnabled();
   await expect(sheet).toContainText('will no longer be on any branch');
-  await expect(sheet).toContainText('Uncommitted changes');
+  const warning = sheet.locator('[data-level="warning"]');
+  await expect(warning.locator('strong')).toHaveText('Discard local changes (1 staged, 1 modified).');
+  await expect(warning).not.toContainText('Undo');
+  const guidance = sheet.locator('[data-level="info"]');
+  await expect(guidance).toHaveText('Undo restores the files and branch tip.');
+  await expect(guidance).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
   await sheet.getByRole('button', { name: 'Git commands and details' }).click();
   await expect(sheet).toContainText('reset --hard');
   await sheet.getByRole('button', { name: 'Cancel' }).click();

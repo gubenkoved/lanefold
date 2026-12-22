@@ -26,6 +26,7 @@ import {
   orphanedCommits,
   plural,
   protectIgnored,
+  publishedCommits,
   resolveCommit,
   short,
   warnIfPublished,
@@ -807,11 +808,15 @@ export async function planReset(ctx: PlanContext, op: Extract<Operation, { kind:
     if (orphaned > 0) {
       b.risk('Leaves commits behind');
       b.orphaned = orphaned;
-      b.notice(
-        'warning',
-        `${orphaned} commit${orphaned === 1 ? '' : 's'} will no longer be on any branch. Undo restores the previous tip.`,
-      );
-      await warnIfPublished(ctx, b, head, target);
+      b.notice('warning', `${plural(orphaned, 'commit')} will no longer be on any branch.`);
+      const pushed = await publishedCommits(ctx, head, target);
+      if (pushed) {
+        const { published, upstream } = pushed;
+        b.notice(
+          'warning',
+          `${plural(published, 'commit')} ${published === 1 ? 'is' : 'are'} on ${upstream}. Publishing requires a force push (--force-with-lease).`,
+        );
+      }
     }
   }
   const dirty = dirtyCount(ctx.workingTree);
@@ -819,18 +824,26 @@ export async function planReset(ctx: PlanContext, op: Extract<Operation, { kind:
   // too, and Undo must bring them back.
   if (op.mode === 'hard') b.snapshot = true;
   // Mixed reset checks for staging at execution time: it can change during review.
-  if (op.mode === 'hard' || op.mode === 'keep') await protectIgnored(ctx, b, target, op.mode === 'hard');
-  if (op.mode === 'hard' && (dirty > 0 || ctx.workingTree.untracked > 0)) {
+  if (op.mode === 'hard' || op.mode === 'keep') await protectIgnored(ctx, b, target, op.mode);
+  const untracked = ctx.workingTree.untracked;
+  const discards = op.mode === 'hard' && (dirty > 0 || untracked > 0);
+  if (discards) {
     b.risk('Discards changes');
-    b.notice(
-      'danger',
-      `Uncommitted changes (${describeDirty(ctx.workingTree)}) will be discarded. Undo restores them.`,
-    );
-  } else if (op.mode === 'keep' && dirty > 0) {
-    b.notice(
-      'info',
-      'Your uncommitted changes are kept; git stops if a file you changed also differs at the target.',
-    );
+    if (dirty)
+      b.notice('danger', `Discard local changes (${describeDirty({ ...ctx.workingTree, untracked: 0 })}).`);
+    if (untracked)
+      b.notice('danger', `Git can overwrite untracked files in the way (${untracked} untracked).`);
+  }
+  if (!b.blocked) {
+    const guidance: string[] = [];
+    const tip = ctx.head.branch ? 'branch tip' : 'HEAD';
+    if (discards || b.snapshotIgnored) {
+      guidance.push(head !== target ? `Undo restores the files and ${tip}.` : 'Undo restores the files.');
+    } else if (b.orphaned) {
+      guidance.push(`Undo restores the previous ${tip}.`);
+    }
+    if (op.mode === 'keep' && dirty) guidance.push('Git stops before overwriting local changes.');
+    if (guidance.length) b.notice('info', guidance.join(' '));
   }
   if (ctx.head.branch) b.changes.push({ ref: `refs/heads/${ctx.head.branch}`, from: head, to: target });
   else b.changes.push({ ref: 'HEAD', from: short(head), to: short(target) });

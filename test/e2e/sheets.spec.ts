@@ -96,11 +96,33 @@ test('Reset keeps the mode and action still while the updated plan is pending an
     expect(await position()).toEqual(mixed);
     await expect(sheet).toContainText('Checking the Hard reset');
     await expect(sheet).not.toContainText('will no longer be on any branch');
+    await expect(sheet).not.toContainText('Undo restores');
   });
   await expect(run).toBeEnabled();
   await expect(hard).toBeFocused();
   await expect(sheet.getByText(/1 staged.*1 modified/)).toBeInViewport({ ratio: 1 });
+  // The colored band should only be as tall as its contents and equal padding.
+  const warning = sheet.locator('[data-level="warning"]');
+  const band = await warning.boundingBox();
+  const text = await warning.locator(':scope > div').boundingBox();
+  expect(text!.y - band!.y).toBeCloseTo(band!.y + band!.height - text!.y - text!.height);
+  await expect(sheet.getByRole('button', { name: 'Git commands and details' })).toBeInViewport({ ratio: 1 });
+  await expect(sheet.locator('[data-level="info"]')).toHaveText('Undo restores the files and branch tip.');
   expect(await position()).toEqual(mixed);
+});
+
+test('Reset keeps the published commit warning and the command disclosure visible', async ({ page }) => {
+  const repo = copyDemo();
+  await open(page, repo);
+  await graphRow(page, 'Update dependencies').click({ button: 'right' });
+  await page.getByRole('menuitem', { name: /Reset main to here/ }).click();
+  const sheet = page.getByRole('dialog');
+  await sheet.getByRole('radio', { name: 'Hard' }).click();
+  await expect(sheet.getByText(/Publishing requires a force push/)).toBeInViewport({ ratio: 1 });
+  await expect(sheet.getByRole('button', { name: 'Git commands and details' })).toBeInViewport({ ratio: 1 });
+  await expect(sheet.getByRole('radiogroup', { name: 'Mode' })).toHaveAccessibleDescription(
+    'Match the target and discard local changes.',
+  );
 });
 
 test('Reset waits for explicit confirmation after a shortcut during review, even for the same risk', async ({
@@ -180,7 +202,7 @@ test('a run asked for before the plan caught up is held back when the plan turns
   await page.keyboard.press('ArrowRight');
   await page.keyboard.press('Control+Enter');
   await expect(sheet).toContainText('Not run yet: look over what changed, then run it.');
-  await expect(sheet).toContainText('will be discarded');
+  await expect(sheet).toContainText('Discard local changes');
   await expect(sheet).toContainText('will no longer be on any branch');
   expect(git(repo, 'log', '-1', '--format=%s')).toBe('Add dark mode toggle');
   // Asked again, with that on screen, it runs.
