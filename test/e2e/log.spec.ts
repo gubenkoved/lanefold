@@ -204,6 +204,68 @@ test('an adjacent pair includes the older change and can compare exactly the two
     });
 });
 
+test('a gapped commit menu separates selected edits from the endpoint snapshots', async ({ page }) => {
+  await open(page);
+  await graphRow(page, 'Add dark mode toggle').click();
+  await graphRow(page, 'Update dependencies').click({ modifiers: ['Control'] });
+  const oldest = graphRow(page, 'Polish dashboard layout');
+  await oldest.click({ modifiers: ['Control'] });
+  await page.getByRole('button', { name: 'Hide details' }).click();
+  await oldest.click({ button: 'right' });
+  const menu = page.getByRole('menu').first();
+  await expect(menu).toContainText('3 commits selected, 1 skipped');
+  await expect(menu.getByRole('menuitem')).toHaveText([
+    'Review selected changes',
+    'Compare endpoints',
+    /Copy 3 commit hashes/,
+    'Cherry-pick 3 commits onto main',
+    'Revert 3 commits',
+    'Edit history',
+    'Export patch',
+  ]);
+  await menu.getByRole('menuitem', { name: 'Review selected changes' }).click();
+  const details = page.getByRole('complementary', { name: 'Commit details' });
+  await expect(details).toContainText('Only selected edits are shown');
+  await expect(details.getByRole('button', { name: 'Selected changes' })).toBeFocused();
+  await expect(graphRow(page, 'Improve README')).toHaveAttribute('aria-selected', 'false');
+  await oldest.click({ button: 'right' });
+  await menu.getByRole('menuitem', { name: 'Export patch' }).hover();
+  await expect(page.getByRole('menuitem', { name: 'Copy 3 commits as a patch' })).toBeVisible();
+  await menu.getByRole('menuitem', { name: 'Compare endpoints' }).click();
+  await expect(page.getByRole('tab', { name: /2514fb5b.*4b533950/ })).toHaveAttribute(
+    'aria-selected',
+    'true',
+  );
+  await expect(
+    page
+      .getByRole('tabpanel')
+      .getByRole('button', { name: /README\.md/ })
+      .first(),
+  ).toBeVisible();
+});
+
+test('Review selected changes opens a gapped pair in compact details and can be repeated', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 520, height: 340 });
+  await open(page);
+  const tip = graphRow(page, 'Add dark mode toggle');
+  await tip.click();
+  await graphRow(page, 'Update dependencies').click({ modifiers: ['Control'] });
+  for (let attempt = 0; attempt < 2; attempt++) {
+    await tip.click({ button: 'right' });
+    const menu = page.getByRole('menu');
+    await expect(menu).toContainText('2 commits selected, 1 skipped');
+    await expect(menu.getByRole('menuitem', { name: 'Compare in a new tab' })).toBeVisible();
+    await menu.getByRole('menuitem', { name: 'Review selected changes' }).click();
+    const details = page.getByRole('complementary', { name: 'Commit details' });
+    await expect(details).toContainText('Only selected edits are shown');
+    await details.getByRole('button', { name: 'Compare', exact: true }).click();
+    await expect(details).toContainText('This comparison includes it');
+    await details.getByRole('button', { name: 'Back to graph' }).click();
+  }
+});
+
 test('a gapped pair compares and can fill the gap without switching branches', async ({ page }) => {
   await open(page);
   const details = page.getByRole('complementary', { name: 'Commit details' });
@@ -300,6 +362,9 @@ test('a filter cannot silently include a hidden commit in Combined', async ({ pa
   await expect(graphRows(page)).toHaveCount(2);
   await graphRow(page, 'Add city search box').click();
   await graphRow(page, 'Show recent searches').click({ modifiers: ['Shift'] });
+  await graphRow(page, 'Show recent searches').click({ button: 'right' });
+  await expect(page.getByRole('menu')).toContainText('2 commits selected, hidden commits');
+  await page.keyboard.press('Escape');
   const details = page.getByRole('complementary', { name: 'Commit details' });
   await expect(details.getByRole('button', { name: 'Compare', exact: true })).toHaveAttribute(
     'aria-pressed',
@@ -402,6 +467,16 @@ test('a branch pill opens a comparison with the current branch', async ({ page }
   const panel = page.getByRole('tabpanel', { name: /main ↔ feature\/search/ });
   await expect(panel).toContainText('Only in feature/search');
   await expect(panel.getByRole('button', { name: /recent\.ts/ })).toBeVisible();
+
+  // The graph inside a comparison uses the same menu, even after returning to the file list.
+  await graphRow(page, 'Add city search box').click();
+  const tip = graphRow(page, 'Show recent searches');
+  await tip.click({ modifiers: ['Control'] });
+  await panel.getByRole('button', { name: 'Back to the comparison' }).click();
+  await tip.click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'Review selected changes' }).click();
+  await expect(panel.getByRole('button', { name: 'Selected changes' })).toBeFocused();
+  await expect(panel).toContainText('Only selected edits are shown');
 });
 
 test('the commit menu opens the history from a commit in a new tab', async ({ page }) => {
@@ -459,6 +534,7 @@ test('Ctrl+Z stays with text boxes and the history editor: only the graph lets i
   await expect.poll(focus).toEqual({ focused: true, graphFocused: true });
   await graphRow(page, 'Improve README').click({ modifiers: ['ControlOrMeta'] });
   await graphRow(page, 'Improve README').click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'Edit history' }).hover();
   await page.getByRole('menuitem', { name: /Squash 2 commits/ }).click();
   await historyEditor(page)
     .getByRole('listbox', { name: 'Commits, newest first' })

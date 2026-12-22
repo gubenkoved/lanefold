@@ -124,7 +124,7 @@ function SidePane({
   model: LogModel | undefined;
   repoId: string;
   graphRef: { current: GraphView | undefined };
-  onSelect: (shas: readonly string[]) => void;
+  onSelect: (shas: readonly string[], review?: boolean) => void;
 }) {
   const host = useHost();
   const remotes = useRemotes(repoId);
@@ -148,7 +148,13 @@ function SidePane({
           onContextMenu={(row, x, y) =>
             model &&
             graphRef.current &&
-            showRowMenu({ rpc: host.rpc, repoId, model, graph: graphRef.current, remotes }, row, x, y)
+            showRowMenu(
+              { rpc: host.rpc, repoId, model, graph: graphRef.current, remotes },
+              row,
+              x,
+              y,
+              (shas) => onSelect(shas, true),
+            )
           }
           onRefClick={(ref, event) =>
             model &&
@@ -192,7 +198,7 @@ export function CompareView({ tab, repoId, active }: CompareViewProps) {
 
   const graphA = useRef<GraphView | undefined>(undefined);
   const graphB = useRef<GraphView | undefined>(undefined);
-  const [selected, setSelected] = useState<{ side: 'a' | 'b'; shas: readonly string[] }>();
+  const [selected, setSelected] = useState<{ side: 'a' | 'b'; shas: readonly string[]; review?: boolean }>();
   const [paneWidth, setPaneWidth] = usePersistentSize('compare.width', 420);
   const [paneHeight, setPaneHeight] = usePersistentSize('compare.height', 260);
   const [rootRef, { width: rootWidth, height }] = usePanelSize();
@@ -417,7 +423,9 @@ export function CompareView({ tab, repoId, active }: CompareViewProps) {
               model={modelB}
               repoId={repoId}
               graphRef={graphB}
-              onSelect={(shas) => setSelected(shas.length > 0 ? { side: 'b', shas } : undefined)}
+              onSelect={(shas, review) =>
+                setSelected(shas.length > 0 ? { review, side: 'b', shas } : undefined)
+              }
             />
             <SidePane
               title={`Only in ${revLabel(a)}`}
@@ -425,7 +433,9 @@ export function CompareView({ tab, repoId, active }: CompareViewProps) {
               model={modelA}
               repoId={repoId}
               graphRef={graphA}
-              onSelect={(shas) => setSelected(shas.length > 0 ? { side: 'a', shas } : undefined)}
+              onSelect={(shas, review) =>
+                setSelected(shas.length > 0 ? { review, side: 'a', shas } : undefined)
+              }
             />
           </div>
           <Splitter
@@ -452,6 +462,7 @@ export function CompareView({ tab, repoId, active }: CompareViewProps) {
                   repoId={repoId}
                   model={selectedModel}
                   selection={selected.shas}
+                  reviewSelection={selected.review}
                   onReveal={(sha) => void (selected.side === 'a' ? graphA : graphB).current?.goTo(sha)}
                   onHighlight={() => undefined}
                   onOpenCompare={(x, y, mode) => openCompareTab(x, y, mode)}

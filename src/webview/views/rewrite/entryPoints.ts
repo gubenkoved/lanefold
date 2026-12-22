@@ -189,7 +189,6 @@ export function selectionRewriteEntries(model: LogModel, shas: readonly string[]
   const selected = new Set(commits);
   const n = commits.length;
   return [
-    { kind: 'separator' },
     {
       id: 'squash-selection',
       label: `Squash ${n} commits…`,
@@ -222,6 +221,7 @@ export function selectionRewriteEntries(model: LogModel, shas: readonly string[]
       hint: `git rebase -i ${base ? shortSha(base) : '--root'}`,
       onSelect: () => void startRewrite({ base, select: commits }),
     },
+    { kind: 'separator' },
     {
       id: 'drop-selection',
       label: `Drop ${n} commits…`,

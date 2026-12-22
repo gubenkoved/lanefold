@@ -25,6 +25,7 @@ import { commitLinkEntries, refLinkEntries } from './codeLinks';
 import { openAllDiffs } from './diffActions';
 import { copyWithToast } from './parts';
 import { containsCommits, editBlocker, headContains, mergeSince } from './reach';
+import { selectionRange } from './selectionRange';
 import { deleteGoneEntries } from './remoteMenu';
 import { goneBranches, remoteOfName, upstreamLabel } from './upstreams';
 
@@ -256,7 +257,33 @@ function orderedSelection(context: MenuContext): string[] {
     .map((entry) => entry.sha);
 }
 
-export function showRowMenu(context: MenuContext, row: number, x: number, y: number): void {
+function selectionHeading(model: LogModel, selection: readonly string[]): string {
+  const count = `${selection.length} commits selected`;
+  // Path and line histories can rewrite parents. Only the details pane checks
+  // those against actual metadata, so don't guess at gaps here.
+  if (model.view.paths?.length || model.view.lines) return count;
+  const range = selectionRange(model, selection);
+  switch (range.kind) {
+    case 'chain':
+      return `${count}, consecutive`;
+    case 'gap':
+      return `${count}, ${range.missing} skipped`;
+    case 'hidden':
+      return `${count}, hidden commits`;
+    case 'separate':
+      return `${count}, separate histories`;
+    default:
+      return count;
+  }
+}
+
+export function showRowMenu(
+  context: MenuContext,
+  row: number,
+  x: number,
+  y: number,
+  reviewSelection: (shas: readonly string[]) => void,
+): void {
   const { rpc, repoId, model, graph } = context;
   const sha = model.sha(row);
   const selection = orderedSelection(context);
@@ -292,23 +319,17 @@ export function showRowMenu(context: MenuContext, row: number, x: number, y: num
       },
     ];
   };
-  /** Copy entries for the selection; `link` copies the one commit's link on its code host. */
+  const copyHashes = (commits: readonly string[]): MenuEntry => ({
+    id: 'copy-sha',
+    label: `Copy ${commits.length} commit hashes`,
+    icon: 'copy',
+    shortcut: 'Ctrl+C',
+    onSelect: () => void copyWithToast(commits.join('\n'), 'hashes'),
+  });
   const copyEntries = (shas: readonly string[], link?: MenuEntry): MenuEntry[] => {
     const commits = shas.filter((s) => !isWorkingTreeSha(s));
     if (commits.length === 0) return [];
-    if (commits.length > 1) {
-      return [
-        { kind: 'separator' },
-        {
-          id: 'copy-sha',
-          label: `Copy ${commits.length} commit hashes`,
-          icon: 'copy',
-          shortcut: 'Ctrl+C',
-          onSelect: () => void copyWithToast(commits.join('\n'), 'hashes'),
-        },
-        ...patchEntries(commits),
-      ];
-    }
+    if (commits.length > 1) return [{ kind: 'separator' }, copyHashes(commits), ...patchEntries(commits)];
     const sha = commits[0]!;
     const hash: MenuEntry = {
       id: 'copy-sha',
@@ -395,64 +416,87 @@ export function showRowMenu(context: MenuContext, row: number, x: number, y: num
         ]
       : [];
 
-  if (selection.length === 2) {
-    const [newer, older] = selection as [string, string];
-    const worktree = isWorkingTreeSha(newer) || isWorkingTreeSha(older);
+  if (selection.length > 1) {
+    const newer = selection[0]!;
+    const older = selection.at(-1)!;
+    const pair = selection.length === 2;
+    const worktree = commitsOnly.length !== selection.length;
     const olderRev = isWorkingTreeSha(older) ? newer : older;
-    openMenu(anchor, [
-      { kind: 'header', label: 'Two commits' },
-      {
-        id: 'diff',
-        label: 'Open changes between them',
-        icon: 'diff-multiple',
-        hint: worktree ? `git diff ${shortSha(olderRev)}` : `git diff ${shortSha(older)} ${shortSha(newer)}`,
-        onSelect: () => {
-          const target = worktree ? 'WORKTREE' : newer;
-          void rpc
-            .call('diff.files', { repoId, base: olderRev, target })
-            .then((files) =>
-              files.length === 0
-                ? toast('No differences')
-                : openAllDiffs(
-                    rpc,
-                    repoId,
-                    `${shortSha(olderRev)} ↔ ${worktree ? 'Working Tree' : shortSha(newer)}`,
-                    files,
-                    olderRev,
-                    target,
-                  ),
-            )
-            .catch((error: unknown) =>
-              toast('Could not compare', { kind: 'error', detail: errorText(error) }),
-            );
-        },
+    const diff: MenuEntry = {
+      id: 'diff',
+      label: 'Open changes between them',
+      icon: 'diff-multiple',
+      hint: worktree ? `git diff ${shortSha(olderRev)}` : `git diff ${shortSha(older)} ${shortSha(newer)}`,
+      onSelect: () => {
+        const target = worktree ? 'WORKTREE' : newer;
+        void rpc
+          .call('diff.files', { repoId, base: olderRev, target })
+          .then((files) =>
+            files.length === 0
+              ? toast('No differences')
+              : openAllDiffs(
+                  rpc,
+                  repoId,
+                  `${shortSha(olderRev)} ↔ ${worktree ? 'Working Tree' : shortSha(newer)}`,
+                  files,
+                  olderRev,
+                  target,
+                ),
+          )
+          .catch((error: unknown) => toast('Could not compare', { kind: 'error', detail: errorText(error) }));
       },
-      ...(worktree
-        ? []
-        : ([
-            {
-              id: 'compare-tab',
-              label: 'Compare in a new tab',
-              icon: 'split-horizontal',
-              hint: `git log ${shortSha(older)}...${shortSha(newer)}`,
-              onSelect: () => openCompareTab(older, newer, 'two-dot'),
-            },
-            ...compareLinks(context, older, newer),
-          ] satisfies MenuEntry[])),
-      ...several,
-      ...selectionRewriteEntries(model, commitsOnly),
-      ...(worktree ? [] : bisectEntries(newer, older)),
-      ...copyEntries(selection),
-    ]);
-    return;
-  }
-
-  if (selection.length > 2) {
+    };
+    const edits = selectionRewriteEntries(model, commitsOnly);
+    if (worktree) {
+      openMenu(anchor, [
+        { kind: 'header', label: pair ? 'Two commits' : `${selection.length} commits` },
+        ...(pair ? [diff] : []),
+        ...several,
+        ...(edits.length ? [{ kind: 'separator' } as const, ...edits] : []),
+        ...copyEntries(selection),
+      ]);
+      return;
+    }
     openMenu(anchor, [
-      { kind: 'header', label: `${selection.length} commits` },
+      { kind: 'header', label: selectionHeading(model, selection) },
+      {
+        id: 'review-selection',
+        label: 'Review selected changes',
+        icon: 'files',
+        hint: 'Show only the changes made by the selected commits',
+        onSelect: () => reviewSelection(selection),
+      },
+      ...(pair ? [diff] : []),
+      {
+        id: 'compare-tab',
+        label: pair ? 'Compare in a new tab' : 'Compare endpoints',
+        icon: pair ? 'split-horizontal' : 'git-compare',
+        hint: `git diff ${shortSha(older)} ${shortSha(newer)}`,
+        onSelect: () => openCompareTab(older, newer, 'two-dot'),
+      },
+      ...(pair ? compareLinks(context, older, newer) : []),
+      copyHashes(selection),
       ...several,
-      ...selectionRewriteEntries(model, commitsOnly),
-      ...copyEntries(selection),
+      ...(edits.length
+        ? [
+            { kind: 'separator' } as const,
+            {
+              kind: 'submenu',
+              id: 'rewrite',
+              label: 'Edit history',
+              icon: 'git-pull-request-draft',
+              entries: edits,
+            } satisfies MenuEntry,
+          ]
+        : []),
+      ...(pair ? bisectEntries(newer, older) : []),
+      {
+        kind: 'submenu',
+        id: 'export-patch',
+        label: 'Export patch',
+        icon: 'diff',
+        entries: patchEntries(selection),
+      },
     ]);
     return;
   }

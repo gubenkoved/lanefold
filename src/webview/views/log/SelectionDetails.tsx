@@ -1,4 +1,4 @@
-import { useLayoutEffect, useMemo, useState } from 'react';
+import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { ChangedFile, CommitMeta, CompareSummary } from '../../../shared/models';
 import { Icon } from '../../components/Icon';
 import { openPicker } from '../../components/Picker';
@@ -62,13 +62,22 @@ function Selection({ range, ...props }: DetailsPaneProps & { range: SelectionRan
   const oldest = selection.at(-1)!;
   const worktree = isWorkingTreeSha(newest);
   const count = selection.length - Number(worktree);
-  const [choice, setChoice] = useState<SelectionView>();
+  const [choice, setChoice] = useState<{ view: SelectionView; selection: readonly string[] }>();
+  const changesButton = useRef<HTMLButtonElement>(null);
+  useLayoutEffect(() => {
+    if (props.reviewSelection) changesButton.current?.focus();
+  }, [props.reviewSelection, selection]);
   // Keep each view's settings when switching back and forth within this selection.
   const [presentation, setPresentation] = useState<Presentation>('combined');
   const [difference, setDifference] = useState<Difference>('two-dot');
   const [[from, to], setPair] = useState([oldest, newest] as const);
   const chain = range.kind === 'chain';
-  const view = choice ?? defaultView(range, selection);
+  // Each menu request brings a fresh ordered selection, even for the same pair.
+  // An explicit switch to Compare afterwards still wins.
+  const view =
+    props.reviewSelection && choice?.selection !== selection
+      ? 'changes'
+      : (choice?.view ?? defaultView(range, selection));
   const comparing = view === 'compare';
   const changes = chain ? presentation : 'individual';
   const individual = !comparing && changes === 'individual';
@@ -116,7 +125,7 @@ function Selection({ range, ...props }: DetailsPaneProps & { range: SelectionRan
 
   const choose = (next: SelectionView) => {
     onHighlight(undefined);
-    setChoice(next);
+    setChoice({ view: next, selection });
   };
   const pair = (a: string, b: string) => {
     onHighlight(undefined);
@@ -213,6 +222,7 @@ function Selection({ range, ...props }: DetailsPaneProps & { range: SelectionRan
               key={value}
               type="button"
               title={title}
+              ref={value === 'changes' ? changesButton : undefined}
               aria-pressed={view === value}
               onClick={() => choose(value)}
             >

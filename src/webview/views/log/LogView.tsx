@@ -142,7 +142,9 @@ export function LogView({ tab, repoId, active }: LogViewProps) {
   const filtered = useFilteredModel(source, search.matches, filterMode);
   const model = filtered ?? source;
 
-  const [selection, setSelection] = useState<readonly string[]>([]);
+  const [{ shas: selection, review }, setSelection] = useState<{ shas: readonly string[]; review?: boolean }>(
+    { shas: [] },
+  );
   const hover = useGraphHover(graphRef);
   const [pinned, setPinned] = useState<{ shas: readonly string[]; label: string }>();
   const [cursor, setCursor] = useState<{ matches?: SearchMatches; index: number }>({ index: -1 });
@@ -412,6 +414,7 @@ export function LogView({ tab, repoId, active }: LogViewProps) {
           repoId={repoId}
           model={model}
           selection={selection}
+          reviewSelection={review}
           compact={layout.hint}
           onReveal={reveal}
           onHighlight={(shas) =>
@@ -519,14 +522,20 @@ export function LogView({ tab, repoId, active }: LogViewProps) {
           graphRef={graphRef}
           label={`${tab.title} history`}
           onSelectionChange={(shas) => {
-            setSelection(shas);
+            setSelection({ shas });
             setPinned(undefined);
             hover.dismiss();
           }}
           onContextMenu={(row, x, y) => {
             hover.dismiss();
             const ctx = context();
-            if (ctx) showRowMenu(ctx, row, x, y);
+            if (ctx)
+              showRowMenu(ctx, row, x, y, (shas) => {
+                setSelection({ shas, review: true });
+                setPinned(undefined);
+                setDetailsOpen(true);
+                setShowFull(true);
+              });
           }}
           onOpen={onOpen}
           onHover={hover.onHover}

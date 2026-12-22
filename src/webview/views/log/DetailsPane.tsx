@@ -57,6 +57,8 @@ export interface DetailsPaneProps {
   readonly model: LogModel;
   /** Selected commits in row order (newest first). */
   readonly selection: readonly string[];
+  /** The row menu explicitly requested the selected changes, even for a gapped pair. */
+  readonly reviewSelection?: boolean;
   /** Selects a commit in the graph and scrolls to it. */
   readonly onReveal: (sha: string) => void;
   /** Highlights commits in the graph (undefined clears). */

@@ -16,6 +16,8 @@ test('squashes two selected commits with a combined message, then undoes it', as
   await graphRow(page, 'Update dependencies').click();
   await graphRow(page, 'Improve README').click({ modifiers: ['Control'] });
   await graphRow(page, 'Improve README').click({ button: 'right' });
+  await expect(page.getByRole('menu')).toContainText('2 commits selected, consecutive');
+  await page.getByRole('menuitem', { name: 'Edit history' }).hover();
   await page.getByRole('menuitem', { name: /Squash 2 commits/ }).click();
 
   await expect(historyEditor(page)).toContainText('3 commits');
