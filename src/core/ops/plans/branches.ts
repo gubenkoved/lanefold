@@ -255,7 +255,7 @@ export async function planCheckout(
   if (local) {
     if (local.isHead) b.block(`${local.short} is already checked out.`, { final: true });
     // Checked out in another worktree: that is where to work on it (its files are there).
-    const elsewhere = !local.isHead && (await blockIfInWorktree(ctx, b, local.short, CHECKED_OUT_ELSEWHERE));
+    const elsewhere = !local.isHead && (await blockIfInWorktree(ctx, b, local.short, 'checkout'));
     await planSwitch(
       ctx,
       b,
@@ -273,7 +273,7 @@ export async function planCheckout(
     if (nameError) b.block(nameError);
     const existing = findRef(ctx, name, 'branch');
     if (existing) {
-      const elsewhere = !existing.isHead && (await blockIfInWorktree(ctx, b, name, CHECKED_OUT_ELSEWHERE));
+      const elsewhere = !existing.isHead && (await blockIfInWorktree(ctx, b, name, 'checkout'));
       await planSwitch(
         ctx,
         b,
@@ -323,9 +323,6 @@ export async function planCheckout(
   return `Check out ${isObjectId(op.target) ? await commitTitle(ctx.repo, commit) : displayRev(op.target)}`;
 }
 
-const CHECKED_OUT_ELSEWHERE =
-  'Git checks a branch out in one worktree at a time: open that one to work on it.';
-
 export async function planCreateBranch(
   ctx: PlanContext,
   op: Extract<Operation, { kind: 'createBranch' }>,
@@ -373,8 +370,7 @@ export async function planDeleteBranch(
   }
   if (ctx.head.branch === op.name)
     b.block(`${op.name} is checked out. Switch to another branch first.`, { final: true });
-  else
-    await blockIfInWorktree(ctx, b, op.name, 'Switch that worktree to another branch, or remove it, first.');
+  else await blockIfInWorktree(ctx, b, op.name, 'delete');
   const branchInfo = findRef(ctx, op.name, 'branch');
   // Its upstream, unless the remote deleted it already, if that is a branch there: the sheet
   // offers to delete it there too.
@@ -780,7 +776,7 @@ export async function planMoveBranch(
   if (!target) b.block(`${op.to} is not a commit.`, { final: true });
   if (ctx.head.branch === op.name)
     b.block(`${op.name} is checked out: use Reset to move it.`, { final: true });
-  else if (tip) await blockIfInWorktree(ctx, b, op.name, 'Move it there, with Reset.');
+  else if (tip) await blockIfInWorktree(ctx, b, op.name, 'move');
   if (tip && target && tip === target) b.block(`${op.name} is already at ${short(target)}.`, { final: true });
   b.command(
     ['branch', '--force', '--end-of-options', op.name, target ?? op.to],

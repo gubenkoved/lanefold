@@ -213,7 +213,9 @@ export interface StashEffect {
   readonly removes?: boolean;
 }
 
-function noticeText(text: string, detail?: string) {
+function noticeText(text: string, detail?: string | readonly string[]) {
+  if (detail && typeof detail !== 'string')
+    return { headline: text, text: [text, ...detail].join(' '), lines: detail };
   return detail ? { headline: text, text: `${text} ${detail}` } : { text };
 }
 
@@ -318,7 +320,7 @@ export class PlanBuilder {
       field?: string;
       missing?: boolean;
       final?: boolean;
-      detail?: string;
+      detail?: string | readonly string[];
       paths?: readonly string[];
     } = {},
   ): void {

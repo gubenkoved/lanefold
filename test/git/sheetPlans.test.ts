@@ -250,10 +250,35 @@ describe('what review sheets say (real git)', () => {
 
     afterEach(() => removeTemp(folder));
 
-    it('is not checked out, moved or deleted here: its worktree is the way on', async () => {
+    it('shows the existing folder immediately for local and tracking checkouts', async () => {
+      const where = join(folder, 'feature');
+      await test.git('remote', 'add', 'origin', test.path);
+      await test.git('update-ref', 'refs/remotes/origin/feature', 'feature');
+      for (const target of ['feature', 'origin/feature']) {
+        const plan = await h.ops.plan({ kind: 'checkout', target });
+        expect(plan).toMatchObject({ blocked: true, impossible: true, worktree: where });
+        expect(blocking(plan)).toMatchObject({
+          headline: 'feature is already checked out in another worktree.',
+          text: `feature is already checked out in another worktree. ${where}`,
+        });
+      }
+    });
+
+    it('shows the missing folder and recovery steps without offering to open it', async () => {
+      const where = join(folder, 'feature');
+      await removeTemp(where);
+      const plan = await h.ops.plan({ kind: 'checkout', target: 'feature' });
+      expect(plan.blocked).toBe(true);
+      expect(plan.worktree).toBeUndefined();
+      expect(blocking(plan)).toMatchObject({
+        headline: 'The worktree for feature is missing.',
+        text: `The worktree for feature is missing. ${where} Reconnect the folder or choose “Forget this worktree” first.`,
+      });
+    });
+
+    it('keeps the existing move and delete instructions', async () => {
       const where = join(folder, 'feature');
       for (const operation of [
-        { kind: 'checkout', target: 'feature' },
         { kind: 'deleteBranch', name: 'feature' },
         { kind: 'moveBranch', name: 'feature', to: 'main' },
       ] as const) {

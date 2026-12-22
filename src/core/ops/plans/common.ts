@@ -277,18 +277,34 @@ export async function blockIfInWorktree(
   ctx: PlanContext,
   b: PlanBuilder,
   branch: string,
-  remedy: string,
+  action: 'checkout' | 'move' | 'delete',
 ): Promise<boolean> {
   const tree = (await readWorktrees(ctx.repo).catch(() => [])).find(
     (candidate) => !candidate.current && candidate.branch === branch,
   );
   if (!tree) return false;
+  if (action === 'checkout') {
+    if (tree.prunable) {
+      b.block(`The worktree for ${branch} is missing.`, {
+        detail: [tree.path, 'Reconnect the folder or choose “Forget this worktree” first.'],
+        final: true,
+      });
+    } else {
+      b.block(`${branch} is already checked out in another worktree.`, { detail: tree.path, final: true });
+      b.worktree = tree.path;
+    }
+    return true;
+  }
   if (tree.prunable) {
     b.block(
       `${branch} is checked out in a worktree whose folder is gone (${tree.path}). Reconnect it or choose “Forget this worktree” first.`,
       { final: true },
     );
   } else {
+    const remedy =
+      action === 'delete'
+        ? 'Switch that worktree to another branch, or remove it, first.'
+        : 'Move it there, with Reset.';
     b.block(`${branch} is checked out in another worktree, ${tree.path}. ${remedy}`, { final: true });
     b.worktree = tree.path;
   }

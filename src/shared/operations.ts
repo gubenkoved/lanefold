@@ -432,6 +432,8 @@ export interface PlanNotice {
   readonly text: string;
   /** Leading part of the message to emphasize on its own line. */
   readonly headline?: string;
+  /** Separate detail lines when the location and instructions each need their own line. */
+  readonly lines?: readonly string[];
   /** Complete list when the notice summarizes only some of the affected files. */
   readonly paths?: readonly string[];
   /** The form field it is about (“name”, “url”…): the sheet shows it there and marks the field. */

@@ -469,7 +469,13 @@ test('a branch checked out in another worktree is opened there, not checked out 
     .getByRole('menuitem', { name: /^Check out/ })
     .first()
     .click();
-  await expect(sheet.locator('[data-level="danger"]')).toContainText('checked out in another worktree');
+  const warning = sheet.locator('[data-level="danger"]');
+  await expect(warning.locator('strong')).toHaveText(
+    'feature/login is already checked out in another worktree.',
+  );
+  await expect(warning).toContainText(folder);
+  await expect(warning).toHaveCSS('border-top-width', '0px');
+  await expect(sheet.getByRole('button', { name: 'Not possible' })).toBeDisabled();
   await sheet.getByRole('button', { name: 'Open its worktree' }).click();
   await expect(sheet).toBeHidden();
   await expect(page.getByRole('button', { name: /^aurora-login/ })).toBeVisible();

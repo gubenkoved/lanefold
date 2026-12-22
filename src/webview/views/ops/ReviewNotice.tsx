@@ -69,7 +69,9 @@ export function PlanNotices({
             variant={notice.headline ? 'band' : guidance ? 'guidance' : 'panel'}
             headline={notice.headline}
           >
-            {inlinePath(noticeDetail(notice))}
+            {notice.lines
+              ? notice.lines.map((line, i) => <div key={i}>{inlinePath(line)}</div>)
+              : inlinePath(noticeDetail(notice))}
             {notice.paths?.length ? (
               <div className={styles.files}>
                 <ReviewDetails label={`Show all ${notice.paths.length} files`}>
