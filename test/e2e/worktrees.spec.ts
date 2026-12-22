@@ -74,6 +74,12 @@ test('forgetting a missing worktree keeps the saved branch and all other registr
   await sheet.getByRole('textbox', { name: 'Branch name' }).fill('save/charts');
   await sheet.getByRole('button', { name: 'Create branch first' }).click();
   await expect(forget).toBeEnabled();
+  const messages = sheet.locator('li[data-level]');
+  await expect(messages.first().locator('strong')).toHaveText('Undo cannot restore this worktree.');
+  await expect(messages.first()).toContainText('reconnect it instead.');
+  await expect(messages.first()).toHaveCSS('border-top-width', '0px');
+  await expect(messages.nth(1)).toHaveText(`A branch or tag already contains ${tip.slice(0, 8)}.`);
+  await expect(messages.nth(1)).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
   expect(git(repo, 'rev-parse', 'save/charts')).toBe(tip);
   expect(git(repo, 'worktree', 'list')).toContain(folder);
   await forget.click();

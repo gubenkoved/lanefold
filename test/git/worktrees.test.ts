@@ -116,6 +116,14 @@ describe('worktrees (real git)', () => {
       expect(await readWorktrees(repo)).toHaveLength(3);
       const plan = await ops.plan(forget());
       expect(plan.action).toBe('Forget worktree');
+      expect(plan.notices).toMatchObject([
+        {
+          level: 'warning',
+          headline: 'Undo cannot restore this worktree.',
+          text: 'Undo cannot restore this worktree. If you moved the folder or disconnected a drive, reconnect it instead.',
+        },
+        { level: 'info', text: `A branch or tag already contains ${tip.slice(0, 8)}.` },
+      ]);
       expect(plan.commands.map((c) => c.args)).toEqual([['worktree', 'remove', '--', path]]);
       expect((await ops.execute(plan.id)).status).toBe('done');
       expect(await readWorktrees(repo)).toMatchObject([{ main: true }, { path: other, head: otherTip }]);

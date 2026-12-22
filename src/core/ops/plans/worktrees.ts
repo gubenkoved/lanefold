@@ -414,11 +414,15 @@ async function planForget(
     ['worktree', 'remove', '--', tree.path],
     'Forget only this worktree. Other worktrees stay registered.',
   );
-  if (!b.detachedReview) b.notice('info', keptCommits(tree));
-  b.notice(
-    'warning',
-    'If you moved the folder or disconnected a drive, reconnect it instead. Undo cannot restore this worktree.',
-  );
+  const undo = 'Undo cannot restore this worktree.';
+  const reconnect = 'If you moved the folder or disconnected a drive, reconnect it instead.';
+  if (b.detachedReview) {
+    // The risk of losing commits already leads this review.
+    b.notice('warning', `${reconnect} ${undo}`);
+  } else {
+    b.notice('warning', undo, reconnect);
+    b.notice('info', keptCommits(tree));
+  }
   b.recheck = async () => {
     try {
       const matches = (await readWorktrees(ctx.repo)).filter((t) => t.path === tree.path);
