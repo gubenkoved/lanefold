@@ -1,5 +1,30 @@
 # Changelog
 
+## 1.3.2
+
+- **Clean** checks folder contents again before deleting files. If new files appeared
+  after your review, Lanefold shows what changed and asks you to confirm again.
+- You can amend earlier commits on Git 2.30 and 2.31. The full history editor still
+  requires Git 2.32 or newer.
+- **Show in graph** from blame opens the commit in **All** if your current filter
+  hides it. Use **Back** to return to the filtered history.
+- Short panels keep history, staging controls and conflict actions within reach.
+  Reset and the history editor keep their controls visible, and pickers and hover
+  cards stay on screen as you resize the panel.
+- Commit search controls stay in place as results change. File actions stay put
+  while branches load, and file expanders are easier to click near a divider.
+- Menus put common actions first and group destructive commands at the end.
+  Lost commits have all five recovery actions directly available.
+- Adjust the background behind menus, pickers and dialogs with `lanefold.popupTint`.
+  The default is 50%. Set it to 0 to turn it off. Hover cards stay untinted.
+- Comparison tabs and submodule menus identify both revisions. Statistics keeps the
+  commit range visible, and operation results leave room for Compare and Undo.
+  Long URLs wrap in narrow reviews.
+- Inline diffs mark changed whitespace and show executable permission changes.
+  Keyboard hints make graph navigation clearer.
+- Empty views appear at full contrast immediately. Reduced and Off skip the graph
+  loading shimmer and the flash when a history edit cannot be applied.
+
 ## 1.3.1
 
 - Switching branches, Undo and Redo stop before overwriting ignored files and show the
