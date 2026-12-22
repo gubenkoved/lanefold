@@ -308,6 +308,29 @@ test('a narrow editor shows every warning whole, keeps Undo and Redo, and its dr
   await expect(historyEditor(page).locator('[data-insertion]')).toHaveCount(0);
 });
 
+test('the question before discarding an arrangement keeps its icon beside its whole text', async ({
+  page,
+}) => {
+  await openEditor(page);
+  await page.keyboard.press('s');
+  await historyEditor(page).getByRole('button', { name: 'Cancel' }).click();
+  const question = historyEditor(page).getByText(/^Discard this arrangement\?/);
+  const bar = question.locator('..');
+  const icon = bar.locator('.codicon-warning');
+  for (const width of [1280, 420, 300]) {
+    await page.setViewportSize({ width, height: 720 });
+    await expect(question).toBeVisible();
+    const text = (await question.boundingBox())!;
+    const mark = (await icon.boundingBox())!;
+    expect(mark.width, `icon width at ${width}`).toBe(16);
+    expect(text.x - mark.x - mark.width, `gap at ${width}`).toBeCloseTo(8, 0);
+    // The bar grows with the wrapped text rather than cutting its first and last lines.
+    const around = (await bar.boundingBox())!;
+    expect(text.y, `top at ${width}`).toBeGreaterThanOrEqual(around.y);
+    expect(text.y + text.height, `bottom at ${width}`).toBeLessThanOrEqual(around.y + around.height);
+  }
+});
+
 /** How far a message box scrolls: 0 when it shows its whole message. */
 const hiddenLines = (box: Locator) => box.evaluate((text) => text.scrollHeight - text.clientHeight);
 

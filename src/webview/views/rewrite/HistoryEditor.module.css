@@ -437,6 +437,7 @@ button.predict:focus-visible {
 
 .confirm {
   display: flex;
+  flex: none;
   align-items: center;
   gap: var(--lf-2);
   padding: 0 var(--lf-3);
@@ -448,6 +449,7 @@ button.predict:focus-visible {
 }
 
 .confirm > :global(.codicon) {
+  flex: none;
   color: var(--lf-warning);
 }
 
