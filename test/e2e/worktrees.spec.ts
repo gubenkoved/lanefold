@@ -394,3 +394,47 @@ test('mixed deletion names submodules even beyond the displayed file list', asyn
   await expect(sheet).toBeHidden();
   expect(existsSync(join(folder, 'libs/charts/.git'))).toBe(true);
 });
+
+test('narrow worktree reviews pin the title and risk while the folder scrolls', async ({ page }) => {
+  const repo = copyDemo();
+  const folder = join(dirname(repo), 'aurora-mixed');
+  git(repo, 'worktree', 'add', '-q', '-b', 'feature/mixed', folder);
+  writeFileSync(join(folder, 'draft.txt'), 'only copy');
+  await page.goto(harnessUrl({ repo }));
+  await page.getByRole('group', { name: 'Worktrees' }).getByText('aurora-mixed').click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'Remove worktree…' }).click();
+  const sheet = page.getByRole('dialog');
+  const header = sheet.locator('header');
+  const body = sheet.locator('[data-busy]');
+  const consent = sheet.getByRole('checkbox', { name: /^Delete its/ });
+  await consent.check();
+  const force = sheet.getByRole('button', { name: 'Force remove' });
+  await expect(force).toBeEnabled();
+  await expect(header).toContainText(folder);
+
+  await page.setViewportSize({ width: 360, height: 620 });
+  await expect(header).not.toContainText(folder);
+  await expect(body.locator('p').first()).toContainText(folder);
+  const title = header.getByRole('heading', { name: 'Remove the worktree of feature/mixed' });
+  const badge = header.getByText('Deletes a folder · Discards changes');
+  await expect(badge).toBeInViewport({ ratio: 1 });
+  expect(
+    await title.evaluate(
+      (node) =>
+        node.offsetHeight / parseFloat(node.ownerDocument.defaultView!.getComputedStyle(node).lineHeight),
+    ),
+  ).toBeLessThan(1.1);
+
+  await page.setViewportSize({ width: 320, height: 240 });
+  await expect(force).toBeInViewport({ ratio: 1 });
+  await body.evaluate((node) => (node.scrollTop = node.scrollHeight));
+  await expect(body.locator('p').first()).not.toBeInViewport();
+  await expect(title).toBeInViewport({ ratio: 1 });
+  await expect(badge).toBeInViewport({ ratio: 1 });
+  await page.setViewportSize({ width: 720, height: 480 });
+  await expect(header).toContainText(folder);
+  await expect(consent).toBeChecked();
+  await page.keyboard.press('Escape');
+  await expect(sheet).toBeHidden();
+  expect(existsSync(join(folder, 'draft.txt'))).toBe(true);
+});

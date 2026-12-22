@@ -688,6 +688,36 @@
   filter: brightness(1.1);
 }
 
+/* The risk grows after consent. Let it wrap below the worktree title, keeping
+   both visible while the folder description scrolls with the file list. */
+.dialog[data-narrow-worktree] {
+  & .header {
+    flex: none;
+    padding-block: 10px;
+  }
+
+  & .titleRow {
+    flex-wrap: wrap;
+    row-gap: 5px;
+  }
+
+  & .title {
+    /* Even an unusually long branch must leave room for the review and actions. */
+    max-height: max(2lh, 100vh - 200px);
+    overflow: auto;
+  }
+
+  & .badge {
+    max-width: 100%;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  & .summary {
+    overflow-wrap: anywhere;
+  }
+}
+
 /* Leave the actions a full row. Reset and multi-destination Push have their
    own compact layouts. A held review must stay visible above the actions. */
 @media (max-width: 480px) {

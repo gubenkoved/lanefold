@@ -1393,9 +1393,22 @@ function PushDestinations({
   );
 }
 
+// Keep a single copy of the folder description as it moves into the scrollable review.
+function useNarrowWorktreeReview(operation: Operation | undefined) {
+  const [query] = useState(() => matchMedia('(max-width: 480px)'));
+  const [narrow, setNarrow] = useState(query.matches);
+  useEffect(() => {
+    const update = () => setNarrow(query.matches);
+    query.addEventListener('change', update);
+    return () => query.removeEventListener('change', update);
+  }, [query]);
+  return narrow && operation?.kind === 'removeWorktree';
+}
+
 /** Review sheet: inputs, effects, warnings and the exact commands, before anything runs. */
 export function OperationSheet() {
   const sheet = useOperations((state) => state.sheet);
+  const narrowWorktree = useNarrowWorktreeReview(sheet?.operation);
   const dialogRef = useRef<HTMLDivElement>(null);
   const noticeId = useId();
   const plan = sheet?.plan;
@@ -1436,6 +1449,11 @@ export function OperationSheet() {
   // Blocked for real (not just waiting for input): it reads as such, and says nothing will happen.
   // (The plan on screen counts: while the next one is coming, the sheet does not flicker.)
   const blocked = !!plan?.blocked && plan.notices.some((n) => n.level === 'danger' && !soft(n));
+  const description = summary ? (
+    <p className={styles.summary} data-dimmed={blocked || undefined}>
+      {inlinePath(summary)}
+    </p>
+  ) : null;
   // A block that no field explains: the run button says so instead of naming the action.
   const notPossible =
     blocked &&
@@ -1573,6 +1591,7 @@ export function OperationSheet() {
             aria-modal="true"
             aria-label={pathLabel(plan?.title ?? (reset ? 'Reset' : 'Operation'))}
             data-operation-sheet
+            data-narrow-worktree={narrowWorktree || undefined}
             data-reset={reset ? true : undefined}
             tabIndex={-1}
             initial={{ opacity: 0, y: 12, scale: 0.98 }}
@@ -1600,13 +1619,10 @@ export function OperationSheet() {
                     ) : null}
                     {sheet.busy ? <Icon name="loading" spin className={styles.spinner} /> : null}
                   </div>
-                  {summary ? (
-                    <p className={styles.summary} data-dimmed={blocked || undefined}>
-                      {inlinePath(summary)}
-                    </p>
-                  ) : null}
+                  {!narrowWorktree ? description : null}
                 </header>
                 <div className={styles.body} data-busy={sheet.busy}>
+                  {narrowWorktree ? description : null}
                   {sheet.stagingChanges ? (
                     <>
                       <StagingNotice key={plan?.id} changes={sheet.stagingChanges} />
