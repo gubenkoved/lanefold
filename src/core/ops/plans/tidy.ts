@@ -2,6 +2,7 @@
  * Plans that tidy the working tree: stop tracking files, and delete what git does not track.
  */
 
+import { isDeepStrictEqual } from 'node:util';
 import { unquotePath } from '../../../shared/blame';
 import { filePattern, folderPattern } from '../../../shared/ignore';
 import type { CleanScope, Operation } from '../../../shared/operations';
@@ -9,6 +10,7 @@ import { filePaths } from '../../git/args';
 import { addIgnorePatterns, GITIGNORE, missingIgnorePatterns } from '../../repo/ignore';
 import { isFilePath } from '../../repo/lineStaging';
 import type { Repository } from '../../repo/repository';
+import { cleanPreview, inspectClean } from '../cleanReview';
 import type { PlanBuilder, PlanContext } from '../planner';
 import { fileName, plural, reviewIgnored } from './common';
 
@@ -225,10 +227,21 @@ function dryRun(repo: Repository, what: CleanScope) {
 export async function planClean(ctx: PlanContext, op: Extract<Operation, { kind: 'clean' }>, b: PlanBuilder) {
   const what: CleanScope = op.what === 'all' || op.what === 'ignored' ? op.what : 'untracked';
   const title = 'Clean the working tree';
-  const listed = (await dryRun(ctx.repo, what)).stdout;
-  const entries = parseCleanDryRun(listed);
+  const read = async () => {
+    const { stdout, stderr } = await dryRun(ctx.repo, what);
+    // Git can skip an unreadable folder with a warning and still return success.
+    if (stderr.trim()) throw new Error('Incomplete clean preview');
+    return inspectClean(ctx.repo.root, parseCleanDryRun(stdout));
+  };
+  const reviewed = await read().catch(() => undefined);
+  if (!reviewed) {
+    b.block('Could not verify the full list of files to delete. Nothing was deleted. Review again.');
+    return title;
+  }
+  const entries = reviewed.map((item) => item.path);
   const total = entries.length;
-  b.cleanPreview = { entries: entries.slice(0, CLEAN_LISTED), total };
+  b.cleanItems = reviewed;
+  b.cleanPreview = cleanPreview(reviewed, CLEAN_LISTED);
   const count = cleanCount(entries);
   const flags: [string, string][] = [
     ['-f', 'really delete (git refuses without it)'],
@@ -277,9 +290,9 @@ export async function planClean(ctx: PlanContext, op: Extract<Operation, { kind:
   }
   // The review can take a while: what is deleted must still be what it listed.
   b.recheck = async () =>
-    (await dryRun(ctx.repo, what)).stdout === listed
+    isDeepStrictEqual(await read().catch(() => undefined), reviewed)
       ? undefined
-      : 'The files git does not track changed since this was reviewed.';
+      : 'The files to delete changed or could not be verified.';
   b.doneMessage = `Deleted ${count}.`;
   return title;
 }

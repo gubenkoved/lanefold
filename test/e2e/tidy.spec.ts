@@ -145,7 +145,7 @@ test('cleans the working tree after listing what goes; Undo brings the files bac
 
   const sheet = page.getByRole('dialog', { name: 'Clean the working tree' });
   const listed = sheet.getByRole('list', { name: 'What is deleted' }).getByRole('listitem');
-  await expect(listed).toHaveText(['build/and all it holds', 'scratch.txt']);
+  await expect(listed).toHaveText(['build/2 files', 'scratch.txt']);
   await expect(sheet).toContainText('clean -f -d');
   await expect(sheet).toContainText('Deletes files');
   await expect(sheet).toContainText('Lanefold saves a snapshot first, so Undo brings them back');
@@ -153,7 +153,7 @@ test('cleans the working tree after listing what goes; Undo brings the files bac
   // With ignored files, it says what Undo cannot do, before anything runs.
   const what = sheet.getByRole('radiogroup', { name: 'Delete' });
   await what.getByRole('radio', { name: 'Ignored files too' }).click();
-  await expect(listed).toHaveText(['big.cache', 'build/and all it holds', 'scratch.txt']);
+  await expect(listed).toHaveText(['big.cache', 'build/2 files', 'scratch.txt']);
   await expect(sheet).toContainText('clean -f -d -x');
   await expect(sheet).toContainText('Deletes ignored files for good');
   await expect(sheet).toContainText('Undo cannot bring those back');
@@ -162,7 +162,7 @@ test('cleans the working tree after listing what goes; Undo brings the files bac
   await expect(sheet).toContainText('Undo cannot bring them back');
 
   await what.getByRole('radio', { name: 'Untracked files' }).click();
-  await expect(listed).toHaveText(['build/and all it holds', 'scratch.txt']);
+  await expect(listed).toHaveText(['build/2 files', 'scratch.txt']);
   await expect(sheet).not.toContainText('Undo cannot bring');
   await sheet.getByRole('button', { name: 'Delete files' }).click();
   await expect(sheet).toBeHidden();
@@ -194,7 +194,7 @@ test('“Clean Working Tree…” with nothing untracked says so, and can still 
   await expect(sheet.getByRole('button', { name: 'Not possible' })).toBeDisabled();
   await sheet.getByRole('radio', { name: 'Only ignored files' }).click();
   await expect(sheet.getByRole('list', { name: 'What is deleted' }).getByRole('listitem')).toHaveText([
-    'node_modules/and all it holds',
+    'node_modules/1 file',
   ]);
   await sheet.getByRole('button', { name: 'Delete files' }).click();
   await expect(sheet).toBeHidden();
@@ -202,4 +202,75 @@ test('“Clean Working Tree…” with nothing untracked says so, and can still 
   expect(existsSync(join(repo, 'node_modules'))).toBe(false);
   // Nothing was saved, so there is nothing to undo.
   await expect(page.getByRole('status').getByRole('button', { name: 'Undo' })).toHaveCount(0);
+});
+
+test('Clean opens the changed folder and requires new approval after every addition', async ({ page }) => {
+  const repo = copyDemo();
+  write(repo, {
+    '.gitignore': 'local/\n',
+    'local/build.log': 'log',
+    'local/state.json': '{}',
+    'other.txt': 'other',
+  });
+  git(repo, 'add', '.gitignore');
+  const details = await openChanges(page, repo);
+  await details.getByRole('button', { name: 'Clean…' }).click();
+  const sheet = page.getByRole('dialog', { name: 'Clean the working tree' });
+  const remove = sheet.getByRole('button', { name: 'Delete files' });
+  await sheet.getByRole('radio', { name: 'Only ignored files' }).click();
+  // No early confirmation while a new scope is being calculated.
+  await page.keyboard.press('Control+Enter');
+  const folder = sheet.getByRole('button', { name: /local\/.*2 files/ });
+  await expect(folder).toHaveAttribute('aria-expanded', 'false');
+  await folder.press('Enter');
+  await expect(sheet.getByText('state.json')).toBeVisible();
+  await folder.click();
+  await expect(sheet.getByText('state.json')).toBeHidden();
+  write(repo, { 'local/private.env': 'new' });
+  await remove.click();
+  await expect(sheet.getByRole('alert')).toContainText('Nothing was deleted');
+  await expect(sheet.getByRole('button', { name: /local\/.*3 files/ })).toHaveAttribute(
+    'aria-expanded',
+    'true',
+  );
+  await expect(sheet.getByRole('listitem').filter({ hasText: 'New since review' }).last()).toContainText(
+    'private.env',
+  );
+  const consent = sheet.getByRole('checkbox', { name: /I reviewed the updated list/ });
+  await expect(consent).not.toBeChecked();
+  await expect(remove).toBeDisabled();
+  await page.keyboard.press('Control+Enter');
+  await consent.check();
+  await expect(remove).toBeEnabled();
+  write(repo, { 'local/deep/another.txt': 'later' });
+  await remove.click();
+  await expect(sheet.getByText('deep/another.txt')).toBeVisible();
+  await expect(consent).not.toBeChecked();
+  await expect(remove).toBeDisabled();
+  expect(readFileSync(join(repo, 'local/private.env'), 'utf8')).toBe('new');
+  expect(readFileSync(join(repo, 'local/deep/another.txt'), 'utf8')).toBe('later');
+  await consent.check();
+  await remove.click();
+  await expect(sheet).toBeHidden();
+  expect(existsSync(join(repo, 'local'))).toBe(false);
+  expect(readFileSync(join(repo, 'other.txt'), 'utf8')).toBe('other');
+});
+
+test('Clean shows additions beyond the first page without expanding every folder', async ({ page }) => {
+  const repo = copyDemo();
+  for (let n = 0; n < 55; n++) write(repo, { ['out/' + n + '.txt']: 'data' });
+  write(repo, { 'other/old.txt': 'kept' });
+  const details = await openChanges(page, repo);
+  await details.getByRole('button', { name: 'Clean…' }).click();
+  const sheet = page.getByRole('dialog', { name: 'Clean the working tree' });
+  await expect(sheet.getByText('55 files', { exact: true })).toBeVisible();
+  write(repo, { 'out/z.txt': 'latest' });
+  await sheet.getByRole('button', { name: 'Delete files' }).click();
+  await expect(sheet.getByText('z.txt')).toBeInViewport();
+  await expect(sheet.getByRole('button', { name: /other\// })).toHaveAttribute('aria-expanded', 'false');
+  await sheet.getByRole('button', { name: 'Show 6 more' }).click();
+  await expect(sheet.getByText('9.txt', { exact: true })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(sheet).toBeHidden();
+  expect(readFileSync(join(repo, 'out/z.txt'), 'utf8')).toBe('latest');
 });

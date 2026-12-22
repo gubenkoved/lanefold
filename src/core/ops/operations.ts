@@ -60,6 +60,8 @@ import { conflictedPaths, operationOrigin, readOpState, workSinceStop, type Stop
 import { HISTORY_EDIT_MARKER } from './opState';
 import { planOperation, type PlanRecord } from './planner';
 import { isControl } from './planner';
+import { cleanPreview } from './cleanReview';
+import { CLEAN_LISTED } from './plans/tidy';
 import { stagedDiff, stagingChanges } from './stagedReview';
 import { isRemoteOperation, remoteResult } from './plans/remotes';
 import { submoduleFailure, submoduleMessage } from './plans/submodules';
@@ -437,6 +439,15 @@ export class RepoOperations {
   /** Compare against the exact replacement plan, even if staging changed again during refresh. */
   private async staleReview(record: StoredPlan, stagingChanged = false): Promise<OperationResult> {
     const { plan, staged } = record;
+    if (record.cleanItems) {
+      const updated = await this.preparePlan(plan.operation);
+      return {
+        ...this.refused(plan.title, 'Review the updated list. Nothing was deleted.', 'stale'),
+        revisedClean: updated.cleanItems
+          ? { ...updated.plan, clean: cleanPreview(updated.cleanItems, CLEAN_LISTED, record.cleanItems) }
+          : updated.plan,
+      };
+    }
     if (staged) {
       const updated = await this.preparePlan(plan.operation);
       if (updated.staged && (stagingChanged || !updated.staged.equals(staged))) {
@@ -566,6 +577,7 @@ export class RepoOperations {
     }
     // Likewise what the plan was built from (a file's diff, for a patch of some of its lines).
     const changed = await record.recheck?.();
+    if (changed && record.cleanItems) return this.staleReview(record);
     if (changed) return this.refused(plan.title, changed, 'stale');
     // A ref check cannot see staging by another client, even while we waited for index.lock.
     if (record.staged) {

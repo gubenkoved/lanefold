@@ -132,8 +132,9 @@ Everything Lanefold does, by area, followed by its keyboard shortcuts and settin
 - Stop tracking a file or folder that should not be in the repository (`git rm --cached`): it
   stays on disk, is added to `.gitignore` unless you say otherwise, and Undo tracks it again.
 - Clean the working tree after a review that lists what goes: untracked files, ignored ones too,
-  or only those. Undo brings untracked files back; ignored ones are gone for good, and the review
-  says so first.
+  or only those. Expand a folder to see its contents. Lanefold checks the list again before
+  running Git. If it changed, Clean stops and marks new paths for a fresh review. Undo can
+  restore untracked files from the snapshot. It cannot restore ignored files.
 - Save, apply, pop and drop stashes, or start a branch from one (`git stash branch`): it begins at
   the commit the stash was made on, with its changes back there. Undo puts a stash back where it
   was on the list.

@@ -51,3 +51,34 @@
 .note {
   flex: 0 0 auto;
 }
+
+.folder {
+  flex: none;
+  min-width: 0;
+}
+
+button.entry {
+  background: transparent;
+  text-align: left;
+  border: none;
+  width: 100%;
+}
+
+button.entry:hover {
+  background: var(--lf-hover);
+}
+
+.children {
+  list-style: none;
+  padding: 0 0 0 22px;
+}
+
+.children button {
+  color: var(--lf-link);
+}
+
+.fresh {
+  flex: none;
+  font-size: var(--lf-text-xs);
+  color: color-mix(in srgb, var(--lf-warning) 65%, var(--lf-fg));
+}

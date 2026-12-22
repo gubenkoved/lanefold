@@ -513,6 +513,10 @@ export interface OperationPlan {
  * (its uncommitted changes, untracked files and submodules checked out): the review shows it.
  */
 export interface CleanPreview {
+  /** Clean can remove a whole folder in a single step. Paths inside it are relative to that folder. */
+  readonly folders?: readonly { readonly path: string; readonly children: readonly string[] }[];
+  /** Paths newly included since the previous review. An empty list still requires fresh approval. */
+  readonly added?: readonly string[];
   /** The complete worktree review, including contents beyond the visible entries. */
   readonly fingerprint?: string;
   /** Files, and folders (ending in “/”) that go with all they hold; the first ones of a long list. */
@@ -694,6 +698,8 @@ export interface StagingChange {
 }
 
 export interface OperationResult {
+  /** Clean stopped before deletion. This replacement plan needs a fresh review. */
+  readonly revisedClean?: OperationPlan;
   /** A refused commit or amend. The paths compare the original review with this exact replacement. */
   readonly revisedCommit?: { readonly plan: OperationPlan; readonly changes: readonly StagingChange[] };
   readonly status: OperationStatus;

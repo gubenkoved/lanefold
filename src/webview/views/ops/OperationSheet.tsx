@@ -303,17 +303,24 @@ function TextField({
 }
 
 function Checkbox({
+  disabled,
   label,
   checked,
   onChange,
 }: {
   label: string;
+  disabled?: boolean;
   checked: boolean;
   onChange: (value: boolean) => void;
 }) {
   return (
     <label className={styles.checkbox}>
-      <input type="checkbox" checked={checked} onChange={(event) => onChange(event.target.checked)} />
+      <input
+        type="checkbox"
+        disabled={disabled}
+        checked={checked}
+        onChange={(event) => onChange(event.target.checked)}
+      />
       <span>{label}</span>
     </label>
   );
@@ -1420,7 +1427,8 @@ export function OperationSheet() {
   const dialogRef = useRef<HTMLDivElement>(null);
   const noticeId = useId();
   const plan = sheet?.plan;
-  const revision = sheet?.stagingChanges || sheet?.destinationsChanged ? plan?.id : undefined;
+  const revision =
+    sheet?.stagingChanges || sheet?.destinationsChanged || sheet?.cleanChanged ? plan?.id : undefined;
   const destinations = plan?.pushDestinations ? (
     <PushDestinations destinations={plan.pushDestinations} />
   ) : null;
@@ -1430,6 +1438,8 @@ export function OperationSheet() {
     // A user reading the commands lower down must see the new warning, including on a second refresh.
     if (revision) dialogRef.current?.querySelector('[role="alert"]')?.scrollIntoView({ block: 'start' });
   }, [revision]);
+  const additions = plan?.clean?.added?.length ?? 0;
+  const needsCleanApproval = !!sheet?.cleanChanged && !sheet.cleanAccepted;
   const needsStagingApproval = !!sheet?.stagingChanges && !sheet.stagingAccepted;
   // Keep the branch input and discard checkbox anchored as the proposed command changes.
   const summary =
@@ -1477,6 +1487,7 @@ export function OperationSheet() {
         event.repeat &&
         event.key === 'Enter' &&
         (sheet.operation.kind === 'removeWorktree' ||
+          sheet.operation.kind === 'clean' ||
           sheet.plan?.pushDestinations ||
           sheet.destinationsChanged)
       ) {
@@ -1635,7 +1646,24 @@ export function OperationSheet() {
                 <Fields operation={sheet.operation} plan={plan} errors={errors} />
               </fieldset>
               {destinationAfterFields ? destinations : null}
-              {listed.length > 0 ? (
+              {sheet.cleanChanged && plan && !blocked ? (
+                <div className={styles.notice} data-level="warning" role="alert">
+                  <Icon name="warning" />
+                  <div>
+                    <strong>
+                      Nothing was deleted.{' '}
+                      {additions === 1
+                        ? 'One item was added after review.'
+                        : additions
+                          ? `${additions.toLocaleString()} items were added after review.`
+                          : 'Review the updated list.'}
+                    </strong>
+                    {listed.map((notice, index) => (
+                      <div key={index}>{inlinePath(notice.text)}</div>
+                    ))}
+                  </div>
+                </div>
+              ) : listed.length > 0 ? (
                 <ul className={styles.notices}>
                   {listed.map((notice, index) => {
                     // A form nobody has filled in yet is not wrong: what it lacks reads as a hint.
@@ -1687,7 +1715,19 @@ export function OperationSheet() {
               {plan && !blocked ? <Effects plan={plan} /> : null}
               {/* People need the list before deciding whether to delete local work. */}
               {plan?.clean && (!blocked || sheet.operation.kind === 'removeWorktree') ? (
-                <CleanList preview={plan.clean} />
+                <>
+                  <CleanList key={plan.id} preview={plan.clean} />
+                  {sheet.cleanChanged ? (
+                    <Checkbox
+                      disabled={sheet.busy}
+                      label="I reviewed the updated list and want to delete these files."
+                      checked={!!sheet.cleanAccepted}
+                      onChange={(cleanAccepted) =>
+                        useOperations.setState({ sheet: { ...sheet, cleanAccepted } })
+                      }
+                    />
+                  ) : null}
+                </>
               ) : null}
               {/* A rebase replays the commits as they are; arranged first, some can be left out. */}
               {plan && !blocked && sheet.operation.kind === 'rebase' && !sheet.running ? (
@@ -1746,12 +1786,15 @@ export function OperationSheet() {
                 type="button"
                 data-primary
                 className={[styles.run, plan?.destructive ? styles.danger : ''].join(' ')}
-                // A removal always needs a click on the finished review.
+                // Clean and worktree removal always need a finished review.
                 disabled={
                   !!sheet.running ||
                   needsStagingApproval ||
+                  needsCleanApproval ||
                   (sheet.busy
-                    ? sheet.operation.kind === 'removeWorktree' || !!sheet.destinationsChanged
+                    ? sheet.operation.kind === 'removeWorktree' ||
+                      sheet.operation.kind === 'clean' ||
+                      !!sheet.destinationsChanged
                     : !plan || !!plan.blocked)
                 }
                 aria-busy={sheet.queued || sheet.running ? true : undefined}

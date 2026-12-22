@@ -78,6 +78,7 @@ import {
   planPushTag,
 } from './plans/sync';
 import { planMoveTag } from './plans/tags';
+import type { CleanItem } from './cleanReview';
 import { planClean, planStopTracking } from './plans/tidy';
 import { planAddWorktree, planRemoveWorktree } from './plans/worktrees';
 import { actionLabel } from './verbs';
@@ -139,6 +140,8 @@ export interface PlanRecord {
   readonly stopsTracking?: readonly string[];
   /** It deletes untracked files: Undo brings back those of the snapshot that are gone. */
   readonly cleans?: boolean;
+  /** All Clean targets, including entries not visible in the preview. */
+  readonly cleanItems?: readonly CleanItem[];
   /**
    * Runs once the commands went through, as part of the operation: what it does that is no git
    * command (a line added to an ignore file). A failure fails the operation.
@@ -242,6 +245,7 @@ export class PlanBuilder {
   afterCommands: PlanRecord['afterCommands'];
   /** A clean: what it would delete, for the review. */
   cleanPreview: CleanPreview | undefined;
+  cleanItems: PlanRecord['cleanItems'];
   stash: StashEffect | undefined;
   protectWork = false;
   readonly pinned: { rev: string; sha: string }[] = [];
@@ -592,6 +596,7 @@ export async function planOperation(ctx: PlanContext, operation: Operation): Pro
     exactUndo: b.exactUndo || undefined,
     stopsTracking: b.stopsTracking,
     cleans: b.cleans || undefined,
+    cleanItems: b.cleanItems,
     afterCommands: b.afterCommands,
     stash: b.stash,
     protectWork: b.protectWork || undefined,

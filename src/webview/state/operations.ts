@@ -16,6 +16,9 @@ export interface SheetState {
   /** A stale commit needs an explicit acknowledgement of this replacement plan. */
   readonly stagingChanges?: NonNullable<OperationResult['revisedCommit']>['changes'];
   readonly stagingAccepted?: boolean;
+  /** A stopped Clean must never inherit approval or a queued click from the old list. */
+  readonly cleanChanged?: boolean;
+  readonly cleanAccepted?: boolean;
   /** A push was stopped before the first step. Keep the warning with its refreshed URLs. */
   readonly destinationsChanged?: boolean;
   /** Planning or running. */
@@ -620,6 +623,7 @@ async function replan(repoId: string, operation: Operation, form: boolean): Prom
         attempts: (before?.attempts ?? 0) + (queued && planned.blocked ? 1 : 0) || undefined,
         held: riskier || undefined,
         destinationsChanged: before?.destinationsChanged,
+        cleanChanged: before?.cleanChanged,
       },
     });
     if (queued && !planned.blocked && !riskier) await confirmSheet();
@@ -647,7 +651,15 @@ export function editSheet(operation: Operation): void {
   if (!sheet || sheet.running) return;
   // A run asked for before this edit was for the input before it: it is dropped.
   useOperations.setState({
-    sheet: { ...sheet, operation, busy: true, edited: true, queued: undefined, held: undefined },
+    sheet: {
+      ...sheet,
+      operation,
+      busy: true,
+      edited: true,
+      queued: undefined,
+      held: undefined,
+      cleanAccepted: undefined,
+    },
   });
   // A plan still on its way is for the input before this edit: it must not bring that back.
   planToken++;
@@ -673,8 +685,14 @@ export async function confirmSheet(): Promise<void> {
   const sheet = useOperations.getState().sheet;
   if (!sheet || sheet.running) return;
   if (sheet.stagingChanges && !sheet.stagingAccepted) return;
+  if (sheet.cleanChanged && !sheet.cleanAccepted) return;
   if (sheet.busy) {
-    if (sheet.operation.kind === 'removeWorktree' || sheet.destinationsChanged) return;
+    if (
+      sheet.operation.kind === 'removeWorktree' ||
+      sheet.operation.kind === 'clean' ||
+      sheet.destinationsChanged
+    )
+      return;
     if (!sheet.queued)
       useOperations.setState({
         sheet: {
@@ -710,6 +728,14 @@ export async function confirmSheet(): Promise<void> {
       return;
     }
     if (result.status === 'refused' && result.errorKind === 'stale') {
+      if (sheet.operation.kind === 'clean') {
+        const { repoId, operation, form } = sheet;
+        const plan = result.revisedClean;
+        useOperations.setState({ sheet: { repoId, operation, form, plan, busy: !plan, cleanChanged: true } });
+        // An expired plan has no inventory to compare against.
+        if (!plan) void replan(repoId, operation, form);
+        return;
+      }
       if (result.revisedCommit) {
         reviewStaging(sheet.repoId, result.revisedCommit);
         return;

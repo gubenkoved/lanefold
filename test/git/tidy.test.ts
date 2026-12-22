@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs';
-import { readFile, rm, writeFile } from 'node:fs/promises';
+import { readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { HarnessPlatform } from '../../dev/harness/platform';
 import { Backend } from '../../src/core/backend/backend';
 import { ConsoleLog } from '../../src/core/console/consoleLog';
@@ -393,6 +393,97 @@ describe('ignore, stop tracking and clean (real git)', () => {
       await test.write('node_modules/lib/index.js', 'lib\n');
       // Tracked changes are no clean's business.
       await test.write('a.txt', 'a edited\n');
+    });
+
+    it.each([
+      ['untracked', 'build/deep/new.txt'],
+      ['all', 'build/new.cache'],
+      ['ignored', 'node_modules/lib/new.txt'],
+    ] as const)('checks inside grouped folders before cleaning %s files', async (what, path) => {
+      const plan = await ops.plan({ kind: 'clean', what });
+      await test.write(path, 'arrived during review');
+      const stopped = await ops.execute(plan.id);
+      expect(stopped).toMatchObject({
+        status: 'refused',
+        errorKind: 'stale',
+        revisedClean: { clean: { entries: expect.arrayContaining([...plan.clean!.entries]), added: [path] } },
+      });
+      expect(await read(path)).toBe('arrived during review');
+      expect(await read('build/out.js')).toBe('out\n');
+      expect(await read('big.cache')).toBe('cached\n');
+      expect(ops.undoInfo.undo).toBeUndefined();
+      expect((await ops.execute(plan.id)).status).toBe('refused');
+      expect((await ops.execute(stopped.revisedClean!.id)).status).toBe('done');
+      expect(present(path)).toBe(false);
+      if (what === 'untracked') {
+        expect((await ops.undo()).status).toBe('done');
+        expect(await read(path)).toBe('arrived during review');
+      }
+    });
+
+    it('rechecks after the snapshot, including files beyond both preview limits', async () => {
+      for (let i = 0; i < 55; i++) {
+        await test.write('a' + i, 'a');
+        await test.write('build/f' + i, 'b');
+      }
+      const plan = await ops.plan({ kind: 'clean' });
+      expect(plan.clean!.entries).not.toContain('build/');
+      const git = repo.git.bind(repo);
+      const path = 'build/z.txt';
+      vi.spyOn(repo, 'git').mockImplementation(async (args, options) => {
+        const result = await git(args, options);
+        if (args[0] === 'update-ref' && args.includes('--create-reflog')) await test.write(path, 'late');
+        return result;
+      });
+      const stopped = await ops.execute(plan.id);
+      expect(stopped).toMatchObject({
+        status: 'refused',
+        errorKind: 'stale',
+        revisedClean: { clean: { added: [path] } },
+      });
+      expect(stopped.revisedClean!.clean!.entries[0]).toBe('build/');
+      expect(await read(path)).toBe('late');
+      expect(await read('build/f54')).toBe('b');
+    });
+
+    it('detects a rename with the same count and a subsequent removal', async () => {
+      const plan = await ops.plan({ kind: 'clean' });
+      await rm(join(test.path, 'build/deep/map.js'));
+      await test.write('build/deep/new.js', 'new');
+      const next = (await ops.execute(plan.id)).revisedClean!;
+      expect(next.clean?.added).toEqual(['build/deep/new.js']);
+      await rm(join(test.path, 'build/out.js'));
+      const stopped = await ops.execute(next.id);
+      expect(stopped).toMatchObject({ status: 'refused', revisedClean: { clean: { added: [] } } });
+      expect(await read('build/deep/new.js')).toBe('new');
+    });
+
+    it.runIf(ANY_FILE_NAME)(
+      'does not follow a symlink out of a folder and preserves literal path names',
+      async () => {
+        await symlink('../logs', join(test.path, 'build/link'));
+        await test.write('build/one\ntwo.txt', 'new');
+        const plan = await ops.plan({ kind: 'clean' });
+        expect(plan.clean!.folders).toEqual([
+          { path: 'build/', children: ['deep/map.js', 'link', 'one\ntwo.txt', 'out.js'] },
+        ]);
+        expect((await ops.execute(plan.id)).status).toBe('done');
+        expect(await read('logs/one.log')).toBe('one\n');
+      },
+    );
+
+    it('refuses partial inspections, even when Git exits successfully', async () => {
+      const plan = await ops.plan({ kind: 'clean' });
+      const git = repo.git.bind(repo);
+      vi.spyOn(repo, 'git').mockImplementation(async (args, options) => {
+        const result = await git(args, options);
+        if (args[0] === 'clean' && args.includes('-n'))
+          return { ...result, stderr: 'warning: could not open directory' };
+        return result;
+      });
+      const stopped = await ops.execute(plan.id);
+      expect(stopped).toMatchObject({ status: 'refused', revisedClean: { blocked: true } });
+      expect(await read('build/out.js')).toBe('out\n');
     });
 
     it('lists what it deletes, deletes untracked files and folders, and Undo brings them back', async () => {
