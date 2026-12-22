@@ -1292,7 +1292,7 @@ function Effects({ plan }: { plan: OperationPlan }) {
   );
 }
 
-function Commands({ plan, dimmed }: { plan: OperationPlan; dimmed: boolean }) {
+function Commands({ plan, blocked }: { plan: OperationPlan; blocked: boolean }) {
   const [copied, setCopied] = useState(false);
   if (plan.commands.length === 0) return null;
   // One line per command; a piped command continues the line before it.
@@ -1305,10 +1305,9 @@ function Commands({ plan, dimmed }: { plan: OperationPlan; dimmed: boolean }) {
     }, [])
     .join('\n');
   return (
-    // Faded while it cannot run: what would run, not what will.
-    <section className={styles.section} data-dimmed={dimmed || undefined}>
+    <section className={styles.section}>
       <div className={styles.sectionHead}>
-        <h3 className={styles.sectionTitle}>Git commands</h3>
+        <h3 className={styles.sectionTitle}>{blocked ? 'Git commands (blocked)' : 'Git commands'}</h3>
         <button
           type="button"
           className={styles.copy}
@@ -1606,7 +1605,7 @@ export function OperationSheet() {
                 pending={sheet.busy && !sheet.running}
                 error={sheet.error}
               >
-                {plan ? <Commands plan={plan} dimmed={blocked} /> : null}
+                {plan ? <Commands plan={plan} blocked={blocked} /> : null}
                 {plan && !blocked ? <Effects plan={plan} /> : null}
               </ResetReview>
             ) : (
@@ -1763,7 +1762,7 @@ export function OperationSheet() {
                   {/* Never offer to copy the unrestricted commit that the squash review just blocked. */}
                   {plan &&
                   !(blocked && sheet.operation.kind === 'merge' && sheet.operation.strategy === 'squash') ? (
-                    <Commands plan={plan} dimmed={blocked} />
+                    <Commands plan={plan} blocked={blocked} />
                   ) : null}
                   {sheet.error ? <p className={styles.error}>{sheet.error}</p> : null}
                 </div>

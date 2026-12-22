@@ -1,6 +1,7 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
+import { lowContrast } from './contrast';
 import { harnessUrl } from './paths';
 import { copyDemo, git, graphRow, historyEditor, pauseRpc, planRow } from './support';
 
@@ -206,14 +207,18 @@ test('what a form lacks is a hint until it is wrong: then an error at its field,
   await expect(sheet.locator('[aria-live="polite"]')).toHaveText(
     'A branch named feature/login already exists.',
   );
-  // Nothing pretends to happen: no effects, and the commands are only what would run.
+  // The preview stays readable and copyable even while the operation is blocked.
   await expect(sheet).not.toContainText('What changes');
-  await expect(sheet.getByRole('heading', { name: 'Git commands' }).locator('xpath=../..')).toHaveAttribute(
-    'data-dimmed',
-    'true',
-  );
+  const commands = sheet
+    .locator('section')
+    .filter({ has: page.getByRole('heading', { name: /^Git commands/ }) });
+  await expect(commands.getByRole('heading')).toHaveText('Git commands (blocked)');
+  await expect(commands.getByRole('button', { name: 'Copy', exact: true })).toBeEnabled();
+  expect(await lowContrast(commands)).toEqual([]);
 
   await name.fill('feature/dark-mode');
+  await expect(commands.getByRole('heading')).toHaveText('Git commands');
+  expect(await lowContrast(commands)).toEqual([]);
   await expect(name).not.toHaveAttribute('aria-invalid', 'true');
   await expect(sheet).toContainText('What changes');
   await expect(sheet.getByRole('button', { name: 'Create branch' })).toBeEnabled();

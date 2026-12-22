@@ -394,12 +394,6 @@
   display: flex;
   flex-direction: column;
   gap: 6px;
-  transition: opacity var(--lf-dur-2) var(--lf-ease-out);
-}
-
-/* What would run, while it cannot: dimmed, but its text still reads at 4.5:1. */
-.section[data-dimmed] {
-  opacity: 0.8;
 }
 
 /* Read out by screen readers, not shown. */
@@ -538,6 +532,9 @@
 }
 
 .commandLine {
+  /* The prompt and separators need more contrast on the code block background. */
+  --lf-fg-faint: var(--lf-fg-muted);
+
   display: flex;
   gap: 8px;
   font-family: var(--lf-mono);
