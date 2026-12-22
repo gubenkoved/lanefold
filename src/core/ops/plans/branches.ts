@@ -126,15 +126,16 @@ async function carryChanges(
   op: Extract<Operation, { kind: 'checkout' }>,
   b: PlanBuilder,
   target: string,
-  where: string,
+  branch?: string,
 ): Promise<void> {
   if (b.blocked) return;
   const inTheWay = await changesInTheWay(ctx, target);
   if (inTheWay.length === 0) {
-    if (dirtyCount(ctx.workingTree) + ctx.workingTree.untracked > 0)
-      b.notice('info', `Your uncommitted changes come along to ${where} (nothing there is in their way).`);
+    if (branch && dirtyCount(ctx.workingTree) + ctx.workingTree.untracked > 0)
+      b.notice('info', `Your local changes will come with you to ${branch}.`);
     return;
   }
+  const where = branch ?? short(target);
   const list = describePaths(inTheWay);
   if (!op.carry) {
     b.carryOver = { files: inTheWay };
@@ -229,11 +230,10 @@ export async function planCheckout(
   await planSwitch(ctx, b, commit, ['--detach', commit], `Check out the commit ${short(commit)} itself.`, [
     ['--detach', 'no branch: HEAD points at the commit directly (“detached HEAD”)'],
   ]);
-  if (commit !== ctx.head.sha) await carryChanges(ctx, op, b, commit, short(commit));
-  b.notice(
-    'info',
-    'You will not be on a branch: new commits made there belong to none until you create one.',
-  );
+  if (commit !== ctx.head.sha) await carryChanges(ctx, op, b, commit);
+  b.notice('info', 'You won’t be on a branch. Create a branch to keep any new commits you make here.');
+  if (!b.blocked && !b.carries && dirtyCount(ctx.workingTree) + ctx.workingTree.untracked > 0)
+    b.notice('info', 'Your local changes will stay in place.');
   b.changes.push({ ref: 'HEAD', from: ctx.head.branch ?? short(ctx.head.sha), to: short(commit) });
   // A tag (or another name) is named as given; a commit by its subject.
   return `Check out ${isObjectId(op.target) ? await commitTitle(ctx.repo, commit) : displayRev(op.target)}`;

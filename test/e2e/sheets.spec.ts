@@ -3,7 +3,7 @@ import { dirname, join } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 import { lowContrast } from './contrast';
 import { harnessUrl } from './paths';
-import { copyDemo, git, graphRow, historyEditor, pauseRpc, planRow } from './support';
+import { copyDemo, debugUrl, git, graphRow, historyEditor, pauseRpc, planRow } from './support';
 
 /*
  * The review sheets, their confirmations and the banner of a stopped operation: what they say,
@@ -398,6 +398,31 @@ test('a revert that a staged file is in the way of carries the changes over; Und
   await expect(toast).toContainText('Undid “Revert ‘Update dependencies’”');
   expect(git(repo, 'log', '-1', '--format=%s')).toBe('Add dark mode toggle');
   expect(git(repo, 'status', '--porcelain')).toBe(status);
+});
+
+test('the checkout review separates detached guidance from safe local edits at narrow widths', async ({
+  page,
+}) => {
+  const repo = copyDemo({ stash: 'including untracked' });
+  writeFileSync(join(repo, 'notes-local.txt'), 'draft\n');
+  await page.setViewportSize({ width: 360, height: 540 });
+  await open(page, repo);
+  const operation = { kind: 'checkout', target: git(repo, 'rev-parse', 'HEAD~1'), detach: true };
+  await page.request.get(
+    debugUrl(page, 'command', {
+      command: 'runOperation',
+      args: JSON.stringify({ repoId: repo, operation, review: true }),
+    }),
+  );
+  const sheet = page.getByRole('dialog');
+  const notes = sheet.locator('li[data-level="info"]');
+  await expect(notes).toHaveText([/You won’t be on a branch/, 'Your local changes will stay in place.']);
+  for (const note of await notes.all()) {
+    await expect(note).toBeInViewport({ ratio: 1 });
+    await expect(note).toHaveCSS('border-top-width', '0px');
+    await expect(note).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+  }
+  await expect(sheet.getByRole('button', { name: 'Check out', exact: true })).toBeEnabled();
 });
 
 test('checking out a commit says what detached HEAD means, and offers a branch there', async ({ page }) => {

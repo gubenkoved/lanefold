@@ -1669,7 +1669,14 @@ export function OperationSheet() {
                       </div>
                     </div>
                   ) : listed.length > 0 ? (
-                    <ul className={styles.notices} data-operation={sheet.operation.kind}>
+                    <ul
+                      className={styles.notices}
+                      data-plain-info={
+                        sheet.operation.kind === 'addWorktree' ||
+                        (sheet.operation.kind === 'checkout' && !plan?.blocked && !sheet.operation.carry) ||
+                        undefined
+                      }
+                    >
                       {listed.map((notice, index) => {
                         // A form nobody has filled in yet is not wrong: what it lacks reads as a hint.
                         const level = soft(notice) ? 'info' : notice.level;

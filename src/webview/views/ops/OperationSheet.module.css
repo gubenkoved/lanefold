@@ -305,8 +305,8 @@
   flex: 0 0 auto;
 }
 
-/* Worktree guidance sits on the dialog background. Each risk has its own band. */
-.notices[data-operation='addWorktree'] .notice[data-level='info'],
+/* Guidance sits on the dialog background. Each risk has its own band. */
+.notices[data-plain-info] .notice[data-level='info'],
 .notices .notice:has(strong),
 .notices .notice:has(strong) + .notice[data-level='info'] {
   --notice-accent: color-mix(in srgb, var(--c) 65%, var(--lf-fg));

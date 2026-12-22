@@ -162,6 +162,26 @@ describe('what review sheets say (real git)', () => {
     expect(redone.entry?.title).toBe('Delete branch feature');
   });
 
+  it('explains detached commits first and only reassures about edits that can follow safely', async () => {
+    const target = { kind: 'checkout', target: c.feature, detach: true } as const;
+    const detached = {
+      level: 'info',
+      text: 'You won’t be on a branch. Create a branch to keep any new commits you make here.',
+    };
+    const kept = { level: 'info', text: 'Your local changes will stay in place.' };
+    expect((await h.ops.plan(target)).notices).toEqual([detached]);
+    await test.write('file-1.txt', 'mine\n');
+    expect((await h.ops.plan(target)).notices).toEqual([detached, kept]);
+    expect((await h.ops.plan({ kind: 'checkout', target: 'feature' })).notices).toEqual([
+      { level: 'info', text: 'Your local changes will come with you to feature.' },
+    ]);
+    await test.write('feature.txt', 'mine\n');
+    const blocked = await h.ops.plan(target);
+    expect(blocked.notices[0]?.level).toBe('danger');
+    expect(blocked.notices).not.toContainEqual(kept);
+    expect((await h.ops.plan({ ...target, carry: true })).notices).not.toContainEqual(kept);
+  });
+
   it('a checkout that leaves HEAD on no branch says so, and a plain switch needs no words', async () => {
     const detached = await h.run({ kind: 'checkout', target: c.two, detach: true });
     expect(detached).toMatchObject({ outcome: 'Checked out “two”', detached: c.two });
