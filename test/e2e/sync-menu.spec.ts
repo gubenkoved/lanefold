@@ -294,6 +294,7 @@ test('multiple push URLs require the finished review even with confirmation off'
   await expect(sheet).toContainText('Not run yet');
   for (const path of [remote, mirror]) expect(git(path, 'rev-parse', 'main')).toBe(old);
   await page.setViewportSize({ width: 416, height: 600 });
+  await expect(sheet.getByRole('note')).toBeInViewport({ ratio: 1 });
   const confirm = sheet.getByRole('button', { name: 'Push to both' });
   await expect(confirm).toBeInViewport();
   expect(await confirm.evaluate((button) => button.scrollHeight <= button.clientHeight)).toBe(true);

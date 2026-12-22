@@ -140,6 +140,31 @@ test('the detached worktree review emphasizes the loss and keeps branch guidance
   await expect(risk).toHaveAttribute('data-level', 'warning');
 });
 
+test('narrow reviews keep the actions readable and both keyboard shortcuts working', async ({ page }) => {
+  const { repo, folder, tip, sheet, create } = await detachedReview(page);
+  const reminder = sheet.locator('footer kbd').first();
+  const cancel = sheet.getByRole('button', { name: 'Cancel' });
+  await expect(reminder).toBeVisible();
+  for (const width of [360, 320, 480]) {
+    await page.setViewportSize({ width, height: 300 });
+    await expect(create).toBeInViewport({ ratio: 1 });
+    expect(await create.evaluate((button) => button.scrollHeight - button.clientHeight)).toBe(0);
+    await expect(cancel).toBeInViewport({ ratio: 1 });
+    await expect(reminder).toBeHidden();
+  }
+  await page.setViewportSize({ width: 720, height: 480 });
+  await expect(reminder).toBeVisible();
+  await page.setViewportSize({ width: 360, height: 480 });
+  await sheet.getByRole('textbox', { name: 'Branch name' }).fill('save/compact');
+  await expect(create).toBeEnabled();
+  await page.keyboard.press('Control+Enter');
+  await expect(sheet.getByRole('button', { name: 'Remove worktree', exact: true })).toBeEnabled();
+  await page.keyboard.press('Escape');
+  await expect(sheet).toBeHidden();
+  expect(git(repo, 'rev-parse', 'save/compact')).toBe(tip);
+  expect(existsSync(folder)).toBe(true);
+});
+
 test('saving detached work creates the branch first and requires a separate removal click', async ({
   page,
 }) => {

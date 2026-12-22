@@ -688,6 +688,33 @@
   filter: brightness(1.1);
 }
 
+/* Leave the actions a full row. Reset and multi-destination Push have their
+   own compact layouts. A held review must stay visible above the actions. */
+@media (max-width: 480px) {
+  .dialog:not([data-reset]) .footer:not([data-push]) {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    padding: 8px 10px;
+
+    & .keys {
+      display: none;
+    }
+
+    & .held {
+      flex-basis: 100%;
+    }
+
+    & button {
+      flex: none;
+      height: auto;
+      min-height: 28px;
+      max-width: 100%;
+      overflow-wrap: anywhere;
+      padding-inline: 12px;
+    }
+  }
+}
+
 /* Mode changes and late warnings must never move the reset action under the pointer. */
 .dialog[data-reset] {
   width: min(600px, 100%);
