@@ -7,7 +7,6 @@ import { FoldedMessage } from '../../components/FoldedMessage';
 import { Icon } from '../../components/Icon';
 import { openMenu, type MenuEntry } from '../../components/Menu';
 import { openPicker, type PickerItem } from '../../components/Picker';
-import { Splitter, usePersistentSize } from '../../components/Splitter';
 import { toast } from '../../components/Toast';
 import { shortSha } from '../../graph/format';
 import { useHost } from '../../hostContext';
@@ -20,9 +19,9 @@ import { useFocusWhenShown } from '../../state/viewFocus';
 import { openAllDiffs, openFileDiff } from '../log/diffActions';
 import { FileList, totals, TreeToggle } from '../log/FileList';
 import { commitFileEntries, fileMenu } from '../log/fileMenus';
-import { STACK_BELOW, useElementWidth } from '../log/LogView';
 import { ActionButton, copyWithToast, ErrorLine, LoadingLine, Section, ShaChip } from '../log/parts';
 import { LostCommitsView, useLostCommits } from './LostCommits';
+import { RecoveryLayout } from './RecoveryLayout';
 import styles from './ReflogView.module.css';
 import {
   describeBranchReflog,
@@ -215,7 +214,7 @@ function EntryDetails({ repoId, entry, of }: { repoId: string; entry: ReflogEntr
           />
         </div>
       </header>
-      <div className={styles.files}>
+      <div>
         {data?.body ? <FoldedMessage className={styles.message}>{data.body}</FoldedMessage> : null}
         <Section
           title="Changes"
@@ -308,12 +307,7 @@ export function ReflogView({ tab, repoId, active }: ReflogViewProps) {
     setSelection({ index: 0 });
     setLostOnly(false);
   }
-  const [width, setWidth] = usePersistentSize('reflog.details', 460);
-  const [height, setHeight] = usePersistentSize('reflog.details.height', 280);
   const listRef = useRef<HTMLDivElement>(null);
-  const [rootRef, rootWidth] = useElementWidth<HTMLDivElement>();
-  // Narrow panels put the details under the list, as the log does.
-  const stacked = rootWidth > 0 && rootWidth < STACK_BELOW;
 
   // The entries in words, which take where HEAD is now into account.
   const head = useApp((state) => state.heads[repoId]);
@@ -344,7 +338,7 @@ export function ReflogView({ tab, repoId, active }: ReflogViewProps) {
       setFinding(false);
       return false;
     }
-    listRef.current?.focus();
+    listRef.current?.focus({ preventScroll: true });
     return true;
   });
 
@@ -405,8 +399,8 @@ export function ReflogView({ tab, repoId, active }: ReflogViewProps) {
 
   if (finding) {
     return (
-      <div ref={rootRef} className={styles.root}>
-        <LostCommitsView repoId={repoId} lost={lost} stacked={stacked} onBack={() => setFinding(false)} />
+      <div className={styles.root}>
+        <LostCommitsView repoId={repoId} lost={lost} onBack={() => setFinding(false)} />
       </div>
     );
   }
@@ -454,7 +448,7 @@ export function ReflogView({ tab, repoId, active }: ReflogViewProps) {
 
   if (all.length === 0) {
     return (
-      <div ref={rootRef} className={styles.root}>
+      <div className={styles.root}>
         {toolbar}
         {sourceBranch ? (
           <EmptyState
@@ -482,86 +476,80 @@ export function ReflogView({ tab, repoId, active }: ReflogViewProps) {
   }
 
   return (
-    <div ref={rootRef} className={styles.root}>
+    <div className={styles.root}>
       {toolbar}
-      <div className={styles.body} data-stacked={stacked}>
-        {/* The list and, after it, what is not one of its entries (a listbox holds options only). */}
-        <div className={styles.list}>
-          <div
-            ref={listRef}
-            className={styles.options}
-            role="listbox"
-            aria-label="Reflog"
-            tabIndex={0}
-            aria-activedescendant={selected ? `reflog-${selected.index}` : undefined}
-            onKeyDown={onKeyDown}
-          >
-            {entries.map((entry) => (
-              <div
-                key={entry.index}
-                id={`reflog-${entry.index}`}
-                role="option"
-                aria-selected={entry === selected}
-                className={styles.row}
-                data-lost={entry.lost}
-                onClick={() => {
-                  setSelection({ key: entryKey(entry), index: entry.index });
-                  listRef.current?.focus();
-                }}
-                onDoubleClick={() => !entry.lost && showInLog(repoId, entry.sha)}
-                onContextMenu={(event) => {
-                  event.preventDefault();
-                  setSelection({ key: entryKey(entry), index: entry.index });
-                  openMenu(
-                    { x: event.clientX, y: event.clientY },
-                    entryActions(repoId, entry, head, branches.get(entry.index)),
-                  );
-                }}
-                title={`${source.name}@{${entry.index}}: ${reflogMessage(entry)}`}
-              >
-                <Icon name={actionIcon(entry.action)} className={styles.rowIcon} />
-                <span className={styles.rowText}>
-                  <span className={styles.rowTitle}>{titles.get(entry.index) ?? reflogMessage(entry)}</span>
-                  <span className={styles.rowMeta}>
-                    <code>
-                      {source.name}@{`{${entry.index}}`}
-                    </code>
-                    <code>{shortSha(entry.sha)}</code>
-                    {entry.lost ? <span className={styles.lostBadge}>lost</span> : null}
-                  </span>
-                </span>
-                <span className={styles.rowTime} title={absoluteTime(entry.time)}>
-                  {relativeTime(entry.time)}
-                </span>
-              </div>
-            ))}
-          </div>
-          {entries.length === 0 ? <p className={styles.none}>No lost commits among these entries.</p> : null}
-          {all.length >= limit && limit < MAX ? (
-            <button
-              type="button"
-              className={styles.more}
-              onClick={() => setLimit(Math.min(MAX, limit + 500))}
+      <RecoveryLayout
+        label="Reflog entry"
+        resizeLabel="Resize reflog details"
+        listRef={listRef}
+        selection={
+          selected && {
+            sha: selected.sha,
+            title: selected.subject || '(no message)',
+            primary: selected.lost ? 'branch' : 'reveal',
+            actions: entryActions(repoId, selected, head, branches.get(selected.index)),
+            details: (
+              <EntryDetails key={entryKey(selected)} repoId={repoId} entry={selected} of={source.name} />
+            ),
+          }
+        }
+      >
+        <div
+          ref={listRef}
+          className={styles.options}
+          role="listbox"
+          aria-label="Reflog"
+          tabIndex={0}
+          aria-activedescendant={selected ? `reflog-${selected.index}` : undefined}
+          onKeyDown={onKeyDown}
+        >
+          {entries.map((entry) => (
+            <div
+              key={entry.index}
+              id={`reflog-${entry.index}`}
+              role="option"
+              aria-selected={entry === selected}
+              className={styles.row}
+              data-lost={entry.lost}
+              onClick={() => {
+                setSelection({ key: entryKey(entry), index: entry.index });
+                listRef.current?.focus({ preventScroll: true });
+              }}
+              onDoubleClick={() => !entry.lost && showInLog(repoId, entry.sha)}
+              onContextMenu={(event) => {
+                event.preventDefault();
+                setSelection({ key: entryKey(entry), index: entry.index });
+                openMenu(
+                  { x: event.clientX, y: event.clientY },
+                  entryActions(repoId, entry, head, branches.get(entry.index)),
+                );
+              }}
+              title={`${source.name}@{${entry.index}}: ${reflogMessage(entry)}`}
             >
-              Show older entries
-            </button>
-          ) : null}
+              <Icon name={actionIcon(entry.action)} className={styles.rowIcon} />
+              <span className={styles.rowText}>
+                <span className={styles.rowTitle}>{titles.get(entry.index) ?? reflogMessage(entry)}</span>
+                <span className={styles.rowMeta}>
+                  <code>
+                    {source.name}@{`{${entry.index}}`}
+                  </code>
+                  <code>{shortSha(entry.sha)}</code>
+                  {entry.lost ? <span className={styles.lostBadge}>lost</span> : null}
+                </span>
+              </span>
+              <span className={styles.rowTime} title={absoluteTime(entry.time)}>
+                {relativeTime(entry.time)}
+              </span>
+            </div>
+          ))}
         </div>
-        <Splitter
-          orientation={stacked ? 'horizontal' : 'vertical'}
-          size={stacked ? height : width}
-          min={stacked ? 160 : 280}
-          max={900}
-          defaultSize={stacked ? 280 : 460}
-          onResize={stacked ? setHeight : setWidth}
-          label="Resize reflog details"
-        />
-        <aside className={styles.side} style={stacked ? { height } : { width }} aria-label="Reflog entry">
-          {selected ? (
-            <EntryDetails key={entryKey(selected)} repoId={repoId} entry={selected} of={source.name} />
-          ) : null}
-        </aside>
-      </div>
+        {entries.length === 0 ? <p className={styles.none}>No lost commits among these entries.</p> : null}
+        {all.length >= limit && limit < MAX ? (
+          <button type="button" className={styles.more} onClick={() => setLimit(Math.min(MAX, limit + 500))}>
+            Show older entries
+          </button>
+        ) : null}
+      </RecoveryLayout>
     </div>
   );
 }

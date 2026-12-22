@@ -585,6 +585,25 @@ for (const theme of THEMES) {
       await audit(page, 'rewrite comparison, an unchanged pair selected in the unfocused list');
     });
 
+    test('compact reflog selection and recovery actions', async ({ page }) => {
+      const repo = copyDemo();
+      git(repo, 'switch', '-q', '--detach');
+      git(repo, '-c', 'commit.gpgsign=false', 'commit', '-qm', 'Keep the dashboard filters');
+      git(repo, 'switch', '-q', 'main');
+      await page.setViewportSize({ width: 520, height: 300 });
+      await page.goto(harnessUrl({ repo, theme }));
+      await page.getByRole('button', { name: 'New view' }).click();
+      await page.getByRole('menuitem', { name: /Reflog/ }).click();
+      const list = page.getByRole('listbox', { name: 'Reflog' });
+      await expect(list).toBeFocused();
+      await page.keyboard.press('ArrowDown');
+      await expect(list.getByRole('option', { selected: true })).toContainText('lost');
+      await audit(page, 'compact lost entry');
+      await page.getByRole('button', { name: 'View details' }).click();
+      await expect(page.getByRole('button', { name: 'New branch here…' })).toBeVisible();
+      await audit(page, 'compact recovery actions');
+    });
+
     test('a branch’s reflog, the list of reflogs, and lost commits', async ({ page }) => {
       const repo = copyDemo();
       git(repo, 'stash', 'push', '-q', '-m', 'Dashboard experiment');

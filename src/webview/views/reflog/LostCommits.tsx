@@ -12,7 +12,6 @@ import { EmptyState } from '../../components/EmptyState';
 import { FoldedMessage } from '../../components/FoldedMessage';
 import { Icon } from '../../components/Icon';
 import { openMenu, type MenuEntry } from '../../components/Menu';
-import { Splitter, usePersistentSize } from '../../components/Splitter';
 import { toast } from '../../components/Toast';
 import { shortSha } from '../../graph/format';
 import { useHost } from '../../hostContext';
@@ -22,6 +21,7 @@ import { openAllDiffs, openFileDiff } from '../log/diffActions';
 import { FileList, totals, TreeToggle } from '../log/FileList';
 import { ActionButton, copyWithToast, ErrorLine, LoadingLine, Section, ShaChip } from '../log/parts';
 import { lostTitle } from './lostText';
+import { RecoveryLayout } from './RecoveryLayout';
 import styles from './ReflogView.module.css';
 
 /** A search for lost commits: not started, under way, done, or failed. */
@@ -218,7 +218,7 @@ function LostDetails({
           />
         </div>
       </header>
-      <div className={styles.files}>
+      <div>
         {data?.body ? <FoldedMessage className={styles.message}>{data.body}</FoldedMessage> : null}
         <Section
           title="Changes"
@@ -283,8 +283,6 @@ function openChanges(rpc: ReturnType<typeof useHost>['rpc'], repoId: string, com
 export interface LostCommitsViewProps {
   readonly repoId: string;
   readonly lost: LostSearch;
-  /** Narrow: the details go under the list. */
-  readonly stacked: boolean;
   /** Back to the reflog. */
   readonly onBack: () => void;
 }
@@ -293,12 +291,10 @@ export interface LostCommitsViewProps {
  * The commits no reflog remembers: found on demand (the search reads the whole object store),
  * newest first, each with the ways to make something point at it again.
  */
-export function LostCommitsView({ repoId, lost, stacked, onBack }: LostCommitsViewProps) {
+export function LostCommitsView({ repoId, lost, onBack }: LostCommitsViewProps) {
   const host = useHost();
   const { search } = lost;
   const [chosen, setChosen] = useState<string>();
-  const [width, setWidth] = usePersistentSize('reflog.details', 460);
-  const [height, setHeight] = usePersistentSize('reflog.details.height', 280);
   const listRef = useRef<HTMLDivElement>(null);
   const startRef = useRef<HTMLDivElement>(null);
   const commits = search.phase === 'done' ? search.found.commits : [];
@@ -411,70 +407,69 @@ export function LostCommitsView({ repoId, lost, stacked, onBack }: LostCommitsVi
   return (
     <>
       {toolbar}
-      <div className={styles.body} data-stacked={stacked}>
-        <div className={styles.list}>
-          <div
-            ref={listRef}
-            className={styles.options}
-            role="listbox"
-            aria-label="Lost commits"
-            tabIndex={0}
-            aria-activedescendant={selected ? `lost-${selected.sha}` : undefined}
-            onKeyDown={onKeyDown}
-          >
-            {commits.map((commit) => (
-              <div
-                key={commit.sha}
-                id={`lost-${commit.sha}`}
-                role="option"
-                aria-selected={commit === selected}
-                className={styles.row}
-                onClick={() => {
-                  setChosen(commit.sha);
-                  listRef.current?.focus();
-                }}
-                onDoubleClick={() => openChanges(host.rpc, repoId, commit)}
-                onContextMenu={(event) => {
-                  event.preventDefault();
-                  setChosen(commit.sha);
-                  openMenu(
-                    { x: event.clientX, y: event.clientY },
-                    lostMenu(commit, lost.recovered, () => openChanges(host.rpc, repoId, commit)),
-                  );
-                }}
-                title={commit.subject}
-              >
-                <Icon name={commit.stash ? 'git-stash' : 'git-commit'} className={styles.rowIcon} />
-                <span className={styles.rowText}>
-                  <span className={styles.rowTitle}>{lostTitle(commit) || '(no message)'}</span>
-                  <span className={styles.rowMeta}>
-                    {commit.stash ? <span className={styles.stashBadge}>dropped stash</span> : null}
-                    <code>{shortSha(commit.sha)}</code>
-                    <span>{commit.author}</span>
-                  </span>
+      <RecoveryLayout
+        label="Lost commit"
+        resizeLabel="Resize lost commit details"
+        listRef={listRef}
+        selection={
+          selected && {
+            sha: selected.sha,
+            title: lostTitle(selected) || '(no message)',
+            primary: selected.stash ? 'store' : 'branch',
+            actions: lostMenu(selected, lost.recovered, () => openChanges(host.rpc, repoId, selected)),
+            details: (
+              <LostDetails key={selected.sha} repoId={repoId} commit={selected} recovered={lost.recovered} />
+            ),
+          }
+        }
+      >
+        <div
+          ref={listRef}
+          className={styles.options}
+          role="listbox"
+          aria-label="Lost commits"
+          tabIndex={0}
+          aria-activedescendant={selected ? `lost-${selected.sha}` : undefined}
+          onKeyDown={onKeyDown}
+        >
+          {commits.map((commit) => (
+            <div
+              key={commit.sha}
+              id={`lost-${commit.sha}`}
+              role="option"
+              aria-selected={commit === selected}
+              className={styles.row}
+              onClick={() => {
+                setChosen(commit.sha);
+                listRef.current?.focus({ preventScroll: true });
+              }}
+              onDoubleClick={() => openChanges(host.rpc, repoId, commit)}
+              onContextMenu={(event) => {
+                event.preventDefault();
+                setChosen(commit.sha);
+                openMenu(
+                  { x: event.clientX, y: event.clientY },
+                  lostMenu(commit, lost.recovered, () => openChanges(host.rpc, repoId, commit)),
+                );
+              }}
+              title={commit.subject}
+            >
+              <Icon name={commit.stash ? 'git-stash' : 'git-commit'} className={styles.rowIcon} />
+              <span className={styles.rowText}>
+                <span className={styles.rowTitle}>{lostTitle(commit) || '(no message)'}</span>
+                <span className={styles.rowMeta}>
+                  {commit.stash ? <span className={styles.stashBadge}>dropped stash</span> : null}
+                  <code>{shortSha(commit.sha)}</code>
+                  <span>{commit.author}</span>
                 </span>
-                <span className={styles.rowTime} title={absoluteTime(commit.time)}>
-                  {relativeTime(commit.time)}
-                </span>
-              </div>
-            ))}
-          </div>
+              </span>
+              <span className={styles.rowTime} title={absoluteTime(commit.time)}>
+                {relativeTime(commit.time)}
+              </span>
+            </div>
+          ))}
         </div>
-        <Splitter
-          orientation={stacked ? 'horizontal' : 'vertical'}
-          size={stacked ? height : width}
-          min={stacked ? 160 : 280}
-          max={900}
-          defaultSize={stacked ? 280 : 460}
-          onResize={stacked ? setHeight : setWidth}
-          label="Resize lost commit details"
-        />
-        <aside className={styles.side} style={stacked ? { height } : { width }} aria-label="Lost commit">
-          {selected ? (
-            <LostDetails key={selected.sha} repoId={repoId} commit={selected} recovered={lost.recovered} />
-          ) : null}
-        </aside>
-      </div>
+      </RecoveryLayout>
     </>
   );
 }

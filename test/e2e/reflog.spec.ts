@@ -28,6 +28,80 @@ test('the reflog says what happened in words, and takes focus when it opens', as
   );
 });
 
+test('compact reflog keeps keyboard focus visible on the way to recovery', async ({ page }) => {
+  const repo = copyDemo();
+  git(repo, 'switch', '-q', '--detach');
+  git(repo, '-c', 'commit.gpgsign=false', 'commit', '-qm', 'Keep the dashboard filters');
+  const lost = git(repo, 'rev-parse', 'HEAD');
+  git(repo, 'switch', '-q', 'main');
+  await page.setViewportSize({ width: 520, height: 300 });
+  await page.goto(harnessUrl({ repo }));
+  await page.getByRole('button', { name: 'New view' }).click();
+  await page.getByRole('menuitem', { name: /Reflog/ }).click();
+  const list = page.getByRole('listbox', { name: 'Reflog' });
+  await expect(list).toBeFocused();
+  await page.keyboard.press('ArrowDown');
+  const entry = list.getByRole('option', { selected: true });
+  await expect(entry).toContainText(lost.slice(0, 8));
+  await expect(entry).toContainText('lost');
+  const pane = page.getByRole('complementary', { name: 'Reflog entry' });
+  const branch = pane.getByRole('button', { name: 'New branch here…' });
+  const view = pane.getByRole('button', { name: 'View details' });
+  await page.keyboard.press('Tab');
+  await expect(view).toBeFocused();
+  await expect(view).toBeInViewport({ ratio: 1 });
+  await expect(branch).toBeHidden();
+  await page.keyboard.press('Enter');
+  const back = pane.getByRole('button', { name: 'Back to list' });
+  await expect(back).toBeFocused();
+  await expect(list).toBeHidden();
+  await expect(pane.getByRole('note')).toBeInViewport({ ratio: 1 });
+  await pane.getByText('NOTES.md').scrollIntoViewIfNeeded();
+  await expect(pane.getByText('NOTES.md')).toBeInViewport({ ratio: 1 });
+  await expect(back).toBeInViewport({ ratio: 1 });
+  await page.keyboard.press('Tab');
+  await expect(branch).toBeInViewport({ ratio: 1 });
+  await expect(branch).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('dialog')).toContainText(lost.slice(0, 8));
+  await page.keyboard.press('Escape');
+  await expect(branch).toBeFocused();
+  await page.keyboard.press('Tab');
+  const more = pane.getByRole('button', { name: 'More actions' });
+  await expect(more).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('menuitem', { name: /Reset the current branch/ })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(more).toBeFocused();
+  await back.click();
+  await expect(list).toBeFocused();
+  await expect(entry).toContainText(lost.slice(0, 8));
+  await expect(entry).toBeInViewport({ ratio: 1 });
+});
+
+test('reflog fits oversized saved panes and restores their sizes when space returns', async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem('lanefold.size.reflog.details', '900');
+    localStorage.setItem('lanefold.size.reflog.details.height', '600');
+  });
+  await page.setViewportSize({ width: 740, height: 420 });
+  await page.goto(harnessUrl());
+  await page.getByRole('button', { name: 'New view' }).click();
+  await page.getByRole('menuitem', { name: /Reflog/ }).click();
+  const pane = page.getByRole('complementary', { name: 'Reflog entry' });
+  const splitter = page.getByRole('separator', { name: 'Resize reflog details' });
+  await expect(pane).toBeInViewport({ ratio: 1 });
+  await page.setViewportSize({ width: 1600, height: 420 });
+  await expect(splitter).toHaveAttribute('aria-valuenow', '900');
+  await page.setViewportSize({ width: 520, height: 510 });
+  await expect(splitter).toHaveAttribute('aria-orientation', 'horizontal');
+  await expect(pane).toBeInViewport({ ratio: 1 });
+  await page.setViewportSize({ width: 520, height: 900 });
+  await expect(splitter).toHaveAttribute('aria-valuenow', '600');
+  await splitter.press('ArrowDown');
+  await expect(splitter).toHaveAttribute('aria-valuenow', '584');
+});
+
 test('the reflog finds a commit a hard reset lost, and a branch brings it back', async ({ page }) => {
   const repo = copyDemo();
   git(repo, '-c', 'commit.gpgsign=false', 'commit', '-qm', 'Work I am about to lose');
@@ -129,6 +203,37 @@ test('a branch’s menu opens its own reflog, and the view switches to any branc
   await expect(page.getByRole('listbox', { name: 'Reflog' }).getByRole('option').first()).toContainText(
     'Checked out main',
   );
+});
+
+test('compact lost commits keeps stash recovery in view above a long message', async ({ page }) => {
+  const repo = copyDemo();
+  const subject = 'Dashboard experiment with a saved location and a long list of weather filters';
+  git(repo, 'stash', 'push', '-q', '-m', subject);
+  const dropped = git(repo, 'rev-parse', 'refs/stash');
+  git(repo, 'stash', 'drop', '-q');
+  await page.setViewportSize({ width: 320, height: 300 });
+  await page.goto(harnessUrl({ repo }));
+  await page.getByRole('button', { name: 'New view' }).click();
+  await page.getByRole('menuitem', { name: /Reflog/ }).click();
+  const find = page.getByRole('button', { name: 'Find lost commits…' });
+  await expect(find).toBeInViewport({ ratio: 1 });
+  await find.click();
+  await page.getByRole('button', { name: 'Search', exact: true }).click();
+  await expect(page.getByRole('listbox', { name: 'Lost commits' })).toBeFocused();
+  const pane = page.getByRole('complementary', { name: 'Lost commit' });
+  await expect(pane).toContainText(subject);
+  await page.keyboard.press('Tab');
+  await expect(pane.getByRole('button', { name: 'View details' })).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(pane.getByRole('heading', { name: subject })).toBeVisible();
+  await pane.getByText('dashboard.css').scrollIntoViewIfNeeded();
+  await expect(pane.getByText('dashboard.css')).toBeInViewport({ ratio: 1 });
+  await page.keyboard.press('Tab');
+  const restore = pane.getByRole('button', { name: 'Put back on the stash list' });
+  await expect(restore).toBeFocused();
+  await expect(restore).toBeInViewport({ ratio: 1 });
+  await page.keyboard.press('Enter');
+  await expect.poll(() => git(repo, 'stash', 'list', '--format=%H')).toBe(dropped);
 });
 
 test('finds a dropped stash no reflog remembers, and puts it back on the stash list', async ({ page }) => {
