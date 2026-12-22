@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.4.1
+
+- **Smart checkout** lets you compare untracked files with the versions on the
+  destination branch. Keep either copy, combine text manually, or review later.
+  Your originals stay in the stash. If nothing else changed, one **Undo**
+  restores your previous branch and files together.
+- Checkout lists ignored files that Git would overwrite. When another worktree
+  has the branch checked out, Lanefold shows its folder and how to proceed.
+- Review dialogs use full-width warnings and keep recovery instructions separate.
+  If Git predicts several conflicts, expand the summary to see every file.
+
 ## 1.4.0
 
 - **Reset** shows the current branch and destination together. The four modes
