@@ -363,21 +363,16 @@ export async function planRemoveWorktree(
       [['-c', 'check for untracked files even if hidden in git status']],
     );
   }
-  if (!b.detachedReview) {
-    const loss = 'The folder is deleted.';
-    const kept = keptCommits(tree);
-    // Keep file and submodule loss prominent when the folder contains local work.
-    if (ignored.length === 0) b.notice('warning', loss, kept);
-    else b.notice('warning', `${loss} ${kept}`);
-  }
   // git deletes ignored files without asking (an .env, local settings): say which.
   if (ignored.length > 0) {
     const shown = ignored.slice(0, 5).join(', ');
     b.notice(
       'danger',
-      `Ignored files are deleted with it, and Undo cannot bring them back: ${shown}${ignored.length > 5 ? `, and ${ignored.length - 5} more` : ''}.`,
+      'Undo cannot restore ignored files.',
+      `Removing the folder also deletes ${shown}${ignored.length > 5 ? `, and ${ignored.length - 5} more` : ''}.`,
     );
   }
+  if (!b.detachedReview) b.notice('warning', 'The folder is deleted.', keptCommits(tree));
   return name;
 }
 

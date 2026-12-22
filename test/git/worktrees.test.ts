@@ -504,8 +504,15 @@ describe('worktrees (real git)', () => {
       await stale(id);
       expect(await readFile(join(path, '.env'), 'utf8')).toBe('private');
       const review = await ops.plan({ kind: 'removeWorktree', path });
-      expect(review.notices.find((n) => n.level === 'warning')?.headline).toBeUndefined();
-      expect(review.notices.some((n) => n.level === 'danger' && n.text.includes('.env'))).toBe(true);
+      expect(review.notices).toMatchObject([
+        {
+          level: 'danger',
+          headline: 'Undo cannot restore ignored files.',
+          text: 'Undo cannot restore ignored files. Removing the folder also deletes .env.',
+        },
+        { level: 'warning', headline: 'The folder is deleted.' },
+      ]);
+      expect(review.blocked).toBeFalsy();
     });
 
     it('checks the branch even when the target commit stays the same', async () => {
