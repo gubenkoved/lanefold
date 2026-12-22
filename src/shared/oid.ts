@@ -7,7 +7,7 @@ export function isObjectId(value: unknown): value is string {
   return typeof value === 'string' && OBJECT_ID.test(value);
 }
 
-/** A revision as the UI names it: a full object name shortened to 8 digits, a ref name as it is. */
+/** A revision as the UI names it: a full object name shortened to 8 digits, a ref by its short name. */
 export function displayRev(rev: string): string {
-  return isObjectId(rev) ? rev.slice(0, 8) : rev;
+  return OBJECT_ID.test(rev) ? rev.slice(0, 8) : rev.replace(/^refs\/(?:heads|remotes|tags)\//, '');
 }

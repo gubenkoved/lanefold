@@ -1,5 +1,6 @@
 import { AnimatePresence } from 'motion/react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { distinctRefName } from '../../../shared/models';
 import { Splitter, usePersistentSize } from '../../components/Splitter';
 import { toast } from '../../components/Toast';
 import { isWorkingTreeSha } from '../../graph/format';
@@ -464,7 +465,10 @@ export function LogView({ tab, repoId, active }: LogViewProps) {
                 onRevealCommit={reveal}
                 onReveal={(ref) => {
                   if (graphRef.current?.goTo(ref.target)) return;
-                  const history = { label: 'Show its history', run: () => openHistoryTab(ref.short) };
+                  const history = {
+                    label: 'Show its history',
+                    run: () => openHistoryTab(source ? distinctRefName(ref, source.refs.refs) : ref.name),
+                  };
                   // Unchecked here: the view can take it in.
                   const shown = refShown(view, ref);
                   const here =

@@ -1,4 +1,4 @@
-import type { RefInfo, RemoteInfo } from '../../../shared/models';
+import { distinctRefName, type RefInfo, type RemoteInfo } from '../../../shared/models';
 import { errorText } from '../../bridge/errorText';
 import type { HostRpc } from '../../bridge/host';
 import { directionTitle, openMenu, type MenuAnchor, type MenuEntry } from '../../components/Menu';
@@ -820,22 +820,22 @@ function intoHeadEntries(model: LogModel, ref: RefInfo): MenuEntry[] {
       id: 'merge',
       label: `Merge into ${into}`,
       icon: 'git-merge',
-      hint: `git merge ${ref.short}`,
+      hint: `git merge ${distinctRefName(ref, model.refs.refs)}`,
       disabled: !!reason,
       reason,
-      onSelect: () => void runOperation({ kind: 'merge', source: ref.short, strategy: 'auto' }),
+      onSelect: () => void runOperation({ kind: 'merge', source: ref.name, strategy: 'auto' }),
     },
     {
       id: 'rebase',
       label: `Rebase ${into} onto ${ref.short}`,
       icon: 'git-pull-request',
-      hint: `git rebase ${ref.short}`,
+      hint: `git rebase ${ref.name}`,
       disabled: !!settled,
       reason: settled,
-      onSelect: () => void runOperation({ kind: 'rebase', onto: ref.short }),
+      onSelect: () => void runOperation({ kind: 'rebase', onto: ref.name }),
     },
     // Possible where a plain rebase has nothing to do: the commits after the branch are edited.
-    interactiveRebaseEntry(ref.short, ref.short, unbornReason(model)),
+    interactiveRebaseEntry(ref.name, ref.name, unbornReason(model)),
   ];
 }
 
@@ -869,6 +869,9 @@ export function showRefMenu(
 ): void {
   const { model, graph } = context;
   const links = refLinkEntries(context, ref);
+  const revision = distinctRefName(ref, model.refs.refs);
+  const head = model.refs.refs.find((r) => r.isHead);
+  const currentRev = head ? distinctRefName(head, model.refs.refs) : 'HEAD';
   const anchor =
     event.currentTarget instanceof Element && event.type !== 'contextmenu'
       ? event.currentTarget
@@ -916,7 +919,7 @@ export function showRefMenu(
         label: ref.upstream ? `Push to ${upstreamLabel(ref)}` : 'Publish branch',
         icon: ref.upstream ? 'arrow-up' : 'cloud-upload',
         hint: target
-          ? `git push ${target.remote} ${ref.short}:refs/heads/${target.branch}`
+          ? `git push ${target.remote} ${ref.name}:refs/heads/${target.branch}`
           : 'Push the local branch to its remote.',
         // Also to a remote never fetched (the first push), and without one: the plan offers to add it.
         onSelect: () => void runOperation({ kind: 'push', branch: ref.short }),
@@ -928,7 +931,7 @@ export function showRefMenu(
           id: `push-${remote}`,
           label: `Push to ${remote}`,
           icon: 'cloud-upload',
-          hint: `git push ${remote} ${ref.short}:refs/heads/${ref.short}`,
+          hint: `git push ${remote} ${ref.name}:refs/heads/${ref.short}`,
           onSelect: () => void runOperation({ kind: 'push', branch: ref.short, remote }),
         })),
       // Under another name there: a branch created on the remote, or another one moved.
@@ -936,7 +939,7 @@ export function showRefMenu(
         id: 'push-to',
         label: 'Push to another branch…',
         icon: 'cloud-upload',
-        hint: `git push ${pushedTo ?? '<remote>'} ${ref.short}:refs/heads/<name>`,
+        hint: `git push ${pushedTo ?? '<remote>'} ${ref.name}:refs/heads/<name>`,
         onSelect: () =>
           void runOperation({ kind: 'push', branch: ref.short, remote: target?.remote, to: '' }),
       },
@@ -1010,7 +1013,7 @@ export function showRefMenu(
         id: 'checkout',
         label: 'Check out as local branch',
         icon: 'target',
-        hint: `git switch -c … --track ${ref.short}`,
+        hint: `git switch -c … --track ${ref.name}`,
         onSelect: () => void runOperation({ kind: 'checkout', target: ref.short }),
       },
       ...intoHeadEntries(model, ref),
@@ -1042,8 +1045,8 @@ export function showRefMenu(
         id: 'checkout',
         label: 'Check out (detached)',
         icon: 'target',
-        hint: `git switch --detach ${ref.short}`,
-        onSelect: () => void runOperation({ kind: 'checkout', target: ref.short, detach: true }),
+        hint: `git switch --detach ${ref.name}`,
+        onSelect: () => void runOperation({ kind: 'checkout', target: ref.name, detach: true }),
       },
       {
         id: 'move',
@@ -1056,7 +1059,7 @@ export function showRefMenu(
             title: `Move ${ref.short} to`,
             placeholder: 'Branch, tag or commit hash',
             items: refPickerItems(model.refs, { includeHead: true }).filter(
-              (item) => !(item.group === 'Tags' && item.value === ref.short),
+              (item) => !(item.group === 'Tags' && item.value === revision),
             ),
             custom: customRevision,
             onPick: ([to]) =>
@@ -1118,8 +1121,8 @@ export function showRefMenu(
       id: 'only',
       label: ref.kind === 'tag' ? 'Show history of this tag' : 'Show only this branch',
       icon: 'filter',
-      hint: `git log ${ref.short}`,
-      onSelect: () => openHistoryTab(ref.short),
+      hint: `git log ${revision}`,
+      onSelect: () => openHistoryTab(revision),
     },
     // Where the branch has pointed: the way back to what a reset, a rebase or a forced fetch left.
     ...(ref.kind === 'tag'
@@ -1129,7 +1132,7 @@ export function showRefMenu(
             id: 'reflog',
             label: 'Reflog of this branch',
             icon: 'history',
-            hint: `git reflog ${ref.short}`,
+            hint: `git reflog ${revision}`,
             onSelect: () => showReflog(ref.name),
           },
         ] satisfies MenuEntry[])),
@@ -1141,17 +1144,17 @@ export function showRefMenu(
             id: 'compare-current',
             label: current ? `Compare with ${current}` : 'Compare with HEAD',
             icon: 'git-compare',
-            hint: `git diff ${current ?? 'HEAD'}...${ref.short}`,
+            hint: `git diff ${currentRev}...${revision}`,
             disabled: model.refs.head.unborn,
             reason: unbornReason(model),
-            onSelect: () => openCompareTab(current ?? 'HEAD', ref.short, 'three-dot'),
+            onSelect: () => openCompareTab(currentRev, revision, 'three-dot'),
           },
         ] satisfies MenuEntry[])),
     {
       id: 'compare-with',
       label: 'Compare with…',
       icon: 'git-compare',
-      onSelect: () => pickCompareTarget(anchor, model, (rev) => openCompareTab(rev, ref.short, 'three-dot')),
+      onSelect: () => pickCompareTarget(anchor, model, (rev) => openCompareTab(rev, revision, 'three-dot')),
     },
     // Ahead and behind its upstream: one of the two was rewritten (rebased, amended, pushed
     // over). The upstream is taken for the branch as it was before.
@@ -1161,8 +1164,8 @@ export function showRefMenu(
             id: 'compare-rewrite',
             label: `Compare with ${upstream.short} as a rewrite`,
             icon: 'git-compare',
-            hint: `git range-diff <base>..${upstream.short} <base>..${ref.short}`,
-            onSelect: () => compareAsRewrite(upstream.short, ref.short),
+            hint: `git range-diff <base>..${distinctRefName(upstream, model.refs.refs)} <base>..${revision}`,
+            onSelect: () => compareAsRewrite(distinctRefName(upstream, model.refs.refs), revision),
           },
         ] satisfies MenuEntry[])
       : []),
@@ -1203,7 +1206,7 @@ export function showDropMenu(
   const onHead = targetSha === head.sha;
   // Name the target by its branch when it has exactly one (reads better in commands).
   const branches = (model.refsAt(model.rowOf(targetSha)) ?? []).filter((ref) => ref.kind === 'branch');
-  const target = branches.length === 1 ? branches[0]!.short : targetSha;
+  const target = branches.length === 1 ? branches[0]!.name : targetSha;
   const targetLabel = branches.length === 1 ? branches[0]!.short : shortSha(targetSha);
   const anchor = { x, y };
 
@@ -1342,21 +1345,21 @@ export function showDropMenu(
           id: 'merge',
           label: `Merge ${ref.short} into ${current}`,
           icon: 'git-merge',
-          hint: `git merge ${ref.short}`,
+          hint: `git merge ${distinctRefName(ref, model.refs.refs)}`,
           disabled: !!has,
           reason: has,
-          onSelect: () => void runOperation({ kind: 'merge', source: ref.short, strategy: 'auto' }),
+          onSelect: () => void runOperation({ kind: 'merge', source: ref.name, strategy: 'auto' }),
         },
         {
           id: 'rebase',
           label: `Rebase ${current} onto ${ref.short}`,
           icon: 'git-pull-request',
-          hint: `git rebase ${ref.short}`,
+          hint: `git rebase ${ref.name}`,
           disabled: !!has && mergeSince(model, ref.target) !== true,
           reason: has && mergeSince(model, ref.target) !== true ? has : undefined,
-          onSelect: () => void runOperation({ kind: 'rebase', onto: ref.short }),
+          onSelect: () => void runOperation({ kind: 'rebase', onto: ref.name }),
         },
-        interactiveRebaseEntry(ref.short, ref.short),
+        interactiveRebaseEntry(ref.name, ref.name),
       );
     }
     if (ref.kind === 'branch') {
@@ -1385,7 +1388,7 @@ export function showDropMenu(
       id: 'compare',
       label: `Compare ${ref.short} with ${targetLabel}`,
       icon: 'git-compare',
-      onSelect: () => openCompareTab(target, ref.short, 'three-dot'),
+      onSelect: () => openCompareTab(target, distinctRefName(ref, model.refs.refs), 'three-dot'),
     },
   );
   openMenu(anchor, entries);

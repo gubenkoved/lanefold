@@ -1,5 +1,5 @@
 import { parseRebaseMemory, rebaseMemoryKey } from '../../shared/rebaseMemory';
-import { readRebaseTargets, type RebaseTargets } from '../repo/branchChoices';
+import { branchRevision, readRebaseTargets, type RebaseTargets } from '../repo/branchChoices';
 import { readFile, stat } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { isReadOnlyGitCommand, parseCommandLine } from '../../shared/commandLine';
@@ -789,12 +789,14 @@ export class Backend implements Disposable {
         ),
       'rebase.targets': async ({ repoId }) => {
         const targets = await this.rebaseTargets(repoId);
-        const names = (choices: readonly { readonly name: string }[]) => choices.map((choice) => choice.name);
         return {
-          suggested: targets.suggested.map(({ choice, reason }) => ({ name: choice.name, reason })),
-          recent: names(targets.recent),
-          branches: names(targets.branches),
-          remotes: names(targets.remotes),
+          suggested: targets.suggested.map(({ choice, reason }) => ({
+            name: branchRevision(choice),
+            reason,
+          })),
+          recent: targets.recent.map(branchRevision),
+          branches: targets.branches.map(branchRevision),
+          remotes: targets.remotes.map(branchRevision),
         };
       },
       'rewrite.simulate': ({ repoId, base, onto, entries, prefer }, { signal }) =>

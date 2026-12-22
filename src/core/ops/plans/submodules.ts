@@ -10,6 +10,7 @@ import { redactCredentials } from '../../../shared/shell';
 import { filePaths, revisions, validateRefName } from '../../git/args';
 import type { GitError } from '../../git/errors';
 import { isSafeSubmodulePath, parseSubmoduleConfig } from '../../parsers/submodules';
+import { headBranch } from '../../repo/repository';
 import { gitInSubmodule, readGitmodules, readSubmodules } from '../../repo/submodules';
 import { paths } from '../../util/paths';
 import type { PlanBuilder, PlanContext } from '../planner';
@@ -71,8 +72,8 @@ async function inspectMove(ctx: PlanContext, submodule: SubmoduleInfo) {
   const run = (args: string[], ok = [0, 1, 128]) =>
     gitInSubmodule(ctx.repo, submodule.path, args, ok).catch(() => undefined);
   const [branch, onlyHead, present] = await Promise.all([
-    run(['symbolic-ref', '-q', '--short', 'HEAD']).then((result) =>
-      result?.exitCode === 0 ? result.stdout.trim() : undefined,
+    run(['symbolic-ref', '-q', 'HEAD']).then((result) =>
+      result?.exitCode === 0 ? headBranch(result.stdout) : undefined,
     ),
     // Commits made on a detached HEAD: once it moves, only the reflog has them.
     submodule.checkedOut

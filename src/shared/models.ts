@@ -138,6 +138,11 @@ export interface RefInfo {
   readonly remotes?: Readonly<Record<string, TagOnRemote>>;
 }
 
+/** List a ref by its short name, unless another ref has it too. */
+export function distinctRefName(ref: RefInfo, refs: readonly RefInfo[]): string {
+  return refs.some((other) => other.name !== ref.name && other.short === ref.short) ? ref.name : ref.short;
+}
+
 /** What a remote has of a tag's name: this very tag, another tag of that name, or none. */
 export type TagOnRemote = 'same' | 'other' | 'none' | 'unknown';
 

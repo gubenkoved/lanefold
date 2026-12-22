@@ -19,11 +19,20 @@ export interface BranchChoice {
   readonly current: boolean;
 }
 
+export function branchRevision(choice: BranchChoice): string {
+  return `refs/${choice.kind === 'branch' ? 'heads' : 'remotes'}/${choice.name}`;
+}
+
+/** A branch as git names it in full, by its short name. */
+function shortBranch(ref: string): string {
+  return ref.replace(/^refs\/(?:heads|remotes)\//, '');
+}
+
 const FORMAT = [
   '%(refname)',
   '%(objectname)',
   '%(committerdate:unix)',
-  '%(upstream:short)',
+  '%(upstream)',
   '%(upstream:track)',
   '%(HEAD)',
   '%(symref)',
@@ -44,12 +53,12 @@ export async function branchChoices(repo: Repository): Promise<BranchChoice[]> {
     const ahead = /ahead (\d+)/.exec(track ?? '')?.[1];
     const behind = /behind (\d+)/.exec(track ?? '')?.[1];
     choices.push({
-      name: ref.replace(/^refs\/(?:heads|remotes)\//, ''),
+      name: shortBranch(ref),
       kind: local ? 'branch' : 'remote',
       sha,
       time: Number(time) || 0,
       subject: subject.join('\0'),
-      upstream: upstream || undefined,
+      upstream: upstream ? shortBranch(upstream) : undefined,
       ahead: ahead ? Number(ahead) : undefined,
       behind: behind ? Number(behind) : undefined,
       gone: track === '[gone]' || undefined,
@@ -131,9 +140,6 @@ export function rebaseTargets(
   };
 }
 
-/** A branch as git names it in full, by its short name. */
-const shortBranch = (name: string) => name.replace(/^refs\/(?:heads|remotes)\//, '');
-
 /**
  * What speaks for a target of a rebase of the checked-out branch, the likeliest first:
  * - the one it was rebased onto last time (`lastUsed`);
@@ -148,7 +154,7 @@ export async function rebaseTargetHints(
   known: { readonly lastUsed?: string; readonly trunk?: string } = {},
 ): Promise<TargetHint[]> {
   const hints: TargetHint[] = [];
-  if (known.lastUsed) hints.push({ name: known.lastUsed, reason: 'rebased onto last time' });
+  if (known.lastUsed) hints.push({ name: shortBranch(known.lastUsed), reason: 'rebased onto last time' });
   const { branch, upstream } = await headStatus(repo);
   if (branch) {
     // "origin/topic" for "topic" is the branch itself, published: not something to rebase onto.

@@ -3,7 +3,7 @@
  */
 
 import type { RefInfo } from '../../../shared/models';
-import { isObjectId } from '../../../shared/oid';
+import { displayRev, isObjectId } from '../../../shared/oid';
 import type { Operation } from '../../../shared/operations';
 import { revisions, validateRefName } from '../../git/args';
 import { readBranchSettings, readSettingsOfBranches } from '../../repo/branchSettings';
@@ -207,7 +207,7 @@ export async function planCheckout(
         ctx,
         b,
         remote.target,
-        ['-c', name, '--track', remote.short],
+        ['-c', name, '--track', remote.name],
         `Create the branch ${name} from ${remote.short} and switch to it.`,
         [
           ['-c', 'create a new branch'],
@@ -235,7 +235,7 @@ export async function planCheckout(
   );
   b.changes.push({ ref: 'HEAD', from: ctx.head.branch ?? short(ctx.head.sha), to: short(commit) });
   // A tag (or another name) is named as given; a commit by its subject.
-  return `Check out ${isObjectId(op.target) ? await commitTitle(ctx.repo, commit) : op.target}`;
+  return `Check out ${isObjectId(op.target) ? await commitTitle(ctx.repo, commit) : displayRev(op.target)}`;
 }
 
 const CHECKED_OUT_ELSEWHERE =

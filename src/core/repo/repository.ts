@@ -4,6 +4,12 @@ import { GitError } from '../git/errors';
 import type { GitRunner, GitRunOptions } from '../git/runner';
 import { paths } from '../util/paths';
 
+// symbolic-ref --short may return "heads/main" when a tag is also called "main".
+export function headBranch(symbolicRef: string): string | undefined {
+  const ref = symbolicRef.trim();
+  return ref.startsWith('refs/heads/') ? ref.slice('refs/heads/'.length) : undefined;
+}
+
 export type ObjectFormat = 'sha1' | 'sha256';
 
 /** A working-tree repository: paths resolved once, plus helpers that run git inside it. */
@@ -110,7 +116,7 @@ export class Repository {
 
   async head(): Promise<HeadInfo> {
     const [symbolic, commit] = await Promise.all([
-      this.git(['symbolic-ref', '-q', '--short', 'HEAD'], {
+      this.git(['symbolic-ref', '-q', 'HEAD'], {
         readOnly: true,
         background: true,
         label: 'Current branch',
@@ -123,7 +129,7 @@ export class Repository {
         okExitCodes: [0, 1],
       }),
     ]);
-    const branch = symbolic.exitCode === 0 ? symbolic.stdout.trim() : undefined;
+    const branch = symbolic.exitCode === 0 ? headBranch(symbolic.stdout) : undefined;
     const sha = commit.exitCode === 0 ? commit.stdout.trim() : undefined;
     return { branch, sha, detached: branch === undefined, unborn: sha === undefined };
   }

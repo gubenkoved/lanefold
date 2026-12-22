@@ -49,6 +49,37 @@ const undo = (page: Page) => toasts(page).getByRole('button', { name: 'Undo' }).
 /** `git status --porcelain`, a line per file, exactly (a leading space says “not staged”). */
 const status = (repo: string) => gitRaw(repo, 'status', '--porcelain').trimEnd();
 
+test('the branch menu and a tag picked for merge keep their own revisions through review and Undo', async ({
+  page,
+}) => {
+  const repo = copyDemo({ stash: true });
+  const head = git(repo, 'rev-parse', 'HEAD');
+  git(repo, 'switch', '-qc', 'release');
+  git(repo, 'commit', '-qm', 'New branch work', '--allow-empty');
+  const branch = git(repo, 'rev-parse', 'HEAD');
+  git(repo, 'switch', '-q', '--detach', head);
+  git(repo, 'commit', '-qm', 'Tagged snapshot', '--allow-empty');
+  const tag = git(repo, 'rev-parse', 'HEAD');
+  git(repo, 'tag', 'release');
+  git(repo, 'switch', '-q', 'main');
+  await open(page, repo);
+  const sheet = page.getByRole('dialog');
+  await graphRow(page, 'New branch work').getByText('release', { exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Merge into main' }).click();
+  await expect(sheet).toContainText('Merge branch release into main');
+  await expect(sheet).toContainText('git merge --no-edit refs/heads/release');
+  await sheet.getByRole('button', { name: 'Merge', exact: true }).click();
+  await expect.poll(() => git(repo, 'rev-parse', 'HEAD')).toBe(branch);
+  await undo(page);
+  await expect.poll(() => git(repo, 'rev-parse', 'HEAD')).toBe(head);
+
+  await start(page, repo, mergeRun('refs/tags/release'));
+  await expect(sheet).toContainText('Merge tag release into main');
+  await expect(sheet).toContainText('git merge --no-edit refs/tags/release');
+  await sheet.getByRole('button', { name: 'Merge', exact: true }).click();
+  await expect.poll(() => git(repo, 'rev-parse', 'HEAD')).toBe(tag);
+});
+
 test('Merge Branch… opens the review of the merge, where how to merge is chosen; Undo takes it back', async ({
   page,
 }) => {

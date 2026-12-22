@@ -329,7 +329,7 @@ function RefRow({
         if (ref.isHead) return;
         void runOperation(
           ref.kind === 'tag'
-            ? { kind: 'checkout', target: ref.short, detach: true }
+            ? { kind: 'checkout', target: ref.name, detach: true }
             : { kind: 'checkout', target: ref.short },
         );
       }}

@@ -1,5 +1,6 @@
 import * as vscode from 'vscode';
-import type { BranchChoice } from '../core/repo/branchChoices';
+import { displayRev } from '../shared/oid';
+import { branchRevision, type BranchChoice } from '../core/repo/branchChoices';
 import type { CommitChoice, MergeSources, TagChoice } from '../core/repo/commandChoices';
 import type { Repository } from '../core/repo/repository';
 import type { StashEntry } from '../shared/models';
@@ -23,7 +24,7 @@ function section<T>(items: ValueItem<T>[], label: string, list: readonly ValueIt
 }
 
 const branchItems = (choices: readonly BranchChoice[]): ValueItem<string>[] =>
-  choices.map((choice) => ({ ...branchItem(choice), value: choice.name }));
+  choices.map((choice) => ({ ...branchItem(choice), value: branchRevision(choice) }));
 
 const tagItem = (tag: TagChoice): vscode.QuickPickItem => ({
   label: `$(tag) ${tag.name}`,
@@ -76,7 +77,7 @@ export async function pickMergeSource(repo: Repository, sources: MergeSources): 
   section(
     items,
     'Tags',
-    sources.tags.map((tag) => ({ ...tagItem(tag), value: tag.name })),
+    sources.tags.map((tag) => ({ ...tagItem(tag), value: `refs/tags/${tag.name}` })),
   );
   const picked = await pickOrType(
     `Merge into ${sources.current ?? 'HEAD'} — ${repo.name}`,
@@ -123,7 +124,7 @@ export function pickCommitsToPick(
 ): Promise<string[] | undefined> {
   const into = onto ?? 'HEAD';
   const quickPick = vscode.window.createQuickPick<ValueItem<string>>();
-  quickPick.title = `Cherry-pick onto ${into} (2/2): which commits of ${source}?`;
+  quickPick.title = `Cherry-pick onto ${into} (2/2): which commits of ${displayRev(source)}?`;
   quickPick.placeholder = 'Reading the commits…';
   quickPick.canSelectMany = true;
   quickPick.matchOnDescription = true;
@@ -155,7 +156,7 @@ export function pickCommitsToPick(
           resolve([]);
           quickPick.hide();
           void vscode.window.showInformationMessage(
-            `Lanefold: ${into} already has every commit of ${source}.`,
+            `Lanefold: ${into} already has every commit of ${displayRev(source)}.`,
           );
           return;
         }
@@ -188,7 +189,7 @@ export async function pickCheckoutTarget(
   section(
     items,
     'Tags',
-    tags.map((tag) => ({ ...tagItem(tag), value: { tag: tag.name } })),
+    tags.map((tag) => ({ ...tagItem(tag), value: { tag: `refs/tags/${tag.name}` } })),
   );
   section(
     items,

@@ -4,7 +4,7 @@
  * when no flag says otherwise.
  */
 
-import type { RefInfo, RefsSnapshot } from '../../shared/models';
+import { distinctRefName, type RefInfo, type RefsSnapshot } from '../../shared/models';
 import { displayRev, isObjectId } from '../../shared/oid';
 import type { RebaseStart, StartChoice } from '../../shared/rewrite';
 import { revisions } from '../git/args';
@@ -222,7 +222,7 @@ export async function rebaseStarts(
         .slice(0, MAX_CHOICES)
         .map(async (ref): Promise<StartChoice & { readonly verified?: boolean }> => ({
           sha: ref.target,
-          rev: ref.short,
+          rev: distinctRefName(ref, refs.refs),
           kind: ref.kind === 'remote' ? 'remote' : 'branch',
           replayed: await replayedAfter(ref.target),
         })),
@@ -255,7 +255,10 @@ export async function rebaseStarts(
         replayed,
         why: `${target} was rewritten since ${branch} left it: ${plural(leftOut, 'commit')} it had then ${leftOut === 1 ? 'is' : 'are'} not ${branch}’s own.`,
         // Git's own rule: it starts there by itself when the target is the branch's upstream.
-        verified: !!own?.upstream && own.upstream === onto.rev,
+        verified:
+          !!own?.upstream &&
+          own.upstream === target &&
+          (onto.rev === target || onto.rev === `refs/remotes/${target}`),
       });
     }
   }

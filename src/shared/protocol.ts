@@ -162,6 +162,7 @@ export interface RepoState {
 
 /** Branches to rebase the checked-out one onto, by short name, as a picker groups them. */
 export interface RebaseTargetList {
+  // Use full ref names throughout so selecting a branch never resolves a same-named tag.
   /** Those something speaks for, with what does ("its upstream", "rebased onto last time"). */
   readonly suggested: readonly { readonly name: string; readonly reason: string }[];
   /** Local branches checked out lately. */

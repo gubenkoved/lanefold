@@ -144,7 +144,7 @@ test('a repository without remotes offers to add one: in the top bar, and where 
 
   // Then back to the push, which now has a remote.
   await expect(sheet.getByRole('heading', { name: 'Push main' })).toBeVisible();
-  await expect(sheet).toContainText('git push --set-upstream origin main');
+  await expect(sheet).toContainText('git push --set-upstream origin refs/heads/main:refs/heads/main');
   await sheet.getByRole('button', { name: 'Push', exact: true }).click();
   await expect(sheet).toBeHidden();
   await expect.poll(() => git(fork, 'log', '-1', '--format=%s', 'main')).toBe('Write notes');

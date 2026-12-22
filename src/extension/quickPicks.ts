@@ -1,6 +1,8 @@
 import * as vscode from 'vscode';
+import { displayRev } from '../shared/oid';
 import {
   branchChoices,
+  branchRevision,
   recentBranches,
   type BranchChoice,
   type RebaseTargets,
@@ -110,7 +112,8 @@ export async function pickRebaseTarget(
   quickPick.items = items;
   return new Promise<string | undefined>((resolve) => {
     quickPick.onDidAccept(() => {
-      const selected = quickPick.selectedItems[0]?.choice?.name ?? quickPick.value.trim();
+      const choice = quickPick.selectedItems[0]?.choice;
+      const selected = choice ? branchRevision(choice) : quickPick.value.trim();
       resolve(selected || undefined);
       quickPick.hide();
     });
@@ -162,14 +165,15 @@ export async function pickComparison(repo: Repository): Promise<{ a: string; b: 
     quickPick.placeholder = 'A branch, or type any revision (a tag, a commit hash, HEAD~3) and press Enter';
     quickPick.matchOnDetail = true;
     // The checked-out branch first: comparing with it is the usual case.
-    const offered = choices.filter((choice) => choice.name !== exclude);
+    const offered = choices.filter((choice) => choice.name !== exclude && branchRevision(choice) !== exclude);
     quickPick.items = [
       ...offered.filter((choice) => choice === current),
       ...offered.filter((choice) => choice !== current),
     ].map(item);
     return new Promise<string | undefined>((resolve) => {
       quickPick.onDidAccept(() => {
-        const selected = quickPick.selectedItems[0]?.choice?.name ?? quickPick.value.trim();
+        const choice = quickPick.selectedItems[0]?.choice;
+        const selected = choice ? branchRevision(choice) : quickPick.value.trim();
         resolve(selected || undefined);
         quickPick.hide();
       });
@@ -182,6 +186,6 @@ export async function pickComparison(repo: Repository): Promise<{ a: string; b: 
   };
   const a = await pick(`Compare (1/2): the base — ${repo.name}`);
   if (!a) return undefined;
-  const b = await pick(`Compare ${a} with… (2/2)`, a);
+  const b = await pick(`Compare ${displayRev(a)} with… (2/2)`, a);
   return b ? { a, b } : undefined;
 }

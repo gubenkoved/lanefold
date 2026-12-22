@@ -3,6 +3,7 @@
  * rebase.
  */
 
+import { distinctRefName } from '../../../shared/models';
 import { isObjectId } from '../../../shared/oid';
 import type { Operation, OperationPlan, RebasePreview } from '../../../shared/operations';
 import {
@@ -208,6 +209,12 @@ function carryPicking(
 
 /** How a merge or rebase names the commit it takes in: a name the user gave, or one at the commit. */
 async function sourceLabel(ctx: PlanContext, rev: string, commit: string | undefined): Promise<string> {
+  const ref = ctx.refs.refs.find((r) => r.name === rev);
+  if (ref) {
+    const ambiguous = distinctRefName(ref, ctx.refs.refs) === ref.name;
+    const kind = ref.kind === 'remote' ? 'remote branch' : ref.kind;
+    return ambiguous ? `${kind} ${ref.short}` : ref.short;
+  }
   return isObjectId(rev) && commit ? commitName(ctx, commit, ctx.head.branch) : revLabel(rev);
 }
 
@@ -424,6 +431,14 @@ export async function planMerge(ctx: PlanContext, op: Extract<Operation, { kind:
   }
   // git resolves the name again when it runs (a fetch may have moved origin/main meanwhile).
   b.pinned.push({ rev: op.source, sha: source });
+  // Git copies the argument into its default merge message. Keep the usual short
+  // branch name when unique, and recheck that spelling too before executing.
+  const selected = ctx.refs.refs.find((r) => r.name === op.source);
+  const revision =
+    selected && selected.kind !== 'tag' && !selected.short.startsWith('-')
+      ? distinctRefName(selected, ctx.refs.refs)
+      : op.source;
+  if (revision !== op.source) b.pinned.push({ rev: revision, sha: source });
   const readSettings = () => readMergeSettings(ctx.repo, ctx.head.branch);
   const [canFastForward, policy] = await Promise.all([
     head ? isAncestor(ctx.repo, head, source) : false,
@@ -527,7 +542,7 @@ export async function planMerge(ctx: PlanContext, op: Extract<Operation, { kind:
   }
   const brought = `Bring the ${incoming} commit${incoming === 1 ? '' : 's'} of ${label} into ${name}`;
   b.command(
-    [...args, op.source],
+    [...args, revision],
     !stop || ffOnly
       ? `${brought}.`
       : squash

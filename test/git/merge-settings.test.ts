@@ -19,6 +19,36 @@ describe('merge policy in the review (real git)', () => {
   });
   afterEach(() => h.dispose());
 
+  it('refuses a short merge command if a tag takes its name after review', async () => {
+    const plan = await h.ops.plan({ ...merge, source: 'refs/heads/feature' });
+    expect(plan.title).toBe('Merge feature into main');
+    expect(plan.commands[0]!.args).toContain('feature');
+    await test.git('tag', 'feature', base);
+    expect(await h.ops.execute(plan.id)).toMatchObject({ status: 'refused', errorKind: 'stale' });
+    expect(await test.rev('HEAD')).toBe(base);
+  });
+
+  it.each([
+    ['refs/heads/feature', 'branch feature'],
+    ['refs/tags/feature', 'tag feature'],
+  ])('reviews and uses the selected %s when a tag shares a branch name', async (source, label) => {
+    const tagged = await test.commit('tagged work');
+    await test.git('tag', 'feature');
+    await test.git('reset', '--hard', base);
+    const target = source.startsWith('refs/heads/') ? feature : tagged;
+    const review = await h.ops.plan({ ...merge, source });
+    expect(review.title).toBe(`Merge ${label} into main`);
+    expect(review.commands[0]!.args).toContain(source);
+    expect((await h.ops.execute(review.id)).status).toBe('done');
+    expect(await test.rev('HEAD')).toBe(target);
+    expect((await h.ops.undo()).status).toBe('done');
+    const rebase = await h.ops.plan({ kind: 'rebase', onto: source });
+    expect(rebase.title).toBe(`Rebase main onto ${label}`);
+    expect(rebase.commands[0]!.args).toContain(source);
+    expect((await h.ops.execute(rebase.id)).status).toBe('done');
+    expect(await test.rev('HEAD')).toBe(target);
+  });
+
   it.each([
     [undefined, undefined, true],
     ['true', undefined, true],

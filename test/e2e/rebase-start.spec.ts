@@ -35,6 +35,22 @@ async function review(page: Page): Promise<Locator> {
   return sheet;
 }
 
+test('changing the target in a rebase review keeps the selected branch distinct from a tag', async ({
+  page,
+}) => {
+  const repo = stacked();
+  git(repo, 'branch', 'release', 'feature/search');
+  git(repo, 'tag', 'release', 'HEAD');
+  await open(page, repo);
+  const sheet = await review(page);
+  await sheet.getByTitle('Rebase onto another branch or revision').click();
+  const picker = page.getByRole('dialog', { name: 'Rebase onto', exact: true });
+  await picker.getByRole('combobox').fill('release');
+  await picker.getByRole('option', { name: /^release/ }).click();
+  await expect(sheet).toContainText('Rebase main onto branch release');
+  await expect(sheet).toContainText('refs/heads/release');
+});
+
 test('the review of a rebase chooses the branch it starts after, and Undo puts it back', async ({ page }) => {
   const repo = stacked();
   const head = git(repo, 'rev-parse', 'HEAD');
@@ -49,7 +65,7 @@ test('the review of a rebase chooses the branch it starts after, and Undo puts i
   await expect(sheet).toContainText(
     'Only the 1 commit after lower is replayed: the 2 commits before it are left out.',
   );
-  await expect(sheet).toContainText('--onto feature/search lower');
+  await expect(sheet).toContainText('--onto refs/heads/feature/search lower');
   // The commits, with the line where the rebase starts.
   const list = sheet.getByRole('listbox');
   await expect(list.getByRole('option', { selected: true })).toHaveAccessibleName('Add dark mode toggle');
@@ -86,7 +102,7 @@ test('arranging the commits keeps the start, which the editor can move too', asy
   await open(page, repo);
   const sheet = await review(page);
   await sheet.getByRole('radio', { name: 'After lower · 1' }).click();
-  await expect(sheet).toContainText('--onto feature/search lower');
+  await expect(sheet).toContainText('--onto refs/heads/feature/search lower');
   await sheet.getByRole('button', { name: 'Arrange commits first…' }).click();
 
   const editor = page.getByRole('region', { name: 'Rebase main onto feature/search' });
@@ -107,7 +123,7 @@ test('arranging the commits keeps the start, which the editor can move too', asy
     .toEqual(['Pick: Add dark mode toggle', 'Pick: Improve README']);
   await expect(editor).toContainText('1 older commit left out');
   await editor.getByRole('tab', { name: 'Git commands' }).click();
-  await expect(editor).toContainText('--onto feature/search');
+  await expect(editor).toContainText('--onto refs/heads/feature/search');
   await editor.getByRole('button', { name: /^Rebase/ }).click();
 
   await expect(editor).toBeHidden();

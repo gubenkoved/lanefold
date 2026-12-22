@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { harnessUrl } from './paths';
-import { graphRow } from './support';
+import { copyDemo, git, graphRow } from './support';
 
 test.use({ viewport: { width: 1440, height: 520 } });
 
@@ -101,6 +101,24 @@ test('checkboxes add branches to the current branch, and to a view of one branch
   await expect(graphRow(page, 'Show recent searches')).toBeHidden();
   await mapsFilter.fill('maps');
   await expect(mapsItem('experiment/maps').locator('[data-checked]')).toHaveAttribute('data-fixed', 'true');
+});
+
+test('a branch and a tag with identical labels can be selected independently', async ({ page }) => {
+  const repo = copyDemo({ stash: true });
+  git(repo, 'tag', 'feature/search', 'HEAD');
+  await page.goto(harnessUrl({ repo }));
+  await expect(graphRow(page, 'Add dark mode toggle')).toBeVisible();
+  await page.getByRole('button', { name: 'New view' }).click();
+  await page.getByRole('menuitem', { name: /Several branches/ }).click();
+  const picker = page.getByRole('dialog', { name: 'Branches to show' });
+  await picker.getByRole('combobox').fill('feature/search');
+  const rows = picker.getByRole('option', { name: /^feature\/search/ });
+  await expect(rows).toHaveCount(2);
+  await rows.first().click();
+  await expect(rows.last()).toHaveAttribute('aria-selected', 'false');
+  await picker.getByRole('button', { name: 'Show' }).click();
+  await expect(graphRow(page, 'Add dark mode toggle')).toBeHidden();
+  await expect(graphRow(page, 'Show recent searches')).toBeVisible();
 });
 
 test('"New view" shows several branches together', async ({ page }) => {

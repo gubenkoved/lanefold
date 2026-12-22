@@ -467,8 +467,8 @@ export async function planPush(ctx: PlanContext, op: Extract<Operation, { kind: 
   // Pin the object sent by Commit & Push even if another tool advances the branch while
   // Git starts. A first publication needs the branch name for --set-upstream.
   const pinned = partly || (!!op.afterCommit && !setUpstream);
-  // A bare branch name lets remote.<name>.push redirect even an explicit "git push origin main".
-  args.push(remote, `${pinned ? tip : name}:refs/heads/${target}`);
+  // Qualify both ends: a tag can share the source name, and remote.<name>.push can redirect a bare push.
+  args.push(remote, `${pinned ? tip : branch.name}:refs/heads/${target}`);
   const left =
     staying > 0 ? ` ${plural(staying, 'newer commit')} ${staying === 1 ? 'stays' : 'stay'} local.` : '';
   b.command(

@@ -108,7 +108,10 @@ function PickerPanel({ anchor, options }: { anchor: MenuAnchor; options: PickerO
     if (words.length > 0) matches.sort((a, b) => b.score - a.score || a.index - b.index);
     const custom = query.trim() ? options.custom?.(query.trim()) : undefined;
     const items = matches.map((entry) => entry.item);
-    if (custom && !items.some((item) => item.value === custom.value)) items.push(custom);
+    // A branch and a tag can have the same label but different qualified values.
+    // Do not add a third, ambiguous revision for the exact text of that label.
+    if (custom && !items.some((item) => item.value === custom.value || item.label === custom.value))
+      items.push(custom);
     return items;
   }, [options, query]);
 

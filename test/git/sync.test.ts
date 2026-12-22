@@ -200,11 +200,32 @@ describe('fetch, pull and push (real git)', () => {
     expect(result.pushDestination).toBeUndefined();
   });
 
+  it('pushes the current branch when a tag shares its name on both sides', async () => {
+    const tag = 'refs/tags/main';
+    const branch = 'refs/heads/main';
+    await local.git('tag', '-a', 'main', '-m', 'old snapshot', 'HEAD~1');
+    await local.git('push', '-q', 'origin', tag + ':' + tag);
+    const original = await remote.rev(tag);
+    const tip = await local.commit('new work');
+    const plan = await ops.plan({ kind: 'push' });
+    expect(plan.title).toBe('Push main');
+    expect(plan.commands[0]!.args).toEqual(['push', 'origin', branch + ':' + branch]);
+    expect((await ops.execute(plan.id)).status).toBe('done');
+    expect(await remote.rev(branch)).toBe(tip);
+    expect(await remote.rev(tag)).toBe(original);
+    expect(await local.rev(tag)).toBe(original);
+  });
+
   it('publishes a new branch and sets its upstream; pushes are not undoable', async () => {
     await local.checkoutNew('topic');
     await local.commit('topic work');
     const plan = await ops.plan({ kind: 'push' });
-    expect(plan.commands[0]!.args).toEqual(['push', '--set-upstream', 'origin', 'topic:refs/heads/topic']);
+    expect(plan.commands[0]!.args).toEqual([
+      'push',
+      '--set-upstream',
+      'origin',
+      'refs/heads/topic:refs/heads/topic',
+    ]);
     expect((await ops.execute(plan.id)).status).toBe('done');
     expect(await remote.git('rev-parse', 'topic')).toBe(await local.rev('topic'));
     expect(await local.git('rev-parse', '--abbrev-ref', 'topic@{upstream}')).toBe('origin/topic');
@@ -231,7 +252,7 @@ describe('fetch, pull and push (real git)', () => {
       '--follow-tags',
       '--no-verify',
       'origin',
-      'main:refs/heads/main',
+      'refs/heads/main:refs/heads/main',
     ]);
     expect(plan.notices).toContainEqual({
       level: 'warning',
@@ -264,7 +285,7 @@ describe('fetch, pull and push (real git)', () => {
       'push',
       `--force-with-lease=refs/heads/main:${theirs}`,
       'origin',
-      'main:refs/heads/main',
+      'refs/heads/main:refs/heads/main',
     ]);
     // Their commit came with a fetch and was never in main: the plan says so.
     expect(forced.notices.map((n) => n.text).join('\n')).toMatch(/never was in your main/);

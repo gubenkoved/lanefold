@@ -1,4 +1,4 @@
-import { isHideableRef, type RefInfo, type ViewConfig } from '../../../shared/models';
+import { distinctRefName, isHideableRef, type RefInfo, type ViewConfig } from '../../../shared/models';
 
 /**
  * Which refs a log view shows (the branches pane's checkboxes), and the view that shows one
@@ -30,11 +30,6 @@ function patternTakes(pattern: string, ref: RefInfo): boolean {
     .replace(/\*/g, '.*')
     .replace(/\?/g, '.');
   return new RegExp(`^${source}$`).test(ref.name);
-}
-
-/** How a ref is listed in a view of chosen refs: by its short name, unless another ref has it too. */
-function entryFor(ref: RefInfo, refs: readonly RefInfo[]): string {
-  return refs.some((other) => other.name !== ref.name && other.short === ref.short) ? ref.name : ref.short;
 }
 
 /** Whether `view` shows `ref`, and whether its checkbox can change that. */
@@ -95,7 +90,7 @@ export function withRef(view: ViewConfig, ref: RefInfo, show: boolean, refs: rea
     case 'refs': {
       const names = namesOf(ref);
       const kept = scope.refs.filter((entry) => !names.includes(entry));
-      return { ...view, scope: { type: 'refs', refs: show ? [...kept, entryFor(ref, refs)] : kept } };
+      return { ...view, scope: { type: 'refs', refs: show ? [...kept, distinctRefName(ref, refs)] : kept } };
     }
   }
 }

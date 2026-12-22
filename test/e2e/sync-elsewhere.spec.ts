@@ -91,7 +91,7 @@ test('pushes a branch to another branch: the review says whether that creates on
   await expect(sheet.getByRole('heading', { name: 'Push main to origin/release/1.0' })).toBeVisible();
   await expect(sheet).toContainText('Create the branch release/1.0 on origin from main (1 new commit).');
   await expect(sheet).toContainText(
-    'git push --force-with-lease=refs/heads/release/1.0: origin main:refs/heads/release/1.0',
+    'git push --force-with-lease=refs/heads/release/1.0: origin refs/heads/main:refs/heads/release/1.0',
   );
   await expect(sheet).toContainText('main keeps its upstream, origin/main');
 
@@ -116,7 +116,7 @@ test('pushes a branch to another branch: the review says whether that creates on
   await name.fill('staging');
   await expect(sheet).toContainText('Move the branch staging on origin to where main is (1 new commit).');
   await expect(sheet).toContainText('origin/staging exists: it moves forward by 1 commit.');
-  await expect(sheet).toContainText('git push origin main:refs/heads/staging');
+  await expect(sheet).toContainText('git push origin refs/heads/main:refs/heads/staging');
   await sheet.getByRole('button', { name: 'Push', exact: true }).click();
   await expect(sheet).toBeHidden();
   await expect(page.getByRole('status')).toContainText('Pushed main to origin/staging (1 commit)');

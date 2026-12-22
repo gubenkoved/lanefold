@@ -26,6 +26,21 @@ async function open(page: Page, repo: string, confirm?: 'never' | 'always') {
   };
 }
 
+test('Push updates the branch and leaves a same-named tag untouched', async ({ page }) => {
+  const { repo, remote } = copyDemoWithRemote({ stash: 'including untracked' });
+  git(repo, 'tag', '-a', 'main', '-m', 'Initial release', 'HEAD~1');
+  git(repo, 'push', '-q', 'origin', 'refs/tags/main:refs/tags/main');
+  const tip = git(repo, 'rev-parse', 'HEAD');
+  const tag = git(remote, 'rev-parse', 'refs/tags/main');
+  const { button, sheet } = await open(page, repo, 'always');
+  await button('Push').click({ modifiers: ['Shift'] });
+  await expect(sheet).toContainText('git push origin refs/heads/main:refs/heads/main');
+  await sheet.getByRole('button', { name: 'Push', exact: true }).click();
+  await expect(sheet).toBeHidden();
+  await expect.poll(() => git(remote, 'rev-parse', 'refs/heads/main')).toBe(tip);
+  expect(git(remote, 'rev-parse', 'refs/tags/main')).toBe(tag);
+});
+
 test('even with confirmation off, push shortcuts open an editable, one-time review', async ({ page }) => {
   const { repo, remote } = copyDemoWithRemote();
   const before = git(remote, 'rev-parse', 'main');
@@ -41,22 +56,24 @@ test('even with confirmation off, push shortcuts open an editable, one-time revi
   await expect(item('Force push with lease…')).toHaveCount(0);
   await item('Skip local pre-push hook…').click();
   await expect(skip).toBeChecked();
-  await expect(sheet).toContainText('git push --no-verify origin main');
+  await expect(sheet).toContainText('git push --no-verify origin refs/heads/main:refs/heads/main');
   await expect(sheet).toContainText('Server checks still apply');
   await sheet.getByLabel(/Also push annotated tags/).check();
-  await expect(sheet).toContainText('git push --follow-tags --no-verify origin main');
+  await expect(sheet).toContainText(
+    'git push --follow-tags --no-verify origin refs/heads/main:refs/heads/main',
+  );
   await cancel();
   expect(git(remote, 'rev-parse', 'main')).toBe(before);
   await push.click({ modifiers: ['Shift'] });
   await expect(skip).not.toBeChecked();
-  await expect(sheet).toContainText('git push origin main');
+  await expect(sheet).toContainText('git push origin refs/heads/main:refs/heads/main');
   await cancel();
   await push.press('Shift+F10');
   await expect(item('Include annotated tags…')).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(push).toBeFocused();
   await push.press('Shift+Enter');
-  await expect(sheet).toContainText('git push origin main');
+  await expect(sheet).toContainText('git push origin refs/heads/main:refs/heads/main');
   await cancel();
   expect(git(remote, 'rev-parse', 'main')).toBe(before);
 });
@@ -68,16 +85,16 @@ test('skipping the hook waits for the updated command and resets if the reviewed
   const before = git(remote, 'rev-parse', 'main');
   const { button, sheet } = await open(page, repo);
   await button('Push').click({ modifiers: ['Shift'] });
-  await expect(sheet).toContainText('git push origin main');
+  await expect(sheet).toContainText('git push origin refs/heads/main:refs/heads/main');
   const skip = sheet.getByLabel(/Skip local/);
   await skip.press('Space');
   await page.keyboard.press('Control+Enter');
   await expect(sheet).toContainText('Not run yet');
-  await expect(sheet).toContainText('git push --no-verify origin main');
+  await expect(sheet).toContainText('git push --no-verify origin refs/heads/main:refs/heads/main');
   git(repo, 'branch', 'new-branch');
   await sheet.locator('[data-primary]').click();
   await expect(skip).not.toBeChecked();
-  await expect(sheet).toContainText('git push origin main');
+  await expect(sheet).toContainText('git push origin refs/heads/main:refs/heads/main');
   expect(git(remote, 'rev-parse', 'main')).toBe(before);
 });
 
@@ -88,12 +105,12 @@ test('a rejected push offers a fresh review with checks restored', async ({ page
   const { button, item, sheet } = await open(page, repo);
   await button('Push').click({ button: 'right' });
   await item('Skip local pre-push hook…').click();
-  await expect(sheet).toContainText('git push --no-verify origin main');
+  await expect(sheet).toContainText('git push --no-verify origin refs/heads/main:refs/heads/main');
   await sheet.locator('[data-primary]').click();
   const failure = page.getByRole('alert');
   await expect(failure.getByRole('button', { name: 'Git Console' })).toBeVisible();
   await failure.getByRole('button', { name: 'Review push…' }).click();
-  await expect(sheet).toContainText('git push origin main');
+  await expect(sheet).toContainText('git push origin refs/heads/main:refs/heads/main');
   await expect(sheet.getByLabel(/Skip local/)).not.toBeChecked();
   expect(git(remote, 'rev-parse', 'main')).toBe(before);
 });
@@ -176,7 +193,7 @@ test('with no upstream, choose a pull source or review publication without chang
   await cancel();
   await button('Publish branch').click({ button: 'right' });
   await item('Review publish…').click();
-  await expect(sheet).toContainText('git push --set-upstream origin topic');
+  await expect(sheet).toContainText('git push --set-upstream origin refs/heads/topic:refs/heads/topic');
   await cancel();
   await button('Publish branch').click({ button: 'right' });
   await item('Push to another branch…').click();
@@ -242,7 +259,7 @@ test('the sync menus, reviews and results name the server branch with custom tra
   await button('Push').click({ button: 'right' });
   await expect(page.getByRole('menu', { name: 'main to team/ci/main' })).toBeVisible();
   await item('Review push…').click();
-  await expect(sheet).toContainText('git push team/ci main:refs/heads/main');
+  await expect(sheet).toContainText('git push team/ci refs/heads/main:refs/heads/main');
   await expect(sheet).not.toContainText('cache/branches');
   await cancel();
   await button('Push').click();

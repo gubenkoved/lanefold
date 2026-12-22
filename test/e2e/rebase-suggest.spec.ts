@@ -39,13 +39,13 @@ test('a rebase starts after a branch whose changes the target has, says why, and
 
   await expect(sheet.getByRole('radio', { name: 'After lower · 1' })).toBeChecked();
   await expect(sheet).toContainText('lower’s changes are in feature/search already.');
-  await expect(sheet).toContainText('--onto feature/search lower');
+  await expect(sheet).toContainText('--onto refs/heads/feature/search lower');
   // Every commit, as git would on its own: one click.
   await sheet.getByRole('radio', { name: 'All since feature/search · 3' }).click();
   await expect(sheet).not.toContainText('--onto');
   await expect(sheet).toContainText('After lower: lower’s changes are in feature/search already.');
   await sheet.getByRole('radio', { name: 'After lower · 1' }).click();
-  await expect(sheet).toContainText('--onto feature/search lower');
+  await expect(sheet).toContainText('--onto refs/heads/feature/search lower');
   await sheet.locator('[data-primary]').click();
 
   await expect(sheet).toBeHidden();

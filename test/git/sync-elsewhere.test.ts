@@ -176,7 +176,7 @@ describe('pulling from and pushing to another branch, and pushing up to a commit
         'push',
         '--force-with-lease=refs/heads/release/1.0:',
         'origin',
-        'main:refs/heads/release/1.0',
+        'refs/heads/main:refs/heads/release/1.0',
       ]);
       expect(plan.summary).toBe('Create the branch release/1.0 on origin from main (1 new commit).');
       expect(texts(plan)).toContain('As of the last fetch, origin has no branch named release/1.0');
@@ -215,7 +215,7 @@ describe('pulling from and pushing to another branch, and pushing up to a commit
       await local.git('push', '-q', 'origin', 'main:staging');
       await local.commits('three', 'four');
       const plan = await ops.plan({ kind: 'push', branch: 'main', to: 'staging' });
-      expect(plan.commands[0]!.args).toEqual(['push', 'origin', 'main:refs/heads/staging']);
+      expect(plan.commands[0]!.args).toEqual(['push', 'origin', 'refs/heads/main:refs/heads/staging']);
       expect(plan.summary).toBe('Move the branch staging on origin to where main is (2 new commits).');
       expect(texts(plan)).toContain('origin/staging exists: it moves forward by 2 commits.');
       expect(plan.changes).toEqual([
@@ -252,7 +252,7 @@ describe('pulling from and pushing to another branch, and pushing up to a commit
         'push',
         `--force-with-lease=refs/heads/staging:${theirs}`,
         'origin',
-        'main:refs/heads/staging',
+        'refs/heads/main:refs/heads/staging',
       ]);
       expect(texts(forced)).toMatch(/1 commit on origin\/staging will be removed from the remote/);
 
@@ -284,7 +284,7 @@ describe('pulling from and pushing to another branch, and pushing up to a commit
         '--set-upstream',
         '--force-with-lease=refs/heads/shared/topic:',
         'origin',
-        'topic:refs/heads/shared/topic',
+        'refs/heads/topic:refs/heads/shared/topic',
       ]);
       expect((await ops.execute(tracked.id)).status).toBe('done');
       expect(await local.git('rev-parse', '--abbrev-ref', 'topic@{upstream}')).toBe('origin/shared/topic');

@@ -293,7 +293,7 @@ for (const theme of THEMES) {
       await expect(page.getByRole('menuitem', { name: 'Skip local pre-push hook…' })).toBeVisible();
       await audit(page, 'push shortcuts');
       await page.getByRole('menuitem', { name: 'Skip local pre-push hook…' }).click();
-      await expect(sheet).toContainText('git push --no-verify origin main');
+      await expect(sheet).toContainText('git push --no-verify origin refs/heads/main:refs/heads/main');
       await audit(page, 'one-time hook bypass');
       await review({ kind: 'fetch', prune: true }, 'Fetch all remotes');
       await audit(page, 'fetch options');

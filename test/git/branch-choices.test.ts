@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
   branchChoices,
+  branchRevision,
   hasUntrackedFiles,
   headStatus,
   readRebaseTargets,
@@ -32,6 +33,20 @@ describe('branch choices (real git)', () => {
   afterEach(async () => {
     await local.dispose();
     await origin.dispose();
+  });
+
+  it('keeps the branch and upstream names when tags have the same names', async () => {
+    await local.git('tag', 'main');
+    await local.git('tag', 'origin/main');
+    await local.commit('advance');
+    expect((await repo.head()).branch).toBe('main');
+    const choices = await branchChoices(repo);
+    const current = choices.find((c) => c.current)!;
+    expect(current).toMatchObject({ name: 'main', upstream: 'origin/main' });
+    expect(branchRevision(current)).toBe('refs/heads/main');
+    expect(branchRevision(choices.find((c) => c.name === 'origin/main')!)).toBe('refs/remotes/origin/main');
+    await local.checkoutNew('heads/main');
+    expect((await repo.head()).branch).toBe('heads/main');
   });
 
   it('lists local and remote branches, newest first, with their upstream and how far apart they are', async () => {

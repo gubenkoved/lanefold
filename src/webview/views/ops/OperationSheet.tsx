@@ -376,14 +376,14 @@ function RebaseTarget({ operation }: { operation: RebaseOperation }) {
       return;
     }
     const group = (names: readonly string[], label: string, icon: string): PickerItem[] =>
-      names.map((name) => ({ value: name, label: name, icon, group: label }));
+      names.map((name) => ({ value: name, label: displayRev(name), icon, group: label }));
     openPicker(anchor, {
       title: 'Rebase onto',
       placeholder: 'A branch, or any revision (a tag, a commit hash)',
       items: [
         ...targets.suggested.map(({ name, reason }) => ({
           value: name,
-          label: name,
+          label: displayRev(name),
           description: reason,
           icon: 'target',
           group: 'Suggested',
