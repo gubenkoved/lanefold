@@ -7,7 +7,6 @@ import type {
   OperationPlan,
   PlanNotice,
   PullMode,
-  ResetMode,
   StagingChange,
 } from '../../../shared/operations';
 import { displayRev } from '../../../shared/oid';
@@ -31,26 +30,7 @@ import { CheckOption, MergeMore, StopBeforeCommitting, UnrelatedHistories } from
 import styles from './OperationSheet.module.css';
 import { inlinePath, pathLabel } from '../../components/PathText';
 import { RebaseStartField } from './RebaseStart';
-
-const RESET_MODES: { value: ResetMode; label: string; detail: string }[] = [
-  {
-    value: 'soft',
-    label: 'Soft',
-    detail: 'Keep everything; the changes of the commits left behind become staged.',
-  },
-  { value: 'mixed', label: 'Mixed', detail: 'Keep your files; those changes become unstaged.' },
-  {
-    value: 'keep',
-    label: 'Keep',
-    detail: 'Update files to the target, but stop rather than overwrite local changes.',
-  },
-  {
-    value: 'hard',
-    label: 'Hard',
-    detail:
-      'Make everything match the target. Uncommitted changes are discarded (a snapshot is kept for Undo).',
-  },
-];
+import { ResetReview, resetAction } from './ResetReview';
 
 const MERGE_STRATEGIES: { value: MergeStrategy; label: string; detail: string }[] = [
   { value: 'auto', label: 'Default', detail: 'Use Git’s merge settings for the current branch.' },
@@ -846,15 +826,6 @@ function Fields({
           ) : null}
         </>
       );
-    case 'reset':
-      return (
-        <Choice
-          label="Mode"
-          value={operation.mode}
-          options={RESET_MODES}
-          onChange={(mode) => editSheet({ ...operation, mode })}
-        />
-      );
     case 'merge': {
       const preview = plan?.merge;
       const fastForwardOnly = operation.strategy === 'ff-only';
@@ -1427,6 +1398,7 @@ export function OperationSheet() {
   const dialogRef = useRef<HTMLDivElement>(null);
   const noticeId = useId();
   const plan = sheet?.plan;
+  const reset = sheet?.operation.kind === 'reset' ? sheet.operation : undefined;
   const revision =
     sheet?.stagingChanges || sheet?.destinationsChanged || sheet?.cleanChanged ? plan?.id : undefined;
   const destinations = plan?.pushDestinations ? (
@@ -1488,6 +1460,7 @@ export function OperationSheet() {
         event.key === 'Enter' &&
         (sheet.operation.kind === 'removeWorktree' ||
           sheet.operation.kind === 'clean' ||
+          sheet.operation.kind === 'reset' ||
           sheet.plan?.pushDestinations ||
           sheet.destinationsChanged)
       ) {
@@ -1526,8 +1499,8 @@ export function OperationSheet() {
     return () => window.removeEventListener('keydown', onKeyDown, true);
   }, [sheet]);
 
-  // Focus goes into the sheet when it opens (its first field, else Run once the plan is there,
-  // else Cancel when nothing can run, else the sheet itself), and back where it was when it closes.
+  // Reset starts on Cancel. Other sheets start on the first field, else Run once the plan is there,
+  // else Cancel when nothing can run. Focus goes back where it was when the sheet closes.
   const open = !!sheet;
   const ready = !!plan && !sheet?.busy;
   const returnFocus = useRef<HTMLElement | null>(null);
@@ -1563,6 +1536,7 @@ export function OperationSheet() {
     const active = document.activeElement;
     if (active && element.contains(active) && active !== element) return;
     const target =
+      (element.hasAttribute('data-reset') ? element.querySelector<HTMLElement>('[data-cancel]') : null) ??
       element.querySelector<HTMLElement>('input:not(:disabled), textarea:not(:disabled)') ??
       element.querySelector<HTMLElement>('[data-primary]:not([disabled])') ??
       (ready ? element.querySelector<HTMLElement>('[data-cancel]') : null) ??
@@ -1595,172 +1569,187 @@ export function OperationSheet() {
             className={styles.dialog}
             role="dialog"
             aria-modal="true"
-            aria-label={pathLabel(plan?.title ?? 'Operation')}
+            aria-label={pathLabel(plan?.title ?? (reset ? 'Reset' : 'Operation'))}
             data-operation-sheet
+            data-reset={reset ? true : undefined}
             tabIndex={-1}
             initial={{ opacity: 0, y: 12, scale: 0.98 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 6, scale: 0.98 }}
             transition={{ type: 'spring', stiffness: 520, damping: 40 }}
           >
-            <header className={styles.header}>
-              <div className={styles.titleRow}>
-                <h2 className={styles.title}>{inlinePath(plan?.title ?? 'Preparing…')}</h2>
-                {plan?.destructive ? (
-                  <span className={styles.badge}>{plan.risk ?? 'Rewrites or discards'}</span>
-                ) : null}
-                {sheet.busy ? <Icon name="loading" spin className={styles.spinner} /> : null}
-              </div>
-              {summary ? (
-                <p className={styles.summary} data-dimmed={blocked || undefined}>
-                  {inlinePath(summary)}
-                </p>
-              ) : null}
-            </header>
-            <div className={styles.body} data-busy={sheet.busy}>
-              {sheet.stagingChanges ? (
-                <>
-                  <StagingNotice key={plan?.id} changes={sheet.stagingChanges} />
-                  {!plan?.blocked ? (
-                    <Checkbox
-                      label="I reviewed the updated staged changes"
-                      checked={!!sheet.stagingAccepted}
-                      onChange={(accepted) =>
-                        useOperations.setState({ sheet: { ...sheet, stagingAccepted: accepted } })
-                      }
-                    />
-                  ) : null}
-                </>
-              ) : null}
-              {sheet.destinationsChanged ? (
-                <div role="alert" className={styles.notice} data-level="warning">
-                  <Icon name="warning" />
-                  <span>
-                    Push stopped. The destination changed or couldn’t be verified. Nothing was sent.
-                  </span>
-                </div>
-              ) : null}
-              {!destinationAfterFields ? destinations : null}
-              {/* Nothing in the form changes a plan that cannot run at all. */}
-              <fieldset className={styles.fields} disabled={!!plan?.impossible}>
-                <Fields operation={sheet.operation} plan={plan} errors={errors} />
-              </fieldset>
-              {destinationAfterFields ? destinations : null}
-              {sheet.cleanChanged && plan && !blocked ? (
-                <div className={styles.notice} data-level="warning" role="alert">
-                  <Icon name="warning" />
-                  <div>
-                    <strong>
-                      Nothing was deleted.{' '}
-                      {additions === 1
-                        ? 'One item was added after review.'
-                        : additions
-                          ? `${additions.toLocaleString()} items were added after review.`
-                          : 'Review the updated list.'}
-                    </strong>
-                    {listed.map((notice, index) => (
-                      <div key={index}>{inlinePath(notice.text)}</div>
-                    ))}
+            {reset ? (
+              <ResetReview
+                operation={reset}
+                plan={plan}
+                pending={sheet.busy && !sheet.running}
+                error={sheet.error}
+              >
+                {plan ? <Commands plan={plan} dimmed={blocked} /> : null}
+                {plan && !blocked ? <Effects plan={plan} /> : null}
+              </ResetReview>
+            ) : (
+              <>
+                <header className={styles.header}>
+                  <div className={styles.titleRow}>
+                    <h2 className={styles.title}>{inlinePath(plan?.title ?? 'Preparing…')}</h2>
+                    {plan?.destructive ? (
+                      <span className={styles.badge}>{plan.risk ?? 'Rewrites or discards'}</span>
+                    ) : null}
+                    {sheet.busy ? <Icon name="loading" spin className={styles.spinner} /> : null}
                   </div>
-                </div>
-              ) : listed.length > 0 ? (
-                <ul className={styles.notices}>
-                  {listed.map((notice, index) => {
-                    // A form nobody has filled in yet is not wrong: what it lacks reads as a hint.
-                    const level = soft(notice) ? 'info' : notice.level;
-                    return (
-                      <li key={index} className={styles.notice} data-level={level}>
-                        <Icon name={NOTICE_ICONS[level]} />
-                        <span>{inlinePath(notice.text)}</span>
-                      </li>
-                    );
-                  })}
-                </ul>
-              ) : null}
-              {plan?.needsRemote ? (
-                <div className={styles.remedy}>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const operation = sheet.operation;
-                      addRemote([], {
-                        // Then back to what needed it, with the remote in place.
-                        onDone: (result) => {
-                          if (result.status === 'done') void runOperation(operation, { review: true });
-                        },
-                      });
-                    }}
-                  >
-                    <Icon name="add" /> Add remote…
-                  </button>
-                </div>
-              ) : null}
-              {plan?.worktree ? (
-                <div className={styles.remedy}>
-                  <button
-                    type="button"
-                    title={plan.worktree}
-                    onClick={() => {
-                      const { repoId } = sheet;
-                      const folder = plan.worktree!;
-                      closeSheet();
-                      void openLinkedRepository(repoId, folder);
-                    }}
-                  >
-                    <Icon name="folder-opened" /> Open its worktree
-                  </button>
-                </div>
-              ) : null}
-              {/* What it would change is not what happens while it cannot run. */}
-              {plan && !blocked ? <Effects plan={plan} /> : null}
-              {/* People need the list before deciding whether to delete local work. */}
-              {plan?.clean && (!blocked || sheet.operation.kind === 'removeWorktree') ? (
-                <>
-                  <CleanList key={plan.id} preview={plan.clean} />
-                  {sheet.cleanChanged ? (
-                    <Checkbox
-                      disabled={sheet.busy}
-                      label="I reviewed the updated list and want to delete these files."
-                      checked={!!sheet.cleanAccepted}
-                      onChange={(cleanAccepted) =>
-                        useOperations.setState({ sheet: { ...sheet, cleanAccepted } })
-                      }
-                    />
+                  {summary ? (
+                    <p className={styles.summary} data-dimmed={blocked || undefined}>
+                      {inlinePath(summary)}
+                    </p>
                   ) : null}
-                </>
-              ) : null}
-              {/* A rebase replays the commits as they are; arranged first, some can be left out. */}
-              {plan && !blocked && sheet.operation.kind === 'rebase' && !sheet.running ? (
-                <div className={styles.remedy}>
-                  <button
-                    type="button"
-                    title={
-                      plan.rebase?.options.keepMerges && plan.rebase.merges > 0
-                        ? 'Open the commits in the history editor: drop, squash or reorder them, then rebase. Arranged, they are replayed in a straight line: the merges are not kept'
-                        : 'Open the commits in the history editor: drop, squash or reorder them, then rebase'
-                    }
-                    onClick={() => {
-                      const { onto, start, exec, prefer, dates, signoff } = sheet.operation as Extract<
-                        Operation,
-                        { kind: 'rebase' }
-                      >;
-                      closeSheet();
-                      void rebaseInteractively(onto, start, { exec, replay: { prefer, dates, signoff } });
-                    }}
-                  >
-                    <Icon name="list-ordered" /> Arrange commits first…
-                  </button>
+                </header>
+                <div className={styles.body} data-busy={sheet.busy}>
+                  {sheet.stagingChanges ? (
+                    <>
+                      <StagingNotice key={plan?.id} changes={sheet.stagingChanges} />
+                      {!plan?.blocked ? (
+                        <Checkbox
+                          label="I reviewed the updated staged changes"
+                          checked={!!sheet.stagingAccepted}
+                          onChange={(accepted) =>
+                            useOperations.setState({ sheet: { ...sheet, stagingAccepted: accepted } })
+                          }
+                        />
+                      ) : null}
+                    </>
+                  ) : null}
+                  {sheet.destinationsChanged ? (
+                    <div role="alert" className={styles.notice} data-level="warning">
+                      <Icon name="warning" />
+                      <span>
+                        Push stopped. The destination changed or couldn’t be verified. Nothing was sent.
+                      </span>
+                    </div>
+                  ) : null}
+                  {!destinationAfterFields ? destinations : null}
+                  {/* Nothing in the form changes a plan that cannot run at all. */}
+                  <fieldset className={styles.fields} disabled={!!plan?.impossible}>
+                    <Fields operation={sheet.operation} plan={plan} errors={errors} />
+                  </fieldset>
+                  {destinationAfterFields ? destinations : null}
+                  {sheet.cleanChanged && plan && !blocked ? (
+                    <div className={styles.notice} data-level="warning" role="alert">
+                      <Icon name="warning" />
+                      <div>
+                        <strong>
+                          Nothing was deleted.{' '}
+                          {additions === 1
+                            ? 'One item was added after review.'
+                            : additions
+                              ? `${additions.toLocaleString()} items were added after review.`
+                              : 'Review the updated list.'}
+                        </strong>
+                        {listed.map((notice, index) => (
+                          <div key={index}>{inlinePath(notice.text)}</div>
+                        ))}
+                      </div>
+                    </div>
+                  ) : listed.length > 0 ? (
+                    <ul className={styles.notices}>
+                      {listed.map((notice, index) => {
+                        // A form nobody has filled in yet is not wrong: what it lacks reads as a hint.
+                        const level = soft(notice) ? 'info' : notice.level;
+                        return (
+                          <li key={index} className={styles.notice} data-level={level}>
+                            <Icon name={NOTICE_ICONS[level]} />
+                            <span>{inlinePath(notice.text)}</span>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  ) : null}
+                  {plan?.needsRemote ? (
+                    <div className={styles.remedy}>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const operation = sheet.operation;
+                          addRemote([], {
+                            // Then back to what needed it, with the remote in place.
+                            onDone: (result) => {
+                              if (result.status === 'done') void runOperation(operation, { review: true });
+                            },
+                          });
+                        }}
+                      >
+                        <Icon name="add" /> Add remote…
+                      </button>
+                    </div>
+                  ) : null}
+                  {plan?.worktree ? (
+                    <div className={styles.remedy}>
+                      <button
+                        type="button"
+                        title={plan.worktree}
+                        onClick={() => {
+                          const { repoId } = sheet;
+                          const folder = plan.worktree!;
+                          closeSheet();
+                          void openLinkedRepository(repoId, folder);
+                        }}
+                      >
+                        <Icon name="folder-opened" /> Open its worktree
+                      </button>
+                    </div>
+                  ) : null}
+                  {/* What it would change is not what happens while it cannot run. */}
+                  {plan && !blocked ? <Effects plan={plan} /> : null}
+                  {/* People need the list before deciding whether to delete local work. */}
+                  {plan?.clean && (!blocked || sheet.operation.kind === 'removeWorktree') ? (
+                    <>
+                      <CleanList key={plan.id} preview={plan.clean} />
+                      {sheet.cleanChanged ? (
+                        <Checkbox
+                          disabled={sheet.busy}
+                          label="I reviewed the updated list and want to delete these files."
+                          checked={!!sheet.cleanAccepted}
+                          onChange={(cleanAccepted) =>
+                            useOperations.setState({ sheet: { ...sheet, cleanAccepted } })
+                          }
+                        />
+                      ) : null}
+                    </>
+                  ) : null}
+                  {/* A rebase replays the commits as they are; arranged first, some can be left out. */}
+                  {plan && !blocked && sheet.operation.kind === 'rebase' && !sheet.running ? (
+                    <div className={styles.remedy}>
+                      <button
+                        type="button"
+                        title={
+                          plan.rebase?.options.keepMerges && plan.rebase.merges > 0
+                            ? 'Open the commits in the history editor: drop, squash or reorder them, then rebase. Arranged, they are replayed in a straight line: the merges are not kept'
+                            : 'Open the commits in the history editor: drop, squash or reorder them, then rebase'
+                        }
+                        onClick={() => {
+                          const { onto, start, exec, prefer, dates, signoff } = sheet.operation as Extract<
+                            Operation,
+                            { kind: 'rebase' }
+                          >;
+                          closeSheet();
+                          void rebaseInteractively(onto, start, { exec, replay: { prefer, dates, signoff } });
+                        }}
+                      >
+                        <Icon name="list-ordered" /> Arrange commits first…
+                      </button>
+                    </div>
+                  ) : null}
+                  {/* Never offer to copy the unrestricted commit that the squash review just blocked. */}
+                  {plan &&
+                  !(blocked && sheet.operation.kind === 'merge' && sheet.operation.strategy === 'squash') ? (
+                    <Commands plan={plan} dimmed={blocked} />
+                  ) : null}
+                  {sheet.error ? <p className={styles.error}>{sheet.error}</p> : null}
                 </div>
-              ) : null}
-              {/* Never offer to copy the unrestricted commit that the squash review just blocked. */}
-              {plan &&
-              !(blocked && sheet.operation.kind === 'merge' && sheet.operation.strategy === 'squash') ? (
-                <Commands plan={plan} dimmed={blocked} />
-              ) : null}
-              {sheet.error ? <p className={styles.error}>{sheet.error}</p> : null}
-              <div className={styles.live} aria-live="polite">
-                {announcement}
-              </div>
+              </>
+            )}
+            <div className={styles.live} aria-live="polite">
+              {announcement}
             </div>
             <footer className={styles.footer} data-push={plan?.pushDestinations ? true : undefined}>
               {sheet.held ? (
@@ -1786,13 +1775,14 @@ export function OperationSheet() {
                 type="button"
                 data-primary
                 className={[styles.run, plan?.destructive ? styles.danger : ''].join(' ')}
-                // Clean and worktree removal always need a finished review.
+                // Reset, clean and worktree removal always need a finished review.
                 disabled={
                   !!sheet.running ||
                   needsStagingApproval ||
                   needsCleanApproval ||
                   (sheet.busy
-                    ? sheet.operation.kind === 'removeWorktree' ||
+                    ? !!reset ||
+                      sheet.operation.kind === 'removeWorktree' ||
                       sheet.operation.kind === 'clean' ||
                       !!sheet.destinationsChanged
                     : !plan || !!plan.blocked)
@@ -1803,15 +1793,17 @@ export function OperationSheet() {
                 {sheet.queued || sheet.running ? <Icon name="loading" spin /> : null}
                 {notPossible
                   ? 'Not possible'
-                  : sheet.stagingChanges && sheet.operation.kind === 'commit' && sheet.operation.pushFrom
-                    ? 'Commit & Push'
-                    : plan?.action === 'Push' &&
-                        plan.pushDestinations &&
-                        plan.pushDestinations.urls.length > 1
-                      ? plan.pushDestinations.urls.length === 2
-                        ? 'Push to both'
-                        : `Push to all ${plan.pushDestinations.urls.length}`
-                      : (plan?.action ?? 'Run')}
+                  : reset
+                    ? resetAction(reset.mode)
+                    : sheet.stagingChanges && sheet.operation.kind === 'commit' && sheet.operation.pushFrom
+                      ? 'Commit & Push'
+                      : plan?.action === 'Push' &&
+                          plan.pushDestinations &&
+                          plan.pushDestinations.urls.length > 1
+                        ? plan.pushDestinations.urls.length === 2
+                          ? 'Push to both'
+                          : `Push to all ${plan.pushDestinations.urls.length}`
+                        : (plan?.action ?? 'Run')}
               </button>
             </footer>
           </motion.div>

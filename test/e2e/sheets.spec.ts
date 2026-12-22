@@ -2,7 +2,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 import { harnessUrl } from './paths';
-import { copyDemo, git, graphRow, historyEditor, planRow } from './support';
+import { copyDemo, git, graphRow, historyEditor, pauseRpc, planRow } from './support';
 
 /*
  * The review sheets, their confirmations and the banner of a stopped operation: what they say,
@@ -54,6 +54,115 @@ test('Enter right after typing a name that is taken runs nothing and says why at
   expect(git(repo, 'branch', '--show-current')).toBe('main');
 });
 
+const longBranch =
+  'release/2026-12-21/feature-team-integration-keep-customer-configuration-and-shortcuts-synchronized';
+
+async function openReset(page: Page, repo: string) {
+  await open(page, repo);
+  await graphRow(page, 'Improve README').click({ button: 'right' });
+  await page.getByRole('menuitem', { name: /Reset .* to here/ }).click();
+  const sheet = page.getByRole('dialog');
+  const run = sheet.locator('[data-primary]');
+  await expect(run).toBeEnabled();
+  const hard = sheet.getByRole('radio', { name: 'Hard' });
+  // Wait for the opening animation before comparing positions.
+  await sheet.getByRole('button', { name: 'Cancel' }).hover();
+  return { sheet, run, hard };
+}
+
+test('Reset opens on Cancel and a plain Enter leaves the branch alone', async ({ page }) => {
+  const repo = copyDemo();
+  const head = git(repo, 'rev-parse', 'HEAD');
+  const { sheet } = await openReset(page, repo);
+  await expect(sheet.getByRole('button', { name: 'Cancel' })).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(sheet).toBeHidden();
+  expect(git(repo, 'rev-parse', 'HEAD')).toBe(head);
+});
+
+test('Reset keeps the mode and action still while the updated plan is pending and when it arrives', async ({
+  page,
+}) => {
+  const repo = copyDemo();
+  const during = await pauseRpc(page, 'op.plan', 2);
+  await page.setViewportSize({ width: 1000, height: 600 });
+  const { sheet, run, hard } = await openReset(page, repo);
+  const position = async () => [await hard.boundingBox(), await run.boundingBox()];
+  const mixed = await position();
+  await hard.click();
+  await during(async () => {
+    await expect(run).toBeDisabled();
+    expect(await position()).toEqual(mixed);
+    await expect(sheet).toContainText('Checking the Hard reset');
+    await expect(sheet).not.toContainText('will no longer be on any branch');
+  });
+  await expect(run).toBeEnabled();
+  await expect(hard).toBeFocused();
+  await expect(sheet.getByText(/1 staged.*1 modified/)).toBeInViewport({ ratio: 1 });
+  expect(await position()).toEqual(mixed);
+});
+
+test('Reset waits for explicit confirmation after a shortcut during review, even for the same risk', async ({
+  page,
+}) => {
+  const repo = copyDemo();
+  const head = git(repo, 'rev-parse', 'HEAD');
+  const during = await pauseRpc(page, 'op.plan', 2);
+  const { sheet, run } = await openReset(page, repo);
+  // Like Mixed, Soft leaves one commit behind. No increase in risk would otherwise stop a queued run.
+  await sheet.getByRole('radio', { name: 'Soft' }).click();
+  await during(async () => {
+    await expect(run).toBeDisabled();
+    await page.keyboard.press('Control+Enter');
+  });
+  await expect(sheet.getByRole('note')).toContainText('Not run yet');
+  expect(git(repo, 'rev-parse', 'HEAD')).toBe(head);
+  await page.keyboard.press('Escape');
+});
+
+test('Reset fits a long branch without putting the Hard choice under the run button', async ({ page }) => {
+  const repo = copyDemo();
+  git(repo, 'branch', '-m', longBranch);
+  const head = git(repo, 'rev-parse', 'HEAD');
+  const index = git(repo, 'write-tree');
+  await page.setViewportSize({ width: 590, height: 342 });
+  const { sheet, run, hard } = await openReset(page, repo);
+  const modeBox = await hard.boundingBox();
+  await hard.click();
+  await expect(sheet.getByText(/1 staged.*1 modified/)).toBeInViewport({ ratio: 1 });
+  expect(await hard.boundingBox()).toEqual(modeBox);
+  await expect(run).toHaveText('Hard reset');
+  await expect(sheet.getByText('origin/main', { exact: true })).toBeInViewport({ ratio: 1 });
+  await expect(sheet.getByText(longBranch, { exact: true })).toBeInViewport({ ratio: 1 });
+  for (const [width, height] of [
+    [420, 300],
+    [360, 300],
+    [320, 300],
+    [320, 240],
+  ] as const) {
+    await page.setViewportSize({ width, height });
+    await sheet.getByRole('radio', { name: 'Mixed' }).click();
+    await expect(run).toBeEnabled();
+    await expect(hard).toBeInViewport({ ratio: 1 });
+    await hard.click();
+    await expect(hard).toBeChecked();
+    await expect(sheet.getByText(/1 staged.*1 modified/)).toBeInViewport({ ratio: 1 });
+    await expect(sheet.getByText(/will no longer be on any branch/)).toBeInViewport({ ratio: 1 });
+    await expect(run).toBeInViewport({ ratio: 1 });
+    expect(await run.evaluate((e) => e.scrollHeight - e.clientHeight)).toBe(0);
+    expect(git(repo, 'rev-parse', 'HEAD')).toBe(head);
+    expect(git(repo, 'write-tree')).toBe(index);
+  }
+  await sheet.getByRole('button', { name: /Current branch/ }).click();
+  await expect(sheet.getByText(longBranch, { exact: true }).first()).toBeInViewport({ ratio: 1 });
+  await sheet.getByRole('button', { name: /Current branch/ }).click();
+  await sheet.getByRole('button', { name: 'Git commands and details' }).click();
+  await expect(sheet.getByText('reset', { exact: true })).toBeInViewport({ ratio: 1 });
+  await expect(sheet).toContainText('reset --hard');
+  await page.keyboard.press('Escape');
+  await expect(sheet).toBeHidden();
+});
+
 test('a run asked for before the plan caught up is held back when the plan turns riskier', async ({
   page,
 }) => {
@@ -64,16 +173,17 @@ test('a run asked for before the plan caught up is held back when the plan turns
   const sheet = page.getByRole('dialog');
   const mode = sheet.getByRole('radiogroup', { name: 'Mode' });
   await mode.getByRole('radio', { name: 'Keep' }).click();
-  await expect(sheet).toContainText('reset --keep');
-  await expect(sheet).toContainText('Leaves commits behind');
+  await expect(sheet.getByRole('button', { name: 'Keep reset' })).toBeEnabled();
+  await expect(sheet).toContainText('will no longer be on any branch');
   // Hard, and Run before its plan is there: it would discard changes nobody was shown yet.
   await page.keyboard.press('ArrowRight');
   await page.keyboard.press('Control+Enter');
   await expect(sheet).toContainText('Not run yet: look over what changed, then run it.');
-  await expect(sheet).toContainText('Leaves commits behind · Discards changes');
+  await expect(sheet).toContainText('will be discarded');
+  await expect(sheet).toContainText('will no longer be on any branch');
   expect(git(repo, 'log', '-1', '--format=%s')).toBe('Add dark mode toggle');
   // Asked again, with that on screen, it runs.
-  await sheet.getByRole('button', { name: 'Reset main' }).click();
+  await sheet.getByRole('button', { name: 'Hard reset' }).click();
   await expect(sheet).toBeHidden();
   expect(git(repo, 'log', '-1', '--format=%s')).toBe('Improve README');
 });
@@ -119,16 +229,16 @@ test('choices in a sheet are radio groups: one tab stop, arrow keys move the cho
   await expect(mode.getByRole('radio')).toHaveCount(4);
   await expect(mode.locator('[tabindex="0"]')).toHaveCount(1);
   await mode.getByRole('radio', { name: 'Mixed' }).click();
-  await expect(mode).toHaveAccessibleDescription('Keep your files; those changes become unstaged.');
+  await expect(mode).toHaveAccessibleDescription('Keep your files. Changes become unstaged.');
   await page.keyboard.press('ArrowRight');
   const keep = mode.getByRole('radio', { name: 'Keep' });
   await expect(keep).toBeFocused();
   await expect(keep).toHaveAttribute('aria-checked', 'true');
   await expect(keep).toHaveAttribute('tabindex', '0');
-  await expect(sheet).toContainText('reset --keep');
+  await expect(sheet.getByRole('button', { name: 'Keep reset' })).toBeEnabled();
   await page.keyboard.press('End');
   await expect(mode.getByRole('radio', { name: 'Hard' })).toBeFocused();
-  await expect(sheet).toContainText('reset --hard');
+  await expect(sheet.getByRole('button', { name: 'Hard reset' })).toBeEnabled();
   // Tab leaves the group: its other choices are no stops of their own.
   await page.keyboard.press('Tab');
   await expect(mode.getByRole('radio', { name: 'Hard' })).not.toBeFocused();

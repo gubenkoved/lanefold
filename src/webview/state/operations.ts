@@ -41,7 +41,7 @@ export interface SheetState {
    * error from then on, not a hint (and the field it is about gets focus).
    */
   readonly attempts?: number;
-  /** A queued run was held back: the fresh plan puts more at risk (the sheet says so). */
+  /** A queued run needs another confirmation after the fresh review arrives. */
   readonly held?: boolean;
 }
 
@@ -603,10 +603,11 @@ async function replan(repoId: string, operation: Operation, form: boolean): Prom
       return;
     }
     const queued = before?.queued;
-    // A force push or a skipped hook needs the final command on screen before confirmation.
-    const riskier =
+    // A reset or a push overriding safeguards needs the final review on screen before confirmation.
+    const holdForReview =
       !!queued &&
-      (needsDestinationReview(planned) ||
+      (operation.kind === 'reset' ||
+        needsDestinationReview(planned) ||
         (planned.pushDestinations &&
           JSON.stringify(planned.pushDestinations) !== JSON.stringify(before?.plan?.pushDestinations)) ||
         (operation.kind === 'push' && (operation.noVerify || operation.force)) ||
@@ -621,12 +622,12 @@ async function replan(repoId: string, operation: Operation, form: boolean): Prom
         form,
         edited: before?.edited,
         attempts: (before?.attempts ?? 0) + (queued && planned.blocked ? 1 : 0) || undefined,
-        held: riskier || undefined,
+        held: holdForReview || undefined,
         destinationsChanged: before?.destinationsChanged,
         cleanChanged: before?.cleanChanged,
       },
     });
-    if (queued && !planned.blocked && !riskier) await confirmSheet();
+    if (queued && !planned.blocked && !holdForReview) await confirmSheet();
   } catch (error) {
     if (token !== planToken) return;
     // No plan for this input: Run must not run the plan of the previous input.

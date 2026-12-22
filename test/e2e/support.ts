@@ -135,10 +135,11 @@ export async function openedDiffs(page: Page): Promise<OpenedDiff[]> {
   return (await response.json()) as OpenedDiff[];
 }
 
-/** Hold the first reply (the request for index.stage) while the user acts in the webview. */
+/** Hold a reply (the request for index.stage) while the user acts in the webview. */
 export async function pauseRpc(
   page: Page,
   method: 'op.execute' | 'op.plan' | 'index.stage' | 'commit.details' | 'log.search',
+  occurrence = 1,
 ) {
   let resume: (() => void) | undefined;
   await page.routeWebSocket(/\/rpc/, (socket) => {
@@ -147,7 +148,7 @@ export async function pauseRpc(
     socket.onMessage((message) => {
       if (typeof message === 'string' && pending === undefined) {
         const request = JSON.parse(message) as { kind: string; method: string; id: number };
-        if (request.kind === 'req' && request.method === method) {
+        if (request.kind === 'req' && request.method === method && --occurrence === 0) {
           if (method === 'index.stage') {
             resume = () => server.send(message);
             return;

@@ -809,7 +809,7 @@ export async function planReset(ctx: PlanContext, op: Extract<Operation, { kind:
       b.orphaned = orphaned;
       b.notice(
         'warning',
-        `${orphaned} commit${orphaned === 1 ? '' : 's'} will no longer be on any branch. Undo moves ${name} back.`,
+        `${orphaned} commit${orphaned === 1 ? '' : 's'} will no longer be on any branch. Undo restores the previous tip.`,
       );
       await warnIfPublished(ctx, b, head, target);
     }
@@ -824,7 +824,7 @@ export async function planReset(ctx: PlanContext, op: Extract<Operation, { kind:
     b.risk('Discards changes');
     b.notice(
       'danger',
-      `Uncommitted changes (${describeDirty(ctx.workingTree)}) will be discarded. Lanefold saves a snapshot first, so Undo brings them back.`,
+      `Uncommitted changes (${describeDirty(ctx.workingTree)}) will be discarded. Undo restores them.`,
     );
   } else if (op.mode === 'keep' && dirty > 0) {
     b.notice(
@@ -834,5 +834,6 @@ export async function planReset(ctx: PlanContext, op: Extract<Operation, { kind:
   }
   if (ctx.head.branch) b.changes.push({ ref: `refs/heads/${ctx.head.branch}`, from: head, to: target });
   else b.changes.push({ ref: 'HEAD', from: short(head), to: short(target) });
-  return `Reset ${name} to ${await commitName(ctx, target, ctx.head.branch)}`;
+  b.resetTarget = await commitName(ctx, target, ctx.head.branch);
+  return `Reset ${name} to ${b.resetTarget}`;
 }

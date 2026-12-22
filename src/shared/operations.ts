@@ -457,6 +457,8 @@ export interface OperationPlan {
   readonly destructive: boolean;
   /** Refs the plan expects to move. */
   readonly changes: readonly RefChange[];
+  /** The branch, tag or subject naming the destination of a reset. */
+  readonly resetTarget?: string;
   /** Commits that will no longer be on any branch or tag (still recoverable with Undo). */
   readonly orphaned?: number;
   /** Identifies this detached worktree and the exact commits no branch or tag keeps. */

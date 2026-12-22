@@ -131,6 +131,26 @@ for (const theme of THEMES) {
       await audit(page, 'each selected edit to a file');
     });
 
+    test('compact Reset review and its Git commands', async ({ page }) => {
+      const repo = copyDemo();
+      git(
+        repo,
+        'branch',
+        '-m',
+        'release/2026-12-21/feature-team-integration-keep-customer-configuration-and-shortcuts-synchronized',
+      );
+      await page.setViewportSize({ width: 360, height: 300 });
+      await page.goto(harnessUrl({ repo, theme }));
+      await graphRow(page, 'Improve README').click({ button: 'right' });
+      await page.getByRole('menuitem', { name: /Reset .* to here/ }).click();
+      const sheet = page.getByRole('dialog');
+      await sheet.getByRole('radio', { name: 'Hard' }).click();
+      await expect(sheet.getByRole('button', { name: 'Hard reset' })).toBeEnabled();
+      await audit(page, 'hard reset', '[data-operation-sheet]');
+      await sheet.getByRole('button', { name: 'Git commands and details' }).click();
+      await audit(page, 'reset commands', '[data-operation-sheet]');
+    });
+
     test('compact log summary and full details', async ({ page }) => {
       await page.setViewportSize({ width: 520, height: 300 });
       await page.goto(harnessUrl({ theme }));
