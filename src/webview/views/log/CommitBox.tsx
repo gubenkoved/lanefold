@@ -12,26 +12,52 @@ import { describeOperation, patchNotApplied } from '../ops/OpBanner';
 import styles from './CommitBox.module.css';
 import { authorOf, chosenCount, CommitOptions, NO_CHOICES, type CommitChoices } from './CommitOptions';
 
-interface Draft {
+interface Draft extends CommitChoices {
   readonly message: string;
   readonly amend: boolean;
   readonly signoff: boolean;
-  /** The rarer choices, for the next commit only. */
-  readonly options: CommitChoices;
   /** “More options” is unfolded. */
   readonly more: boolean;
   /** A hook refused the last commit asked for: what happened, and what the hook printed. */
   readonly refusal?: { readonly message: string; readonly output?: string };
 }
 
-/** The commit message being written, per repository (survives switching commits and tabs). */
-const useDrafts = create<{ drafts: Readonly<Record<string, Draft>> }>(() => ({ drafts: {} }));
-const EMPTY: Draft = { message: '', amend: false, signoff: false, options: NO_CHOICES, more: false };
+/** An edit counts even if someone retypes the same message or reselects an option. */
+interface StoredDraft {
+  readonly values: Draft;
+  readonly edits: Partial<Record<keyof Draft, symbol>>;
+}
 
-function updateDraft(repoId: string, patch: Partial<Draft>): void {
-  useDrafts.setState((state) => ({
-    drafts: { ...state.drafts, [repoId]: { ...(state.drafts[repoId] ?? EMPTY), ...patch } },
-  }));
+// Sign off is sticky. The other choices are for one commit only.
+const ONE_COMMIT = { message: '', amend: false, more: false, ...NO_CHOICES };
+const EMPTY: StoredDraft = { values: { ...ONE_COMMIT, signoff: false }, edits: {} };
+const useDrafts = create<{ drafts: Readonly<Record<string, StoredDraft>> }>(() => ({ drafts: {} }));
+
+function currentDraft(repoId: string): StoredDraft {
+  return useDrafts.getState().drafts[repoId] ?? EMPTY;
+}
+
+function saveDraft(repoId: string, draft: StoredDraft): void {
+  useDrafts.setState((state) => ({ drafts: { ...state.drafts, [repoId]: draft } }));
+}
+
+function updateDraft(repoId: string, patch: Partial<Draft>): StoredDraft {
+  const current = currentDraft(repoId);
+  const edits = { ...current.edits };
+  for (const key of Object.keys(patch) as (keyof Draft)[]) edits[key] = Symbol();
+  const next = { values: { ...current.values, ...patch }, edits };
+  saveDraft(repoId, next);
+  return next;
+}
+
+/** Completion belongs to the submitted fields, even if the form has been closed and reopened. */
+function clearSubmitted(repoId: string, submitted: StoredDraft): void {
+  const current = currentDraft(repoId);
+  const reset: Partial<typeof ONE_COMMIT> = { ...ONE_COMMIT };
+  for (const key of Object.keys(ONE_COMMIT) as (keyof typeof ONE_COMMIT)[]) {
+    if (submitted.edits[key] !== current.edits[key]) delete reset[key];
+  }
+  updateDraft(repoId, reset);
 }
 
 export interface CommitBoxProps {
@@ -172,7 +198,7 @@ function NewCommitBox({
 }) {
   const host = useHost();
   const stored = useDrafts((state) => state.drafts[repoId] ?? EMPTY);
-  const draft = split ? { ...stored, amend: false } : stored;
+  const draft = split ? { ...stored.values, amend: false } : stored.values;
   const textRef = useRef<HTMLTextAreaElement>(null);
   // Not while another operation is planned or run (a double click would commit twice).
   const busy = useOperations((state) => !!state.starting || !!state.running);
@@ -180,11 +206,10 @@ function NewCommitBox({
   // refused on their word (git is asked when it runs).
   const staging = useIndexChanges((state) => (state.pending[repoId] ?? 0) > 0);
   const settled = !staging && !refreshing;
-  const { options } = draft;
-  const author = authorOf(options, draft.amend);
+  const author = authorOf(draft, draft.amend);
   const badAuthor = author !== '' && !parseIdentity(author);
   // An empty commit, when allowed, needs nothing staged.
-  const nothing = staged === 0 && !options.allowEmpty;
+  const nothing = staged === 0 && !draft.allowEmpty;
   const canCommit =
     !busy &&
     conflicted === 0 &&
@@ -201,9 +226,8 @@ function NewCommitBox({
           : !draft.amend && !draft.message.trim()
             ? 'Write a commit message'
             : undefined;
-  const chosen = chosenCount(options, draft.amend);
-  const setOptions = (change: Partial<CommitChoices>) =>
-    updateDraft(repoId, { options: { ...options, ...change } });
+  const chosen = chosenCount(draft, draft.amend);
+  const setOptions = (change: Partial<CommitChoices>) => updateDraft(repoId, { ...change, more: true });
   // What unfolds under the message comes into view as it does (in a short pane the box scrolls
   // with the lists): the options with the box, and a hook's refusal, which is there to be read.
   const formRef = useRef<HTMLFormElement>(null);
@@ -218,14 +242,16 @@ function NewCommitBox({
   }, [refusal]);
 
   const toggleAmend = async (amend: boolean) => {
-    updateDraft(repoId, { amend });
+    const requested = updateDraft(repoId, { amend });
     // Amending starts from the last commit's message, like `git commit --amend`.
     if (amend && head && !draft.message.trim()) {
       try {
         const details = await fetchCommitDetails(host.rpc, repoId, head);
-        updateDraft(repoId, {
-          message: details.body ? `${details.subject}\n\n${details.body}` : details.subject,
-        });
+        const { edits, values } = currentDraft(repoId);
+        if (edits.amend !== requested.edits.amend || edits.message !== requested.edits.message) return;
+        // A prefill belongs to the original amend even if it arrives after submission.
+        const message = details.body ? `${details.subject}\n\n${details.body}` : details.subject;
+        saveDraft(repoId, { values: { ...values, message }, edits });
       } catch {
         // Keep the box empty: an empty message keeps the last one anyway.
       }
@@ -257,11 +283,11 @@ function NewCommitBox({
         amend: draft.amend,
         signoff: draft.signoff,
         // Only what is chosen: a commit without options is the commit it always was.
-        ...(options.noVerify ? { noVerify: true } : {}),
+        ...(draft.noVerify ? { noVerify: true } : {}),
         ...(author ? { author } : {}),
-        ...(options.coAuthors.length > 0 ? { coAuthors: options.coAuthors } : {}),
-        ...(options.allowEmpty ? { allowEmpty: true } : {}),
-        ...(draft.amend && options.resetAuthor ? { resetAuthor: true } : {}),
+        ...(draft.coAuthors.length > 0 ? { coAuthors: draft.coAuthors } : {}),
+        ...(draft.allowEmpty ? { allowEmpty: true } : {}),
+        ...(draft.amend && draft.resetAuthor ? { resetAuthor: true } : {}),
       },
       {
         repoId,
@@ -275,8 +301,7 @@ function NewCommitBox({
             return;
           }
           if (result.status !== 'done') return;
-          // The options were for that commit: the next one starts without them.
-          updateDraft(repoId, { message: '', amend: false, options: NO_CHOICES, more: false });
+          clearSubmitted(repoId, stored);
           if (andPush && !split) pushCommitted(repoId, branch, result);
         },
       },
@@ -389,7 +414,7 @@ function NewCommitBox({
         <CommitOptions
           key={repoId}
           repoId={repoId}
-          choices={options}
+          choices={draft}
           amend={draft.amend}
           onChange={setOptions}
         />

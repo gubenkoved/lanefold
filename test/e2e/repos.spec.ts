@@ -4,7 +4,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 import { copyDemoWithRemote } from './syncFixtures';
-import { copyDemo, debugUrl, drag, git, graphRow, openedDiffs } from './support';
+import { copyDemo, debugUrl, drag, git, graphRow, openedDiffs, pauseRpc } from './support';
 
 test.use({ viewport: { width: 1440, height: 560 } });
 
@@ -316,39 +316,8 @@ async function switchToNimbus(page: Page) {
 
 /** Switch while staging is pending or while the commit result is on its way back. */
 async function pauseForSwitch(page: Page, method: 'op.execute' | 'op.plan' | 'index.stage') {
-  let resume: (() => void) | undefined;
-  await page.routeWebSocket(/\/rpc/, (socket) => {
-    const server = socket.connectToServer();
-    let pending: number | undefined;
-    socket.onMessage((message) => {
-      if (typeof message === 'string' && pending === undefined) {
-        const request = JSON.parse(message) as { kind: string; method: string; id: number };
-        if (request.kind === 'req' && request.method === method) {
-          if (method === 'index.stage') {
-            resume = () => server.send(message);
-            return;
-          }
-          pending = request.id;
-        }
-      }
-      server.send(message);
-    });
-    server.onMessage((message) => {
-      if (typeof message === 'string' && pending !== undefined) {
-        const response = JSON.parse(message) as { kind: string; id: number };
-        if (response.kind === 'res' && response.id === pending) {
-          resume = () => socket.send(message);
-          return;
-        }
-      }
-      socket.send(message);
-    });
-  });
-  return async () => {
-    await expect.poll(() => !!resume).toBe(true);
-    await switchToNimbus(page);
-    resume!();
-  };
+  const paused = await pauseRpc(page, method);
+  return () => paused(() => switchToNimbus(page));
 }
 
 for (const timing of ['after checkout', 'while checkout is finishing'] as const) {
@@ -451,6 +420,7 @@ for (const trigger of ['button', 'shortcut'] as const) {
     await box.fill('Notes for Aurora');
     if (trigger === 'button') await page.getByRole('button', { name: 'Commit & Push' }).click();
     else await box.press('Control+Shift+Enter');
+    await box.fill('Next draft for Aurora');
     await switchRepo();
     await expect(page.getByRole('status')).toContainText('aurora · Pushed main to origin');
     expect(git(aurora, 'log', '-1', '--format=%s')).toBe('Notes for Aurora');
@@ -458,6 +428,8 @@ for (const trigger of ['button', 'shortcut'] as const) {
     expect(git(other, 'rev-parse', 'main')).toBe(before);
     await page.getByRole('button', { name: 'Open aurora' }).click();
     await expect(graphRow(page, 'Notes for Aurora')).toBeVisible();
+    await graphRow(page, 'Uncommitted changes').click();
+    await expect(box).toHaveValue('Next draft for Aurora');
   });
 }
 

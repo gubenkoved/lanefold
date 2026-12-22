@@ -134,3 +134,46 @@ export async function openedDiffs(page: Page): Promise<OpenedDiff[]> {
   if (!response.ok()) throw new Error(`${response.url()}: ${response.status()} ${await response.text()}`);
   return (await response.json()) as OpenedDiff[];
 }
+
+/** Hold the first reply (the request for index.stage) while the user acts in the webview. */
+export async function pauseRpc(
+  page: Page,
+  method: 'op.execute' | 'op.plan' | 'index.stage' | 'commit.details',
+) {
+  let resume: (() => void) | undefined;
+  await page.routeWebSocket(/\/rpc/, (socket) => {
+    const server = socket.connectToServer();
+    let pending: number | undefined;
+    socket.onMessage((message) => {
+      if (typeof message === 'string' && pending === undefined) {
+        const request = JSON.parse(message) as { kind: string; method: string; id: number };
+        if (request.kind === 'req' && request.method === method) {
+          if (method === 'index.stage') {
+            resume = () => server.send(message);
+            return;
+          }
+          pending = request.id;
+        }
+      }
+      server.send(message);
+    });
+    server.onMessage((message) => {
+      if (typeof message === 'string' && pending !== undefined) {
+        const response = JSON.parse(message) as { kind: string; id: number };
+        if (response.kind === 'res' && response.id === pending) {
+          resume = () => socket.send(message);
+          return;
+        }
+      }
+      socket.send(message);
+    });
+  });
+  return async (during: () => Promise<void>) => {
+    await expect.poll(() => !!resume).toBe(true);
+    try {
+      await during();
+    } finally {
+      resume!();
+    }
+  };
+}
