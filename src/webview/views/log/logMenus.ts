@@ -1198,6 +1198,9 @@ export function showRefMenu(
 
   openMenu(anchor, [
     title,
+    ...navigation,
+    ...(extra.length ? [{ kind: 'separator' } as const, ...extra] : []),
+    { kind: 'separator' },
     {
       id: 'checkout',
       label: 'Check out (detached)',
@@ -1205,25 +1208,6 @@ export function showRefMenu(
       hint: `git switch --detach ${ref.name}`,
       onSelect: () => void runOperation({ kind: 'checkout', target: ref.name, detach: true }),
     },
-    {
-      id: 'move',
-      label: 'Move to…',
-      icon: 'arrow-right',
-      hint: `git tag -f ${ref.short} <commit>`,
-      // The commit is chosen first, then the move is reviewed (a tag others have does not follow).
-      onSelect: () =>
-        openPicker(anchor, {
-          title: `Move ${ref.short} to`,
-          placeholder: 'Branch, tag or commit hash',
-          items: refPickerItems(model.refs, { includeHead: true }).filter(
-            (item) => !(item.group === 'Tags' && item.value === revision),
-          ),
-          custom: customRevision,
-          onPick: ([to]) =>
-            to && void runOperation({ kind: 'moveTag', name: ref.short, to }, { review: true }),
-        }),
-    },
-    { kind: 'separator' },
     // What each remote has of the tag (as its tags were last read; unknown: both are offered).
     ...remotes.map((remote): MenuEntry =>
       ref.remotes?.[remote] === 'other'
@@ -1250,32 +1234,51 @@ export function showRefMenu(
             onSelect: () => void runOperation({ kind: 'pushTag', name: ref.short, remote }),
           },
     ),
-    ...remotes.map((remote): MenuEntry => ({
-      id: `delete-remote-${remote}`,
-      label: `Delete from ${remote}…`,
-      icon: 'cloud',
-      hint: `git push ${remote} --delete refs/tags/${ref.short}`,
-      danger: true,
-      disabled: ref.remotes?.[remote] === 'none',
-      reason: `${remote} does not have ${ref.short}`,
-      onSelect: () => void runOperation({ kind: 'deleteRemoteTag', name: ref.short, remote }),
-    })),
+    { kind: 'separator' },
     {
-      id: 'delete',
+      id: 'move',
+      label: 'Move to…',
+      icon: 'arrow-right',
+      hint: `git tag -f ${ref.short} <commit>`,
+      // The commit is chosen first, then the move is reviewed (a tag others have does not follow).
+      onSelect: () =>
+        openPicker(anchor, {
+          title: `Move ${ref.short} to`,
+          placeholder: 'Branch, tag or commit hash',
+          items: refPickerItems(model.refs, { includeHead: true }).filter(
+            (item) => !(item.group === 'Tags' && item.value === revision),
+          ),
+          custom: customRevision,
+          onPick: ([to]) =>
+            to && void runOperation({ kind: 'moveTag', name: ref.short, to }, { review: true }),
+        }),
+    },
+    {
+      kind: 'submenu',
+      id: 'delete-tag',
       label: 'Delete tag',
       icon: 'trash',
-      hint: `git tag -d ${ref.short}`,
-      danger: true,
-      onSelect: () => void runOperation({ kind: 'deleteTag', name: ref.short }),
+      entries: [
+        {
+          id: 'delete',
+          label: 'Delete local tag',
+          icon: 'trash',
+          hint: `git tag -d ${ref.short}`,
+          danger: true,
+          onSelect: () => void runOperation({ kind: 'deleteTag', name: ref.short }),
+        },
+        ...remotes.map((remote): MenuEntry => ({
+          id: `delete-remote-${remote}`,
+          label: `Delete from ${remote}…`,
+          icon: 'cloud',
+          hint: `git push ${remote} --delete refs/tags/${ref.short}`,
+          danger: true,
+          disabled: ref.remotes?.[remote] === 'none',
+          reason: `${remote} does not have ${ref.short}`,
+          onSelect: () => void runOperation({ kind: 'deleteRemoteTag', name: ref.short, remote }),
+        })),
+      ],
     },
-    { kind: 'separator' },
-    history,
-    ...compare,
-    ...(links ? [links.open] : []),
-    { kind: 'separator' },
-    ...extra,
-    copy,
-    ...(links ? [links.copy] : []),
   ]);
 }
 

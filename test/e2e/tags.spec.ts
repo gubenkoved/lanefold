@@ -239,6 +239,63 @@ test('Fetch tags, from a remote’s menu and from the Tags section’s', async (
   expect(git(repo, 'rev-parse', 'refs/tags/apart')).toBe(git(repo, 'rev-parse', 'main'));
 });
 
+test('tag navigation stays visible and deletion targets only the chosen copy', async ({ page }) => {
+  const { repo, origin } = withOwnRemote();
+  const backup = join(dirname(repo), 'backup.git');
+  execFileSync('git', ['clone', '-q', '--bare', origin, backup]);
+  git(repo, 'remote', 'add', 'backup', backup);
+  const tag = 'v1.0.0';
+  const hasTag = (path: string) => git(path, 'tag', '--list', tag);
+  await page.setViewportSize({ width: 1280, height: 420 });
+  await open(page, repo);
+  const tree = branchesPane(page).getByRole('tree');
+  await tree.getByRole('treeitem', { name: /^Tags/ }).click();
+  const row = tree.getByRole('treeitem', { name: tag });
+  await row.click({ button: 'right' });
+  const menu = page.getByRole('menu', { name: 'Tag v1.0.0' });
+  const items = menu.getByRole('menuitem');
+  await expect(items).toHaveText([
+    'Show history of this tag',
+    'Compare with main',
+    'Compare with…',
+    'Copy name',
+    'Add to favorites',
+    /Hide in this view/,
+    'Check out (detached)',
+    'Push to backup',
+    'Push to origin',
+    'Move to…',
+    'Delete tag',
+  ]);
+  await expect(items.first()).toBeInViewport({ ratio: 1 });
+  await expect(items.last()).toBeInViewport({ ratio: 1 });
+  await page.keyboard.press('End');
+  await page.keyboard.press('ArrowRight');
+  const submenu = page.getByRole('menu').nth(1);
+  await expect(submenu.getByRole('menuitem')).toHaveText([
+    'Delete local tag',
+    'Delete from backup…',
+    'Delete from origin…',
+  ]);
+  await submenu.getByRole('menuitem', { name: 'Delete from backup…' }).click();
+  const review = page.getByRole('dialog', { name: 'Delete tag v1.0.0 from backup' });
+  await expect(review).toContainText('Your local tag stays');
+  expect(hasTag(backup)).toBe(tag);
+  await review.getByRole('button', { name: 'Delete from remote', exact: true }).click();
+  await expect.poll(() => hasTag(backup)).toBe('');
+  expect(hasTag(repo)).toBe(tag);
+  expect(hasTag(origin)).toBe(tag);
+
+  await expect(review).toBeHidden();
+  await row.click({ button: 'right' });
+  await menu.getByRole('menuitem', { name: 'Delete tag' }).click();
+  await submenu.getByRole('menuitem', { name: 'Delete local tag' }).click({ modifiers: ['Shift'] });
+  const local = page.getByRole('dialog', { name: 'Delete tag v1.0.0' });
+  await local.getByRole('button', { name: 'Delete tag', exact: true }).click();
+  await expect.poll(() => hasTag(repo)).toBe('');
+  expect(hasTag(origin)).toBe(tag);
+});
+
 test('a tag not pushed, or one its remote has another of, is marked; its menu offers what applies', async ({
   page,
 }) => {
@@ -273,11 +330,13 @@ test('a tag not pushed, or one its remote has another of, is marked; its menu of
   await released.click({ button: 'right' });
   let menu = page.getByRole('menu', { name: 'Tag v1.0.0' });
   await expect(menu.getByRole('menuitem', { name: 'Push to origin' })).toBeDisabled();
-  await expect(menu.getByRole('menuitem', { name: 'Delete from origin…' })).toBeEnabled();
+  await menu.getByRole('menuitem', { name: 'Delete tag' }).click();
+  const deleteThere = page.getByRole('menuitem', { name: 'Delete from origin…' });
+  await expect(deleteThere).toBeEnabled();
   await page.keyboard.press('Escape');
   await nightly.click({ button: 'right' });
   menu = page.getByRole('menu', { name: 'Tag nightly' });
-  const deleteThere = menu.getByRole('menuitem', { name: 'Delete from origin…' });
+  await menu.getByRole('menuitem', { name: 'Delete tag' }).click();
   await expect(deleteThere).toBeDisabled();
   await deleteThere.hover();
   await expect(page.getByText('origin does not have nightly')).toBeVisible();
