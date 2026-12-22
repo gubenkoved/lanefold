@@ -93,6 +93,36 @@ test('opens a submodule in Lanefold from the keyboard', async ({ page }) => {
   await expect(graphRow(page, 'Move lib to step 3')).toBeVisible();
 });
 
+test('submodule menu hints distinguish recorded and checked out commits even in a narrow menu', async ({
+  page,
+}) => {
+  const { app, commits } = makeApp();
+  await page.goto(harnessUrl({ repo: app }));
+  await submodules(page).getByRole('treeitem', { name: 'libs/lib: other commit' }).click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'Show changes since the recorded commit' }).hover();
+  const panel = page.getByRole('menu').locator('..');
+  const recorded = short(commits[2]!);
+  const local = short(commits[1]!);
+  const description = `Recorded ${recorded} to Checked out ${local}`;
+  const hint = panel.getByTitle(description);
+  await expect(hint.getByText('Recorded', { exact: true })).toBeVisible();
+  await expect(hint.getByText('Checked out', { exact: true })).toBeVisible();
+  // Constrain the open menu directly. Resizing the window dismisses menus.
+  await panel.evaluate((element) => {
+    element.style.width = '200px';
+  });
+  await expect(hint.getByText('Recorded', { exact: true })).toBeHidden();
+  await expect(hint.getByText('Checked out', { exact: true })).toBeHidden();
+  await expect(hint.locator('code')).toHaveText([recorded, local]);
+  await expect(hint.locator('svg[aria-hidden="true"]')).toBeVisible();
+  await expect(hint.getByText(description, { exact: true })).toBeAttached();
+  await expect(hint.locator('code').last()).toBeInViewport({ ratio: 1 });
+  await panel.evaluate((element) => {
+    element.style.removeProperty('width');
+  });
+  await expect(hint.getByText('Checked out', { exact: true })).toBeVisible();
+});
+
 test('shows the commits a submodule change brings, in the submodule', async ({ page }) => {
   const { app, commits } = makeApp();
   await page.goto(harnessUrl({ repo: app }));
@@ -102,7 +132,14 @@ test('shows the commits a submodule change brings, in the submodule', async ({ p
   await expect(change).toContainText(`${short(commits[0]!)} to ${short(commits[2]!)}`);
 
   await change.click({ button: 'right' });
-  await page.getByRole('menuitem', { name: 'Show the commits in lib' }).click();
+  const show = page.getByRole('menuitem', { name: 'Show the commits in lib' });
+  await show.hover();
+  const before = short(commits[0]!);
+  const after = short(commits[2]!);
+  const hint = page.getByTitle(`Before ${before} to After ${after}`);
+  await expect(hint.locator('code')).toHaveText([before, after]);
+  await expect(hint.locator('svg[aria-hidden="true"]')).toBeVisible();
+  await show.click();
 
   // In lib's repository, a comparison of the two commits.
   await expect(repoChip(page, join(app, 'libs/lib'))).toBeVisible();

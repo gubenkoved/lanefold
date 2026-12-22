@@ -220,7 +220,10 @@ export function submoduleMenuEntries(repoId: string, submodule: SubmoduleInfo): 
       id: 'changes',
       label: 'Show changes since the recorded commit',
       icon: 'git-compare',
-      hint: `${shortSha(submodule.recorded)} → ${shortSha(submodule.checkedOut)}`,
+      hint: {
+        from: { label: 'Recorded', value: shortSha(submodule.recorded) },
+        to: { label: 'Checked out', value: shortSha(submodule.checkedOut) },
+      },
       onSelect: () =>
         void showSubmoduleCommits(repoId, path, { from: submodule.recorded, to: submodule.checkedOut }),
     });

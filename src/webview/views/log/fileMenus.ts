@@ -123,7 +123,9 @@ function submoduleFileMenu(file: ChangedFile, event: MenuPoint, open: () => void
       id: 'open',
       label: moved ? `Show the commits in ${name}` : `Open ${name} in Lanefold`,
       icon: 'file-submodule',
-      hint: moved ? `${shortSha(from!)} → ${shortSha(to!)}` : undefined,
+      hint: moved
+        ? { from: { label: 'Before', value: shortSha(from) }, to: { label: 'After', value: shortSha(to) } }
+        : undefined,
       onSelect: open,
     },
     { kind: 'separator' },

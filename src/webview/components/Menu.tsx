@@ -8,6 +8,16 @@ import { hintKind } from './menuHint';
 import { inlinePath, pathLabel } from './PathText';
 import styles from './Menu.module.css';
 
+interface HintEndpoint {
+  readonly label: string;
+  readonly value: string;
+}
+
+interface ComparisonHint {
+  readonly from: HintEndpoint;
+  readonly to: HintEndpoint;
+}
+
 export type MenuEntry =
   | {
       readonly kind?: 'item';
@@ -18,7 +28,7 @@ export type MenuEntry =
        * A secondary line, shown in the footer while the item is active: the git command the
        * action runs (after a `$` prompt when it starts with `git`), a value it uses, or a note.
        */
-      readonly hint?: string;
+      readonly hint?: string | ComparisonHint;
       readonly shortcut?: string | ArrowShortcut;
       readonly disabled?: boolean;
       /** Why the item is disabled: the footer says it when the item is pointed at. */
@@ -125,6 +135,34 @@ const enabled = (entry: MenuEntry) => focusable(entry) && !entry.disabled;
 
 const SUBMENU_DELAY_MS = 140;
 
+/** Keep both values in view, dropping the labels together when the menu is too narrow. */
+function ComparisonFooter({ from, to }: ComparisonHint) {
+  const row = useRef<HTMLSpanElement>(null);
+  useLayoutEffect(() => {
+    const element = row.current!;
+    const observer = new ResizeObserver(() => {
+      element.removeAttribute('data-compact');
+      element.toggleAttribute('data-compact', element.scrollWidth > element.clientWidth);
+    });
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [from, to]);
+
+  const description = `${from.label} ${from.value} to ${to.label} ${to.value}`;
+  return (
+    <span title={description}>
+      <span className="visually-hidden">{description}</span>
+      <span className={styles.comparison} ref={row} aria-hidden="true">
+        <span>{from.label}</span>
+        <code>{from.value}</code>
+        <DirectionArrow />
+        <span>{to.label}</span>
+        <code>{to.value}</code>
+      </span>
+    </span>
+  );
+}
+
 /** The footer line for the active item: why it is disabled, or its hint. */
 function FooterLine({ entry }: { entry: ActionEntry | undefined }) {
   if (!entry) return <span className={styles.footerIdle}>Point at an action for details</span>;
@@ -138,6 +176,7 @@ function FooterLine({ entry }: { entry: ActionEntry | undefined }) {
     );
   }
   if (!hint) return null;
+  if (typeof hint === 'object') return <ComparisonFooter {...hint} />;
   const kind = hintKind(hint);
   if (kind === 'note') return <span className={styles.footerNote}>{hint}</span>;
   return (

@@ -172,6 +172,32 @@
   min-height: 24px;
 }
 
+.comparison {
+  display: flex;
+  align-items: baseline;
+  gap: 5px;
+  white-space: nowrap;
+  color: var(--lf-fg-muted);
+}
+
+.comparison code {
+  font: inherit;
+  font-family: var(--lf-mono);
+  color: var(--vscode-menu-foreground, var(--lf-fg));
+}
+
+.comparison svg {
+  flex: none;
+  align-self: center;
+  width: 14px;
+  height: 12px;
+  margin-inline: 2px;
+}
+
+.comparison[data-compact] > span {
+  display: none;
+}
+
 .footerHint {
   display: block;
   font-family: var(--lf-mono);
