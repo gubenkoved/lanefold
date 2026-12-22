@@ -122,6 +122,8 @@
   pointer-events: none;
 }
 
+/* Let Chromium repaint recycled rows. Forcing a layer per row can leave text
+   sampled between pixels even after a smooth scroll stops on a whole pixel. */
 .row {
   position: absolute;
   top: 0;
@@ -132,7 +134,6 @@
   grid-template-columns: var(--lf-cols);
   align-items: center;
   contain: layout style;
-  will-change: transform;
   color: var(--lf-fg);
 }
 

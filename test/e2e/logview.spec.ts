@@ -3,7 +3,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 import { fixtureDir, harnessUrl } from './paths';
-import { graphRow, graphRows } from './support';
+import { git, graphRow, graphRows } from './support';
 
 async function open(page: Page, repo?: string): Promise<void> {
   await page.goto(harnessUrl(repo ? { repo } : {}));
@@ -183,4 +183,31 @@ test('a filtered view keeps the colors of the whole history', async ({ page }) =
   await searchBox(page).fill('README');
   await expect(graphRows(page)).toHaveCount(1);
   await expect.poll(pillStyle).toBe(style);
+});
+
+test.describe('commit text rendering', () => {
+  test.use({ deviceScaleFactor: 1, viewport: { width: 1400, height: 420 } });
+
+  test('subjects stay sharp when recycled rows return after smooth scrolling', async ({ page }) => {
+    // A single lane keeps the text at the same x position throughout the scroll.
+    const repo = newRepository(false);
+    for (let n = 0; n < 36; n++) git(repo, 'commit', '--allow-empty', '-qm', 'Review the commit history');
+    await page.goto(harnessUrl({ repo }));
+    const sample = graphRows(page).and(page.locator('[data-row="1"]'));
+    const subject = sample.locator('[class*="subject"]');
+    await expect(subject).toHaveText('Review the commit history');
+    const box = (await subject.boundingBox())!;
+    const height = (await sample.boundingBox())!.height;
+    // Compare the same eight subjects within one run, independent of the platform font.
+    const clip = { x: box.x, y: Math.floor(box.y), width: 140, height: 8 * height };
+    const before = await page.screenshot({ clip });
+    await page.mouse.move(box.x, box.y);
+    await page.mouse.wheel(0, 20 * height);
+    await expect(sample).toHaveCount(0);
+    await page.mouse.wheel(0, -20 * height);
+    await page.mouse.move(0, 0);
+    await expect.poll(async () => (await subject.boundingBox())?.y).toBe(box.y);
+    const after = await page.screenshot({ clip });
+    expect(after.equals(before)).toBe(true);
+  });
 });
