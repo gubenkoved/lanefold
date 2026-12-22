@@ -334,7 +334,27 @@ describe('history editing (real git)', () => {
   });
 
   describe('amending an earlier commit with the staged changes', () => {
+    it('can use plain fixup even when git lacks fixup -C and --update-refs', async () => {
+      Object.assign(test.runner.features, {
+        fixupWithMessage: false,
+        rebaseUpdateRefs: false,
+        mergeTreeMergeBase: false,
+      });
+      await test.write('notes', 'new');
+      await test.git('add', 'notes');
+      const planned = await ops.plan({ kind: 'amendInto', commit: c.one });
+      expect(planned.blocked, planned.notices.map((n) => n.text).join('\n')).toBeFalsy();
+      const rebase = planned.commands[1]!;
+      expect(rebase.args).not.toContain('--no-update-refs');
+      expect(rebase.flags.map(({ flag }) => flag)).not.toContain('--no-update-refs');
+      expect((await ops.execute(planned.id)).status).toBe('done');
+      expect(await test.git('show', 'HEAD~3:notes')).toBe('new');
+      expect(await message('HEAD~3')).toBe('one');
+    });
+
     it('folds them into it, keeps every message, and undo stages them again', async () => {
+      await test.branch('topic', c.two);
+      await test.git('config', 'rebase.updateRefs', 'true');
       await test.write('file-2.txt', 'one, amended\n');
       await test.git('add', 'file-2.txt');
       await test.write('file-4.txt', 'not staged\n');
@@ -346,11 +366,15 @@ describe('history editing (real git)', () => {
         ['rebase', '-i', '--no-autosquash'],
       ]);
       expect(planned.commands[1]!.args).toContain('--autostash');
+      expect(planned.commands[1]!.args.includes('--no-update-refs')).toBe(
+        test.runner.features.rebaseUpdateRefs,
+      );
       expect(planned.conflicts?.predicted).toBeFalsy();
       expect((await ops.execute(planned.id)).status).toBe('done');
 
       expect(await test.log('HEAD')).toEqual(['four', 'three', 'two', 'one', 'base']);
       expect(await test.git('show', 'HEAD~3:file-2.txt')).toBe('one, amended');
+      expect(await test.rev('topic')).toBe(c.two);
       expect(await test.git('status', '--porcelain')).toBe(' M file-4.txt');
 
       expect((await ops.undo()).status).toBe('done');
@@ -441,11 +465,16 @@ describe('history editing (real git)', () => {
       expect(await test.git('status', '--porcelain')).toBe('M  file-3.txt');
     });
 
-    it('predicts a conflict before anything runs', async () => {
+    it('predicts a conflict only when git supports an explicit merge base', async () => {
       // "three" created file-3.txt: a change to it cannot go into "one", where it does not exist.
       await test.write('file-3.txt', 'too early\n');
       await test.git('add', 'file-3.txt');
       const planned = await ops.plan({ kind: 'amendInto', commit: c.one });
+      expect(planned.blocked).toBeFalsy();
+      if (!test.runner.features.mergeTreeMergeBase) {
+        expect(planned.conflicts).toBeUndefined();
+        return;
+      }
       expect(planned.conflicts).toEqual({ predicted: true, files: ['file-3.txt'] });
       expect(planned.notices.map((n) => n.text).join('\n')).toContain(
         `The staged changes do not apply cleanly to ${c.one.slice(0, 8)}`,

@@ -103,10 +103,7 @@ export async function planAmendInto(
     b.block(`${short(commit)} is not in the history of ${name}.`);
     return title;
   }
-  if (!ctx.repo.runner.features.fixupWithMessage) {
-    b.block('Amending an earlier commit needs git 2.32 or newer.');
-    return title;
-  }
+  // The target keeps its message, so the todo only needs plain fixup, never fixup -C.
   if (!ctx.canRewrite) {
     b.block('Amending an earlier commit needs Lanefold’s rebase helper.');
     return title;
