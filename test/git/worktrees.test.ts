@@ -107,6 +107,10 @@ describe('worktrees (real git)', () => {
       const review = await ops.plan(forget());
       expect(review.blocked).toBe(true);
       expect(review.orphaned).toBe(1);
+      expect(review.notices[0]).toMatchObject({
+        level: 'warning',
+        headline: 'Forgetting this worktree could lose 1 commit.',
+      });
       expect(review.commands).toEqual([]);
       expect(
         (await run({ ...forget(), detached: { review: review.detachedReview!, branch: 'save/charts' } }))
@@ -138,6 +142,10 @@ describe('worktrees (real git)', () => {
       const review = (await ops.plan(forget())).detachedReview!;
       const discard = { ...forget(), detached: { review, discard: true } } as const;
       const plan = await ops.plan(discard);
+      expect(plan.notices).toMatchObject([
+        { level: 'danger', headline: 'Forgetting this worktree could lose 2 commits.' },
+        { level: 'warning', headline: 'Undo cannot restore this worktree.' },
+      ]);
       await test.git('--git-dir=' + admin, 'update-ref', 'HEAD', earlier);
       expect(await ops.execute(plan.id)).toMatchObject({ status: 'refused', errorKind: 'stale' });
       expect((await ops.plan(discard)).blocked).toBe(true);

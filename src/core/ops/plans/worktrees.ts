@@ -196,9 +196,7 @@ async function reviewDetached(
   const discard = decision && 'discard' in decision && decision.discard === true;
   const level = discard ? 'danger' : 'warning';
   const loss = `${tree.prunable ? 'Forgetting' : 'Removing'} this worktree could lose ${plural(count, 'commit')}.`;
-  const detail = `No branch or tag contains the latest commit (${short(head)}).`;
-  if (tree.prunable) b.notice(level, `${loss} ${detail}`);
-  else b.notice(level, loss, detail);
+  b.notice(level, loss, `No branch or tag contains the latest commit (${short(head)}).`);
   if (discard) return true;
 
   b.action = 'Create branch first';
@@ -414,15 +412,12 @@ async function planForget(
     ['worktree', 'remove', '--', tree.path],
     'Forget only this worktree. Other worktrees stay registered.',
   );
-  const undo = 'Undo cannot restore this worktree.';
-  const reconnect = 'If you moved the folder or disconnected a drive, reconnect it instead.';
-  if (b.detachedReview) {
-    // The risk of losing commits already leads this review.
-    b.notice('warning', `${reconnect} ${undo}`);
-  } else {
-    b.notice('warning', undo, reconnect);
-    b.notice('info', keptCommits(tree));
-  }
+  b.notice(
+    'warning',
+    'Undo cannot restore this worktree.',
+    'If you moved the folder or disconnected a drive, reconnect it instead.',
+  );
+  if (!b.detachedReview) b.notice('info', keptCommits(tree));
   b.recheck = async () => {
     try {
       const matches = (await readWorktrees(ctx.repo)).filter((t) => t.path === tree.path);
