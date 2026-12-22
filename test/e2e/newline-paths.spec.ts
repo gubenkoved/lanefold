@@ -85,8 +85,11 @@ test('Clean and Delete identify the exact path and Undo restores only the select
   await page.keyboard.press('Escape');
   await expect(sheet).toBeHidden();
   const target = rows.filter({ hasText: '3 line feeds' });
-  await target.hover();
-  await target.getByRole('button', { name: /Delete first/ }).click();
+  await target.locator('[data-main]').press('Shift+F10');
+  await page
+    .getByRole('menu', { name: 'first (3 line feeds) second.txt' })
+    .getByRole('menuitem', { name: 'Delete file…' })
+    .click();
   await expect(sheet).toHaveAccessibleName('Discard changes to first (3 line feeds) second.txt');
   await expect(sheet.getByRole('heading').getByTitle('3 line feeds', { exact: true })).toBeVisible();
   await sheet.getByRole('button', { name: 'Copy', exact: true }).click();

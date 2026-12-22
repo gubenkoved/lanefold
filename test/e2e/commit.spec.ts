@@ -55,8 +55,8 @@ test('discards a file’s changes after review, and Undo brings them back', asyn
   const details = await openChanges(page, repo);
 
   const css = fileRow(details, 'dashboard.css');
-  await css.hover();
-  await css.getByRole('button', { name: /Discard changes/ }).click();
+  await css.locator('[data-main]').click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'Discard changes…' }).click();
 
   const sheet = page.getByRole('dialog');
   await expect(sheet).toContainText('restore --worktree -- src/dashboard.css');
@@ -79,8 +79,8 @@ test('Undo protects a later executable change and can be retried from the toolba
   const edited = readFileSync(file, 'utf8');
   const details = await openChanges(page, repo);
   const css = fileRow(details, 'dashboard.css');
-  await css.hover();
-  await css.getByRole('button', { name: /Discard changes/ }).click();
+  await css.locator('[data-main]').click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'Discard changes…' }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'Discard', exact: true }).click();
   const undo = page.getByRole('status').getByRole('button', { name: 'Undo', exact: true });
   await expect(undo).toBeVisible();

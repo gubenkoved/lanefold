@@ -105,15 +105,21 @@ test('dragging is told about: the help lists it, the uncommitted changes row say
   await expect(graphRow(page, 'Uncommitted changes')).toHaveAttribute('title', /drag it onto a commit/);
 });
 
-test('file buttons name their file', async ({ page }) => {
+test('file rows keep staging available on focus without a neighboring discard button', async ({ page }) => {
   await open(page);
   await graphRow(page, 'Uncommitted changes').click();
   const pane = details(page);
   await expect(pane.getByRole('button', { name: 'Unstage NOTES.md', exact: true })).toBeAttached();
-  await expect(pane.getByRole('button', { name: 'Stage src/dashboard.css', exact: true })).toBeAttached();
+  await pane
+    .getByRole('listitem')
+    .filter({ hasText: 'dashboard.css' })
+    .first()
+    .locator('[data-main]')
+    .focus();
+  await expect(pane.getByRole('button', { name: 'Stage src/dashboard.css', exact: true })).toBeVisible();
   await expect(
     pane.getByRole('button', { name: 'Discard changes to src/dashboard.css…', exact: true }),
-  ).toBeAttached();
+  ).toHaveCount(0);
 });
 
 test('compact log keeps history visible and restores saved details sizes when space returns', async ({

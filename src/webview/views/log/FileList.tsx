@@ -259,7 +259,7 @@ export interface FileListProps {
   readonly pathsOnly?: boolean;
   /** Extra content at the end of a row (e.g. how many selected commits touch the file). */
   readonly badge?: (file: ChangedFile) => ReactNode;
-  /** Buttons shown over the end of a row on hover or focus (stage, discard…). */
+  /** Buttons shown over the end of a row on hover or focus (stage, unstage…). */
   readonly actions?: (file: ChangedFile) => ReactNode;
   /** Files to make stand out (the file whose history a view follows). */
   readonly emphasize?: (file: ChangedFile) => boolean;

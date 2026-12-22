@@ -213,25 +213,25 @@ test('a hook that refuses the commit: what it printed stays in view, next to the
   await expect(box.getByRole('checkbox', { name: 'Skip hooks' })).not.toBeChecked();
 });
 
-test('the menu of an uncommitted file does what its row’s buttons do, from the keyboard too', async ({
+test('the uncommitted file menu names its target and puts staging first and discard last', async ({
   page,
 }) => {
   const repo = copyDemo();
   mkdirSync(join(repo, 'logs'));
   writeFileSync(join(repo, 'logs', 'debug.log'), 'debug\n');
   const details = await openChanges(page, repo);
-  const items = page.getByRole('menu').getByRole('menuitem');
+  const menu = page.getByRole('menu');
+  const items = menu.getByRole('menuitem');
+  const navigation = ['Open changes', 'Open file', 'History of this file', 'Copy path'];
 
   await fileRow(details, 'dashboard.css').click({ button: 'right' });
+  await expect(menu).toHaveAccessibleName('src/dashboard.css');
   await expect(items).toHaveText([
-    'Open changes',
-    'Open file',
     'Stage',
-    'Discard changes…',
+    ...navigation,
     'Stash this file…',
     'Stop tracking…',
-    'History of this file',
-    'Copy path',
+    'Discard changes…',
   ]);
   await page.getByRole('menuitem', { name: 'Open file' }).click();
   await expect
@@ -239,34 +239,22 @@ test('the menu of an uncommitted file does what its row’s buttons do, from the
     .toContain('open src/dashboard.css');
 
   await fileRow(details, 'NOTES.md').click({ button: 'right' });
-  await expect(items).toHaveText([
-    'Open changes',
-    'Open file',
-    'Unstage',
-    'Stash this file…',
-    'Stop tracking…',
-    'History of this file',
-    'Copy path',
-  ]);
+  await expect(menu).toHaveAccessibleName('NOTES.md');
+  await expect(items).toHaveText(['Unstage', ...navigation, 'Stash this file…', 'Stop tracking…']);
   await page.keyboard.press('Escape');
+  await fileRow(details, 'debug.log').hover();
+  await expect(details.getByRole('button', { name: 'Stage logs/debug.log' })).toBeVisible();
+  await expect(details.getByRole('button', { name: 'Delete logs/debug.log…' })).toHaveCount(0);
   await fileRow(details, 'debug.log').click({ button: 'right' });
-  await expect(items).toHaveText([
-    'Open changes',
-    'Open file',
-    'Stage',
-    'Delete file…',
-    'Stash this file…',
-    'Ignore',
-    'History of this file',
-    'Copy path',
-  ]);
+  await expect(menu).toHaveAccessibleName('logs/debug.log');
+  await expect(items).toHaveText(['Stage', ...navigation, 'Stash this file…', 'Ignore', 'Delete file…']);
   await page.keyboard.press('Escape');
 
   // The menu key on a row opens its menu; the arrows and Enter choose from it.
   await fileRow(details, 'dashboard.css').focus();
   await page.keyboard.press('ContextMenu');
   await expect(page.getByRole('menu')).toBeVisible();
-  for (let i = 0; i < 3; i++) await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowDown');
   await expect(page.getByRole('menu').locator('[data-active="true"]')).toHaveText('Stage');
   await page.keyboard.press('Enter');
   await expect
@@ -280,7 +268,7 @@ test('the menu of an uncommitted file does what its row’s buttons do, from the
   await page.getByRole('menuitem', { name: 'Unstage' }).click();
   await expect.poll(() => git(repo, 'diff', '--cached', '--name-only')).toBe('NOTES.md');
 
-  // Discarding is reviewed, as from the row's button.
+  // The menu still opens the review before discarding.
   await expect(details.getByRole('button', { name: 'Stage src/dashboard.css', exact: true })).toBeAttached();
   await fileRow(details, 'dashboard.css').click({ button: 'right' });
   await page.getByRole('menuitem', { name: 'Discard changes…' }).click();

@@ -49,7 +49,7 @@ import { SignatureLine } from './Signature';
 import { SubmoduleFileActions } from './submodules';
 import { TagNotes } from './TagCard';
 import { FilesSwitch, TreeBrowser, TreeFilter, useFilesChoice } from './TreeBrowser';
-import { worktreeFileEntries } from './worktreeFileMenu';
+import { worktreeFileMenu, type ChangeGroup } from './worktreeFileMenu';
 import styles from './DetailsPane.module.css';
 
 export interface DetailsPaneProps {
@@ -401,8 +401,6 @@ function CommitDetailsView({ repoId, model, sha, onReveal, scope }: DetailsPaneP
 
 // ---- uncommitted changes --------------------------------------------------------------------
 
-type GroupKind = 'conflicts' | 'staged' | 'changes' | 'untracked';
-
 function WorkingTreeDetails({ repoId, model }: DetailsPaneProps) {
   const host = useHost();
   const tree = model.workingTree;
@@ -435,7 +433,7 @@ function WorkingTreeDetails({ repoId, model }: DetailsPaneProps) {
   const discard = (paths: string[]) => void runOperation({ kind: 'discard', paths });
 
   const groups: {
-    kind: GroupKind;
+    kind: ChangeGroup;
     title: string;
     files: readonly ChangedFile[];
     base: string | undefined;
@@ -488,7 +486,7 @@ function WorkingTreeDetails({ repoId, model }: DetailsPaneProps) {
     );
   const all = data ? [...data.conflicted, ...data.staged, ...data.unstaged] : [];
 
-  const fileActions = (kind: GroupKind) => (file: ChangedFile) => {
+  const fileActions = (kind: ChangeGroup) => (file: ChangedFile) => {
     // Each button names its file for screen readers (every row has the same buttons).
     const path = file.path;
     switch (kind) {
@@ -502,33 +500,10 @@ function WorkingTreeDetails({ repoId, model }: DetailsPaneProps) {
           />
         );
       case 'changes':
-        if (file.submodule)
-          return <SubmoduleFileActions repoId={repoId} file={file} onStage={() => stage([path])} />;
-        return (
-          <>
-            <FileAction
-              icon="discard"
-              label="Discard changes…"
-              name={`Discard changes to ${path}…`}
-              danger
-              onClick={() => discard([path])}
-            />
-            <FileAction icon="add" label="Stage" name={`Stage ${path}`} onClick={() => stage([path])} />
-          </>
-        );
       case 'untracked':
-        return (
-          <>
-            <FileAction
-              icon="trash"
-              label="Delete file…"
-              name={`Delete ${path}…`}
-              danger
-              onClick={() => discard([path])}
-            />
-            <FileAction icon="add" label="Stage" name={`Stage ${path}`} onClick={() => stage([path])} />
-          </>
-        );
+        if (kind === 'changes' && file.submodule)
+          return <SubmoduleFileActions repoId={repoId} file={file} onStage={() => stage([path])} />;
+        return <FileAction icon="add" label="Stage" name={`Stage ${path}`} onClick={() => stage([path])} />;
       case 'conflicts':
         return (
           <FileAction
@@ -541,7 +516,7 @@ function WorkingTreeDetails({ repoId, model }: DetailsPaneProps) {
     }
   };
 
-  const groupActions = (kind: GroupKind, files: readonly ChangedFile[]) => {
+  const groupActions = (kind: ChangeGroup, files: readonly ChangedFile[]) => {
     const paths = files.map((file) => file.path);
     switch (kind) {
       case 'staged':
@@ -695,16 +670,18 @@ function WorkingTreeDetails({ repoId, model }: DetailsPaneProps) {
                     untracked={group.kind === 'untracked'}
                     onOpen={(file) => openFileDiff(host.rpc, repoId, file, group.base, group.target)}
                     onContextMenu={(file, event) =>
-                      fileMenu(
+                      worktreeFileMenu(
+                        repoId,
                         file,
+                        group.kind,
                         event,
                         () => openFileDiff(host.rpc, repoId, file, group.base, group.target),
-                        worktreeFileEntries(repoId, file, group.kind, {
+                        {
                           stage,
                           unstage,
                           discard,
                           markResolved: (paths) => call('conflict.markResolved', paths),
-                        }),
+                        },
                       )
                     }
                     actions={fileActions(group.kind)}

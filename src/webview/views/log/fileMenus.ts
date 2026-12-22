@@ -64,9 +64,24 @@ export function fileMenu(
     return;
   }
   openMenu({ x: event.clientX, y: event.clientY }, [
-    { id: 'open', label: 'Open changes', icon: 'diff', onSelect: open },
+    openChangesEntry(open),
     ...extra,
     { kind: 'separator' },
+    ...fileHistoryEntries(file, scope, links),
+  ]);
+}
+
+export function openChangesEntry(open: () => void): MenuEntry {
+  return { id: 'open', label: 'Open changes', icon: 'diff', onSelect: open };
+}
+
+/** History and paths shared by committed and uncommitted file menus. */
+export function fileHistoryEntries(
+  file: ChangedFile,
+  scope?: FileMenuScope,
+  links?: LinkEntries,
+): MenuEntry[] {
+  return [
     {
       id: 'history',
       label: 'History of this file',
@@ -92,7 +107,7 @@ export function fileMenu(
         ]
       : []),
     ...(links ? [links.copy] : []),
-  ]);
+  ];
 }
 
 /**
