@@ -32,7 +32,7 @@ test('Statistics opens from "New view" and sums up the history', async ({ page }
   await expect(tile(page, 'Lines removed')).toContainText('−7');
   await expect(tile(page, 'Files changed')).toContainText('12');
   await expect(tile(page, 'Active days')).toContainText('15');
-  await expect(tile(page, 'First → last commit')).toContainText('5 months');
+  await expect(tile(page, 'Commit span')).toContainText('5 months');
   await expect(tile(page, 'Typical commit')).toContainText('2 lines');
 
   const options = contributors(page).getByRole('option');
@@ -189,6 +189,28 @@ test('lists keep their columns whatever the numbers: large ones short, whole on 
     (list) => list.previousElementSibling!.children[1]!.getBoundingClientRect().left,
   );
   expect(Math.round(heading)).toBe(Number(bars[0]!.split(':')[0]));
+});
+
+test('the commit span fits multi-year histories in two and eight columns', async ({ page }) => {
+  const repo = copyDemo({ stash: true });
+  git(repo, 'commit', '--allow-empty', '--date=2025-12-10T12:00:00Z', '-m', 'One more year');
+  await openStats(page, repo);
+  const span = tile(page, 'Commit span');
+  await expect(span.getByText('1 yr 11 mo', { exact: true })).toBeVisible();
+  expect(await span.ariaSnapshot()).toContain('1 year, 11 months');
+  await expect(span).toHaveAttribute('title', /First commit.*2024.*Last commit.*2025/s);
+  for (const width of [1280, 320]) {
+    await page.setViewportSize({ width, height: 680 });
+    await expect(
+      page
+        .locator(`[data-layout="${width === 320 ? 'narrow' : 'wide'}"]`)
+        .filter({ has: span })
+        .first(),
+    ).toBeVisible();
+    expect(
+      await span.locator('dt, dd').evaluateAll((els) => els.every((e) => e.scrollWidth <= e.clientWidth)),
+    ).toBe(true);
+  }
 });
 
 test('fits a narrow panel', async ({ page }) => {

@@ -51,11 +51,16 @@ export function dateText(seconds: number): string {
 
 /** "Feb 2 – Jun 10, 2024" (the year once when both share it). */
 export function dateRange(first: number, last: number): string {
+  return dateRangeParts(first, last).join(' – ');
+}
+
+/** Keep each endpoint together when the summary tile needs a second line. */
+export function dateRangeParts(first: number, last: number): [string, string?] {
   const a = new Date(first * 1000);
   const b = new Date(last * 1000);
-  if (a.toDateString() === b.toDateString()) return longDate.format(a);
-  if (a.getFullYear() === b.getFullYear()) return `${shortDate.format(a)} – ${longDate.format(b)}`;
-  return `${longDate.format(a)} – ${longDate.format(b)}`;
+  if (a.toDateString() === b.toDateString()) return [longDate.format(a)];
+  const start = a.getFullYear() === b.getFullYear() ? shortDate : longDate;
+  return [start.format(a), longDate.format(b)];
 }
 
 function quarter(date: Date): string {

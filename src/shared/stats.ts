@@ -280,7 +280,7 @@ function plural(count: number, unit: string): string {
 }
 
 /** The time from one date to another in words, in the local calendar: "2 years, 3 months". */
-export function spanInWords(first: number, last: number): string {
+export function spanInWords(first: number, last: number, format: 'long' | 'compact' = 'long'): string {
   const a = new Date(Math.min(first, last) * 1000);
   const b = new Date(Math.max(first, last) * 1000);
   let months = (b.getFullYear() - a.getFullYear()) * 12 + b.getMonth() - a.getMonth();
@@ -288,7 +288,9 @@ export function spanInWords(first: number, last: number): string {
   if (months >= 12) {
     const years = Math.floor(months / 12);
     const rest = months % 12;
-    return rest > 0 ? `${plural(years, 'year')}, ${plural(rest, 'month')}` : plural(years, 'year');
+    if (!rest) return plural(years, 'year');
+    if (format === 'compact') return `${years} yr ${rest} mo`;
+    return `${plural(years, 'year')}, ${plural(rest, 'month')}`;
   }
   if (months >= 1) return plural(months, 'month');
   const days = Math.round(

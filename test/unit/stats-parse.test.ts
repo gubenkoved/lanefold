@@ -358,6 +358,14 @@ describe('statistics view helpers', () => {
     expect(spanInWords(at('2024-03-01T09:00'), at('2024-03-01T18:00'))).toBe('a single day');
   });
 
+  it('only abbreviates mixed years and months in a compact span', () => {
+    const start = at('2021-10-12T12:00');
+    expect(spanInWords(start, at('2025-09-22T12:00'), 'compact')).toBe('3 yr 11 mo');
+    expect(spanInWords(start, at('2022-10-12T12:00'), 'compact')).toBe('1 year');
+    expect(spanInWords(start, at('2022-03-12T12:00'), 'compact')).toBe('5 months');
+    expect(spanInWords(start, start, 'compact')).toBe('a single day');
+  });
+
   it('searches the log for an author or a period', () => {
     expect(authorSearch('carol')).toBe('@carol');
     expect(authorSearch('Carol Chen')).toBe('author:"Carol Chen"');

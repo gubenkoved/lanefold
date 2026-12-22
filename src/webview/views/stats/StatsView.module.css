@@ -339,6 +339,15 @@
   font-size: var(--lf-text-xs);
 }
 
+.duration {
+  white-space: normal;
+}
+
+.date {
+  display: inline-block;
+  max-width: 100%;
+}
+
 /* ---- sections ----------------------------------------------------------------------------- */
 
 .section {

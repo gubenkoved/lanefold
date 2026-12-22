@@ -32,6 +32,7 @@ import { ActivityChart, LanguageBar, PunchCard } from './StatsCharts';
 import { ContributorList, HotspotList } from './StatsLists';
 import {
   dateRange,
+  dateRangeParts,
   dateText,
   hoursText,
   openLogSearch,
@@ -199,6 +200,38 @@ function tileCount(value: number, sign: string, short: boolean): { text: string;
   return short ? { text: `${sign}${shortCount(value, 0)}`, exact } : { text: exact };
 }
 
+function CommitSpan({ first, last }: { first?: number; last?: number }) {
+  if (first === undefined || last === undefined) return <Tile label="Commit span" value="—" />;
+  const [start, end] = dateRangeParts(first, last);
+  const full = spanInWords(first, last);
+  const compact = spanInWords(first, last, 'compact');
+  return (
+    <Tile
+      label="Commit span"
+      value={
+        <>
+          <span className={styles.duration} aria-hidden={compact !== full}>
+            {compact}
+          </span>
+          {compact !== full && <span className="visually-hidden">{full}</span>}
+        </>
+      }
+      detail={
+        <>
+          <span className={styles.date}>{start}</span>
+          {end && (
+            <>
+              {' '}
+              – <span className={styles.date}>{end}</span>
+            </>
+          )}
+        </>
+      }
+      title={`First commit: ${absoluteTime(first)}\nLast commit: ${absoluteTime(last)}`}
+    />
+  );
+}
+
 function Summary({ result }: { result: StatsResult }) {
   const { summary, lines } = result;
   const partial = lines.counted < lines.total;
@@ -257,16 +290,7 @@ function Summary({ result }: { result: StatsResult }) {
         value={summary.activeDays.toLocaleString()}
         detail={spanDays > 0 ? `of ${plural(spanDays, 'day')}` : undefined}
       />
-      <Tile
-        label="First → last commit"
-        value={summary.first !== undefined ? spanInWords(summary.first, summary.last!) : '—'}
-        detail={summary.first !== undefined ? dateRange(summary.first, summary.last!) : undefined}
-        title={
-          summary.first !== undefined
-            ? `${absoluteTime(summary.first)} → ${absoluteTime(summary.last!)}`
-            : undefined
-        }
-      />
+      <CommitSpan first={summary.first} last={summary.last} />
       <Tile
         label="Typical commit"
         value={summary.medianLines !== undefined ? plural(summary.medianLines, 'line') : '—'}
