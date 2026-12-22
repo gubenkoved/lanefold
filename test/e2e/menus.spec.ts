@@ -307,3 +307,25 @@ test('a menu keeps its width while the pointer moves between items with long and
   }
   expect(widths.size).toBe(1);
 });
+
+test('scrolling a submenu under a stationary pointer leaves Reset reachable', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 300 });
+  await open(page);
+  await graphRow(page, 'Improve README').click({ button: 'right' });
+  const menu = page.getByRole('menu').first();
+  const edit = menu.getByRole('menuitem', { name: 'Edit history' });
+  const reset = menu.getByRole('menuitem', { name: /Reset main to here/ });
+  await menu.getByRole('menuitem', { name: /Open changes/ }).hover();
+  // Scrolling can place Edit history under the pointer without any mouse movement.
+  const box = (await edit.boundingBox())!;
+  const distance = await menu.evaluate((list) => list.scrollHeight - list.clientHeight - list.scrollTop);
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2 - distance);
+  await page.mouse.wheel(0, distance);
+  await expect(reset).toBeInViewport({ ratio: 1 });
+  // Give an accidental hover the full submenu delay to fire.
+  await page.waitForTimeout(300);
+  expect(await edit.getAttribute('aria-expanded')).toBe('false');
+  expect(await edit.evaluate((item) => item.matches(':hover'))).toBe(true);
+  await reset.click();
+  await expect(page.getByRole('dialog')).toBeVisible();
+});

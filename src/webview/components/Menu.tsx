@@ -200,9 +200,15 @@ function MenuPanel({ entries, reference, placement, keyboard, onBack }: PanelPro
 
   useEffect(() => () => clearTimeout(hoverTimer.current), []);
 
+  const cancelHover = () => {
+    clearTimeout(hoverTimer.current);
+    hoverTimer.current = undefined;
+  };
+
   const indices = entries.map((entry, index) => (focusable(entry) ? index : -1)).filter((i) => i >= 0);
   const activate = (index: number | undefined) => {
     if (index === undefined) return;
+    cancelHover();
     setActive(index);
     ref.current?.querySelector<HTMLElement>(`[data-index="${index}"]`)?.scrollIntoView({ block: 'nearest' });
   };
@@ -322,9 +328,11 @@ function MenuPanel({ entries, reference, placement, keyboard, onBack }: PanelPro
                 data-active={index === active || child?.index === index}
                 // Focus stays on the menu wherever it is clicked: its keys keep working.
                 onMouseDown={(event) => event.preventDefault()}
-                onPointerEnter={() => {
+                // Scrolling or positioning the panel can move a submenu under a stationary
+                // pointer. Start its delay only on the first actual movement over the item.
+                onPointerMove={() => {
+                  if (hoverTimer.current !== undefined) return;
                   setActive(index);
-                  clearTimeout(hoverTimer.current);
                   hoverTimer.current = setTimeout(() => {
                     if (submenu && !entry.disabled) openChild(index, false);
                     else if (child) {
@@ -335,7 +343,8 @@ function MenuPanel({ entries, reference, placement, keyboard, onBack }: PanelPro
                   }, SUBMENU_DELAY_MS);
                 }}
                 onPointerLeave={() => {
-                  clearTimeout(hoverTimer.current);
+                  if (hoverTimer.current === undefined) return;
+                  cancelHover();
                   if (!child) setActive(-1);
                 }}
                 onClick={(event) => {
