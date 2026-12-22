@@ -547,7 +547,7 @@ for (const theme of THEMES) {
       await page.goto(harnessUrl({ repo: copyDemo(), theme }));
       await expect(graphRow(page, 'Add dark mode toggle')).toBeVisible();
       for (const [preset, ready] of [
-        [/Stashes/, /stash/i],
+        [/Stashes/, /No stashes/],
         [/Reflog/, /HEAD/],
       ] as const) {
         await page.getByRole('button', { name: 'New view' }).click();

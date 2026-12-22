@@ -8,14 +8,6 @@
   min-height: 160px;
   padding: var(--lf-6);
   text-align: center;
-  animation: empty-in var(--lf-dur-4) var(--lf-ease-out);
-}
-
-@keyframes empty-in {
-  from {
-    opacity: 0;
-    transform: translateY(6px);
-  }
 }
 
 .compact {

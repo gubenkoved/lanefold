@@ -4,6 +4,19 @@ import { expect, test } from '@playwright/test';
 import { harnessUrl } from './paths';
 import { copyDemo, git, graphRow } from './support';
 
+test('the empty stash view is readable from the first frame', async ({ page }) => {
+  await page.goto(harnessUrl({ repo: copyDemo() }));
+  await expect(graphRow(page, 'Uncommitted changes')).toBeVisible();
+  // Hold any entrance animation at its first frame so a fade cannot pass by settling.
+  await page.addStyleTag({ content: '[role="tabpanel"] * { animation-play-state: paused !important }' });
+  await page.getByRole('button', { name: 'New view' }).click();
+  await page.getByRole('menuitem', { name: /Stashes/ }).click();
+  const empty = page.getByRole('heading', { name: 'No stashes' }).locator('..');
+  await expect(empty.getByRole('button', { name: 'Stash changes…' })).toBeVisible();
+  await expect(empty).toHaveCSS('opacity', '1');
+  await expect(empty).toHaveCSS('transform', 'none');
+});
+
 test('stashes the changes with a message, pops them back from the stash list, and undoes the pop', async ({
   page,
 }) => {
