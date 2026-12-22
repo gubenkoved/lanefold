@@ -680,9 +680,11 @@ describe('worktrees with submodules (real git)', () => {
 
     const plan = await ops.plan({ kind: 'removeWorktree', path: folder });
     expect(plan.blocked).toBe(true);
-    expect(plan.notices[0]!.text).toBe(
-      'It has the submodule libs/lib checked out: git removes it only when forced, and its repository goes with it.',
-    );
+    expect(plan.notices[0]).toEqual({
+      level: 'danger',
+      headline: 'A submodule is checked out.',
+      text: 'A submodule is checked out. Removing the folder requires force and deletes the repository at libs/lib, including unpushed commits.',
+    });
     expect(plan.clean).toMatchObject({
       entries: ['libs/lib/'],
       total: 1,
@@ -693,9 +695,11 @@ describe('worktrees with submodules (real git)', () => {
     const forced = await ops.plan({ kind: 'removeWorktree', path: folder, force: true });
     expect(forced.blocked).toBeFalsy();
     expect(forced.commands[0]!.args).toContain('--force');
-    expect(forced.notices[0]!.text).toBe(
-      'The submodule libs/lib goes with it, with its repository: commits made there and not pushed are lost.',
-    );
+    expect(forced.notices[0]).toEqual({
+      level: 'danger',
+      headline: 'Unpushed submodule commits will be lost.',
+      text: 'Unpushed submodule commits will be lost. Removing the folder also deletes the repository at libs/lib.',
+    });
     expect((await ops.execute(forced.id)).status).toBe('done');
     expect(existsSync(folder)).toBe(false);
   });

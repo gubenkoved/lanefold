@@ -324,16 +324,18 @@ export async function planRemoveWorktree(
       }
     }
     if (submodules.length > 0) {
-      const subs = `${submodules.length === 1 ? 'the submodule' : 'the submodules'} ${listOf(submodules, 3)}`;
+      const single = submodules.length === 1;
+      const repositories = `${single ? 'the repository' : 'the repositories'} at ${listOf(submodules, 3)}`;
       if (op.force) {
         b.notice(
           'danger',
-          `${subs[0]!.toUpperCase()}${subs.slice(1)} ${submodules.length === 1 ? 'goes' : 'go'} with it, with ${submodules.length === 1 ? 'its repository' : 'their repositories'}: commits made there and not pushed are lost.`,
+          'Unpushed submodule commits will be lost.',
+          `Removing the folder also deletes ${repositories}.`,
         );
       } else {
-        b.block(
-          `It has ${subs} checked out: git removes it only when forced, and ${submodules.length === 1 ? 'its repository goes' : 'their repositories go'} with it.`,
-        );
+        b.block(single ? 'A submodule is checked out.' : 'Submodules are checked out.', {
+          detail: `Removing the folder requires force and deletes ${repositories}, including unpushed commits.`,
+        });
       }
     }
   }
