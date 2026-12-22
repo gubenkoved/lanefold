@@ -374,6 +374,29 @@ test('a rebase pull with nothing incoming yet says what may happen, not what wil
   await expect(sheet).toContainText('any new commits');
 });
 
+test('the notice of an operation appears where it stays, not above the closing review', async ({ page }) => {
+  await open(page, copyDemo());
+  await graphRow(page, 'Update dependencies').click({ button: 'right' });
+  await page.getByRole('menuitem', { name: /^Revert/ }).click();
+  const sheet = page.getByRole('dialog');
+  await sheet.getByRole('checkbox', { name: /Carry my uncommitted changes over/ }).check();
+  const status = page.getByRole('status');
+  // Every place the notices are given, from the moment one shows.
+  const places = status.evaluate(async (host) => {
+    // The test project has no DOM types: what is used of them, typed as far as needed.
+    const notices = host as unknown as { childElementCount: number; style: { bottom: string } };
+    const seen = new Set<string>();
+    const moment = () => new Promise((resolve) => setTimeout(resolve, 10));
+    while (notices.childElementCount === 0) await moment();
+    // Their place is checked every 400 ms.
+    for (const end = Date.now() + 1000; Date.now() < end; await moment()) seen.add(notices.style.bottom);
+    return [...seen];
+  });
+  await sheet.getByRole('button', { name: 'Revert', exact: true }).click();
+  await expect(status.getByRole('button', { name: 'Undo' })).toBeVisible();
+  expect(await places).toHaveLength(1);
+});
+
 test('a revert that a staged file is in the way of carries the changes over; Undo puts all back', async ({
   page,
 }) => {

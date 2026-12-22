@@ -3,6 +3,7 @@
  * notices below.
  */
 
+import { useIsPresent } from 'motion/react';
 import { useState, type ReactNode } from 'react';
 import {
   autosquash,
@@ -310,6 +311,8 @@ export function Footer({
   onFixed: () => void;
 }) {
   const [expanded, setExpanded] = useState(false);
+  // Notices do not stay above the footer of an editor that is closing (see Toast).
+  const leaving = !useIsPresent() || undefined;
   // Commands run after each commit of earlier rebases here, for the command field to offer.
   const commands = useExecHistory(session.repoId);
   const plan = session.plan;
@@ -336,7 +339,7 @@ export function Footer({
     const summary = danger ?? warning ?? (session.planning ? 'Checking the plan…' : 'Notes and options');
     const extra = warnings.length + Number(!!stop) - Number(!danger && !!warning);
     return (
-      <footer className={styles.compactNotice}>
+      <footer className={styles.compactNotice} data-leaving={leaving}>
         <div className={styles.notice} data-level={danger ? 'danger' : warning ? 'warning' : 'info'}>
           <Icon name={danger ? 'error' : warning ? 'warning' : 'info'} />
           <span title={summary}>{summary}</span>
@@ -358,6 +361,7 @@ export function Footer({
       tabIndex={details ? -1 : undefined}
       aria-label={details ? 'Plan details' : undefined}
       data-expanded={details || expanded || undefined}
+      data-leaving={leaving}
     >
       {problem ? (
         <div

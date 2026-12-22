@@ -1,5 +1,5 @@
 import type { SheetState } from '../../state/operationSheet';
-import { AnimatePresence, motion } from 'motion/react';
+import { AnimatePresence, motion, useIsPresent } from 'motion/react';
 import { useEffect, useId, useMemo, useState } from 'react';
 import { Icon } from '../../components/Icon';
 import { closeSheet, confirmSheet, useOperations } from '../../state/operations';
@@ -99,8 +99,13 @@ function actionLabel({ operation, plan, stagingChanges }: SheetState) {
 
 function ReviewFooter({ sheet, review }: { sheet: SheetState; review: SheetReview }) {
   const { plan } = sheet;
+  const present = useIsPresent();
   return (
-    <footer className={styles.footer} data-push={plan?.pushDestinations ? true : undefined}>
+    <footer
+      className={styles.footer}
+      data-push={plan?.pushDestinations ? true : undefined}
+      data-leaving={!present || undefined}
+    >
       {sheet.held ? (
         <span className={styles.held} role="note">
           <Icon name="warning" /> Not run yet: look over what changed, then run it.

@@ -117,8 +117,10 @@ const ICONS: Record<ToastKind, string> = { info: 'info', success: 'pass', error:
 /**
  * Bars at the bottom of a view that toasts stay above, so their actions and notices stay in
  * reach: the commit box (repeated commits), the history editor's and the review sheet's footers.
+ * Not the footer of one that is closing (`data-leaving`): the notice of what it ran would show
+ * above it, then drop into its place just as someone reaches for Undo.
  */
-const KEEP_CLEAR = 'form[aria-label="Commit"], footer, [data-keep-clear]';
+const KEEP_CLEAR = 'form[aria-label="Commit"], footer:not([data-leaving]), [data-keep-clear]';
 /** Toasts' distance from the window's bottom edge, and from a bar they stay above (px). */
 const MARGIN = 12;
 const GAP = 8;
@@ -244,7 +246,11 @@ export function ToastHost() {
   }, [toasts, showing]);
   useEffect(() => {
     if (!showing) return;
-    const place = () => hostRef.current && setBottom(bottomOffset(hostRef.current));
+    const place = () => {
+      const host = hostRef.current;
+      // A toast never moves from under the pointer: a click on its action would miss.
+      if (host && !host.matches(':hover')) setBottom(bottomOffset(host));
+    };
     const timer = setInterval(place, PLACE_EVERY_MS);
     window.addEventListener('resize', place);
     return () => {
