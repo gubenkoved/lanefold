@@ -31,8 +31,9 @@ async function renameFromGraph(page: Page, subject: string, branch: string): Pro
   await graphRow(page, subject).getByText(branch, { exact: true }).click({ button: 'right' });
   await page
     .getByRole('menu', { name: `Branch ${branch}` })
-    .getByRole('menuitem', { name: 'Rename…' })
+    .getByRole('menuitem', { name: 'Edit branch' })
     .click();
+  await page.getByRole('menuitem', { name: 'Rename…', exact: true }).click();
   return page.getByRole('dialog');
 }
 
