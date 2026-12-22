@@ -15,6 +15,7 @@ import type { ChangedFile, FileStatus, SubmoduleChange } from '../../../shared/m
 import { Icon } from '../../components/Icon';
 import { shortSha } from '../../graph/format';
 import styles from './FileList.module.css';
+import { inlinePath, pathLabel } from '../../components/PathText';
 import { scrollParent, useViewWindow } from './viewWindow';
 
 const STATUS: Record<FileStatus, { label: string; className: string; title: string }> = {
@@ -342,7 +343,9 @@ const FileRow = memo(function FileRow({
         event.preventDefault();
         props.onContextMenu(file, event);
       }}
-      title={!props.pathsOnly && file.oldPath ? `${file.oldPath} → ${file.path}` : file.path}
+      title={pathLabel(
+        !props.pathsOnly && file.oldPath ? `${file.path} (renamed from ${file.oldPath})` : file.path,
+      )}
     >
       {!props.pathsOnly ? (
         <>
@@ -354,14 +357,18 @@ const FileRow = memo(function FileRow({
           ) : null}
         </>
       ) : null}
-      <span className={styles.name}>{name}</span>
+      <span className={styles.name}>{inlinePath(name)}</span>
       {!props.pathsOnly && file.oldPath && file.status === 'R' ? (
         <span className={styles.renamedFrom}>
           <Icon name="arrow-small-left" className={styles.inlineArrow} />
-          {splitPath(file.oldPath).dir === dir ? splitPath(file.oldPath).name : file.oldPath}
+          {inlinePath(splitPath(file.oldPath).dir === dir ? splitPath(file.oldPath).name : file.oldPath)}
         </span>
       ) : null}
-      {showDir && dir ? <span className={styles.dir}>{dir}</span> : <span className={styles.flex} />}
+      {showDir && dir ? (
+        <span className={styles.dir}>{inlinePath(dir)}</span>
+      ) : (
+        <span className={styles.flex} />
+      )}
       {props.badge?.(file)}
       {props.pathsOnly ? null : file.submodule ? (
         <SubmoduleRange change={file.submodule} conflicted={file.status === 'U'} />
@@ -388,7 +395,7 @@ const FileRow = memo(function FileRow({
               className={styles.chevron}
               style={{ left: 2 + depth * 14 }}
               aria-expanded={expanded}
-              aria-label={`${expanded ? 'Hide' : 'Show'} changes in ${name}`}
+              aria-label={`${expanded ? 'Hide' : 'Show'} changes in ${pathLabel(name)}`}
               title={expanded ? 'Hide the changes' : 'Show the changes here'}
               onClick={() => expansion.toggle(file)}
             >
@@ -424,12 +431,12 @@ const FolderRow = memo(function FolderRow({
         className={[styles.row, styles.folder].join(' ')}
         style={{ paddingLeft: 8 + depth * 14 }}
         aria-expanded={open}
-        title={node.path}
+        title={pathLabel(node.path)}
         onClick={() => onToggle(node.path)}
       >
         <Icon name={open ? 'chevron-down' : 'chevron-right'} />
         <Icon name="folder" className={styles.folderIcon} />
-        <span className={styles.name}>{node.name}</span>
+        <span className={styles.name}>{inlinePath(node.name)}</span>
       </button>
     </div>
   );
@@ -454,8 +461,8 @@ export function FileAction({
     <button
       type="button"
       className={[styles.action, danger ? styles.actionDanger : ''].join(' ')}
-      title={label}
-      aria-label={name ?? label}
+      title={pathLabel(label)}
+      aria-label={pathLabel(name ?? label)}
       onClick={(event) => {
         event.stopPropagation();
         onClick();

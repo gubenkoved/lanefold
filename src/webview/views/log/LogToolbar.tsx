@@ -14,6 +14,7 @@ import { customRefOrPattern, refPickerItems } from '../refItems';
 import { useModelVersion } from './parts';
 import type { SearchMatches } from './useLogSearch';
 import { shortRefName, viewLabel } from './viewRefs';
+import { inlinePath, pathLabel } from '../../components/PathText';
 import styles from './LogToolbar.module.css';
 
 export function scopeLabel(scope: RefScope): string {
@@ -272,9 +273,9 @@ function LimitChip({ tab, model }: { tab: TabModel; model: LogModel | undefined 
       ? `Commits that touch ${paths[0]}, also under the names it had before: ${names.join(', ')} (${command})`
       : `Commits that touch ${paths.join(', ')} (${command})${looking ? '. Looking for the names it had before…' : ''}`;
   return (
-    <span className={styles.limit} title={title}>
+    <span className={styles.limit} title={pathLabel(title)}>
       <Icon name={looking ? 'loading' : lines ? 'list-selection' : 'history'} spin={looking} />
-      <span className={styles.chipLabel}>{label}</span>
+      <span className={styles.chipLabel}>{inlinePath(label)}</span>
       {note ? <span className={styles.limitNote}>{note}</span> : null}
       <button
         type="button"

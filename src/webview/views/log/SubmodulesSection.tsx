@@ -1,6 +1,7 @@
 import { useId, useState, type KeyboardEvent } from 'react';
 import type { SubmoduleInfo } from '../../../shared/models';
 import { Icon } from '../../components/Icon';
+import { inlinePath, pathLabel } from '../../components/PathText';
 import type { MenuAnchor } from '../../components/Menu';
 import { useHost } from '../../hostContext';
 import { useQuery, useRepoVersion } from '../../state/queries';
@@ -127,11 +128,11 @@ export function SubmodulesSection({ repoId, collapsed, onToggle }: SubmodulesSec
               id={idOf(index + 1)}
               role="treeitem"
               aria-level={2}
-              aria-label={`${submodule.path}: ${SUBMODULE_BADGES[submodule.state]}${submodule.settingsUrl ? ', URL changed' : ''}`}
+              aria-label={`${pathLabel(submodule.path)}: ${SUBMODULE_BADGES[submodule.state]}${submodule.settingsUrl ? ', URL changed' : ''}`}
               className={paneStyles.row}
               data-focused={focused === index + 1}
               style={{ paddingLeft: 18 }}
-              title={[submodule.path, describeSubmodule(submodule), submodule.url]
+              title={[pathLabel(submodule.path), describeSubmodule(submodule), submodule.url]
                 .filter(Boolean)
                 .join(' · ')}
               onClick={() => setFocus(index + 1)}
@@ -142,7 +143,7 @@ export function SubmodulesSection({ repoId, collapsed, onToggle }: SubmodulesSec
               }}
             >
               <Icon name="file-submodule" className={paneStyles.refIcon} />
-              <span className={paneStyles.name}>{submodule.path}</span>
+              <span className={paneStyles.name}>{inlinePath(submodule.path)}</span>
               {submodule.settingsUrl ? (
                 <Icon
                   name="link"

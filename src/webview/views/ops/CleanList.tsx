@@ -1,6 +1,7 @@
 import type { CleanPreview } from '../../../shared/operations';
 import { Icon } from '../../components/Icon';
 import sheet from './OperationSheet.module.css';
+import { inlinePath, pathLabel } from '../../components/PathText';
 import styles from './CleanList.module.css';
 
 /**
@@ -34,9 +35,9 @@ export function CleanList({ preview }: { preview: CleanPreview }) {
           const folder = entry.endsWith('/');
           const said = note(entry);
           return (
-            <li key={entry} className={styles.entry} title={entry}>
+            <li key={entry} className={styles.entry} title={pathLabel(entry)}>
               <Icon name={folder ? 'folder' : 'file'} />
-              <span className={styles.path}>{entry}</span>
+              <span className={styles.path}>{inlinePath(entry)}</span>
               {said ? <span className={styles.note}>{said}</span> : null}
             </li>
           );

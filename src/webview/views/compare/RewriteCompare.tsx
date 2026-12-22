@@ -26,6 +26,7 @@ import { FileList, totals, TreeToggle } from '../log/FileList';
 import { commitFileEntries, fileMenu } from '../log/fileMenus';
 import { ActionButton, copyWithToast, ErrorLine, LoadingLine, Section, ShaChip } from '../log/parts';
 import styles from './RewriteCompare.module.css';
+import { inlinePath, pathLabel } from '../../components/PathText';
 import {
   basisText,
   comparisonNotes,
@@ -234,7 +235,7 @@ function Differences({ repoId, old, now }: { repoId: string; old: PairedCommit; 
                   <button
                     type="button"
                     className={styles.file}
-                    title={`${path}: open its change in ${shortSha(old.sha)} and in ${shortSha(now.sha)}, side by side`}
+                    title={`${pathLabel(path)}: open its change in ${shortSha(old.sha)} and in ${shortSha(now.sha)}, side by side`}
                     onClick={() => openPatches(host.rpc, repoId, file, old.sha, now.sha)}
                     onContextMenu={(event) => menu(file, event)}
                   >
@@ -242,8 +243,8 @@ function Differences({ repoId, old, now }: { repoId: string; old: PairedCommit; 
                       name={file.old && file.new ? 'diff-modified' : file.old ? 'diff-removed' : 'diff-added'}
                       className={styles.fileIcon}
                     />
-                    <span className={styles.fileName}>{fileName(path)}</span>
-                    <span className={styles.fileFolder}>{folder(path)}</span>
+                    <span className={styles.fileName}>{inlinePath(fileName(path))}</span>
+                    <span className={styles.fileFolder}>{inlinePath(folder(path))}</span>
                     <span className={styles.fileNote}>{note(file)}</span>
                   </button>
                 </li>

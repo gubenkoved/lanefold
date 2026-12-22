@@ -1,6 +1,7 @@
 import type { OperationInProgress, SubmoduleConflict } from '../../../shared/operations';
 import { errorText } from '../../bridge/errorText';
 import { Icon } from '../../components/Icon';
+import { inlinePath, pathLabel } from '../../components/PathText';
 import { toast } from '../../components/Toast';
 import { shortSha } from '../../graph/format';
 import { useHost } from '../../hostContext';
@@ -85,12 +86,12 @@ export function SubmoduleConflictRow({
         disabled={!ours || !theirs}
         title={
           ours && theirs
-            ? `Compare the two commits in ${path}: ${shortSha(ours)} (${sides.currentName}) and ${shortSha(theirs)} (${sides.incomingName})`
+            ? `Compare the two commits in ${pathLabel(path)}: ${shortSha(ours)} (${sides.currentName}) and ${shortSha(theirs)} (${sides.incomingName})`
             : `A submodule: one side removed it`
         }
         onClick={() => void showSubmoduleCommits(repoId, path, { from: ours, to: theirs })}
       >
-        {path}
+        {inlinePath(path)}
       </button>
       <span className={styles.commits}>
         {shortSha(ours) || 'removed'}

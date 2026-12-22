@@ -28,6 +28,7 @@ import { openFileHistoryTab } from './logMenus';
 import { copyWithToast } from './parts';
 import { scrollParent, useViewWindow } from './viewWindow';
 import fileStyles from './FileList.module.css';
+import { inlinePath, pathLabel } from '../../components/PathText';
 import styles from './TreeBrowser.module.css';
 
 /** Which files a commit's details list: those it changed, or all it has. */
@@ -649,7 +650,7 @@ export function TreeBrowser({ repoId, sha, base, changed, query, model, scope }:
             className={[fileStyles.row, fileStyles.folder].join(' ')}
             style={{ paddingLeft: indent }}
             aria-expanded={row.open}
-            title={row.changed ? `${row.path} · this commit changed files in it` : row.path}
+            title={pathLabel(row.changed ? `${row.path} · this commit changed files in it` : row.path)}
             onClick={() => toggle(row.path)}
             onContextMenu={(event) => {
               event.preventDefault();
@@ -658,7 +659,7 @@ export function TreeBrowser({ repoId, sha, base, changed, query, model, scope }:
           >
             <Icon name={row.open ? 'chevron-down' : 'chevron-right'} />
             <Icon name={row.open ? 'folder-opened' : 'folder'} className={fileStyles.folderIcon} />
-            <span className={fileStyles.name}>{row.name}</span>
+            <span className={fileStyles.name}>{inlinePath(row.name)}</span>
             <span className={fileStyles.flex} />
             {row.changed ? (
               <span className={styles.changedInside}>
@@ -687,7 +688,7 @@ export function TreeBrowser({ repoId, sha, base, changed, query, model, scope }:
             className={fileStyles.row}
             // In the tree, under its folder's name: past the chevron.
             style={{ paddingLeft: indent + (found ? 0 : 20) }}
-            title={[row.path, what, status?.title].filter(Boolean).join(' · ')}
+            title={[pathLabel(row.path), what, status?.title].filter(Boolean).join(' · ')}
             onClick={() => open(row)}
             onContextMenu={(event) => {
               event.preventDefault();
@@ -695,9 +696,9 @@ export function TreeBrowser({ repoId, sha, base, changed, query, model, scope }:
             }}
           >
             <Icon name={ENTRY_ICONS[entry.kind]} className={fileStyles.folderIcon} />
-            <span className={fileStyles.name}>{row.name}</span>
+            <span className={fileStyles.name}>{inlinePath(row.name)}</span>
             {row.dir ? (
-              <span className={fileStyles.dir}>{row.dir}</span>
+              <span className={fileStyles.dir}>{inlinePath(row.dir)}</span>
             ) : (
               <span className={fileStyles.flex} />
             )}

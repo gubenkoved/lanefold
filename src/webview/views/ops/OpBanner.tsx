@@ -10,6 +10,7 @@ import { refreshOpState, runOperation, stopDeciding, useOperations } from '../..
 import type { RevealShow } from '../../state/reveal';
 import { showInLog, useApp } from '../../state/store';
 import { SubmoduleConflictRow } from './SubmoduleConflict';
+import { inlinePath, pathLabel } from '../../components/PathText';
 import styles from './OpBanner.module.css';
 
 /** A patch git stopped at without applying any of it (nothing staged, no conflicts). */
@@ -549,13 +550,13 @@ export function OpBanner() {
                               )
                           }
                         >
-                          {path}
+                          {inlinePath(path)}
                         </button>
                         <button
                           type="button"
                           className={[styles.small, styles.iconOnly].join(' ')}
                           title="Open the file with its conflict markers"
-                          aria-label={`Open ${path} with its conflict markers`}
+                          aria-label={`Open ${pathLabel(path)} with its conflict markers`}
                           onClick={() => void host.rpc.call('file.open', { repoId: repoId!, path })}
                         >
                           <Icon name="go-to-file" />

@@ -10,6 +10,7 @@ import { Icon } from '../../components/Icon';
 import { absoluteTime, relativeLong } from '../../graph/format';
 import { Avatar } from '../log/parts';
 import { dateRange, percent, plural } from './statsTab';
+import { inlinePath, pathLabel } from '../../components/PathText';
 import styles from './StatsView.module.css';
 
 /**
@@ -265,10 +266,10 @@ export function HotspotList({
                 id={`${id}-${index}`}
                 role="option"
                 aria-selected={index === cursor}
-                aria-label={`${shown}: ${plural(row.commits, 'commit')}, ${row.added.toLocaleString()} lines added, ${row.removed.toLocaleString()} removed, ${plural(row.authors, 'author')}`}
+                aria-label={`${pathLabel(shown)}: ${plural(row.commits, 'commit')}, ${row.added.toLocaleString()} lines added, ${row.removed.toLocaleString()} removed, ${plural(row.authors, 'author')}`}
                 className={styles.hotspot}
                 data-static={top || undefined}
-                title={top ? undefined : `Show the history of ${shown}`}
+                title={top ? undefined : `Show the history of ${pathLabel(shown)}`}
                 onClick={() => {
                   setCursor(index);
                   open(index);
@@ -281,11 +282,13 @@ export function HotspotList({
                   />
                   {group === 'files' ? (
                     <span className={styles.pathText}>
-                      {name}
-                      {folder ? <span className={styles.folder}>{folder.slice(0, -1)}</span> : null}
+                      {inlinePath(name)}
+                      {folder ? (
+                        <span className={styles.folder}>{inlinePath(folder.slice(0, -1))}</span>
+                      ) : null}
                     </span>
                   ) : (
-                    <span className={styles.pathText}>{shown}</span>
+                    <span className={styles.pathText}>{inlinePath(shown)}</span>
                   )}
                 </span>
                 <span className={styles.meter}>

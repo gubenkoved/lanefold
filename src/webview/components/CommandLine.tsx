@@ -1,5 +1,6 @@
 import { Fragment, memo, useMemo } from 'react';
 import { tokenizeCommand } from '../../shared/shell';
+import { inlinePath } from './PathText';
 import styles from './CommandLine.module.css';
 
 export interface CommandLineProps {
@@ -28,7 +29,7 @@ export const CommandLine = memo(function CommandLine({
             {/* Between the words: where a wrapped command breaks. */}
             {index > 0 ? ' ' : null}
             <span className={[styles.word, pending ? styles.pending : styles[token.kind]].join(' ')}>
-              {pending ? '…' : token.text}
+              {pending ? '…' : token.kind === 'path' ? inlinePath(token.text) : token.text}
             </span>
           </Fragment>
         );

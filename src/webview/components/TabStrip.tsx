@@ -11,6 +11,7 @@ import { Icon } from './Icon';
 import { IconButton } from './IconButton';
 import { openMenu, type MenuEntry } from './Menu';
 import { openPicker } from './Picker';
+import { inlinePath, pathLabel } from './PathText';
 import styles from './TabStrip.module.css';
 
 export const SCOPE_ICONS: Record<RefScope['type'], string> = {
@@ -310,7 +311,11 @@ export function TabStrip() {
               tabIndex={active ? 0 : -1}
               className={styles.tab}
               title={
-                current ? (branch ? `Current branch: ${branch}` : 'Current commit (detached HEAD)') : title
+                current
+                  ? branch
+                    ? `Current branch: ${branch}`
+                    : 'Current commit (detached HEAD)'
+                  : pathLabel(title)
               }
               onClick={() => activateTab(tab.id)}
               onAuxClick={(event) => {
@@ -351,7 +356,7 @@ export function TabStrip() {
                   }}
                 />
               ) : (
-                <span className={styles.title}>{title}</span>
+                <span className={styles.title}>{inlinePath(title)}</span>
               )}
               {tabs.tabs.length > 1 ? (
                 // A pointer shortcut only (a control inside a tab would be one screen readers and
@@ -359,7 +364,7 @@ export function TabStrip() {
                 <span
                   className={styles.close}
                   aria-hidden="true"
-                  title={`Close ${title} (Delete)`}
+                  title={`Close ${pathLabel(title)} (Delete)`}
                   onClick={(event) => {
                     event.stopPropagation();
                     closeTab(tab.id);

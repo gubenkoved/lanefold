@@ -30,6 +30,7 @@ import { copyText, useQuery, useRepoVersion } from '../../state/queries';
 import type { FileExpansion } from './FileList';
 import { ErrorLine, LoadingLine } from './parts';
 import { useViewWindow } from './viewWindow';
+import { inlinePath, pathLabel } from '../../components/PathText';
 import styles from './InlineDiff.module.css';
 
 /** The uncommitted-changes groups whose files can show their diff inline. */
@@ -405,7 +406,7 @@ function DiffView({
       ref={rootRef}
       className={styles.root}
       role="group"
-      aria-label={`Changes in ${name}`}
+      aria-label={`Changes in ${pathLabel(name)}`}
       tabIndex={-1}
       style={{ '--digits': width } as CSSProperties}
     >
@@ -413,7 +414,7 @@ function DiffView({
         <div className={styles.note}>
           <Icon name={diff.wholeFile === 'binary' ? 'file-binary' : 'info'} />
           <span>
-            {note} {diff.wholeFile ? `It can only be ${WHOLE[diff.area]} as a whole.` : null}{' '}
+            {inlinePath(note)} {diff.wholeFile ? `It can only be ${WHOLE[diff.area]} as a whole.` : null}{' '}
             <button type="button" className={styles.link} onClick={onOpen}>
               Open in diff editor
             </button>

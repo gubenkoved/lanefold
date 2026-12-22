@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import type { ChangedFile } from '../../../shared/models';
 import { Icon } from '../../components/Icon';
+import { pathLabel } from '../../components/PathText';
 import { openMenu } from '../../components/Menu';
 import { isWorkingTreeSha, shortSha } from '../../graph/format';
 import { useHost } from '../../hostContext';
@@ -122,7 +123,9 @@ export function TouchedFiles({
               type="button"
               className={styles.edit}
               onClick={() => open(edit)}
-              title={`Open ${change.oldPath ? change.oldPath + ' → ' : ''}${file.path} (${sideLabel(edit.base)} ↔ ${sideLabel(target)})`}
+              title={pathLabel(
+                `Open ${file.path}${change.oldPath ? ' (renamed from ' + change.oldPath + ')' : ''} between ${sideLabel(edit.base)} and ${sideLabel(target)}`,
+              )}
             >
               <span className={styles.editStatus}>{change.status}</span>
               <span className={styles.editSha}>{target === 'WORKTREE' ? '' : shortSha(target)}</span>

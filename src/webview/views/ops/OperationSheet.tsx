@@ -29,6 +29,7 @@ import { folderFromUrl, openLinkedRepository } from '../log/submodules';
 import { CleanList } from './CleanList';
 import { CheckOption, MergeMore, StopBeforeCommitting, UnrelatedHistories } from './CommitOptions';
 import styles from './OperationSheet.module.css';
+import { inlinePath, pathLabel } from '../../components/PathText';
 import { RebaseStartField } from './RebaseStart';
 
 const RESET_MODES: { value: ResetMode; label: string; detail: string }[] = [
@@ -329,7 +330,7 @@ function StagingNotice({ changes }: { changes: readonly StagingChange[] }) {
         {changes.map(({ kind, path }, i) => (
           <div key={i}>
             <span>{stagingLabels[kind]}</span>
-            <bdi>{JSON.stringify(path).slice(1, -1)}</bdi>
+            <bdi>{inlinePath(path)}</bdi>
           </div>
         ))}
       </div>
@@ -1302,7 +1303,7 @@ function Effects({ plan }: { plan: OperationPlan }) {
           <span>
             Predicted conflicts:{' '}
             {plan.conflicts.files.slice(0, 6).map((file) => (
-              <code key={file}>{file}</code>
+              <code key={file}>{inlinePath(file)}</code>
             ))}
             {plan.conflicts.files.length > 6 ? ` +${plan.conflicts.files.length - 6} more` : ''}
           </span>
@@ -1355,7 +1356,7 @@ function Commands({ plan, dimmed }: { plan: OperationPlan; dimmed: boolean }) {
               </span>
               <CommandLine args={command.args} wrap placeholders />
             </div>
-            <p className={styles.explanation}>{command.explanation}</p>
+            <p className={styles.explanation}>{inlinePath(command.explanation)}</p>
             {command.flags.length > 0 ? (
               <dl className={styles.flags}>
                 {command.flags.map((flag) => (
@@ -1583,7 +1584,7 @@ export function OperationSheet() {
             className={styles.dialog}
             role="dialog"
             aria-modal="true"
-            aria-label={plan?.title ?? 'Operation'}
+            aria-label={pathLabel(plan?.title ?? 'Operation')}
             data-operation-sheet
             tabIndex={-1}
             initial={{ opacity: 0, y: 12, scale: 0.98 }}
@@ -1593,7 +1594,7 @@ export function OperationSheet() {
           >
             <header className={styles.header}>
               <div className={styles.titleRow}>
-                <h2 className={styles.title}>{plan?.title ?? 'Preparing…'}</h2>
+                <h2 className={styles.title}>{inlinePath(plan?.title ?? 'Preparing…')}</h2>
                 {plan?.destructive ? (
                   <span className={styles.badge}>{plan.risk ?? 'Rewrites or discards'}</span>
                 ) : null}
@@ -1601,7 +1602,7 @@ export function OperationSheet() {
               </div>
               {summary ? (
                 <p className={styles.summary} data-dimmed={blocked || undefined}>
-                  {summary}
+                  {inlinePath(summary)}
                 </p>
               ) : null}
             </header>
@@ -1642,7 +1643,7 @@ export function OperationSheet() {
                     return (
                       <li key={index} className={styles.notice} data-level={level}>
                         <Icon name={NOTICE_ICONS[level]} />
-                        <span>{notice.text}</span>
+                        <span>{inlinePath(notice.text)}</span>
                       </li>
                     );
                   })}

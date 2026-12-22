@@ -2,6 +2,7 @@ import { AnimatePresence, motion, useIsPresent } from 'motion/react';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { create } from 'zustand';
 import { Icon } from './Icon';
+import { inlinePath, pathLabel } from './PathText';
 import styles from './Toast.module.css';
 
 export type ToastKind = 'info' | 'success' | 'error';
@@ -158,8 +159,11 @@ function ToastItem({ entry }: { entry: ToastEntry }) {
       <Icon name={ICONS[entry.kind]} className={styles.icon} />
       <div className={styles.text}>
         {/* Two lines at most; all of it in the tooltip. */}
-        <span className={styles.message} title={entry.message.length > 60 ? entry.message : undefined}>
-          {entry.message}
+        <span
+          className={styles.message}
+          title={entry.message.length > 60 ? pathLabel(entry.message) : undefined}
+        >
+          {inlinePath(entry.message)}
         </span>
         {entry.detail ? (
           // Three lines hold ~140 characters in a narrow view: past that, all of it in the tooltip.

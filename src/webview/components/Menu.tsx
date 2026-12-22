@@ -4,6 +4,7 @@ import { create } from 'zustand';
 import { chooseAction } from '../state/reviewFirst';
 import { DirectionArrow, Icon } from './Icon';
 import { hintKind } from './menuHint';
+import { inlinePath, pathLabel } from './PathText';
 import styles from './Menu.module.css';
 
 export type MenuEntry =
@@ -139,9 +140,9 @@ function FooterLine({ entry }: { entry: ActionEntry | undefined }) {
   const kind = hintKind(hint);
   if (kind === 'note') return <span className={styles.footerNote}>{hint}</span>;
   return (
-    <span className={styles.footerHint} title={hint}>
+    <span className={styles.footerHint} title={pathLabel(hint)}>
       {kind === 'command' ? <span className={styles.prompt}>$ </span> : null}
-      {hint}
+      {inlinePath(hint)}
     </span>
   );
 }
@@ -253,7 +254,7 @@ function MenuPanel({ entries, reference, placement, keyboard, onBack }: PanelPro
         <div
           ref={ref}
           role="menu"
-          aria-label={title && 'label' in title ? title.label : undefined}
+          aria-label={title && 'label' in title ? pathLabel(title.label) : undefined}
           // Focus stays on the menu (it scrolls; Tab closes it); screen readers follow the active item.
           tabIndex={0}
           aria-activedescendant={
@@ -286,12 +287,12 @@ function MenuPanel({ entries, reference, placement, keyboard, onBack }: PanelPro
             if (entry.kind === 'header')
               return (
                 <div key={`hdr-${index}`} className={styles.header}>
-                  {entry.label}
+                  {inlinePath(entry.label)}
                 </div>
               );
             if (entry.kind === 'title')
               return (
-                <div key={`title-${index}`} className={styles.title} title={entry.label}>
+                <div key={`title-${index}`} className={styles.title} title={pathLabel(entry.label)}>
                   {entry.direction ? (
                     <span className={styles.direction} aria-hidden="true">
                       <span className={styles.labelText}>{entry.direction.from}</span>
@@ -299,7 +300,7 @@ function MenuPanel({ entries, reference, placement, keyboard, onBack }: PanelPro
                       <span className={styles.labelText}>{entry.direction.to}</span>
                     </span>
                   ) : (
-                    entry.label
+                    inlinePath(entry.label)
                   )}
                 </div>
               );
@@ -359,7 +360,7 @@ function MenuPanel({ entries, reference, placement, keyboard, onBack }: PanelPro
                         aria-hidden="true"
                       />
                     ) : null}
-                    {entry.label}
+                    {inlinePath(entry.label)}
                   </span>
                 </span>
                 <span className={styles.shortcut}>
