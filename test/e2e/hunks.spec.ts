@@ -44,6 +44,35 @@ async function openChanges(page: Page, repo: string) {
 const group = (details: Locator, title: string) =>
   details.locator('section').filter({ has: details.page().locator(`header span:text-is("${title}")`) });
 
+test('file controls keep a full hit area beside the splitter and the open-file action', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 530 });
+  const details = await openChanges(page, copyDemo());
+  const expand = details.getByRole('button', { name: 'Show changes in dashboard.css' });
+  const stage = details.getByRole('button', { name: 'Stage src/dashboard.css', exact: true });
+  const unstage = details.getByRole('button', { name: 'Unstage NOTES.md', exact: true });
+  for (const button of [unstage, stage, expand]) {
+    await button.focus();
+    await expect(button).toBeInViewport({ ratio: 1 });
+    const bounds = (await button.boundingBox())!;
+    expect(bounds.width).toBeGreaterThanOrEqual(24);
+    expect(bounds.height).toBeGreaterThanOrEqual(24);
+    // The pane's resize grip reaches past its visible border. Both edges must receive clicks.
+    for (const x of [0, bounds.width - 1]) {
+      await button.click({ position: { x, y: 12 }, trial: true });
+    }
+  }
+  await expand.click({ position: { x: 23, y: 12 } });
+  const collapse = details.getByRole('button', { name: 'Hide changes in dashboard.css' });
+  await collapse.click({ position: { x: 0, y: 12 } });
+  await expect(expand).toBeVisible();
+  expect(await openedDiffs(page)).toEqual([]);
+  await expand
+    .locator('..')
+    .locator('[data-main]')
+    .click({ position: { x: 80, y: 12 } });
+  await expect.poll(async () => (await openedDiffs(page)).length).toBe(1);
+});
+
 test('expands a file, stages one hunk, then the other: the file moves to Staged', async ({ page }) => {
   const repo = copyDemo();
   twoHunks(repo);

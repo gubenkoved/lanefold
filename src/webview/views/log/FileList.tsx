@@ -205,6 +205,8 @@ function treeRows(root: TreeNode, collapsed: ReadonlySet<string>): Row[] {
 
 /** Every row is this tall (`.row`) unless it is expanded. */
 const ROW_HEIGHT = 24;
+/** Leave the splitter's grip clear, with the same gap after the square expand button. */
+const CHEVRON_INSET = 3;
 /** The list's padding above its first row (`.list`). */
 const LIST_PADDING = 2;
 /** Lists up to this long render every row; longer ones only those near the view. */
@@ -330,13 +332,14 @@ const FileRow = memo(function FileRow({
     () => (expanded && itemRef.current ? observe(itemRef.current) : undefined),
     [expanded, observe],
   );
+  const indent = depth * 14;
   const button = (
     <button
       type="button"
       data-main
       className={styles.row}
       data-emphasized={props.emphasize?.(file) || undefined}
-      style={{ paddingLeft: 8 + depth * 14 + (props.expansion ? 16 : 0) }}
+      style={{ paddingLeft: indent + (props.expansion ? ROW_HEIGHT + 2 * CHEVRON_INSET : 8) }}
       onClick={() => props.onOpen(file)}
       onContextMenu={(event) => {
         if (!props.onContextMenu) return;
@@ -393,7 +396,7 @@ const FileRow = memo(function FileRow({
             <button
               type="button"
               className={styles.chevron}
-              style={{ left: 2 + depth * 14 }}
+              style={{ left: indent + CHEVRON_INSET }}
               aria-expanded={expanded}
               aria-label={`${expanded ? 'Hide' : 'Show'} changes in ${pathLabel(name)}`}
               title={expanded ? 'Hide the changes' : 'Show the changes here'}
