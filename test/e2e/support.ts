@@ -135,10 +135,25 @@ export async function openedDiffs(page: Page): Promise<OpenedDiff[]> {
   return (await response.json()) as OpenedDiff[];
 }
 
+export async function setAnimations(page: Page, animations: 'full' | 'reduced' | 'off'): Promise<void> {
+  const response = await page.request.get(
+    debugUrl(page, 'settings', { set: JSON.stringify({ animations }) }),
+  );
+  expect(response.ok()).toBe(true);
+  await expect(page.locator('html')).toHaveAttribute('data-motion', animations);
+}
+
 /** Hold a reply (the request for index.stage) while the user acts in the webview. */
 export async function pauseRpc(
   page: Page,
-  method: 'commit.containedIn' | 'op.execute' | 'op.plan' | 'index.stage' | 'commit.details' | 'log.search',
+  method:
+    | 'commit.containedIn'
+    | 'op.execute'
+    | 'op.plan'
+    | 'index.stage'
+    | 'commit.details'
+    | 'log.search'
+    | 'log.stats',
   occurrence = 1,
 ) {
   let resume: (() => void) | undefined;

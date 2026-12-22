@@ -1,6 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { harnessUrl } from './paths';
-import { graphRow } from './support';
+import { graphRow, pauseRpc, setAnimations } from './support';
 
 // Wide enough for every column beside the branches and details panes.
 test.use({ viewport: { width: 1600, height: 560 } });
@@ -190,6 +190,36 @@ test('in a narrow graph, pills show whole or with their names cut short, never c
     await expect(head.locator('[class*="_pillUpstream_"]')).toBeVisible();
     await expect(head).toContainText('ma');
   }
+});
+
+test('pending file counts shimmer only with full motion and no OS reduction', async ({ page }) => {
+  const pending = await pauseRpc(page, 'log.stats');
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await open(page);
+  await heading(page, 'Date').click({ button: 'right' });
+  await page.getByRole('menuitemcheckbox', { name: 'Files changed' }).click();
+  const cell = graphRow(page, 'Add dark mode toggle').getByRole('gridcell').last();
+  const animation = () =>
+    cell.evaluate((element) => {
+      const { getComputedStyle } = globalThis as unknown as {
+        getComputedStyle(node: unknown, pseudo: string): { animationName: string };
+      };
+      return getComputedStyle(element, '::after').animationName;
+    });
+  await pending(async () => {
+    await expect.poll(animation).toContain('shimmer');
+    for (const level of ['reduced', 'off'] as const) {
+      await setAnimations(page, level);
+      await expect.poll(animation).toBe('none');
+      await expect(cell).toBeVisible();
+    }
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await setAnimations(page, 'full');
+    await expect.poll(animation).toBe('none');
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await expect.poll(animation).toContain('shimmer');
+  });
+  await expect(cell).toHaveText('+1');
 });
 
 test('the counts of files and lines are off, and read from git only once switched on', async ({ page }) => {

@@ -1,7 +1,7 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { lowContrast } from './contrast';
 import { harnessUrl } from './paths';
-import { copyDemo, git, graphRow, historyEditor, planRow } from './support';
+import { copyDemo, git, graphRow, historyEditor, planRow, setAnimations } from './support';
 
 // Rows glide to where a change puts them, unless motion is reduced: then they are at once where
 // a drag measures them.
@@ -189,6 +189,31 @@ async function editFrom(page: Page, subject: string): Promise<void> {
   await page.getByRole('menuitem', { name: /Edit main from here/ }).click();
   await expect(planRow(page, subject)).toHaveAttribute('aria-selected', 'true');
 }
+
+test('a blocked Apply keeps its explanation and flashes only with full motion', async ({ page }) => {
+  await openEditor(page);
+  const editor = historyEditor(page);
+  await page.keyboard.press('s');
+  await expect(editor.getByRole('button', { name: 'Can’t apply' })).toBeVisible();
+  for (const [setting, os, flash] of [
+    ['full', 'reduce', false],
+    ['reduced', 'no-preference', false],
+    ['off', 'no-preference', false],
+    ['full', 'no-preference', true],
+  ] as const) {
+    await page.emulateMedia({ reducedMotion: os });
+    await setAnimations(page, setting);
+    await page.keyboard.press('Control+Enter');
+    const cues = editor.locator('[data-nudge]');
+    await expect(cues).toHaveCount(2);
+    for (const cue of await cues.all())
+      await expect(cue).toHaveCSS('animation-name', flash ? /nudge/ : 'none');
+    await expect(editor.locator('[aria-live]')).toContainText(
+      'The oldest remaining commit cannot be squashed',
+    );
+    await expect(editor.getByRole('button', { name: 'Pick it instead' })).toBeVisible();
+  }
+});
 
 test('an arrangement that cannot be applied says why, marks its commit and offers a way out', async ({
   page,

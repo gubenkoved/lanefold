@@ -554,15 +554,22 @@
 .statsLoading::after {
   color: transparent;
   border-radius: 4px;
-  background: linear-gradient(
-    90deg,
-    var(--lf-bg-muted) 0%,
-    color-mix(in srgb, var(--lf-fg) 12%, var(--lf-bg)) 50%,
-    var(--lf-bg-muted) 100%
-  );
-  background-size: 200% 100%;
-  animation: shimmer 1.2s linear infinite;
+  background: var(--lf-bg-muted);
   height: 10px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  :root[data-motion='full'] .loading :is(.subject, .authorName, .date, .sha),
+  :root[data-motion='full'] .statsLoading::after {
+    background: linear-gradient(
+      90deg,
+      var(--lf-bg-muted) 0%,
+      color-mix(in srgb, var(--lf-fg) 12%, var(--lf-bg)) 50%,
+      var(--lf-bg-muted) 100%
+    );
+    background-size: 200% 100%;
+    animation: shimmer 1.2s linear infinite;
+  }
 }
 
 .loading .subject {

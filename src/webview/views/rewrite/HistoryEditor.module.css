@@ -204,8 +204,10 @@ button.predict:focus-visible {
 }
 
 /* A refused Apply: why lights up where it is said (the header's state, the notice below). */
-[data-nudge] {
-  animation: nudge 900ms var(--lf-ease-out);
+@media (prefers-reduced-motion: no-preference) {
+  :root[data-motion='full'] [data-nudge] {
+    animation: nudge 900ms var(--lf-ease-out);
+  }
 }
 
 @keyframes nudge {
