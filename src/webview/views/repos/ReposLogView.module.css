@@ -77,7 +77,7 @@
 }
 
 /* Narrower views: the colors stay, the names move to the tooltips. */
-@container (max-width: 820px) {
+@container (max-width: 960px) {
   .repoName {
     display: none;
   }
@@ -106,12 +106,14 @@
   gap: 2px;
 }
 
-:global(html[data-lt440]) .legend {
-  display: none;
-}
+@container (max-width: 900px) {
+  .legend {
+    display: none;
+  }
 
-:global(html[data-lt440]) .legendButton {
-  display: inline-flex;
+  .legendButton {
+    display: inline-flex;
+  }
 }
 
 /* The details pane, under the selected commits' repository. */

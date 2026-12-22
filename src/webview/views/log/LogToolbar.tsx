@@ -134,6 +134,11 @@ export function SearchBox({
             event.preventDefault();
           }}
         />
+        {status ? (
+          <span className={styles.status} title={status} data-empty={!pending && matchCount === 0}>
+            {status}
+          </span>
+        ) : null}
         <button
           type="button"
           className={`${styles.miniButton} ${styles.toggle}`}
@@ -146,44 +151,38 @@ export function SearchBox({
         >
           <Icon name="regex" />
         </button>
-        {status ? (
-          <span className={styles.status} data-empty={!pending && matchCount === 0}>
-            {status}
-          </span>
-        ) : null}
-        {hasQuery ? (
-          <span className={styles.searchActions}>
-            <button
-              type="button"
-              className={styles.miniButton}
-              aria-label="Previous match"
-              title="Previous match (Shift+Enter)"
-              disabled={matchCount === 0}
-              onClick={() => onStep(-1)}
-            >
-              <Icon name="arrow-up" />
-            </button>
-            <button
-              type="button"
-              className={styles.miniButton}
-              aria-label="Next match"
-              title="Next match (Enter)"
-              disabled={matchCount === 0}
-              onClick={() => onStep(1)}
-            >
-              <Icon name="arrow-down" />
-            </button>
-            <button
-              type="button"
-              className={styles.miniButton}
-              aria-label="Clear search"
-              title="Clear (Escape)"
-              onClick={() => onEscape()}
-            >
-              <Icon name="close" />
-            </button>
-          </span>
-        ) : null}
+        <span className={styles.searchActions}>
+          <button
+            type="button"
+            className={styles.miniButton}
+            aria-label="Previous match"
+            title="Previous match (Shift+Enter)"
+            disabled={matchCount === 0}
+            onClick={() => onStep(-1)}
+          >
+            <Icon name="arrow-up" />
+          </button>
+          <button
+            type="button"
+            className={styles.miniButton}
+            aria-label="Next match"
+            title="Next match (Enter)"
+            disabled={matchCount === 0}
+            onClick={() => onStep(1)}
+          >
+            <Icon name="arrow-down" />
+          </button>
+          <button
+            type="button"
+            className={styles.miniButton}
+            aria-label="Clear search"
+            title="Clear (Escape)"
+            disabled={!hasQuery}
+            onClick={() => onEscape()}
+          >
+            <Icon name="close" />
+          </button>
+        </span>
       </label>
       {failed ? (
         <div id={errorId} className={styles.searchError} role="alert">
@@ -231,6 +230,8 @@ export function LogStats({ model, shown }: { model: LogModel | undefined; shown?
   useModelVersion(model);
   if (!model) return null;
   const count = model.topology.rowCount - (model.hasWorkingTreeRow ? 1 : 0);
+  const total = count.toLocaleString();
+  const summary = `${total} commit${count === 1 ? '' : 's'}`;
   const streaming = model.phase === 'streaming' || model.phase === 'opening';
   return (
     <span
@@ -243,9 +244,15 @@ export function LogStats({ model, shown }: { model: LogModel | undefined; shown?
             : undefined
       }
     >
-      {streaming ? <Icon name="loading" spin /> : null}
-      {shown ? `${shown.topology.rowCount.toLocaleString()} of ` : ''}
-      {count.toLocaleString()} commit{count === 1 ? '' : 's'}
+      {/* Reserve the widest filtered count so the search controls stay put as results arrive. */}
+      <span aria-hidden="true" className={styles.statsMeasure}>
+        {total} of {summary}
+      </span>
+      <span>
+        {streaming ? <Icon name="loading" spin /> : null}
+        {shown ? `${shown.topology.rowCount.toLocaleString()} of ` : ''}
+        {summary}
+      </span>
     </span>
   );
 }
@@ -442,7 +449,7 @@ export function LogToolbar({
   const optionsActive = !!(view.firstParent || view.noMerges || view.order || view.follow === false);
 
   return (
-    <div className={styles.toolbar}>
+    <div className={styles.toolbar} data-simple={!pinned && !view.lines && !view.paths?.length}>
       {branchesOpen !== undefined && onToggleBranches ? (
         <IconButton
           icon={branchesOpen ? 'layout-sidebar-left' : 'layout-sidebar-left-off'}

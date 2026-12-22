@@ -4,7 +4,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 import { harnessUrl } from './paths';
-import { copyDemo, git, graphRow, graphRows } from './support';
+import { copyDemo, git, graphRow, graphRows, pauseRpc } from './support';
 
 const searchBox = (page: Page) => page.getByRole('textbox', { name: /Search commits/ });
 const regexSwitch = (page: Page) => page.getByRole('button', { name: 'Use regular expressions' });
@@ -188,4 +188,70 @@ test('all repositories: changed: and the switch search every repository', async 
   // A bad pattern is told here too.
   await searchBox(page).fill('changed:retry(');
   await expect(page.getByRole('alert')).toContainText('‘retry(’ is not a regular expression git can read');
+});
+
+test('the regex button stays under the pointer when matches arrive', async ({ page }) => {
+  await page.setViewportSize({ width: 960, height: 420 });
+  await page.goto(harnessUrl());
+  await expect(graphRow(page, 'Add dark mode toggle')).toBeVisible();
+  const regex = regexSwitch(page);
+  for (const name of ['Previous match', 'Next match', 'Clear search']) {
+    await expect(box(page).getByRole('button', { name })).toBeDisabled();
+  }
+  const target = (await regex.boundingBox())!;
+  await searchBox(page).fill('search');
+  await expect(box(page)).toContainText('3');
+  await page.mouse.click(target.x + target.width / 2, target.y + target.height / 2);
+  await expect(searchBox(page)).toHaveValue('search');
+  await expect(regex).toHaveAttribute('aria-pressed', 'true');
+  await expect(searchBox(page)).toBeFocused();
+});
+
+test('filtering and stepping through matches keep the search controls in place', async ({ page }) => {
+  const duringSearch = await pauseRpc(page, 'log.search');
+  await page.setViewportSize({ width: 800, height: 420 });
+  await page.goto(harnessUrl());
+  await expect(graphRow(page, 'Add dark mode toggle')).toBeVisible();
+  await page.getByRole('radio', { name: 'Filter' }).click();
+  const controls = box(page).getByRole('button');
+  const positions = () => controls.evaluateAll((buttons) => buttons.map((b) => b.getBoundingClientRect().x));
+  await expect(page.getByText('20 commits', { exact: true })).toBeVisible();
+  const start = await positions();
+  await searchBox(page).fill('search');
+  await duringSearch(async () => {
+    await expect(box(page)).toContainText('Searching');
+    expect(await positions()).toEqual(start);
+  });
+  await expect(page.getByText('3 of 20 commits')).toBeVisible();
+  expect(await positions()).toEqual(start);
+  await box(page).getByRole('button', { name: 'Next match' }).click();
+  await expect(box(page)).toContainText('1 of 3');
+  expect(await positions()).toEqual(start);
+  await searchBox(page).fill('nomatch');
+  await expect(box(page)).toContainText('No results');
+  expect(await positions()).toEqual(start);
+  await regexSwitch(page).click();
+  await searchBox(page).fill('message:[');
+  await expect(box(page)).toContainText('Error');
+  expect(await positions()).toEqual(start);
+});
+
+test('a narrow search leaves room for typing and keeps Clear away from Highlight', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 420 });
+  await page.goto(harnessUrl());
+  await expect(graphRow(page, 'Add dark mode toggle')).toBeVisible();
+  await searchBox(page).fill('nomatch');
+  await expect(box(page)).toContainText('No results');
+  expect((await searchBox(page).boundingBox())!.width).toBeGreaterThan(50);
+  await page.getByRole('radio', { name: 'Filter' }).click();
+  await page.getByRole('radio', { name: 'Highlight' }).click();
+  await box(page).getByRole('button', { name: 'Clear search' }).click();
+  await expect(searchBox(page)).toHaveValue('');
+
+  // In a short panel, give the graph its row back as soon as the controls fit together.
+  await page.setViewportSize({ width: 520, height: 300 });
+  const highlight = page.getByRole('radio', { name: 'Highlight' });
+  await expect
+    .poll(async () => (await highlight.boundingBox())!.y)
+    .toBe((await regexSwitch(page).boundingBox())!.y);
 });

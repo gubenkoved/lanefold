@@ -11,9 +11,10 @@
 
 .searchWrap {
   position: relative;
-  /* Gives up its room first (down to its minimum): the legend and the rest keep theirs. */
-  flex: 0 100 380px;
-  min-width: 160px;
+  /* Fit the query, a four-digit match position and the four fixed buttons. */
+  flex: 1 0 288px;
+  min-width: 0;
+  max-width: 380px;
 }
 
 .search {
@@ -38,7 +39,7 @@
 
 .search input {
   flex: 1;
-  min-width: 0;
+  min-width: 64px;
   border: none;
   background: transparent;
   color: var(--lf-input-fg);
@@ -51,7 +52,9 @@
 }
 
 .status {
-  flex: 0 0 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
   font-size: var(--lf-text-xs);
   font-variant-numeric: tabular-nums;
   color: var(--lf-fg-muted);
@@ -69,6 +72,8 @@
 .searchActions {
   display: inline-flex;
   flex: 0 0 auto;
+  padding-left: 5px;
+  border-left: 1px solid var(--lf-hairline);
 }
 
 .miniButton {
@@ -200,15 +205,15 @@
 }
 
 .spacer {
-  flex: 1 1 auto;
+  margin-left: auto;
 }
 
 .chip {
   display: inline-flex;
-  flex: 0 0 auto;
+  flex: 0 1 auto;
   align-items: center;
   gap: 6px;
-  min-width: 0;
+  min-width: 54px;
   max-width: 260px;
   height: 24px;
   padding: 0 6px 0 8px;
@@ -277,9 +282,8 @@
 }
 
 .stats {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
+  display: inline-grid;
+  justify-items: end;
   padding: 0 4px;
   color: var(--lf-fg-muted);
   font-size: var(--lf-text-xs);
@@ -287,19 +291,65 @@
   white-space: nowrap;
 }
 
-@container (max-width: 640px) {
+.stats > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  grid-area: 1 / 1;
+}
+
+.statsMeasure {
+  visibility: hidden;
+}
+
+@container (max-width: 720px) {
   .stats {
     display: none;
   }
 }
 
-/* Narrow panels: icons instead of labels, and the search box takes what is left. */
-:global(html[data-lt640]) .segmentLabel {
-  display: none;
+/* Use icons before the scope and the filtered total crowd out search. */
+@container (max-width: 820px) {
+  .segmentLabel {
+    display: none;
+  }
 }
 
-:global(html[data-lt640]) .searchWrap {
-  min-width: 96px;
+/* Keep the query and all four buttons together on their own line in a side bar. */
+@container (width < 560px) {
+  .toolbar {
+    flex-wrap: wrap;
+    height: auto;
+    row-gap: 3px;
+    padding-block: 4px;
+  }
+
+  .searchWrap {
+    max-width: none;
+  }
+
+  /* Without a repository legend, path or highlight, one row still fits down to 504px. */
+  .toolbar:not([data-simple='true']) .searchWrap {
+    flex-basis: 100%;
+  }
+
+  .searchError,
+  .hints {
+    width: 100%;
+  }
+}
+
+@container (width < 504px) {
+  .toolbar .searchWrap {
+    flex-basis: 100%;
+  }
+}
+
+@container (width < 320px) {
+  .search {
+    gap: 3px;
+    padding-left: 4px;
+  }
 }
 
 /* The path keeps the room there is (the earlier names stay in the tooltip). */
