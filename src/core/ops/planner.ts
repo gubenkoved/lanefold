@@ -297,8 +297,8 @@ export class PlanBuilder {
     });
   }
 
-  notice(level: PlanNotice['level'], text: string): void {
-    this.notices.push({ level, text });
+  notice(level: PlanNotice['level'], text: string, detail?: string): void {
+    this.notices.push(detail ? { level, headline: text, text: `${text} ${detail}` } : { level, text });
   }
 
   /**

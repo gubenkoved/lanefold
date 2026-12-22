@@ -1659,7 +1659,10 @@ export function OperationSheet() {
                         return (
                           <li key={index} className={styles.notice} data-level={level}>
                             <Icon name={NOTICE_ICONS[level]} />
-                            <span>{inlinePath(notice.text)}</span>
+                            <span>
+                              {notice.headline ? <strong>{inlinePath(notice.headline)}</strong> : null}
+                              {inlinePath(notice.text.slice(notice.headline?.length ?? 0))}
+                            </span>
                           </li>
                         );
                       })}

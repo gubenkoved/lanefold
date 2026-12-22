@@ -86,10 +86,11 @@
 }
 
 .body {
+  --body-inset: 16px;
   display: flex;
   flex-direction: column;
   gap: 14px;
-  padding: 14px 16px;
+  padding: 14px var(--body-inset);
   overflow-y: auto;
   transition: opacity var(--lf-dur-2) var(--lf-ease-out);
 }
@@ -274,9 +275,10 @@
 }
 
 .notices {
+  --notice-gap: 6px;
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: var(--notice-gap);
   margin: 0;
   padding: 0;
   list-style: none;
@@ -299,8 +301,32 @@
 
 .notice :global(.codicon) {
   margin-top: 1px;
-  color: var(--c);
+  color: var(--notice-accent, var(--c));
   flex: 0 0 auto;
+}
+
+/* Lead with the risk of losing detached commits. The branch advice belongs to
+   that warning. Other risks, such as deleting untracked files, stay separate. */
+.notices .notice:has(strong),
+.notices .notice:has(strong) + .notice[data-level='info'] {
+  --notice-accent: color-mix(in srgb, var(--c) 65%, var(--lf-fg));
+  margin-inline: calc(-1 * var(--body-inset));
+  padding: 8px var(--body-inset);
+  gap: 9px;
+  border: none;
+  border-radius: 0;
+  background: color-mix(in srgb, var(--c) 10%, transparent);
+}
+
+.notices .notice:has(strong) + .notice[data-level='info'] {
+  margin-top: calc(-1 * var(--notice-gap));
+  padding-bottom: 0;
+  background: transparent;
+}
+
+.notices .notice strong {
+  display: block;
+  color: var(--notice-accent);
 }
 
 .notice[role='alert'] {

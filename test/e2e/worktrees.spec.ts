@@ -117,6 +117,29 @@ async function detachedReview(page: Page, dirty = false) {
   return { repo, folder, tip, sheet, discard, create };
 }
 
+test('the detached worktree review emphasizes the loss and keeps branch guidance separate', async ({
+  page,
+}) => {
+  const { sheet, discard, tip } = await detachedReview(page);
+  const risk = sheet.getByRole('listitem').filter({ hasText: 'could lose 1 commit.' });
+  const advice = sheet.getByRole('listitem').filter({ hasText: 'Creating a branch keeps' });
+  await expect(risk.locator('strong')).toHaveText('Removing this worktree could lose 1 commit.');
+  await expect(risk).toContainText(`No branch or tag contains the latest commit (${tip.slice(0, 8)}).`);
+  await expect(risk).toHaveAttribute('data-level', 'warning');
+  await expect(advice).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+  await page.setViewportSize({ width: 360, height: 520 });
+  await expect(risk).toHaveCSS('border-top-width', '0px');
+  await expect(risk.locator('.codicon')).toBeInViewport({ ratio: 1 });
+  expect(await risk.evaluate((e) => e.scrollWidth - e.clientWidth)).toBe(0);
+  await discard.check();
+  await expect(risk).toHaveAttribute('data-level', 'danger');
+  await expect(risk.locator('strong')).toHaveText('Removing this worktree could lose 1 commit.');
+  await expect(advice).toHaveCount(0);
+  await discard.uncheck();
+  await expect(advice).toBeVisible();
+  await expect(risk).toHaveAttribute('data-level', 'warning');
+});
+
 test('saving detached work creates the branch first and requires a separate removal click', async ({
   page,
 }) => {

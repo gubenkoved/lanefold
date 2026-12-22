@@ -194,10 +194,11 @@ async function reviewDetached(
   b.orphaned = count;
   b.detachedReview = review;
   const discard = decision && 'discard' in decision && decision.discard === true;
-  b.notice(
-    discard ? 'danger' : 'warning',
-    `${tree.prunable ? 'Forgetting' : 'Removing'} this worktree could lose ${plural(count, 'commit')}. No branch or tag contains the latest commit (${short(head)}).`,
-  );
+  const level = discard ? 'danger' : 'warning';
+  const loss = `${tree.prunable ? 'Forgetting' : 'Removing'} this worktree could lose ${plural(count, 'commit')}.`;
+  const detail = `No branch or tag contains the latest commit (${short(head)}).`;
+  if (tree.prunable) b.notice(level, `${loss} ${detail}`);
+  else b.notice(level, loss, detail);
   if (discard) return true;
 
   b.action = 'Create branch first';

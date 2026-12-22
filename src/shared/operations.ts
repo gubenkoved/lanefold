@@ -428,7 +428,10 @@ export type NoticeLevel = 'info' | 'warning' | 'danger';
 
 export interface PlanNotice {
   readonly level: NoticeLevel;
+  /** Complete message, including any headline, for plain text and announcements. */
   readonly text: string;
+  /** Leading part of the message to emphasize on its own line. */
+  readonly headline?: string;
   /** The form field it is about (“name”, “url”…): the sheet shows it there and marks the field. */
   readonly field?: string;
   /** Blocked only for want of input: on a form not filled in yet, it reads as a hint. */
