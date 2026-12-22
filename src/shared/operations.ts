@@ -531,7 +531,7 @@ export interface MergePreview {
   readonly branch: string;
   /** What is merged in, as the review names it. */
   readonly source: string;
-  /** The branch only has to move forward: no line is merged, so nothing can conflict. */
+  /** Ancestry permits a fast-forward. Git settings and the chosen mode decide the actual ref change. */
   readonly fastForward: boolean;
   /** The two have no commit in common: git merges them only when told to. */
   readonly unrelated: boolean;

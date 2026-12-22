@@ -24,6 +24,7 @@ import {
   type RebaseStarts,
   type ResolvedStart,
 } from '../../rebase/setup';
+import { readMergeSettings } from '../../repo/mergeSettings';
 import type { Repository } from '../../repo/repository';
 import { stagedDiff } from '../stagedReview';
 import type { PlanBuilder, PlanContext } from '../planner';
@@ -423,15 +424,37 @@ export async function planMerge(ctx: PlanContext, op: Extract<Operation, { kind:
   }
   // git resolves the name again when it runs (a fetch may have moved origin/main meanwhile).
   b.pinned.push({ rev: op.source, sha: source });
-  const fastForward = head ? await isAncestor(ctx.repo, head, source) : false;
+  const readSettings = () => readMergeSettings(ctx.repo, ctx.head.branch);
+  const [canFastForward, policy] = await Promise.all([
+    head ? isAncestor(ctx.repo, head, source) : false,
+    readSettings(),
+  ]);
   // No commit in common: git refuses to merge the two unless told to.
-  const unrelated = !!head && !fastForward && (await mergeBaseOf(ctx.repo, head, source)) === null;
+  const unrelated = !!head && !canFastForward && (await mergeBaseOf(ctx.repo, head, source)) === null;
   const incoming = head ? await count(ctx.repo, revisions(source, `^${head}`)) : 0;
   const squash = op.strategy === 'squash';
   const ffOnly = op.strategy === 'ff-only';
   // Stop before committing: a merge stays in progress, a squash leaves its changes staged.
   const stop = op.noCommit === true;
-  b.mergePreview = { branch: name, source: label, fastForward, unrelated };
+  b.mergePreview = { branch: name, source: label, fastForward: canFastForward, unrelated };
+  const useDefault = op.strategy === 'auto' && !stop;
+  // An annotated tag outside its normal place can force a merge commit even with --ff.
+  // The peeled commit alone cannot tell us whether Git will take that path.
+  const tag =
+    useDefault &&
+    canFastForward &&
+    policy.mode === 'ff' &&
+    op.source !== source &&
+    (
+      await ctx.repo.git(['rev-parse', '--verify', ...revisions(op.source)], {
+        readOnly: true,
+        background: true,
+        label: 'Check merge source',
+      })
+    ).stdout.trim() !== source;
+  const unknown =
+    tag || (policy.mode === 'unknown' && (useDefault || squash || policy.setting !== 'merge.ff'));
+  const willFastForward = canFastForward && (ffOnly || (useDefault && policy.mode !== 'no-ff'));
   const args = ['merge'];
   const flags: [string, string][] = [];
   switch (op.strategy) {
@@ -442,7 +465,7 @@ export async function planMerge(ctx: PlanContext, op: Extract<Operation, { kind:
     case 'ff-only':
       args.push('--ff-only');
       flags.push(['--ff-only', 'only fast-forward; stop if a merge commit would be needed']);
-      if (!fastForward && head)
+      if (!canFastForward && head)
         b.block(`${name} and ${label} have diverged: a fast-forward is not possible.`);
       if (stop)
         b.block(
@@ -476,7 +499,7 @@ export async function planMerge(ctx: PlanContext, op: Extract<Operation, { kind:
     flags.push(['--no-commit', 'stop before committing: the merge stays in progress, its result staged']);
   }
   // Whose lines to keep where both changed the same ones: only where lines are merged at all.
-  const prefer = ffOnly || fastForward ? undefined : op.prefer;
+  const prefer = ffOnly || canFastForward ? undefined : op.prefer;
   const strategy = prefer === 'current' ? 'ours' : prefer === 'incoming' ? 'theirs' : undefined;
   // (A commit merged in is named by its subject, in quotes: “those of “Fix the parser””.)
   const whose = (side: string) => (side.startsWith('“') ? `those of ${side}` : `${side}’s`);
@@ -532,8 +555,30 @@ export async function planMerge(ctx: PlanContext, op: Extract<Operation, { kind:
         { field: 'allowUnrelated' },
       );
   }
-  if (fastForward && op.strategy === 'auto' && !stop)
-    b.notice('info', `${name} will simply move forward to ${label} (fast-forward, no merge commit).`);
+  if (tag) {
+    b.notice(
+      'warning',
+      `Git may create a merge commit for an annotated tag even though ${name} can fast-forward.`,
+    );
+  } else if (unknown) {
+    b.notice(
+      'warning',
+      `Git will apply ${policy.setting}. Lanefold cannot predict how this will change ${name}.`,
+    );
+  } else if ((useDefault || squash) && policy.mode === 'ff-only' && !canFastForward && head) {
+    b.block(
+      `${policy.setting} allows only fast-forwards. ${name} cannot fast-forward to ${label}. Choose “Merge commit” to merge the histories.`,
+    );
+  } else if (squash && policy.mode === 'no-ff') {
+    b.block(`Git cannot combine Squash with the no-fast-forward rule from ${policy.setting}.`);
+  } else if (useDefault && canFastForward) {
+    if (policy.mode === 'no-ff')
+      b.notice(
+        'info',
+        `${policy.setting} requires a merge commit even though ${name} can fast-forward to ${label}.`,
+      );
+    else b.notice('info', `${name} will simply move forward to ${label} (fast-forward, no merge commit).`);
+  }
   if (stop && squash) {
     // Nothing is in progress afterwards: Undo takes the staged changes out again, exactly.
     b.snapshot = true;
@@ -547,21 +592,27 @@ export async function planMerge(ctx: PlanContext, op: Extract<Operation, { kind:
       `Where ${name} and ${label} changed the same lines, ${whose(strategy === 'ours' ? name : label)} are kept and ${whose(strategy === 'ours' ? label : name)} are dropped, without stopping to show it.`,
     );
   const prediction =
-    head && !fastForward && !(unrelated && !op.allowUnrelated)
+    head && !canFastForward && !(unrelated && !op.allowUnrelated) && !(unknown && useDefault)
       ? await predictMerge(ctx.repo, head, source, undefined, strategy, unrelated)
       : undefined;
   b.conflicts = prediction?.conflicts;
   if (squash && head) {
-    await reviewSquash(ctx, b, head, stop, fastForward, fastForward ? source : prediction?.tree);
+    await reviewSquash(ctx, b, head, stop, canFastForward, canFastForward ? source : prediction?.tree);
   }
   if (dirtyCount(ctx.workingTree) > 0 && !(squash && ctx.workingTree.staged > 0)) {
     b.notice('info', 'You have uncommitted changes. Git stops before merging if the merge would touch them.');
   }
+  // Config can change without moving any refs. Keep the staging check for squash as well.
+  const checkStaging = b.recheck;
+  b.recheck = async () =>
+    (await readSettings()).key !== policy.key
+      ? 'Git’s merge settings changed. Review the merge again.'
+      : checkStaging?.();
   const ref = ctx.head.branch ? `refs/heads/${ctx.head.branch}` : 'HEAD';
   // Nothing moves before a commit is made. (A merge is concluded later, under its own name.)
   if (stop && !ffOnly) return `Merge ${label} into ${name}${squash ? ' without committing' : ''}`;
-  if (fastForward && op.strategy !== 'no-ff' && op.strategy !== 'squash')
-    b.changes.push({ ref, from: head, to: source });
+  if (b.blocked || unknown) return `Merge ${label} into ${name}`;
+  if (willFastForward) b.changes.push({ ref, from: head, to: source });
   else
     b.changes.push({
       ref,

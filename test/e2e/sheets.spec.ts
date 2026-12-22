@@ -389,3 +389,39 @@ test('a commit taken apart puts committing a part first', async ({ page }) => {
     page.getByRole('form', { name: 'Commit' }).getByRole('textbox', { name: 'Commit message' }),
   ).toBeFocused();
 });
+
+for (const policy of ['false', 'only', 'custom'] as const) {
+  test(`Default merge reviews the Git policy (${policy}) and allows an explicit choice`, async ({ page }) => {
+    const repo = copyDemo({ stash: 'including untracked' });
+    git(repo, 'switch', '-qc', 'search-v2');
+    git(repo, 'commit', '--allow-empty', '-qm', 'New search feature');
+    const tip = git(repo, 'rev-parse', 'HEAD');
+    git(repo, 'switch', '-q', 'main');
+    if (policy === 'only') git(repo, 'commit', '--allow-empty', '-qm', 'Work on main');
+    if (policy === 'custom') git(repo, 'config', 'branch.main.mergeOptions', '-s ours');
+    else git(repo, 'config', 'merge.ff', policy);
+    const head = git(repo, 'rev-parse', 'HEAD');
+    await open(page, repo);
+    await graphRow(page, 'New search feature').getByText('search-v2', { exact: true }).click();
+    await page.getByRole('menuitem', { name: 'Merge into main' }).click();
+    const sheet = page.getByRole('dialog');
+    await expect(sheet.getByRole('radiogroup', { name: 'How' })).toHaveAccessibleDescription(
+      'Use Git’s merge settings for the current branch.',
+    );
+    await expect(sheet).not.toContainText('simply move forward');
+    if (policy === 'only') {
+      await expect(sheet).toContainText('merge.ff allows only fast-forwards');
+      await expect(sheet.getByRole('button', { name: 'Not possible' })).toBeDisabled();
+      await sheet.getByRole('radio', { name: 'Merge commit' }).click();
+      await expect(sheet).toContainText('--no-ff');
+    } else if (policy === 'custom') {
+      await expect(sheet).toContainText('Git will apply branch.main.mergeOptions');
+      await expect(sheet).not.toContainText('What changes');
+    } else {
+      await expect(sheet).toContainText('merge.ff requires a merge commit');
+      await expect(sheet.getByText('a merge commit', { exact: true })).toBeVisible();
+    }
+    await sheet.getByRole('button', { name: 'Merge', exact: true }).click();
+    await expect.poll(() => git(repo, 'show', '-s', '--format=%P', 'HEAD')).toBe(head + ' ' + tip);
+  });
+}

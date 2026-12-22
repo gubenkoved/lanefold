@@ -52,7 +52,7 @@ const RESET_MODES: { value: ResetMode; label: string; detail: string }[] = [
 ];
 
 const MERGE_STRATEGIES: { value: MergeStrategy; label: string; detail: string }[] = [
-  { value: 'auto', label: 'Default', detail: 'Fast-forward when possible, otherwise create a merge commit.' },
+  { value: 'auto', label: 'Default', detail: 'Use Git’s merge settings for the current branch.' },
   {
     value: 'no-ff',
     label: 'Merge commit',
