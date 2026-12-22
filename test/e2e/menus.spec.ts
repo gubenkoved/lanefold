@@ -344,3 +344,38 @@ test('scrolling a submenu under a stationary pointer leaves Reset reachable', as
   await reset.click();
   await expect(page.getByRole('dialog')).toBeVisible();
 });
+
+test('a row crossed on the way into a submenu does not stay highlighted', async ({ page }) => {
+  await page.clock.install();
+  await open(page);
+  await graphRow(page, 'Improve README').click({ button: 'right' });
+  // The submenu's delay runs only when told to, however long the moves below take.
+  await page.clock.pauseAt(new Date((await page.evaluate(() => Date.now())) + 500));
+  const menu = page.getByRole('menu').first();
+  const submenu = page.getByRole('menu').nth(1);
+  const highlighted = menu.locator('[data-active="true"]');
+  const edit = menu.getByRole('menuitem', { name: 'Edit history' });
+  const crossed = menu.getByRole('menuitem', { name: 'Revert this commit' });
+  const drop = submenu.getByRole('menuitem', { name: 'Drop commit…' });
+  await edit.hover();
+  await page.clock.runFor(200);
+  await expect(drop).toBeVisible();
+
+  // Straight for an entry lower down: over another row, and off it before its delay is up.
+  await crossed.hover();
+  await expect(crossed).toHaveAttribute('data-active', 'true');
+  await expect(page.getByText('$ git revert 1c1a40e3')).toBeVisible();
+  await drop.hover();
+  await expect(drop).toHaveAttribute('data-active', 'true');
+  await expect(highlighted).toHaveCount(1);
+  await expect(highlighted).toHaveText('Edit history');
+  await expect(page.getByText('$ git revert 1c1a40e3')).toHaveCount(0);
+
+  // Still so once the delay would have run, and going back out leads on from the submenu's row.
+  await page.clock.runFor(1000);
+  await expect(drop).toBeVisible();
+  await expect(highlighted).toHaveText('Edit history');
+  await page.keyboard.press('ArrowLeft');
+  await expect(submenu).toBeHidden();
+  await expect(highlighted).toHaveText('Edit history');
+});

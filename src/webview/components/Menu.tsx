@@ -385,7 +385,9 @@ function MenuPanel({ entries, reference, placement, keyboard, onBack }: PanelPro
                 onPointerLeave={() => {
                   if (hoverTimer.current === undefined) return;
                   cancelHover();
-                  if (!child) setActive(-1);
+                  // A row only crossed on the way into the open submenu gives way to the one
+                  // that opened it.
+                  setActive(child ? child.index : -1);
                 }}
                 onClick={(event) => {
                   if (entry.disabled) return;
