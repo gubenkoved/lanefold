@@ -248,7 +248,7 @@ test('Apply Stash… and Pop Stash… bring a stash back, staged as it was, and 
 
   await start(page, repo, stashRun(entry, head, true));
   await expect.poll(() => status(repo)).toBe(before);
-  await expect.poll(() => git(repo, 'stash', 'list')).toBe('');
+  await expect(() => expect(git(repo, 'stash', 'list')).toBe('')).toPass();
   await undo(page);
   await expect.poll(() => status(repo)).toBe('');
   await expect.poll(() => git(repo, 'stash', 'list', '--format=%gs')).toBe('On main: Dashboard experiment');

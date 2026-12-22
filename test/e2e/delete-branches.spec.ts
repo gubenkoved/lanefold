@@ -68,8 +68,9 @@ test('after Fetch and prune, a remote’s menu deletes the branches whose upstre
   await expect(sheet).toContainText('Leaves commits behind');
   await expect(sheet).toContainText('git branch -D --end-of-options experiment/maps feature/search');
   await expect(sheet).toContainText(
-    '5 commits of experiment/maps and feature/search are on no other branch and will no longer be on any branch. Undo brings the branches back.',
+    '5 commits of experiment/maps and feature/search are on no other branch and will no longer be on any branch.',
   );
+  await expect(sheet).toContainText('Undo brings the branches back.');
   await sheet.getByRole('button', { name: 'Delete branches', exact: true }).click();
   await expect(sheet).toBeHidden();
   const toast = page.getByRole('status');

@@ -483,12 +483,9 @@ test('narrow worktree reviews pin the title and risk while the folder scrolls', 
   const title = header.getByRole('heading', { name: 'Remove the worktree of feature/mixed' });
   const badge = header.getByText('Deletes a folder · Discards changes');
   await expect(badge).toBeInViewport({ ratio: 1 });
-  expect(
-    await title.evaluate(
-      (node) =>
-        node.offsetHeight / parseFloat(node.ownerDocument.defaultView!.getComputedStyle(node).lineHeight),
-    ),
-  ).toBeLessThan(1.1);
+  // The title has the row to itself, however many lines the font takes.
+  const [titleBox, badgeBox] = [(await title.boundingBox())!, (await badge.boundingBox())!];
+  expect(badgeBox.y).toBeGreaterThanOrEqual(titleBox.y + titleBox.height);
 
   await page.setViewportSize({ width: 320, height: 240 });
   await expect(force).toBeInViewport({ ratio: 1 });

@@ -269,7 +269,8 @@ test('what a form lacks is a hint until it is wrong: then an error at its field,
 
   await name.fill('feature/dark-mode');
   await expect(commands.getByRole('heading')).toHaveText('Git commands');
-  expect(await lowContrast(commands)).toEqual([]);
+  // The review fades back in once the plan has arrived.
+  await expect.poll(() => lowContrast(commands)).toEqual([]);
   await expect(name).not.toHaveAttribute('aria-invalid', 'true');
   await expect(sheet).toContainText('What changes');
   await expect(sheet.getByRole('button', { name: 'Create branch' })).toBeEnabled();

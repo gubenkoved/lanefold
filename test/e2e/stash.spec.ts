@@ -47,8 +47,9 @@ test('stashes the changes with a message, pops them back from the stash list, an
   // Pop it, restoring what was staged.
   await stashDetails.getByRole('button', { name: 'Pop' }).click();
   await expect.poll(() => git(repo, 'status', '--porcelain')).toBe(before);
-  // The pop's drop may still be finishing (git stash list fails while refs/stash is locked).
-  await expect.poll(() => git(repo, 'stash', 'list')).toBe('');
+  // The pop's drop may still be finishing: git stash list fails while refs/stash is locked,
+  // and expect.poll would give up at the first failure.
+  await expect(() => expect(git(repo, 'stash', 'list')).toBe('')).toPass();
   await expect(page.getByRole('heading', { name: 'No stashes' })).toBeVisible();
 
   // Undo the pop: the files go back to clean and the stash returns.
@@ -69,7 +70,7 @@ test('drops a stash after review, from the keyboard', async ({ page }) => {
   const sheet = page.getByRole('dialog');
   await expect(sheet).toContainText('stash drop stash@{0}');
   await sheet.getByRole('button', { name: 'Drop', exact: true }).click();
-  await expect.poll(() => git(repo, 'stash', 'list')).toBe('');
+  await expect(() => expect(git(repo, 'stash', 'list')).toBe('')).toPass();
   await expect(page.getByRole('heading', { name: 'No stashes' })).toBeVisible();
 });
 
