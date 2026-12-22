@@ -183,6 +183,7 @@
 
 .path {
   min-width: 8ch;
+  scroll-margin-block: 3px;
   padding: 0;
   border: none;
   background: none;
@@ -193,6 +194,12 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* The filename has no padding for an inset focus ring. */
+.path:focus-visible {
+  outline-offset: 2px;
+  border-radius: var(--lf-radius-sm);
 }
 
 /* A conflict's actions, kept together at the end of its row (or on a line below it). */
