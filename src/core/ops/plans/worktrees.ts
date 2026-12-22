@@ -41,7 +41,7 @@ export async function planAddWorktree(
     }
     const elsewhere = worktrees.find((tree) => tree.branch === op.branch);
     if (elsewhere) {
-      b.block(`${op.branch} is already checked out in ${elsewhere.path}.`, { final: true });
+      b.block(`${op.branch} is already checked out.`, { detail: `${elsewhere.path}.`, final: true });
       if (!elsewhere.current && !elsewhere.prunable) b.worktree = elsewhere.path;
     }
     b.command(['worktree', 'add', '--', folder, op.branch], `Check out ${op.branch} in “${full}”.`);
@@ -66,7 +66,7 @@ export async function planAddWorktree(
     else b.block('Choose a branch to check out there.', { final: true });
     return title;
   }
-  b.notice('info', 'The folder shares this repository: commits and branches made there show up here too.');
+  if (!b.impossible) b.notice('info', 'Worktrees share commits and branches. Each folder has its own files.');
   return title;
 }
 

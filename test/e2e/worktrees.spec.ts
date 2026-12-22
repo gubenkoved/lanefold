@@ -17,6 +17,10 @@ test('opens a branch in a new worktree from the branches pane', async ({ page, r
   const sheet = page.getByRole('dialog');
   const folder = join(dirname(repo), 'aurora-feature-login');
   await expect(sheet.getByRole('textbox', { name: 'Folder' })).toHaveValue(folder);
+  const guidance = sheet.locator('li[data-level="info"]');
+  await expect(guidance).toHaveText('Worktrees share commits and branches. Each folder has its own files.');
+  await expect(guidance).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+  await expect(guidance).toHaveCSS('border-top-width', '0px');
   await expect(sheet).toContainText('git worktree add --');
   await sheet.getByRole('button', { name: 'Create worktree' }).click();
   await expect.poll(() => existsSync(join(folder, 'src/login.tsx'))).toBe(true);
@@ -35,6 +39,29 @@ test('opens a branch in a new worktree from the branches pane', async ({ page, r
       return response.json() as Promise<unknown[]>;
     })
     .toEqual([{ command: 'openFolder', args: { path: folder } }]);
+});
+
+test('a branch already open elsewhere offers its worktree directly after the warning', async ({ page }) => {
+  const repo = copyDemo();
+  const linked = join(dirname(repo), 'aurora-login');
+  git(repo, 'worktree', 'add', '-q', linked, 'feature/login');
+  await page.goto(harnessUrl({ repo }));
+  await expect(page.getByRole('group', { name: 'Worktrees' })).toContainText('aurora-login');
+  const operation = { kind: 'addWorktree', path: '../another', branch: 'feature/login' };
+  await page.request.get(
+    debugUrl(page, 'command', {
+      command: 'runOperation',
+      args: JSON.stringify({ repoId: repo, operation, review: true }),
+    }),
+  );
+  const sheet = page.getByRole('dialog');
+  const warning = sheet.locator('li[data-level="danger"]');
+  await expect(warning.locator('strong')).toHaveText('feature/login is already checked out.');
+  await expect(warning).toContainText('aurora-login');
+  await expect(warning).toHaveCSS('border-top-width', '0px');
+  await expect(sheet.locator('li[data-level="info"]')).toHaveCount(0);
+  await expect(sheet.getByRole('button', { name: 'Open its worktree' })).toBeEnabled();
+  await expect(sheet.getByRole('button', { name: 'Not possible' })).toBeDisabled();
 });
 
 async function missingReview(page: Page, unique: boolean) {

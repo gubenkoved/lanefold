@@ -53,9 +53,17 @@ describe('worktrees (real git)', () => {
     expect(ops.undoInfo.undo).toBeUndefined();
 
     // The branch is now taken: a second worktree for it is refused before git is asked.
-    expect(
-      (await ops.plan({ kind: 'addWorktree', path: join(outside, 'again'), branch: 'feature' })).blocked,
-    ).toBe(true);
+    const again = await ops.plan({ kind: 'addWorktree', path: join(outside, 'again'), branch: 'feature' });
+    expect(again.blocked).toBe(true);
+    expect(again.impossible).toBe(true);
+    expect(again.worktree).toBe(trees[1]!.path);
+    expect(again.notices).toEqual([
+      {
+        level: 'danger',
+        headline: 'feature is already checked out.',
+        text: `feature is already checked out. ${trees[1]!.path}.`,
+      },
+    ]);
 
     const remove = await ops.plan({ kind: 'removeWorktree', path: folder });
     expect(remove.destructive).toBe(true);
@@ -70,6 +78,21 @@ describe('worktrees (real git)', () => {
     expect(existsSync(folder)).toBe(false);
     expect((await readWorktrees(repo)).length).toBe(1);
     expect(await test.git('branch', '--list', 'feature')).toContain('feature');
+  });
+
+  it('keeps new worktree guidance for editable errors and omits it for a permanent block', async () => {
+    const path = join(outside, 'draft');
+    const duplicate = await ops.plan({ kind: 'addWorktree', path, newBranch: 'feature' });
+    expect(duplicate.impossible).toBeFalsy();
+    expect(duplicate.notices).toMatchObject([
+      { level: 'danger', field: 'newBranch' },
+      { level: 'info', text: 'Worktrees share commits and branches. Each folder has its own files.' },
+    ]);
+
+    const current = await ops.plan({ kind: 'addWorktree', path, branch: 'main' });
+    expect(current.impossible).toBe(true);
+    expect(current.worktree).toBeUndefined();
+    expect(current.notices).toMatchObject([{ level: 'danger', headline: 'main is already checked out.' }]);
   });
 
   it('creates a new branch for the worktree, and forgets it after its folder goes missing', async () => {

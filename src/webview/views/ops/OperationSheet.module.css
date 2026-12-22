@@ -305,23 +305,27 @@
   flex: 0 0 auto;
 }
 
-/* Highlight the loss in a full-width band. Keep any advice that follows
-   unboxed, and leave additional risks such as untracked files separate. */
+/* Worktree guidance sits on the dialog background. Each risk has its own band. */
+.notices[data-operation='addWorktree'] .notice[data-level='info'],
 .notices .notice:has(strong),
 .notices .notice:has(strong) + .notice[data-level='info'] {
   --notice-accent: color-mix(in srgb, var(--c) 65%, var(--lf-fg));
-  margin-inline: calc(-1 * var(--body-inset));
-  padding: 8px var(--body-inset);
   gap: 9px;
+  padding: 0;
   border: none;
   border-radius: 0;
+  background: transparent;
+}
+
+.notices .notice:has(strong) {
+  margin-inline: calc(-1 * var(--body-inset));
+  padding: 8px var(--body-inset);
   background: color-mix(in srgb, var(--c) 10%, transparent);
 }
 
 .notices .notice:has(strong) + .notice[data-level='info'] {
   margin-top: calc(-1 * var(--notice-gap));
-  padding-bottom: 0;
-  background: transparent;
+  padding-top: 8px;
 }
 
 .notices .notice strong {
