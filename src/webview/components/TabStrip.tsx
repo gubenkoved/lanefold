@@ -2,12 +2,22 @@ import { motion, Reorder } from 'motion/react';
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import type { RefScope } from '../../shared/models';
 import { hostRpc, showReflog, showStashes, useApp } from '../state/store';
-import { CONSOLE_TAB_ID, HEAD_TITLE, plainLogTab, scopeTitle, tabTitles, type TabModel } from '../state/tabs';
+import {
+  compareTitle,
+  revLabel,
+  type CompareConfig,
+  CONSOLE_TAB_ID,
+  HEAD_TITLE,
+  plainLogTab,
+  scopeTitle,
+  tabTitles,
+  type TabModel,
+} from '../state/tabs';
 import { focusWhenShown } from '../state/viewFocus';
 import { customRefOrPattern, customRevision, refPickerItems } from '../views/refItems';
 import { openReposTab, REPOS_ICON } from '../views/repos/reposTab';
 import { openStats, STATS_ICON } from '../views/stats/statsTab';
-import { Icon } from './Icon';
+import { DirectionArrow, Icon } from './Icon';
 import { IconButton } from './IconButton';
 import { openMenu, type MenuEntry } from './Menu';
 import { openPicker } from './Picker';
@@ -41,6 +51,25 @@ function showScope(title: string, scope: RefScope): void {
   else addTab({ kind: 'log', title, view: { scope } });
 }
 
+function ComparisonTitle({ compare, suffix }: { compare: CompareConfig; suffix: string }) {
+  const end = (rev: string) => {
+    const label = revLabel(rev);
+    return (
+      <span className={styles.revision} data-hash={label !== rev || undefined}>
+        {inlinePath(label)}
+      </span>
+    );
+  };
+  return (
+    <span className={styles.comparison} aria-hidden="true">
+      {end(compare.a)}
+      <DirectionArrow both={compare.mode !== 'rewrite'} />
+      {end(compare.b)}
+      {suffix && <span>{suffix.trim()}</span>}
+    </span>
+  );
+}
+
 const INDICATOR_SPRING = { type: 'spring', stiffness: 520, damping: 40, mass: 0.6 } as const;
 
 export function TabStrip() {
@@ -59,10 +88,17 @@ export function TabStrip() {
     const strip = scrollRef.current;
     const tab = strip?.querySelector('[role="tab"][aria-selected="true"]');
     if (!strip || !tab) return;
-    const outer = strip.getBoundingClientRect();
-    const inner = tab.getBoundingClientRect();
-    if (inner.left < outer.left) strip.scrollLeft -= outer.left - inner.left;
-    else if (inner.right > outer.right) strip.scrollLeft += inner.right - outer.right;
+    const reveal = () => {
+      const outer = strip.getBoundingClientRect();
+      const inner = tab.getBoundingClientRect();
+      if (inner.left < outer.left) strip.scrollLeft -= Math.ceil(outer.left - inner.left);
+      else if (inner.right > outer.right) strip.scrollLeft += Math.ceil(inner.right - outer.right);
+    };
+    // Both the strip and the selected tab can resize, e.g. when choosing the second revision.
+    const observer = new ResizeObserver(reveal);
+    observer.observe(strip);
+    observer.observe(tab);
+    return () => observer.disconnect();
   }, [tabs.activeTabId]);
   const titles = tabTitles(tabs.tabs, branch);
   const titleOf = (tab: TabModel) => titles.get(tab.id) ?? tab.title;
@@ -299,6 +335,13 @@ export function TabStrip() {
         {tabs.tabs.map((tab, index) => {
           const active = tab.id === tabs.activeTabId;
           const title = titleOf(tab);
+          const comparison =
+            tab.kind === 'compare' &&
+            tab.compare?.a &&
+            tab.compare.b &&
+            tab.title === compareTitle(tab.compare)
+              ? tab.compare
+              : undefined;
           // A current-branch view named after the branch says so in its tooltip.
           const current = tab.kind === 'log' && tab.view?.scope.type === 'head' && tab.title === HEAD_TITLE;
           return (
@@ -308,6 +351,7 @@ export function TabStrip() {
               value={tab}
               role="tab"
               aria-selected={active}
+              aria-label={comparison && renaming !== tab.id ? pathLabel(title) : undefined}
               tabIndex={active ? 0 : -1}
               className={styles.tab}
               title={
@@ -329,7 +373,7 @@ export function TabStrip() {
               onDoubleClick={() => tab.kind !== 'console' && setRenaming(tab.id)}
               whileDrag={{ zIndex: 2, opacity: 0.85 }}
             >
-              <Icon name={tabIcon(tab)} className={styles.icon} />
+              {!comparison && <Icon name={tabIcon(tab)} className={styles.icon} />}
               {renaming === tab.id ? (
                 <input
                   className={styles.rename}
@@ -355,6 +399,8 @@ export function TabStrip() {
                     setRenaming(undefined);
                   }}
                 />
+              ) : comparison ? (
+                <ComparisonTitle compare={comparison} suffix={title.slice(tab.title.length)} />
               ) : (
                 <span className={styles.title}>{inlinePath(title)}</span>
               )}

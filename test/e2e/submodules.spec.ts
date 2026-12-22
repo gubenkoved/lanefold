@@ -107,7 +107,7 @@ test('shows the commits a submodule change brings, in the submodule', async ({ p
   // In lib's repository, a comparison of the two commits.
   await expect(repoChip(page, join(app, 'libs/lib'))).toBeVisible();
   await expect(
-    page.getByRole('tab', { name: `${short(commits[0]!)} ↔ ${short(commits[2]!)}` }),
+    page.getByRole('tab', { name: `${commits[0]!} compared with ${commits[2]!}` }),
   ).toHaveAttribute('aria-selected', 'true');
   await expect(page.getByRole('tabpanel')).toContainText('Lib step 3');
   await expect(page.getByRole('tabpanel')).toContainText('Lib step 2');

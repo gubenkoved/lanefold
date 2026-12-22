@@ -164,8 +164,8 @@ describe('a compare tab as a rewrite', () => {
   const rewrite: CompareConfig = { a: A, b: 'feature', mode: 'rewrite', onto: { sha: C, tip: B } };
 
   it('is titled before → after, and survives a reload with what it knows of the target', () => {
-    expect(compareTitle(rewrite)).toBe('aaaaaaaa → feature');
-    expect(compareTitle({ ...rewrite, mode: 'three-dot' })).toBe('aaaaaaaa ↔ feature');
+    expect(compareTitle(rewrite)).toBe(`Rewrite from ${A} to feature`);
+    expect(compareTitle({ ...rewrite, mode: 'three-dot' })).toBe(`${A} compared with feature`);
     expect(compareTitle({ ...rewrite, b: '' })).toBe('Compare');
     const tabs = { activeTabId: 't1', tabs: [{ id: 't1', kind: 'compare', title: 'x', compare: rewrite }] };
     expect(restoreTabs(tabs)?.tabs[0]?.compare).toEqual(rewrite);

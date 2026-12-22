@@ -156,10 +156,18 @@ export function revLabel(rev: string): string {
   return /^[0-9a-f]{40,64}$/i.test(rev) ? rev.slice(0, 8) : rev;
 }
 
-/** "main ↔ feature" (as a rewrite, "1a2b3c4d → feature"), or "Compare" until both sides are chosen. */
-export function compareTitle(config: CompareConfig): string {
-  if (!config.a || !config.b) return 'Compare';
-  return `${revLabel(config.a)} ${config.mode === 'rewrite' ? '→' : '↔'} ${revLabel(config.b)}`;
+/** Written out for text-only surfaces and accessible names. The strip renders the two ends separately. */
+export function compareTitle({ a, b, mode }: CompareConfig): string {
+  if (!a || !b) return 'Compare';
+  return mode === 'rewrite' ? `Rewrite from ${a} to ${b}` : `${a} compared with ${b}`;
+}
+
+/** Upgrade only exact generated titles from older versions. A custom name can itself contain arrows. */
+function restoreComparisonTitle(tab: TabModel): TabModel {
+  if (tab.kind !== 'compare' || !tab.compare?.a || !tab.compare.b) return tab;
+  const { a, b, mode } = tab.compare;
+  const old = `${revLabel(a)} ${mode === 'rewrite' ? '→' : '↔'} ${revLabel(b)}`;
+  return tab.title === old ? { ...tab, title: compareTitle(tab.compare) } : tab;
 }
 
 function isStringArray(value: unknown): value is string[] {
@@ -244,7 +252,7 @@ export function restoreTabs(value: unknown): TabsState | undefined {
   );
   if (valid.length === 0) return undefined;
   return {
-    tabs: valid,
+    tabs: valid.map(restoreComparisonTitle),
     activeTabId: valid.some((tab) => tab.id === activeTabId) ? activeTabId : valid[0]!.id,
   };
 }

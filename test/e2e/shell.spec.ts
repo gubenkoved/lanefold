@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { harnessUrl } from './paths';
-import { copyDemo, git, graphRow } from './support';
+import { copyDemo, debugUrl, git, graphRow } from './support';
 
 for (const theme of ['dark-modern', 'light-modern', 'dark-hc']) {
   test(`shell renders the repository, views and console (${theme})`, async ({ page }, testInfo) => {
@@ -125,7 +125,7 @@ test('a comparison is set up from the keyboard', async ({ page }) => {
   await page.keyboard.press('Enter');
   await page.keyboard.type('feature/search');
   await page.keyboard.press('Enter');
-  await expect(page.getByRole('tab', { name: 'main ↔ feature/search' })).toHaveAttribute(
+  await expect(page.getByRole('tab', { name: 'main compared with feature/search' })).toHaveAttribute(
     'aria-selected',
     'true',
   );
@@ -169,4 +169,42 @@ test('the app never scrolls as a whole', async ({ page }) => {
     return root.scrollTop + root.scrollLeft + root.closest('html')!.scrollTop;
   });
   expect(scrolled).toBe(0);
+});
+
+test('comparison tabs keep both revisions and preserve a custom title', async ({ page }) => {
+  const repoId = copyDemo();
+  const a = 'release/2026-12-22/dashboard-refresh';
+  const b = 'release/2026-12-22/search-filters';
+  git(repoId, 'branch', a, 'main');
+  git(repoId, 'branch', b, 'feature/search');
+  await page.goto(harnessUrl({ repo: repoId }));
+  await expect(graphRow(page, 'Add dark mode toggle')).toBeVisible();
+  const args = JSON.stringify({ repoId, a, b });
+  expect((await page.request.get(debugUrl(page, 'command', { command: 'openCompare', args }))).status()).toBe(
+    204,
+  );
+  const title = `${a} compared with ${b}`;
+  const tab = page.getByRole('tab', { selected: true });
+  await expect(tab).toHaveAccessibleName(title);
+  await expect(tab).toHaveAttribute('title', title);
+  await page.setViewportSize({ width: 320, height: 240 });
+  await expect(tab).toBeInViewport({ ratio: 1 });
+  await expect(tab.locator('.codicon-git-compare')).toHaveCount(0);
+  await expect(tab.locator('svg[aria-hidden="true"]')).toBeInViewport({ ratio: 1 });
+  for (const rev of [a, b]) {
+    const label = tab.getByText(rev, { exact: true });
+    await expect(label).toBeInViewport({ ratio: 1 });
+    expect(await label.evaluate((el) => el.clientWidth)).toBeGreaterThan(30);
+  }
+  await tab.click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'Duplicate' }).click();
+  await expect(tab).toHaveAccessibleName(title + ' 2');
+  await expect(tab.getByText('2', { exact: true })).toBeVisible();
+  await tab.dblclick();
+  const input = page.getByRole('textbox', { name: 'Tab name' });
+  const custom = 'Review ↔ keep this text';
+  await input.fill(custom);
+  await input.press('Enter');
+  await expect(tab).toHaveText(custom);
+  await expect(tab.locator('svg')).toHaveCount(0);
 });

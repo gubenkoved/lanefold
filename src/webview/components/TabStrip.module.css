@@ -63,6 +63,35 @@
   letter-spacing: 0.01em;
 }
 
+.comparison {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  gap: 4px;
+  font-size: var(--lf-text-sm);
+  letter-spacing: 0.01em;
+}
+
+.comparison > svg {
+  flex: none;
+  width: 17px;
+}
+
+/* Shared prefixes are common. Keep the end of each branch name and the whole short hash. */
+.revision {
+  flex: 1 1 0;
+  max-width: max-content;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  direction: rtl;
+  text-align: left;
+}
+
+.revision[data-hash] {
+  flex: none;
+}
+
 .rename {
   width: 120px;
   height: 20px;
@@ -76,6 +105,7 @@
 }
 
 .close {
+  flex: none;
   display: inline-flex;
   align-items: center;
   justify-content: center;

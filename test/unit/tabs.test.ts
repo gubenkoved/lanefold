@@ -67,11 +67,30 @@ describe('finding a view', () => {
 
   it('titles a comparison once both sides are chosen', () => {
     expect(compareTitle({ a: 'main', b: '', mode: 'three-dot' })).toBe('Compare');
-    expect(compareTitle({ a: 'main', b: 'a'.repeat(40), mode: 'two-dot' })).toBe('main ↔ aaaaaaaa');
+    expect(compareTitle({ a: 'main', b: 'a'.repeat(40), mode: 'two-dot' })).toBe(
+      `main compared with ${'a'.repeat(40)}`,
+    );
   });
 });
 
 describe('restoring tabs', () => {
+  it('updates old automatic comparison labels without parsing user titles or revision names', () => {
+    const restore = (title: string, mode: 'rewrite' | 'three-dot') =>
+      restoreTabs({
+        activeTabId: 'c',
+        tabs: [
+          { id: 'c', kind: 'compare', title, compare: { a: 'a'.repeat(40), b: 'feature/left→right', mode } },
+        ],
+      })!.tabs[0]!.title;
+    expect(restore('aaaaaaaa ↔ feature/left→right', 'three-dot')).toBe(
+      `${'a'.repeat(40)} compared with feature/left→right`,
+    );
+    expect(restore('aaaaaaaa → feature/left→right', 'rewrite')).toBe(
+      `Rewrite from ${'a'.repeat(40)} to feature/left→right`,
+    );
+    expect(restore('Mine ↔ Yours', 'three-dot')).toBe('Mine ↔ Yours');
+  });
+
   it('keeps the branch a reflog tab shows, when it is a branch', () => {
     const reflog = (ref: unknown) => ({ id: 'r', kind: 'reflog', title: 'Reflog', reflog: ref });
     const restored = (ref: unknown) =>

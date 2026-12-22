@@ -509,11 +509,11 @@ test('a branch pill opens a comparison with the current branch', async ({ page }
   await open(page);
   await graphRow(page, 'Show recent searches').getByText('feature/search', { exact: true }).click();
   await page.getByRole('menuitem', { name: /Compare with main/ }).click();
-  await expect(page.getByRole('tab', { name: /main ↔ feature\/search/ })).toHaveAttribute(
+  await expect(page.getByRole('tab', { name: /main compared with feature\/search/ })).toHaveAttribute(
     'aria-selected',
     'true',
   );
-  const panel = page.getByRole('tabpanel', { name: /main ↔ feature\/search/ });
+  const panel = page.getByRole('tabpanel', { name: /main compared with feature\/search/ });
   await expect(panel).toContainText('Only in feature/search');
   await expect(panel.getByRole('button', { name: /recent\.ts/ })).toBeVisible();
 

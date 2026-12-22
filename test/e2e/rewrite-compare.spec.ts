@@ -32,7 +32,7 @@ test('after a history edit, the toast compares the branch with what it was befor
   const after = git(repo, 'rev-parse', 'HEAD');
   expect(after).not.toBe(before);
 
-  const title = `${before.slice(0, 8)} → main`;
+  const title = `Rewrite from ${before} to main`;
   await expect(page.getByRole('tab', { name: title })).toHaveAttribute('aria-selected', 'true');
   const panel = page.getByRole('tabpanel', { name: title });
   await expect(panel.getByRole('radio', { name: 'As a rewrite' })).toHaveAttribute('aria-checked', 'true');
@@ -77,7 +77,7 @@ test('a reflog entry compares the branch with what it was there', async ({ page 
 
   await list.getByRole('option', { name: /Committed “Add dark mode toggle”/ }).click({ button: 'right' });
   await page.getByRole('menuitem', { name: 'Compare main with what it was here' }).click();
-  const title = `${before.slice(0, 8)} → main`;
+  const title = `Rewrite from ${before} to main`;
   await expect(page.getByRole('tab', { name: title })).toHaveAttribute('aria-selected', 'true');
   const panel = page.getByRole('tabpanel', { name: title });
   // No operation says where the branch's own commits start: main sits on its upstream.
@@ -104,7 +104,7 @@ test('two refs compared as a rewrite: the pairs, what differs in one, and its tw
     .first()
     .click({ button: 'right' });
   await page.getByRole('menuitem', { name: 'Compare with origin/feature/search as a rewrite' }).click();
-  const title = 'origin/feature/search → feature/search';
+  const title = 'Rewrite from origin/feature/search to feature/search';
   await expect(page.getByRole('tab', { name: title })).toHaveAttribute('aria-selected', 'true');
   const panel = page.getByRole('tabpanel', { name: title });
   const list = panel.getByRole('listbox', { name: /what became of them/ });
@@ -114,11 +114,10 @@ test('two refs compared as a rewrite: the pairs, what differs in one, and its tw
   // (The tab is named after what it compares and how: its panel changes names with the mode.)
   const kinds = page.getByRole('radiogroup', { name: 'Comparison' });
   await kinds.getByRole('radio', { name: 'Since common ancestor' }).click();
-  await expect(page.getByRole('tab', { name: 'origin/feature/search ↔ feature/search' })).toHaveAttribute(
-    'aria-selected',
-    'true',
-  );
-  const compared = page.getByRole('tabpanel', { name: 'origin/feature/search ↔ feature/search' });
+  await expect(
+    page.getByRole('tab', { name: 'origin/feature/search compared with feature/search' }),
+  ).toHaveAttribute('aria-selected', 'true');
+  const compared = page.getByRole('tabpanel', { name: 'origin/feature/search compared with feature/search' });
   await expect(compared).toContainText('Only in feature/search');
   await expect(list).toBeHidden();
   // From the keyboard too: the arrow keys go round the three.
@@ -202,7 +201,9 @@ for (const theme of ['dark-modern', 'light-modern', 'dark-hc', 'light-hc']) {
       .first()
       .click({ button: 'right' });
     await page.getByRole('menuitem', { name: /as a rewrite/ }).click();
-    const panel = page.getByRole('tabpanel', { name: 'origin/feature/search → feature/search' });
+    const panel = page.getByRole('tabpanel', {
+      name: 'Rewrite from origin/feature/search to feature/search',
+    });
     const list = panel.getByRole('listbox', { name: /what became of them/ });
     const differs = panel.getByRole('complementary', { name: 'What differs' });
     // The list of changed files is the one every view has (its status letters are measured
