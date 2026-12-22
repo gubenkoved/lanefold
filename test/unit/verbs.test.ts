@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { describeDone, firstSentence, quote } from '../../src/core/ops/results';
+import { describeRefs, resultMessage, firstSentence, quote } from '../../src/core/ops/results';
 import { actionLabel, pastTense } from '../../src/core/ops/verbs';
 
 const A = 'a'.repeat(40);
@@ -72,6 +72,8 @@ describe('result wording', () => {
       head,
       refs,
     });
+    const describeDone = (before: ReturnType<typeof on>, after: ReturnType<typeof on>) =>
+      describeRefs(before, after, 'confirmation').text;
     // A plain switch: the headline said it all.
     expect(
       describeDone(on('main', A, { 'refs/heads/main': A }), on(undefined, B, { 'refs/heads/main': A })),
@@ -85,9 +87,25 @@ describe('result wording', () => {
     ).toBe(`old was at ${B.slice(0, 8)}`);
     expect(
       describeDone(on('main', A, { 'refs/heads/main': A }), on('main', B, { 'refs/heads/main': B })),
-    ).toBe(`main → ${B.slice(0, 8)}`);
+    ).toBe(`main moved to ${B.slice(0, 8)}`);
     expect(
       describeDone(on('main', A, { 'refs/heads/main': A }), on('main', A, { 'refs/heads/main': A })),
     ).toBe('Nothing changed');
+  });
+
+  it('keeps literal ref names, destinations and extra details separate', () => {
+    const branch = 'test/old→new';
+    const on = (head: string) => ({ branch, head, refs: { [`refs/heads/${branch}`]: head } });
+    const summary = describeRefs(on(A), on(B), 'confirmation', { before: 3, after: 2, rewritten: 3 });
+    expect(summary.text).toBe('3 commits became 2. test/old→new moved to bbbbbbbb');
+    expect(resultMessage(summary, summary.text + '. Staging area restored.').changes).toEqual([
+      { from: '3 commits', to: '2' },
+      { from: branch, to: 'bbbbbbbb' },
+      'Staging area restored.',
+    ]);
+    expect(resultMessage(summary, 'Push finished')).toEqual({ message: 'Push finished' });
+    expect(describeRefs(on(A), on(B), 'confirmation', { before: 3, after: 3, rewritten: 1 }).text).toBe(
+      '1 commit rewritten. test/old→new moved to bbbbbbbb',
+    );
   });
 });

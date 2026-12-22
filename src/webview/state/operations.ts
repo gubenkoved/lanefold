@@ -310,7 +310,8 @@ export function report(
       const rewrote = undoIt && repoId === activeRepo() ? result.rewrote : undefined;
       toast(headline, {
         kind: 'success',
-        detail: beyond(headline, result.message),
+        detail: result.changes ? result.message : beyond(headline, result.message),
+        changes: result.changes,
         // After an Undo, Redo takes it back; after a Redo, Undo does.
         action: undoIt ?? (result.redoable ? { label: 'Redo', run: () => void redo(repoId) } : undefined),
         secondary: rewrote

@@ -74,6 +74,39 @@
   font-size: var(--lf-text-xs);
 }
 
+.changes > span {
+  margin-right: 12px;
+}
+
+.changes > span:last-child {
+  margin-right: 0;
+}
+
+.move {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  vertical-align: bottom;
+  white-space: nowrap;
+}
+
+.move svg {
+  flex: none;
+  width: 14px;
+  height: 12px;
+}
+
+.move bdi {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.move bdi:last-child {
+  flex-shrink: 0;
+  max-width: 75%;
+}
+
 .action {
   flex: 0 0 auto;
   height: 22px;
@@ -122,4 +155,45 @@
 .close:hover {
   background: var(--lf-hover);
   color: var(--lf-fg);
+}
+
+/* Two actions can leave only a few letters of the result on each line. */
+@media (max-width: 479px) {
+  .toast:has(.secondary) {
+    display: grid;
+    grid-template-columns: 16px minmax(0, 1fr) auto 22px;
+    width: 100%;
+  }
+
+  .toast:has(.secondary) .icon {
+    align-self: start;
+    margin-top: 3px;
+  }
+
+  .toast:has(.secondary) .text {
+    grid-area: 1 / 2 / 2 / 4;
+  }
+
+  .toast:has(.secondary) .close {
+    grid-area: 1 / 4;
+    align-self: start;
+  }
+
+  .secondary {
+    grid-area: 2 / 2;
+    justify-self: end;
+  }
+
+  .toast:has(.secondary) .action {
+    grid-area: 2 / 3;
+    max-width: 40vw;
+  }
+
+  .toast:has(.secondary) :is(.action, .secondary) {
+    min-width: 0;
+    height: auto;
+    min-height: 22px;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
 }

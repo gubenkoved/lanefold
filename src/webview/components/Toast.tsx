@@ -1,7 +1,8 @@
 import { AnimatePresence, motion, useIsPresent } from 'motion/react';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { create } from 'zustand';
-import { Icon } from './Icon';
+import type { OperationChange } from '../../shared/operations';
+import { DirectionArrow, Icon } from './Icon';
 import { inlinePath, pathLabel } from './PathText';
 import styles from './Toast.module.css';
 
@@ -12,6 +13,7 @@ interface ToastEntry {
   readonly kind: ToastKind;
   readonly message: string;
   readonly detail?: string;
+  readonly changes?: readonly OperationChange[];
   readonly action?: { readonly label: string; readonly run: () => void };
   /** A second, quieter action before the main one (Undo, next to a suggested next step). */
   readonly secondary?: { readonly label: string; readonly run: () => void };
@@ -67,6 +69,7 @@ export function toast(
   options: {
     kind?: ToastKind;
     detail?: string;
+    changes?: readonly OperationChange[];
     action?: ToastEntry['action'];
     secondary?: ToastEntry['secondary'];
     durationMs?: number;
@@ -80,6 +83,7 @@ export function toast(
     kind: options.kind ?? 'info',
     message,
     detail: options.detail,
+    changes: options.changes,
     action: options.action,
     secondary: options.secondary,
     group: options.group,
@@ -140,6 +144,17 @@ function bottomOffset(host: HTMLElement): number {
 /** How often the toasts' place is checked while some show (a bar may appear under them). */
 const PLACE_EVERY_MS = 400;
 
+function Change({ change }: { change: OperationChange }) {
+  if (typeof change === 'string') return <span>{change}</span>;
+  return (
+    <span className={styles.move}>
+      <bdi>{change.from}</bdi>
+      <DirectionArrow />
+      <bdi>{change.to}</bdi>
+    </span>
+  );
+}
+
 function ToastItem({ entry }: { entry: ToastEntry }) {
   // A toast on its way out is neither clickable nor announced.
   const present = useIsPresent();
@@ -166,9 +181,22 @@ function ToastItem({ entry }: { entry: ToastEntry }) {
           {inlinePath(entry.message)}
         </span>
         {entry.detail ? (
-          // Three lines hold ~140 characters in a narrow view: past that, all of it in the tooltip.
-          <span className={styles.detail} title={entry.detail.length > 140 ? entry.detail : undefined}>
-            {entry.detail}
+          <span
+            className={styles.detail}
+            title={entry.changes || entry.detail.length > 140 ? entry.detail : undefined}
+          >
+            {entry.changes ? (
+              <>
+                <span className="visually-hidden">{entry.detail}</span>
+                <span className={styles.changes} aria-hidden="true">
+                  {entry.changes.map((change, i) => (
+                    <Change key={i} change={change} />
+                  ))}
+                </span>
+              </>
+            ) : (
+              entry.detail
+            )}
           </span>
         ) : null}
       </div>

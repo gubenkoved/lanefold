@@ -158,7 +158,7 @@ describe('what review sheets say (real git)', () => {
       entries: range!.commits.map((commit) => ({ sha: commit.sha, action: 'reword', message: 'Three' })),
     });
     expect(result).toMatchObject({ status: 'done', outcome: 'Edited history of main' });
-    expect(result.message).toMatch(/^1 commit → 1 · main → [0-9a-f]{8}$/);
+    expect(result.message).toMatch(/^1 commit rewritten\. main moved to [0-9a-f]{8}$/);
   });
 
   describe('a branch checked out in another worktree', () => {

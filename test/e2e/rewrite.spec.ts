@@ -44,7 +44,23 @@ test('squashes two selected commits with a combined message, then undoes it', as
     'Update dependencies and the README',
   );
 
-  await page.getByRole('status').getByRole('button', { name: 'Undo' }).click();
+  const status = page.getByRole('status');
+  const undo = status.getByRole('button', { name: 'Undo' });
+  await expect(undo).toBeVisible();
+  const toast = undo.locator('..');
+  await toast.hover();
+  await expect(toast.locator('svg')).toHaveCount(2);
+  expect(await toast.ariaSnapshot()).toContain('3 commits became 2. main moved to');
+  const heading = toast.getByText('Edited history of main', { exact: true });
+  const compare = toast.getByRole('button', { name: 'Compare with before' });
+  await page.setViewportSize({ width: 320, height: 420 });
+  await expect
+    .poll(async () => (await compare.boundingBox())!.y - (await heading.boundingBox())!.y)
+    .toBeGreaterThan(24);
+  await expect(compare).toBeInViewport();
+  await expect(undo).toBeInViewport();
+  expect(await heading.evaluate((e) => e.scrollHeight <= e.clientHeight + 1)).toBe(true);
+  await undo.click();
   await expect.poll(() => git(repo, 'rev-parse', 'HEAD')).toBe(head);
 });
 

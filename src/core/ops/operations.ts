@@ -73,8 +73,8 @@ import {
   CARRIED_BACK,
   CARRIED_WAIT,
   SAVED_WORK,
-  describeChanges,
-  describeDone,
+  describeRefs,
+  resultMessage,
   describeError,
   describeGitFailure,
   describeStaleFiles,
@@ -1009,9 +1009,6 @@ export class RepoOperations {
       };
     }
     if (!failure) {
-      const counts = plan.rewrite
-        ? `${plural(plan.rewrite.before, 'commit')} → ${plan.rewrite.after} · `
-        : '';
       const fetched = isSyncOperation(plan.operation)
         ? (goneAlready ??
           (syncBefore &&
@@ -1022,14 +1019,14 @@ export class RepoOperations {
       const synced = keptTags ? [fetched, keptTags].filter(Boolean).join(' ') : fetched;
       const title = entry?.title ?? plan.title;
       const from = pending?.before ?? before;
-      const refs = describeDone(from, after);
+      const summary = describeRefs(from, after, 'confirmation', plan.rewrite);
       const message =
         (stashMessage(plan.operation, stash) ??
           submoduleMessage(plan.operation) ??
           record.doneMessage ??
           synced ??
           // Files changed, not refs (a discard): the headline says it all.
-          sentences(`${counts}${entry && refs === NOTHING_CHANGED ? '' : refs}`, goneAlready)) +
+          sentences(entry && summary.text === NOTHING_CHANGED ? '' : summary.text, goneAlready)) +
         (carriedBack ? CARRIED_BACK : '') +
         (savedWork ? SAVED_WORK : '');
       return {
@@ -1039,7 +1036,10 @@ export class RepoOperations {
         outcome: synced
           ? firstSentence(synced)
           : ((pending ? undefined : record.outcome) ?? pastTense(title)),
-        message: stale ? [message, describeStaleFiles(stale)].filter(Boolean).join(' ') : message,
+        ...resultMessage(
+          summary,
+          stale ? [message, describeStaleFiles(stale)].filter(Boolean).join(' ') : message,
+        ),
         pushDestination:
           committed && after.head?.startsWith(committed) && after.branch === before.branch
             ? record.pushDestination
@@ -1586,7 +1586,7 @@ export class RepoOperations {
     if (!sameState(current, from)) {
       return this.refused(
         title,
-        `The repository changed since ${quote(entry.title)} (${describeChanges(from, current)}). ${verb} could lose that work, so it was not done.`,
+        `The repository changed since ${quote(entry.title)} (${describeRefs(from, current, 'changes').text}). ${verb} could lose that work, so it was not done.`,
         'stale',
       );
     }
@@ -1738,12 +1738,12 @@ export class RepoOperations {
     if (redoable) (direction === 'undo' ? this.redoStack : this.undoStack).push(entry);
     this.persist();
     const after = await readRefState(this.repo);
-    const refs = describeChanges(current, after);
+    const summary = describeRefs(current, after, 'changes');
     // Files came back, not refs: saying that says it all.
     const moves =
-      (entry.mixedReset || entry.stoppedTracking || entry.cleaned) && refs === NOTHING_CHANGED
+      (entry.mixedReset || entry.stoppedTracking || entry.cleaned) && summary.text === NOTHING_CHANGED
         ? ''
-        : `${refs}.`;
+        : `${summary.text}.`;
     const restored = entry.mixedReset
       ? ' Staging area restored. Files on disk unchanged.'
       : !restoreFiles
@@ -1760,7 +1760,10 @@ export class RepoOperations {
       status: 'done',
       title,
       outcome: `${direction === 'undo' ? 'Undid' : 'Redid'} ${quote(entry.title)}`,
-      message: `${moves}${restored}${saved}`.trim() + (stale ? ` ${describeStaleFiles(stale)}` : ''),
+      ...resultMessage(
+        summary,
+        `${moves}${restored}${saved}`.trim() + (stale ? ` ${describeStaleFiles(stale)}` : ''),
+      ),
       ...(stale ? { errorKind: 'fileInUse', files: stale.map((file) => file.path) } : {}),
       redoable: direction === 'undo' && redoable,
       // Redone, it can be undone again (the toast offers it).
@@ -1824,7 +1827,7 @@ export class RepoOperations {
       } else if (files && entry.snapshot && diffRefStates(entry.after, entry.before).length > 0) {
         // Changes carried through a cherry-pick or revert: the branch goes back, and they too.
         await this.switchBackExactly(entry, files, title);
-        done.push(`files restored, ${describeChanges(entry.after, entry.before)}`);
+        done.push(`files restored, ${describeRefs(entry.after, entry.before, 'changes').text}`);
       } else if (files && entry.snapshot) {
         await restoreExact(this.repo, entry.snapshot, files, files.worktree);
         done.push('Files restored');

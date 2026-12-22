@@ -701,6 +701,9 @@ export interface StagingChange {
   readonly kind: 'added' | 'updated' | 'unstaged';
 }
 
+/** One result label, or both endpoints of a change shown with a direction indicator. */
+export type OperationChange = string | { readonly from: string; readonly to: string };
+
 export interface OperationResult {
   /** Clean stopped before deletion. This replacement plan needs a fresh review. */
   readonly revisedClean?: OperationPlan;
@@ -714,6 +717,8 @@ export interface OperationResult {
   readonly title: string;
   /** What happened, for the toast ("main moved to 1a2b3c4"). */
   readonly message: string;
+  /** Visual equivalent of the complete message. The message itself is always in words. */
+  readonly changes?: readonly OperationChange[];
   /** The journal entry (present when something changed and can be undone). */
   readonly entry?: JournalEntry;
   readonly conflicts?: readonly string[];

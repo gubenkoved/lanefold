@@ -3,46 +3,70 @@
  * failures in plain words.
  */
 
-import type { Operation, OperationResult, RefState, StashChange } from '../../shared/operations';
+import type {
+  Operation,
+  OperationChange,
+  OperationResult,
+  RefState,
+  RewritePreview,
+  StashChange,
+} from '../../shared/operations';
 import { filesInUse, GitError, outputLines, type FileInUse } from '../git/errors';
-import { describePaths } from '../util/wording';
+import { describePaths, plural } from '../util/wording';
 import { short } from './operations';
 import { diffRefStates, headMoved, shortRef } from './refState';
 import { describeRemoteFailure } from './syncResults';
 import { pastTense } from './verbs';
 
-/** What moved, in words ("main → 1a2b3c4d, feature deleted"). */
-export function describeChanges(before: RefState, after: RefState): string {
-  const parts: string[] = [];
-  if (headMoved(before, after)) parts.push(`HEAD → ${after.branch ?? short(after.head)}`);
-  for (const change of diffRefStates(before, after)) {
-    const name = shortRef(change.ref);
-    if (!change.to) parts.push(`${name} deleted`);
-    else if (!change.from) parts.push(`${name} created at ${short(change.to)}`);
-    else parts.push(`${name} → ${short(change.to)}`);
-  }
-  return parts.join(', ') || 'Nothing changed';
-}
-
-/**
- * What moved, for the confirmation of an operation whose headline already says what it did
- * (“Deleted branch x”): a deleted ref says where it was, and a plain switch needs no words.
- */
 export const NOTHING_CHANGED = 'Nothing changed';
 
-export function describeDone(before: RefState, after: RefState): string {
-  const changes = diffRefStates(before, after);
+/**
+ * Keep the two sides of each move separate from the start. A ref name may itself contain
+ * an arrow. A confirmation already names the operation, so a plain switch needs no detail.
+ */
+export function describeRefs(
+  before: RefState,
+  after: RefState,
+  context: 'confirmation' | 'changes',
+  rewrite?: Pick<RewritePreview, 'before' | 'after' | 'rewritten'>,
+) {
+  const confirmation = context === 'confirmation';
+  const refs = diffRefStates(before, after);
   const moved = headMoved(before, after);
-  if (moved && changes.length === 0) return '';
-  const parts: string[] = [];
-  if (moved) parts.push(`HEAD → ${after.branch ?? short(after.head)}`);
-  for (const change of changes) {
-    const name = shortRef(change.ref);
-    if (!change.to) parts.push(`${name} was at ${short(change.from)}`);
-    else if (!change.from) parts.push(`${name} created at ${short(change.to)}`);
-    else parts.push(`${name} → ${short(change.to)}`);
+  const changes: OperationChange[] = [];
+  if (moved && (!confirmation || refs.length)) {
+    changes.push({ from: 'HEAD', to: after.branch ?? short(after.head) });
   }
-  return parts.join(', ') || NOTHING_CHANGED;
+  for (const change of refs) {
+    const name = shortRef(change.ref);
+    if (!change.to) changes.push(confirmation ? `${name} was at ${short(change.from)}` : `${name} deleted`);
+    else if (!change.from) changes.push(`${name} created at ${short(change.to)}`);
+    else changes.push({ from: name, to: short(change.to) });
+  }
+  const refsText = changes
+    .map((change) => (typeof change === 'string' ? change : `${change.from} moved to ${change.to}`))
+    .join(', ');
+  let count = '';
+  if (rewrite) {
+    if (rewrite.before === rewrite.after) {
+      count = `${plural(rewrite.rewritten, 'commit')} rewritten`;
+      changes.unshift(count);
+    } else {
+      const from = plural(rewrite.before, 'commit');
+      count = `${from} became ${rewrite.after}`;
+      changes.unshift({ from, to: String(rewrite.after) });
+    }
+  }
+  const text = [count, refsText].filter(Boolean).join('. ') || (moved ? '' : NOTHING_CHANGED);
+  return { text, changes };
+}
+
+/** Keep extra information such as restored staging or saved work in the visible result too. */
+export function resultMessage(summary: ReturnType<typeof describeRefs>, message: string) {
+  const { text, changes } = summary;
+  if (!changes.some((change) => typeof change !== 'string') || !message.startsWith(text)) return { message };
+  const rest = message.slice(text.length).replace(/^\.?\s*/, '');
+  return { message, changes: rest ? [...changes, rest] : changes };
 }
 
 /** Text in quotes (“…”); quotes inside it become single ones (‘…’). */
