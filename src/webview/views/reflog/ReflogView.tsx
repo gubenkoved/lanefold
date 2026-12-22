@@ -87,54 +87,71 @@ function entryActions(
   const now = was ?? head?.branch ?? 'HEAD';
   // Where it is now: known for what is checked out, which most entries are about.
   const at = was && was !== head?.branch ? undefined : head?.sha;
+  const sha = shortSha(entry.sha);
+  const branch: MenuEntry = {
+    id: 'branch',
+    label: 'New branch here…',
+    icon: 'git-branch-create',
+    hint: `git switch -c <name> ${sha}`,
+    onSelect: () => void runOperation({ kind: 'createBranch', name: '', at: entry.sha, checkout: true }),
+  };
+  const copy: MenuEntry = {
+    id: 'copy',
+    label: 'Copy commit hash',
+    icon: 'copy',
+    onSelect: () => void copyWithToast(entry.sha, 'hash'),
+  };
+  // After a rebase, an edit or an amend: what became of each commit it had here.
+  const compare: MenuEntry = {
+    id: 'compare-rewrite',
+    label: `Compare ${was ?? 'HEAD'} with what it was here`,
+    icon: 'git-compare',
+    hint: `git range-diff <base>..${sha} <base>..${now}`,
+    disabled: at === entry.sha,
+    reason: `${was ?? 'HEAD'} is at this commit now`,
+    onSelect: () => compareAsRewrite(entry.sha, now),
+  };
+  const checkout: MenuEntry = {
+    id: 'checkout',
+    label: 'Check out (detached)',
+    icon: 'target',
+    hint: `git switch --detach ${sha}`,
+    onSelect: () => void runOperation({ kind: 'checkout', target: entry.sha, detach: true }),
+  };
+  const reset: MenuEntry = {
+    id: 'reset',
+    label: entry.lost ? `Reset ${head?.branch ?? 'HEAD'} to ${sha}…` : 'Reset the current branch here…',
+    icon: 'history',
+    hint: `git reset <mode> ${sha}`,
+    onSelect: () => void runOperation({ kind: 'reset', to: entry.sha, mode: 'keep' }, { review: true }),
+  };
+  const separator: MenuEntry = { kind: 'separator' };
+  if (entry.lost) {
+    return [
+      { kind: 'title', label: `Lost commit ${sha}` },
+      branch,
+      copy,
+      compare,
+      separator,
+      checkout,
+      separator,
+      reset,
+    ];
+  }
   return [
     {
       id: 'reveal',
       label: 'Show in the graph',
       icon: 'go-to-file',
-      disabled: entry.lost,
-      reason: 'No branch reaches it any more: a new branch here brings it back to the graph',
       onSelect: () => showInLog(repoId, entry.sha),
     },
-    {
-      id: 'branch',
-      label: 'New branch here…',
-      icon: 'git-branch-create',
-      hint: `git switch -c <name> ${shortSha(entry.sha)}`,
-      onSelect: () => void runOperation({ kind: 'createBranch', name: '', at: entry.sha, checkout: true }),
-    },
-    {
-      id: 'checkout',
-      label: 'Check out (detached)',
-      icon: 'target',
-      hint: `git switch --detach ${shortSha(entry.sha)}`,
-      onSelect: () => void runOperation({ kind: 'checkout', target: entry.sha, detach: true }),
-    },
-    {
-      id: 'reset',
-      label: 'Reset the current branch here…',
-      icon: 'history',
-      hint: `git reset <mode> ${shortSha(entry.sha)}`,
-      onSelect: () => void runOperation({ kind: 'reset', to: entry.sha, mode: 'keep' }, { review: true }),
-    },
-    { kind: 'separator' },
-    // After a rebase, an edit or an amend: what became of each commit it had here.
-    {
-      id: 'compare-rewrite',
-      label: `Compare ${was ?? 'HEAD'} with what it was here`,
-      icon: 'git-compare',
-      hint: `git range-diff <base>..${shortSha(entry.sha)} <base>..${now}`,
-      disabled: at === entry.sha,
-      reason: `${was ?? 'HEAD'} is at this commit now`,
-      onSelect: () => compareAsRewrite(entry.sha, now),
-    },
-    { kind: 'separator' },
-    {
-      id: 'copy',
-      label: 'Copy commit hash',
-      icon: 'copy',
-      onSelect: () => void copyWithToast(entry.sha, 'hash'),
-    },
+    branch,
+    checkout,
+    reset,
+    separator,
+    compare,
+    separator,
+    copy,
   ];
 }
 
