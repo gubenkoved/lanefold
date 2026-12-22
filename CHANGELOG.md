@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.4.3
+
+- Clicking **Undo** right after an operation no longer misses. Its notice first showed
+  above the closing review, then dropped into place, often just as you clicked. It now
+  shows in its place at once, and never moves while the pointer is on it.
+
 ## 1.4.2
 
 - Menus list deleting a branch or tag, exporting a patch and going to a parent or
