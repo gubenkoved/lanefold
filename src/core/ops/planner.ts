@@ -212,6 +212,10 @@ export interface StashEffect {
   readonly removes?: boolean;
 }
 
+function noticeText(text: string, detail?: string) {
+  return detail ? { headline: text, text: `${text} ${detail}` } : { text };
+}
+
 export class PlanBuilder {
   readonly commands: PlannedCommand[] = [];
   readonly notices: PlanNotice[] = [];
@@ -298,19 +302,22 @@ export class PlanBuilder {
   }
 
   notice(level: PlanNotice['level'], text: string, detail?: string): void {
-    this.notices.push(detail ? { level, headline: text, text: `${text} ${detail}` } : { level, text });
+    this.notices.push({ level, ...noticeText(text, detail) });
   }
 
   /**
    * Blocks the plan, saying why. `field`: the form input it is about; `missing`: only for want
    * of input (an empty name); `final`: nothing in the form can change it.
    */
-  block(text: string, options: { field?: string; missing?: boolean; final?: boolean } = {}): void {
+  block(
+    text: string,
+    options: { field?: string; missing?: boolean; final?: boolean; detail?: string } = {},
+  ): void {
     this.blocked = true;
     if (options.final) this.impossible = true;
     this.notices.push({
       level: 'danger',
-      text,
+      ...noticeText(text, options.detail),
       ...(options.field ? { field: options.field } : {}),
       ...(options.missing ? { missing: true } : {}),
     });

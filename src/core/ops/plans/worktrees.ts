@@ -397,13 +397,18 @@ async function planForget(
   b: PlanBuilder,
 ) {
   const checked = await inspectMissingWorktree(ctx.repo, tree).catch(() => undefined);
-  if (!checked || checked.staged) {
-    b.block(
-      checked?.staged
-        ? 'Git still holds staged changes. Reconnect the worktree and save them before forgetting it.'
-        : 'Cannot verify that the folder is missing and its Git index is clean. Check the folder and worktree registration first.',
-      { final: true },
-    );
+  if (!checked) {
+    b.block('Cannot verify that the folder is missing and its Git index is clean.', {
+      detail: 'Check the folder and worktree registration first.',
+      final: true,
+    });
+    return;
+  }
+  if (checked.staged) {
+    b.block('Git still holds staged changes.', {
+      detail: 'Reconnect the worktree and save them before forgetting it.',
+      final: true,
+    });
     return;
   }
   if (!(await reviewDetached(ctx, tree, decision, b, checked.identity))) return;

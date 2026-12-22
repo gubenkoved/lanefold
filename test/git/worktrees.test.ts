@@ -196,17 +196,30 @@ describe('worktrees (real git)', () => {
       expect(await ops.execute(plan.id)).toMatchObject({ status: 'refused', errorKind: 'stale' });
       const blocked = await ops.plan({ ...forget(), force: true });
       expect(blocked.impossible).toBe(true);
-      expect(blocked.notices.some((n) => n.text.includes('staged changes'))).toBe(true);
+      expect(blocked.notices).toEqual([
+        {
+          level: 'danger',
+          headline: 'Git still holds staged changes.',
+          text: 'Git still holds staged changes. Reconnect the worktree and save them before forgetting it.',
+        },
+      ]);
       expect(await test.git('-C', path + '-moved', 'show', ':only-copy')).toBe('draft');
     });
 
     it('refuses an unreadable index or a registration being updated', async () => {
       await move();
       await writeFile(join(admin, 'index.lock'), '');
-      expect((await ops.plan(forget())).impossible).toBe(true);
+      const busy = await ops.plan(forget());
+      expect(busy.impossible).toBe(true);
+      expect(busy.notices[0]).toMatchObject({
+        level: 'danger',
+        headline: 'Cannot verify that the folder is missing and its Git index is clean.',
+      });
       await rm(join(admin, 'index.lock'));
       await writeFile(join(admin, 'index'), 'broken');
-      expect((await ops.plan(forget())).impossible).toBe(true);
+      const broken = await ops.plan(forget());
+      expect(broken.impossible).toBe(true);
+      expect(broken.notices).toEqual(busy.notices);
     });
   });
 
