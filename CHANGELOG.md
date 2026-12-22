@@ -1,5 +1,31 @@
 # Changelog
 
+## 1.3.1
+
+- Switching branches, Undo and Redo stop before overwriting ignored files and show the
+  conflicting path.
+- Before removing a worktree, review untracked files and any detached commits that no
+  branch or tag keeps. You can save those commits on a branch first. Forgetting a missing
+  worktree now affects only the one you selected.
+- If the staging area changes after you review a commit or amend, Lanefold shows the
+  affected files and asks again. Squash merges no longer automatically commit changes
+  you already staged. You can keep editing your next draft while a commit runs.
+- **Commit & Push** and follow-up actions stay tied to the original repository. Push and
+  pull follow Git’s branch mappings. Push shows all destinations and requires review for
+  multiple destinations or a separate push URL, even with confirmations turned off.
+- Undo and Redo for a mixed reset preserve later unstaged edits. Undo also restores
+  deletions after a hard reset or stash and checks for changed symlink targets and
+  executable permissions before restoring discarded files.
+- Amending an older commit leaves existing fixup and squash commits alone. Merge reviews
+  respect Git’s fast-forward settings. Merge and rebase distinguish branches from tags
+  with the same name.
+- Cherry-pick and revert handle filenames containing line breaks. File lists and reviews
+  label hidden characters with `LF`, `CR`, `CRLF` and `TAB` and show how often they repeat.
+- The repository picker follows workspace folders and repositories opened or closed by
+  VS Code’s Git extension.
+- Commit text stays sharp after scrolling. Checkboxes follow the editor theme, and
+  notifications pause while hovered or focused and leave at least five seconds afterward.
+
 ## 1.3.0
 
 - Right-click **Fetch**, **Pull** or **Push** to choose a shortcut, then review the options
