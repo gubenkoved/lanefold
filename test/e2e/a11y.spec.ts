@@ -453,10 +453,15 @@ for (const theme of THEMES) {
       await audit(page, 'a tag’s card on its pill');
       await expect(async () => {
         await row.click();
-        await expect(page.getByRole('list', { name: 'Tags at this commit' })).toContainText('Aurora 1.0', {
+        await expect(page.getByRole('heading', { name: 'Polish dashboard layout' })).toBeVisible({
           timeout: 2000,
         });
       }).toPass();
+      const pane = page.getByRole('complementary', { name: 'Commit details' });
+      await pane.getByRole('button', { name: /branches, 2 tags/ }).click();
+      await audit(page, 'branches and tags that contain the commit');
+      await pane.getByRole('button', { name: 'Details', exact: true }).click();
+      await expect(pane.getByRole('list', { name: 'Tags at this commit' })).toContainText('Aurora 1.0');
       await audit(page, 'a commit’s tags in its details');
       const tree = page.getByRole('complementary', { name: 'Branches' }).getByRole('tree');
       await tree.getByRole('treeitem', { name: /^Tags/ }).click();

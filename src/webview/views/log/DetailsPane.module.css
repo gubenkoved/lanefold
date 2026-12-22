@@ -158,7 +158,74 @@
   color: var(--lf-fg-muted);
 }
 
+/* Leave the file toolbar and one or two rows below even a long list of refs. */
+.commitHeader {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 9px 12px;
+  max-height: max(64px, 100% - clamp(56px, 25%, 80px));
+  overflow: hidden auto;
+  border-bottom: 1px solid var(--lf-hairline);
+}
+
+.commitHeader > * {
+  flex: none;
+}
+
+.titleRow,
+.byline {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 7px;
+}
+
+.titleRow {
+  align-items: start;
+}
+
+.detailsToggle {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  height: 22px;
+  padding: 0 2px;
+  background: none;
+  border: none;
+  color: var(--lf-link);
+  font-size: var(--lf-text-sm);
+}
+
+.detailsToggle :global(.codicon) {
+  font-size: 13px;
+}
+
+.detailsToggle:hover {
+  text-decoration: underline;
+}
+
+.commitHeader:not([data-expanded]) .subject {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.commitHeader:not([data-expanded]) .identityText {
+  flex-direction: row;
+  align-items: baseline;
+  gap: 7px;
+}
+
+.commitHeader:not([data-expanded]) .when {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .subject {
+  min-width: 0;
   margin: 0;
   font-size: var(--lf-text-lg);
   font-weight: 600;

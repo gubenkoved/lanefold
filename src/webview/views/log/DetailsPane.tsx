@@ -181,9 +181,11 @@ function Identity({
   meta,
   verb,
   stats,
+  compact,
 }: {
   meta: CommitMeta;
   verb: 'authored' | 'committed';
+  compact?: boolean;
   /** Offers the person's statistics (in the repository's own log). */
   stats?: boolean;
 }) {
@@ -192,13 +194,15 @@ function Identity({
   const time = verb === 'authored' ? meta.authorTime : meta.committerTime;
   return (
     <div className={styles.identity}>
-      <Avatar name={name} email={email} size={verb === 'authored' ? 26 : 18} />
+      <Avatar name={name} email={email} size={compact ? 20 : verb === 'authored' ? 26 : 18} />
       <div className={styles.identityText}>
-        <span className={styles.person}>
-          <strong>{name}</strong> <span className={styles.email}>{email}</span>
+        <span className={styles.person} title={`${name} <${email}>`}>
+          <strong>{name || email}</strong>
+          {!compact && name ? <span className={styles.email}> {email}</span> : null}
         </span>
         <span className={styles.when} title={absoluteTime(time)}>
-          {verb} {relativeLong(time)}
+          {compact ? null : `${verb} `}
+          {relativeLong(time)}
         </span>
       </div>
       {stats ? (
@@ -238,43 +242,65 @@ function CommitHeader({
     meta.committer !== meta.author ||
     meta.committerEmail !== meta.authorEmail ||
     Math.abs(meta.committerTime - meta.authorTime) > 60;
+  const [expanded, setExpanded] = useState(false);
+  const primary = refs.find((ref) => ref.kind === 'tag') ?? refs[0];
+  const hash = hosts?.length ? (
+    <HashCard sha={meta.sha} hosts={hosts} containment={containment} />
+  ) : (
+    <ShaChip sha={meta.sha} />
+  );
   return (
-    <header className={styles.header}>
-      <h2 className={styles.subject}>
-        {meta.subject ? (
-          <MessageText text={meta.subject} host={hosts?.[0]} autolinks={autolinks} />
-        ) : (
-          <em>(no message)</em>
-        )}
-      </h2>
-      <Identity meta={meta} verb="authored" stats={stats} />
-      {committedSeparately ? <Identity meta={meta} verb="committed" /> : null}
-      <div className={styles.chips}>
-        {hosts?.length ? (
-          <HashCard sha={meta.sha} hosts={hosts} containment={containment} />
-        ) : (
-          <ShaChip sha={meta.sha} />
-        )}
-        {meta.parents.map((parent, index) => (
-          <span key={parent} className={styles.parent}>
-            <span className={styles.parentLabel}>
-              {meta.parents.length > 1 ? `parent ${index + 1}` : 'parent'}
-            </span>
-            <button
-              type="button"
-              className={styles.link}
-              onClick={() => onReveal(parent)}
-              title="Go to parent"
-            >
-              {shortSha(parent)}
-            </button>
-          </span>
-        ))}
-        {meta.signed ? <SignatureLine repoId={repoId} kind="commit" object={meta.sha} /> : null}
+    <header className={styles.commitHeader} data-expanded={expanded || undefined}>
+      <div className={styles.titleRow}>
+        <h2 className={styles.subject} title={meta.subject}>
+          {meta.subject ? (
+            <MessageText text={meta.subject} host={hosts?.[0]} autolinks={autolinks} />
+          ) : (
+            <em>(no message)</em>
+          )}
+        </h2>
+        <button
+          type="button"
+          className={styles.detailsToggle}
+          aria-expanded={expanded}
+          onClick={() => setExpanded(!expanded)}
+        >
+          Details <Icon name={expanded ? 'chevron-up' : 'chevron-down'} />
+        </button>
       </div>
-      {refs.length > 0 ? <RefPills refs={refs} /> : null}
-      <TagNotes repoId={repoId} refs={refs} />
-      <ContainedIn model={model} containment={containment} onReveal={onReveal} />
+      <div className={styles.byline}>
+        <Identity meta={meta} verb="authored" stats={stats} compact={!expanded} />
+        {!expanded ? hash : null}
+      </div>
+      {expanded ? (
+        <>
+          {committedSeparately ? <Identity meta={meta} verb="committed" /> : null}
+          <div className={styles.chips}>
+            {hash}
+            {meta.parents.map((parent, index) => (
+              <span key={parent} className={styles.parent}>
+                <span className={styles.parentLabel}>
+                  {meta.parents.length > 1 ? `parent ${index + 1}` : 'parent'}
+                </span>
+                <button
+                  type="button"
+                  className={styles.link}
+                  onClick={() => onReveal(parent)}
+                  title="Go to parent"
+                >
+                  {shortSha(parent)}
+                </button>
+              </span>
+            ))}
+          </div>
+          <RefPills refs={refs} />
+          <TagNotes repoId={repoId} refs={refs} />
+        </>
+      ) : null}
+      {meta.signed ? <SignatureLine repoId={repoId} kind="commit" object={meta.sha} /> : null}
+      <ContainedIn model={model} containment={containment} onReveal={onReveal}>
+        {!expanded && primary ? <RefPills refs={[primary]} /> : null}
+      </ContainedIn>
     </header>
   );
 }
@@ -300,6 +326,7 @@ function CommitDetailsView({ repoId, model, sha, onReveal, scope }: DetailsPaneP
   return (
     <div className={styles.scroll}>
       <CommitHeader
+        key={`${repoId}:${sha}`}
         repoId={repoId}
         meta={meta}
         model={model}
@@ -331,6 +358,7 @@ function CommitDetailsView({ repoId, model, sha, onReveal, scope }: DetailsPaneP
               <ActionButton
                 icon="diff-multiple"
                 label="Open all"
+                collapsible="narrow"
                 title="Open all changes in a multi-file diff"
                 disabled={files.length === 0}
                 onClick={() =>

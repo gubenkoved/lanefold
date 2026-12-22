@@ -121,6 +121,7 @@ test('a commit’s details list its tags with what they say', async ({ page }) =
       timeout: 2000,
     });
   }).toPass();
+  await details(page).getByRole('button', { name: 'Details', exact: true }).click();
   const tags = details(page).getByRole('list', { name: 'Tags at this commit' });
   await expect(tags.getByRole('listitem')).toHaveCount(3);
   const release = tags.getByRole('listitem').filter({ hasText: 'v1.0.0' });

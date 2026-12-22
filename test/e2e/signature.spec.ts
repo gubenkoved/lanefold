@@ -97,6 +97,7 @@ test('a signed tag’s signature is checked where the tag’s details show', asy
   await expect(card).not.toContainText('BEGIN SSH SIGNATURE');
 
   await select(page, 'Polish dashboard layout');
+  await details(page).getByRole('button', { name: 'Details', exact: true }).click();
   const tags = details(page).getByRole('list', { name: 'Tags at this commit' });
   await expect(tags.getByRole('listitem').filter({ hasText: 'v2.0.0' })).toContainText(
     'Signed by releases@aurora.dev',

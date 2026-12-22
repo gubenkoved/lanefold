@@ -19,8 +19,9 @@ Everything Lanefold does, by area, followed by its keyboard shortcuts and settin
   before, in one connected graph, and its label says how many there were. Follow renames in View
   options keeps a tab to the one name.
 - Details for one commit, two commits or a selection, with changed files that open in VS Code's
-  diff editor; a file's menu opens it as it is now, in the working tree, too. A commit's details
-  list the branches and tags that contain it. A long message folds where it would push the files
+  diff editor; a file's menu opens it as it is now, in the working tree, too. For one commit,
+  select the branch and tag count to see where it appears, or **Details** for the committer,
+  parents and tag notes. A long message folds where it would push the files
   out of view; **Show N more lines** unfolds it, and every long message after it, until **Show
   less**.
 - Select two or more commits and choose **Selected changes** or **Compare**. Under **Selected

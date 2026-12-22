@@ -2,7 +2,16 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 import { DEMO_REPO, fixtureDir, harnessUrl } from './paths';
-import { debugUrl, git, graphRow, graphRows, historyEditor, openedDiffs } from './support';
+import {
+  copyDemo,
+  debugUrl,
+  git,
+  graphRow,
+  graphRows,
+  historyEditor,
+  openedDiffs,
+  pauseRpc,
+} from './support';
 
 async function open(page: Page): Promise<void> {
   await page.goto(harnessUrl());
@@ -29,6 +38,71 @@ test('the graph shows history, details and opens diffs', async ({ page }) => {
     .toBe(true);
 });
 
+test('branch results leave Open all under the pointer, including after a return to the commit', async ({
+  page,
+}) => {
+  const repo = copyDemo();
+  for (let i = 1; i <= 11; i++) git(repo, 'branch', `release/2026.${i}`, 'HEAD');
+  const pending = await pauseRpc(page, 'commit.containedIn');
+  await page.goto(harnessUrl({ repo }));
+  const pane = page.getByRole('complementary', { name: 'Commit details' });
+  const button = pane.getByRole('button', { name: 'Open all', exact: true });
+  const target = graphRow(page, 'Polish dashboard layout');
+  await target.click();
+  const counts = pane.getByRole('button', { name: '15 branches, 1 tag' });
+  let before: Awaited<ReturnType<typeof button.boundingBox>> = null;
+  await pending(async () => {
+    await expect(button).toBeEnabled();
+    await expect(pane.getByText('Finding branches and tags…')).toBeVisible();
+    await expect(button).toBeInViewport({ ratio: 1 });
+    before = await button.boundingBox();
+    await button.hover();
+  });
+  await expect(counts).toHaveAttribute('aria-expanded', 'false');
+  expect(await button.boundingBox()).toEqual(before);
+  await page.mouse.down();
+  await page.mouse.up();
+  await expect.poll(async () => (await openedDiffs(page)).at(-1)?.files).toContain('src/dashboard.css');
+  await counts.press('Enter');
+  await pane.getByRole('button', { name: '9 more' }).click();
+  await expect(pane.getByRole('button', { name: 'Go to release/2026.9' })).toBeVisible();
+  await expect(button).toBeInViewport({ ratio: 1 });
+  await graphRow(page, 'Improve README').click();
+  await expect(pane.getByRole('heading', { name: 'Improve README' })).toBeVisible();
+  await target.click();
+  await expect(counts).toHaveAttribute('aria-expanded', 'false');
+  await expect(button).toBeEnabled();
+  expect(await button.boundingBox()).toEqual(before);
+  await expect(button).toBeInViewport({ ratio: 1 });
+});
+
+test('a short panel reveals branch names and full details without covering the file actions', async ({
+  page,
+}) => {
+  const repo = copyDemo();
+  const branch = 'release/' + 'long-name-'.repeat(10) + '1';
+  git(repo, 'branch', branch, 'HEAD');
+  await page.goto(harnessUrl({ repo, theme: 'light-modern' }));
+  await graphRow(page, 'Polish dashboard layout').click();
+  await page.setViewportSize({ width: 320, height: 240 });
+  const pane = page.getByRole('complementary', { name: 'Commit details' });
+  const button = (name: string) => pane.getByRole('button', { name, exact: true });
+  await button('View changes').click();
+  const counts = button('5 branches, 1 tag');
+  await expect(counts).toBeInViewport({ ratio: 1 });
+  await counts.click();
+  await expect(button('Go to main')).toBeInViewport({ ratio: 1 });
+  await expect(button(`Go to ${branch}`)).toHaveAttribute('title', `Go to ${branch}`);
+  await expect(button('Open all')).toBeInViewport({ ratio: 1 });
+  await counts.click();
+  await button('Details').press('Enter');
+  await expect(pane.getByRole('list', { name: 'Tags at this commit' })).toContainText('Aurora 1.0');
+  await expect(pane.getByTitle('Go to parent')).toBeVisible();
+  await expect(button('Open all')).toBeInViewport({ ratio: 1 });
+  await button('Details').click();
+  await expect(counts).toBeInViewport({ ratio: 1 });
+});
+
 test('a commit’s details say which branches and tags contain it, and go to them', async ({ page }) => {
   await open(page);
   const details = page.getByRole('complementary', { name: 'Commit details' });
@@ -36,6 +110,7 @@ test('a commit’s details say which branches and tags contain it, and go to the
 
   // Merged into main: in main (checked out, first), the branches made since, and the release.
   await graphRow(page, 'Validate credentials on submit').click();
+  await details.getByRole('button', { name: '5 branches, 1 tag' }).click();
   await expect(details.getByRole('term').filter({ hasText: 'Branches' })).toContainText('5');
   await expect(containing.first().getByRole('button')).toHaveText([
     'main',
@@ -50,6 +125,7 @@ test('a commit’s details say which branches and tags contain it, and go to the
   // choosing one selects its commit.
   await page.getByRole('textbox', { name: /Search commits/ }).fill('forecast API client');
   await expect(graphRow(page, 'Add forecast API client')).toHaveAttribute('aria-selected', 'true');
+  await details.getByRole('button', { name: /branches, 2 tags/ }).click();
   await expect(containing.nth(1).getByRole('button')).toHaveText(['v0.1.0', 'v1.0.0']);
   await containing.nth(1).getByRole('button', { name: 'Go to v1.0.0' }).click();
   await expect(graphRow(page, 'Polish dashboard layout')).toHaveAttribute('aria-selected', 'true');

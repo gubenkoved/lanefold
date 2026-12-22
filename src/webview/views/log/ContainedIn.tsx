@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import type { RefInfo, RefsSnapshot } from '../../../shared/models';
 import { Icon } from '../../components/Icon';
 import type { LogModel } from '../../graph/logModel';
@@ -130,48 +130,72 @@ export function ContainedIn({
   model,
   containment,
   onReveal,
+  children,
 }: {
   model: LogModel;
   containment: Containment;
   onReveal: (sha: string) => void;
+  /** A ref pointing directly at the selected commit. */
+  children?: ReactNode;
 }) {
+  const [open, setOpen] = useState(false);
   const { containing, error } = containment;
-  if (!containing) {
-    return (
-      <p className={styles.quiet}>
-        {error ? (
-          <>
-            <Icon name="error" /> The branches that contain it could not be listed: {error}
-          </>
-        ) : (
-          <>
-            <Icon name="loading" spin /> Finding the branches that contain it…
-          </>
-        )}
-      </p>
-    );
-  }
-  const snapshot = model.refs;
-  const branches = orderBranches(containing, snapshot.trunk);
-  // Oldest first (git sorts them by date): the first is the first release to have the commit.
-  const tags = containing.filter((ref) => ref.kind === 'tag');
-  if (branches.length === 0 && tags.length === 0)
-    return (
-      <p className={styles.quiet}>
-        <Icon name="info" /> No branch or tag contains this commit.
-      </p>
-    );
+  const group = useRef<HTMLDivElement>(null);
+  // In a short pane the first branch can be below the header's scroll edge.
+  useLayoutEffect(() => {
+    if (open) group.current?.scrollIntoView({ block: 'nearest' });
+  }, [open]);
+  // Git returns tags oldest first. Sort the branches only when their names are requested.
+  const tags = containing?.filter((ref) => ref.kind === 'tag') ?? [];
+  const branchCount = (containing?.length ?? 0) - tags.length;
+  const label = [
+    branchCount && `${branchCount.toLocaleString()} ${branchCount === 1 ? 'branch' : 'branches'}`,
+    tags.length && `${tags.length.toLocaleString()} ${tags.length === 1 ? 'tag' : 'tags'}`,
+  ]
+    .filter(Boolean)
+    .join(', ');
+  const status = error
+    ? `Could not list branches and tags: ${error}`
+    : containing
+      ? 'No branches or tags'
+      : 'Finding branches and tags…';
+  const branches = open && containing ? orderBranches(containing, model.refs.trunk) : [];
   return (
-    <dl className={styles.root} aria-label="Branches and tags that contain this commit">
-      {branches.length > 0 ? <Pills label="Branches" refs={branches} onReveal={onReveal} /> : null}
-      {tags.length > 0 ? (
-        <Pills
-          label="Tags"
-          refs={tags}
-          onReveal={onReveal}
-          firstTitle="the oldest tag that contains this commit"
-        />
+    <div ref={group}>
+      <div className={styles.summary}>
+        {children}
+        {label ? (
+          <button
+            type="button"
+            className={styles.toggle}
+            aria-expanded={open}
+            title={`Contained in ${label}`}
+            onClick={() => setOpen(!open)}
+          >
+            <Icon name={branchCount ? 'git-branch' : 'tag'} />
+            <span className={styles.refText}>{label}</span>
+            <Icon name={open ? 'chevron-up' : 'chevron-down'} />
+          </button>
+        ) : (
+          <span className={styles.quiet} title={status}>
+            <Icon name={error ? 'error' : containing ? 'info' : 'loading'} spin={!containing && !error} />
+            <span className={styles.refText}>{status}</span>
+          </span>
+        )}
+      </div>
+      {open && label ? (
+        <dl className={styles.root} aria-label="Branches and tags that contain this commit">
+          {branches.length > 0 ? <Pills label="Branches" refs={branches} onReveal={onReveal} /> : null}
+          {tags.length > 0 ? (
+            <Pills
+              label="Tags"
+              refs={tags}
+              onReveal={onReveal}
+              firstTitle="the oldest tag that contains this commit"
+            />
+          ) : null}
+        </dl>
       ) : null}
-    </dl>
+    </div>
   );
 }

@@ -138,7 +138,7 @@ export async function openedDiffs(page: Page): Promise<OpenedDiff[]> {
 /** Hold a reply (the request for index.stage) while the user acts in the webview. */
 export async function pauseRpc(
   page: Page,
-  method: 'op.execute' | 'op.plan' | 'index.stage' | 'commit.details' | 'log.search',
+  method: 'commit.containedIn' | 'op.execute' | 'op.plan' | 'index.stage' | 'commit.details' | 'log.search',
   occurrence = 1,
 ) {
   let resume: (() => void) | undefined;
