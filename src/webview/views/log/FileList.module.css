@@ -145,6 +145,12 @@
   color: var(--lf-deleted-text);
 }
 
+/* The hover background reduces the contrast of small deletion counts. */
+.row:hover .minus,
+.line:hover .minus {
+  color: color-mix(in srgb, var(--lf-deleted-text) 80%, var(--lf-fg));
+}
+
 .bar {
   display: inline-flex;
   height: 6px;

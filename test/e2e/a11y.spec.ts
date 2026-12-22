@@ -117,7 +117,9 @@ for (const theme of THEMES) {
       const details = page.getByRole('complementary', { name: 'Commit details' });
       await details.getByRole('button', { name: 'Show changes in dashboard.css' }).click();
       await expect(details.getByRole('listbox').first()).toBeVisible();
-      await audit(page, 'an inline diff');
+      // Expanding the diff can move the row away from the pointer. Check its hover contrast too.
+      await details.getByRole('button', { name: 'Hide changes in dashboard.css' }).hover();
+      await audit(page, 'an inline diff with the file row hovered');
       await page.setViewportSize({ width: 820, height: 330 });
       await expect(details.getByRole('button', { name: 'Commit message', exact: true })).toBeVisible();
       await audit(page, 'inline diff with folded commit form');
