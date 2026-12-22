@@ -265,6 +265,8 @@ function MenuPanel({ entries, reference, placement, keyboard, onBack }: PanelPro
   };
 
   const openChild = (index: number, viaKeyboard: boolean) => {
+    // Opened by key or click: the pointer's delay must not open it again once it is closed.
+    clearTimeout(hoverTimer.current);
     const element = ref.current?.querySelector<HTMLElement>(`[data-index="${index}"]`);
     if (element) setChild({ index, element, keyboard: viaKeyboard });
   };

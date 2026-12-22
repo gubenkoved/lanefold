@@ -379,3 +379,22 @@ test('a row crossed on the way into a submenu does not stay highlighted', async 
   await expect(submenu).toBeHidden();
   await expect(highlighted).toHaveText('Edit history');
 });
+
+test('a submenu opened by key while the pointer’s delay runs stays closed once left', async ({ page }) => {
+  await page.clock.install();
+  await open(page);
+  await graphRow(page, 'Improve README').click({ button: 'right' });
+  await page.clock.pauseAt(new Date((await page.evaluate(() => Date.now())) + 500));
+  const submenu = page.getByRole('menu').nth(1);
+  await page.getByRole('menuitem', { name: 'Edit history' }).hover();
+  await page.keyboard.press('ArrowRight');
+  await expect(submenu).toBeVisible();
+  await page.keyboard.press('ArrowLeft');
+  await expect(submenu).toBeHidden();
+
+  await page.clock.runFor(1000);
+  await expect(submenu).toBeHidden();
+  // The keys still open it.
+  await page.keyboard.press('ArrowRight');
+  await expect(submenu).toBeVisible();
+});
