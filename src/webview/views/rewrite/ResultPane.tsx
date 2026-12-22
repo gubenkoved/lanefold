@@ -25,6 +25,8 @@ import { Avatar } from '../log/parts';
 import type { Problem } from './EditorBars';
 import styles from './HistoryEditor.module.css';
 
+export type ReviewPane = 'compare' | 'result' | 'git';
+
 /** Renders again only when what it shows changes, not while the divider beside it is dragged. */
 export const ResultPane = memo(function ResultPane({
   session,
@@ -34,6 +36,7 @@ export const ResultPane = memo(function ResultPane({
   focusedGroup,
   problem,
   pane,
+  compact,
   onPane,
 }: {
   session: RewriteSession;
@@ -43,12 +46,33 @@ export const ResultPane = memo(function ResultPane({
   focusedGroup?: number;
   /** Why the arrangement cannot be applied (its commit's card says so too). */
   problem?: Problem;
-  pane: 'result' | 'git';
-  onPane: (pane: 'result' | 'git') => void;
+  compact: boolean;
+  pane: ReviewPane;
+  onPane: (pane: ReviewPane) => void;
 }) {
+  const ref = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    if (compact && pane === 'result' && !session.editing)
+      ref.current?.querySelector('[data-focused]')?.scrollIntoView({ block: 'nearest' });
+  }, [compact, pane, session.editing, focusedGroup]);
   return (
-    <aside className={styles.resultPane} aria-label={pane === 'result' ? 'Result' : 'Git commands'}>
+    <aside
+      ref={ref}
+      className={styles.resultPane}
+      aria-label={pane === 'compare' ? 'Compare history' : pane === 'result' ? 'Result' : 'Git commands'}
+    >
       <div className={styles.paneTabs} role="tablist">
+        {compact ? (
+          <button
+            type="button"
+            role="tab"
+            aria-selected={pane === 'compare'}
+            className={styles.paneTab}
+            onClick={() => onPane('compare')}
+          >
+            Compare
+          </button>
+        ) : null}
         <button
           type="button"
           role="tab"
@@ -68,7 +92,9 @@ export const ResultPane = memo(function ResultPane({
           Git commands
         </button>
       </div>
-      {pane === 'git' ? (
+      {pane === 'compare' ? (
+        <Comparison session={session} results={results} />
+      ) : pane === 'git' ? (
         <GitPane session={session} />
       ) : (
         // layoutScroll: the cards' places are measured against this list's scroll, so a scroll
@@ -113,6 +139,49 @@ export const ResultPane = memo(function ResultPane({
     </aside>
   );
 });
+
+/** The original order comes from the range, independently of any moves in the plan. */
+function Comparison({ session, results }: { session: RewriteSession; results: readonly ResultCommit[] }) {
+  const before = [...session.range.commits].reverse();
+  const dropped = new Set(
+    session.entries.filter((entry) => entry.action === 'drop').map((entry) => entry.sha),
+  );
+  const split = results.some((result) => result.split);
+  return (
+    <div className={styles.comparison} tabIndex={0} role="region" aria-label="Before and after">
+      <div>
+        <h3>Before ({before.length})</h3>
+        <ol>
+          {before.map((commit) => (
+            <li key={commit.sha} title={commit.sha}>
+              {commit.subject}
+              {dropped.has(commit.sha) ? <small>Dropped</small> : null}
+            </li>
+          ))}
+        </ol>
+      </div>
+      <div>
+        <h3>
+          After ({results.length}
+          {split ? ' or more' : ''})
+        </h3>
+        {results.length === 0 ? <p>All commits dropped</p> : null}
+        <ol>
+          {results.map((result) => (
+            <li key={result.head.sha}>
+              {result.message.split('\n', 1)[0] || <em>No message</em>}
+              {result.commits.slice(1).map((commit) => (
+                <small key={commit.sha}>Includes {commit.subject}</small>
+              ))}
+              {result.edit ? <small>Stops to edit</small> : null}
+              {result.split ? <small>Splits into parts</small> : null}
+            </li>
+          ))}
+        </ol>
+      </div>
+    </div>
+  );
+}
 
 /** Beyond this many result cards they no longer glide (measuring them all slows changes down). */
 const ANIMATED_CARDS = 120;

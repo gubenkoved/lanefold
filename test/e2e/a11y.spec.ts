@@ -223,6 +223,15 @@ for (const theme of THEMES) {
       await page.keyboard.press('F2');
       await expect(page.getByRole('region', { name: /Edit history of/ })).toBeVisible();
       await audit(page, 'history editor');
+      await page.setViewportSize({ width: 480, height: 280 });
+      const editor = page.getByRole('region', { name: /Edit history of/ });
+      await editor.getByRole('textbox', { name: 'Commit message' }).fill('Change the dark mode toggle');
+      await editor.getByRole('button', { name: 'Done' }).click();
+      await audit(page, 'compact plan');
+      await editor.getByRole('button', { name: 'Review' }).click();
+      await audit(page, 'compact history comparison');
+      await editor.getByRole('button', { name: 'Details' }).click();
+      await audit(page, 'compact plan details');
     });
 
     test('the ignore menu, and the reviews of stop tracking and clean', async ({ page }) => {

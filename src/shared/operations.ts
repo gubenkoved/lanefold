@@ -599,6 +599,8 @@ export interface RewritePreview {
   readonly after: number;
   /** Commits that get new hashes (from the first change on). */
   readonly rewritten: number;
+  /** Rewritten commits already on a remote. Publishing them requires a force push. */
+  readonly published?: number;
   /** Other branches and tags that point into the rewritten commits (short names). */
   readonly strandedRefs: readonly string[];
   /** Branches `--update-refs` will move along (short names). */

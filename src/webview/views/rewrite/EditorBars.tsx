@@ -283,9 +283,12 @@ export function ActionBar({ session }: { session: RewriteSession }) {
 /**
  * What to know before applying: why it cannot be applied (with the ways out), the plan's warnings
  * and notes, and whether other branches move along. In a narrow editor the notes fold away behind
- * one line; what cannot be applied and the warnings always show in full.
+ * one line. In a short stacked editor a summary opens the whole footer as its own view.
  */
 export function Footer({
+  compact,
+  details,
+  onDetails,
   session,
   model,
   problem,
@@ -293,6 +296,9 @@ export function Footer({
   onShow,
   onFixed,
 }: {
+  compact: boolean;
+  details: boolean;
+  onDetails: () => void;
   session: RewriteSession;
   model?: LogModel;
   problem?: Problem;
@@ -319,12 +325,40 @@ export function Footer({
   );
   // A predicted conflict says what happens then (the header names the commit only).
   const stop = problem ? undefined : conflict;
-  if (!problem && !stop && notices.length === 0 && movable.length === 0 && !session.error) return null;
+  if (compact && !details) {
+    const published = preview?.published;
+    const danger = problem?.message ?? session.error;
+    const warning = published
+      ? `${published} pushed ${published === 1 ? 'commit' : 'commits'}. Publishing needs a force push.`
+      : stop
+        ? `Conflict expected at ${shortSha(stop.sha)}`
+        : warnings[0]?.text;
+    const summary = danger ?? warning ?? (session.planning ? 'Checking the plan…' : 'Notes and options');
+    const extra = warnings.length + Number(!!stop) - Number(!danger && !!warning);
+    return (
+      <footer className={styles.compactNotice}>
+        <div className={styles.notice} data-level={danger ? 'danger' : warning ? 'warning' : 'info'}>
+          <Icon name={danger ? 'error' : warning ? 'warning' : 'info'} />
+          <span title={summary}>{summary}</span>
+        </div>
+        <button type="button" className={styles.textButton} onClick={onDetails}>
+          {extra > 0 ? `Details (${extra} more)` : 'Details'}
+        </button>
+      </footer>
+    );
+  }
+  if (!compact && !problem && !stop && notices.length === 0 && movable.length === 0 && !session.error)
+    return null;
   const above = !!problem || !!stop || !!session.error || warnings.length > 0;
   // A single note takes no more room than the line that would fold it.
   const foldable = notes.length > 0 && (above || notes.length > 1);
   return (
-    <footer className={styles.footer} data-expanded={expanded || undefined}>
+    <footer
+      className={styles.footer}
+      tabIndex={details ? -1 : undefined}
+      aria-label={details ? 'Plan details' : undefined}
+      data-expanded={details || expanded || undefined}
+    >
       {problem ? (
         <div
           key={session.refusals}
@@ -393,7 +427,7 @@ export function Footer({
           <span>{notice.text}</span>
         </div>
       ))}
-      {foldable ? (
+      {foldable && !details ? (
         <button
           type="button"
           className={styles.moreNotes}

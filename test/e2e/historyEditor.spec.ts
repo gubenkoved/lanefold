@@ -430,3 +430,125 @@ for (const theme of ['dark-modern', 'light-modern', 'dark-hc', 'light-hc']) {
     expect(await lowContrast(historyEditor(page))).toEqual([]);
   });
 }
+
+for (const theme of ['dark-modern', 'light-modern', 'dark-hc', 'light-hc']) {
+  test(`compact fixup keeps the toolbar, all four commits and the force-push warning visible (${theme})`, async ({
+    page,
+  }) => {
+    await openEditor(page, theme);
+    const editor = historyEditor(page);
+    await page.keyboard.press('ArrowUp');
+    await page.setViewportSize({ width: 480, height: 280 });
+    const toolbar = editor.getByRole('toolbar');
+    await toolbar.getByRole('button', { name: 'Fixup', exact: true }).click();
+    const warning = editor.getByText('3 pushed commits. Publishing needs a force push.');
+    await expect(warning).toBeInViewport({ ratio: 1 });
+    await expect(toolbar).toBeInViewport({ ratio: 1 });
+    const fixup = planRow(page, 'Update dependencies');
+    await expect(fixup).toContainText('Merges below');
+    await expect(fixup).toHaveAccessibleName(/folds into “Polish dashboard layout”/);
+    await expect(editor.getByRole('option')).toHaveCount(4);
+    for (const row of await editor.getByRole('option').all()) await expect(row).toBeInViewport({ ratio: 1 });
+    await expect(editor.getByText('Applies cleanly')).toBeVisible();
+    expect(await lowContrast(editor)).toEqual([]);
+
+    await editor.getByRole('button', { name: 'Review' }).click();
+    const compare = editor.getByRole('region', { name: 'Before and after' });
+    await expect(compare.getByText('Before (4)')).toBeVisible();
+    await expect(compare.getByText('After (3)')).toBeVisible();
+    await expect(
+      compare
+        .getByRole('listitem')
+        .filter({ hasText: 'Polish dashboard layout' })
+        .getByText('Includes Update dependencies'),
+    ).toBeInViewport({ ratio: 1 });
+    await expect(warning).toBeInViewport({ ratio: 1 });
+    expect(await lowContrast(editor)).toEqual([]);
+    await editor.getByRole('tab', { name: /Result/ }).click();
+    await expect(editor.getByText('2 commits', { exact: true })).toBeInViewport();
+    await editor.getByRole('tab', { name: 'Git commands' }).click();
+    await expect(editor.getByRole('complementary', { name: 'Git commands' })).toContainText('rebase');
+    await editor.getByRole('button', { name: 'Details' }).click();
+    await expect(editor.getByText(/Publishing the result needs a force push/)).toBeInViewport({ ratio: 1 });
+    await expect(editor.getByText(/author dates are kept/)).toBeVisible();
+    await expect(editor.getByRole('checkbox', { name: 'Run a command after each commit' })).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(editor.getByRole('tab', { name: 'Git commands' })).toBeFocused();
+    await editor.getByRole('button', { name: 'Back' }).click();
+    await expect(editor.getByRole('listbox')).toBeFocused();
+    await expect(fixup).toHaveAttribute('aria-selected', 'true');
+    await page.keyboard.press('p');
+    await expect(fixup).toHaveAttribute('data-action', 'pick');
+  });
+}
+
+test('compact message editing returns to the plan and Ctrl+Enter reviews before applying', async ({
+  page,
+}) => {
+  const repo = copyDemo({ stash: true });
+  await page.goto(harnessUrl({ repo }));
+  await graphRow(page, 'Add dark mode toggle').click();
+  await page.setViewportSize({ width: 480, height: 280 });
+  await page.keyboard.press('F2');
+  const editor = historyEditor(page);
+  const message = editor.getByRole('textbox', { name: 'Commit message' });
+  await expect(message).toBeFocused();
+  await message.fill('Revised toggle');
+  await editor.getByRole('button', { name: 'Done' }).click();
+  await expect(editor.getByRole('listbox')).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(message).toBeFocused();
+  await page.keyboard.press('Control+Enter');
+  await expect(editor.getByRole('tab', { name: 'Compare' })).toBeFocused();
+  await expect(
+    editor.getByRole('region', { name: 'Before and after' }).getByText('Revised toggle', { exact: true }),
+  ).toBeVisible();
+  expect(git(repo, 'log', '-1', '--format=%s').trim()).toBe('Add dark mode toggle');
+  await expect(editor.getByRole('button', { name: 'Apply' })).toBeEnabled();
+  await page.keyboard.press('Control+Enter');
+  await expect(editor).toBeHidden();
+  expect(git(repo, 'log', '-1', '--format=%s').trim()).toBe('Revised toggle');
+});
+
+test('resizing keeps the selected fixup and its destination together and restores the wide preview', async ({
+  page,
+}) => {
+  await openEditor(page);
+  const editor = historyEditor(page);
+  await page.keyboard.press('ArrowUp');
+  await page.keyboard.press('f');
+  await expect(editor.getByText(/Publishing the result needs a force push/)).toBeVisible();
+  await editor.getByRole('tab', { name: 'Git commands' }).click();
+  await page.setViewportSize({ width: 320, height: 240 });
+  await expect(editor.getByRole('listbox')).toBeFocused();
+  await expect(planRow(page, 'Update dependencies')).toBeInViewport({ ratio: 1 });
+  await expect(planRow(page, 'Polish dashboard layout')).toBeInViewport({ ratio: 1 });
+  await expect(editor.getByText(/Publishing needs a force push/)).toBeInViewport({ ratio: 1 });
+  await page.keyboard.press('Control+Enter');
+  await expect(editor.getByRole('tab', { name: 'Compare' })).toBeFocused();
+  await page.setViewportSize({ width: 1100, height: 532 });
+  await expect(editor.getByRole('tab', { name: 'Git commands' })).toHaveAttribute('aria-selected', 'true');
+  await expect(planRow(page, 'Update dependencies')).toHaveAttribute('aria-selected', 'true');
+  await expect(editor.getByRole('separator', { name: 'Resize result' })).toBeVisible();
+  await expect(editor.getByRole('listbox')).toBeFocused();
+});
+
+test('compact review offers fixes for a blocked plan and cannot apply on a double click', async ({
+  page,
+}) => {
+  await openEditor(page);
+  const editor = historyEditor(page);
+  await page.setViewportSize({ width: 480, height: 280 });
+  await expect(editor.getByRole('button', { name: 'Review' })).toBeVisible();
+  await page.keyboard.press('f');
+  await page.keyboard.press('Control+Enter');
+  await expect(editor.getByText(/The oldest remaining commit cannot be squashed/).first()).toBeVisible();
+  await editor.getByRole('button', { name: 'Pick it instead' }).click();
+  await expect(editor.getByRole('listbox')).toBeFocused();
+  await page.keyboard.press('ArrowUp');
+  await page.keyboard.press('f');
+  await expect(editor.getByText(/Publishing needs a force push/)).toBeVisible();
+  await editor.getByRole('button', { name: 'Review' }).dblclick();
+  await expect(editor.getByRole('tab', { name: 'Compare' })).toHaveAttribute('aria-selected', 'true');
+  await expect(editor.getByRole('button', { name: 'Apply' })).toBeEnabled();
+});

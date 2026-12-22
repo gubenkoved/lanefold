@@ -169,6 +169,11 @@ export const PlanRowItem = memo(function PlanRowItem({
           {reworded ? <Icon name="edit" className={styles.reworded} /> : null}
           {subject}
         </span>
+        {row.into ? (
+          <span className={styles.foldTarget} title={`Folds into “${intoSubject}”`}>
+            Merges below
+          </span>
+        ) : null}
         {alreadyIn !== undefined ? (
           <span
             className={styles.there}

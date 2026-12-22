@@ -394,6 +394,7 @@ export async function planRewrite(
 
   // --- what to know first ----------------------------------------------------------------
   b.risk('Rewrites history');
+  let published = 0;
   if (rewritten > 0) {
     // The commits before the first change stay as they are, one result each.
     const results = groups.length - from;
@@ -412,7 +413,7 @@ export async function planRewrite(
       '--not',
       ...revisions(...rewrittenRevs),
     ]);
-    const published = rewritten - notPushed;
+    published = rewritten - notPushed;
     if (published > 0) {
       const branch = ctx.head.branch ? findRef(ctx, ctx.head.branch, 'branch') : undefined;
       b.notice(
@@ -482,6 +483,7 @@ export async function planRewrite(
     before: original.length,
     after: groups.length,
     rewritten,
+    published: published > 0 ? published : undefined,
     strandedRefs: stranded,
     updatedRefs: updated,
     splits: splits.length || undefined,

@@ -44,7 +44,7 @@ import { ACTIONS, ACTION_ORDER, openActionMenu } from './actions';
 import { ActionBar, Footer, Summary, ToolButton, type Problem } from './EditorBars';
 import { olderBase } from './entryPoints';
 import { ANIMATED_ROWS, BaseRow, DragHint, DragLabel, PlanRowItem, ROW_H } from './PlanList';
-import { ResultPane } from './ResultPane';
+import { ResultPane, type ReviewPane } from './ResultPane';
 import { moveInOrder, useRowDrag } from './useRowDrag';
 import styles from './HistoryEditor.module.css';
 
@@ -78,6 +78,8 @@ export function HistoryEditor({ session, model, color }: HistoryEditorProps) {
   const target = range.onto ? displayRev(range.onto.rev) : undefined;
   const alreadyThere = useMemo(() => new Set(range.alreadyThere), [range.alreadyThere]);
   const [pane, setPane] = useState<'result' | 'git'>('result');
+  const [review, setReview] = useState<ReviewPane>();
+  const [details, setDetails] = useState(false);
   const [confirmCancel, setConfirmCancel] = useState(false);
   const listRef = useRef<HTMLDivElement>(null);
   const sectionRef = useRef<HTMLElement>(null);
@@ -88,6 +90,22 @@ export function HistoryEditor({ session, model, color }: HistoryEditorProps) {
   const mainRef = useRef<HTMLDivElement>(null);
   const sizes = useSizes(mainRef);
   const stacked = sizes.width > 0 && sizes.width <= STACK_AT;
+  // Measure the whole editor: changing views changes the space left below the toolbar.
+  const compact = stacked && sizes.editorHeight <= COMPACT_HEIGHT;
+  const editing = !!session.editing && results.some((result) => result.head.sha === session.editing);
+  // A wide preview never counts as entering Review. Finish a message back on the plan.
+  if (review && (!compact || editing)) setReview(undefined);
+  if (!compact && details) setDetails(false);
+  const showPlan = !compact || (!details && !review && !editing);
+  const needsReview = compact && (!review || details);
+  const selectPane = useCallback(
+    (next: ReviewPane) => {
+      if (compact) setReview(next);
+      else if (next !== 'compare') setPane(next);
+    },
+    [compact],
+  );
+
   // Where the divider is, worked out as the CSS does (not waiting for the pane to be measured
   // again): keys pressed in quick succession, or right after a reset, each step from the last.
   // Under the list, an automatic height follows the cards: that one is measured.
@@ -96,24 +114,50 @@ export function HistoryEditor({ session, model, color }: HistoryEditorProps) {
   const heightNow =
     paneHeight > 0 ? within(paneHeight, MIN_HEIGHT, maxHeight(sizes.height)) : sizes.paneHeight;
 
-  const focusedGroup = rows.find((row) => row.entry.sha === session.focus)?.group;
+  const focusedRow = rows.find((row) => row.entry.sha === session.focus);
+  const focusedGroup = focusedRow?.group;
   const conflictStep = session.simulation?.steps.find((step) => step.status === 'conflict');
   const { planning, plan } = session;
   const problem = useMemo(
     () => (dirty ? withFixes({ entries, range, planning, plan }, model) : undefined),
     [entries, range, planning, plan, model, dirty],
   );
-  // Apply waits for a plan on its way (the click is kept), not for one that cannot be applied.
-  const canApply = dirty && !problem && !session.applying;
+  // Wide Apply can queue while planning. Compact Review needs the current warnings
+  // before accepting confirmation (including Ctrl+Enter).
+  const canApply = dirty && !problem && !session.applying && !(compact && (planning || session.error));
   // Git is running the edit: nothing can be changed or cancelled any more.
   const running = session.applying && !session.planning;
 
-  // The list takes keyboard focus when the editor opens (unless a message editor does).
+  const backToPlan = () => {
+    setDetails(false);
+    setReview(undefined);
+    if (session.editing) editMessage(undefined);
+  };
+  const showDetails = () => {
+    if (session.editing) editMessage(undefined);
+    setConfirmCancel(false);
+    setDetails(true);
+  };
+
+  const submit = () => {
+    if (!needsReview) {
+      if (!compact || canApply) void applyRewrite();
+      return;
+    }
+    if (problem || session.error) return showDetails();
+    setConfirmCancel(false);
+    if (session.editing) editMessage(undefined);
+    setDetails(false);
+    setReview('compare');
+  };
+
+  // A compact tab such as Compare can disappear when the editor grows. Return
+  // focus to the list on that transition, just as when the wide editor opens.
   useLayoutEffect(() => {
-    if (!session.editing) listRef.current?.focus({ preventScroll: true });
-    // Only on open.
+    if (!compact && !session.editing) listRef.current?.focus({ preventScroll: true });
+    // Opening and resizing only. Editing a message manages its own focus.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [session.id]);
+  }, [session.id, compact]);
 
   // What the editor covers (the log of its tab, still mounted) is out of reach meanwhile: Tab
   // must not wander into controls nobody can see. Closed (applied or cancelled) with focus in
@@ -131,13 +175,28 @@ export function HistoryEditor({ session, model, color }: HistoryEditorProps) {
     };
   }, []);
 
-  // Keep the focused row in view.
+  // In a short editor the plan and the review share the same space. Move keyboard
+  // focus with the view, including when Done closes a message opened from the plan.
+  useLayoutEffect(() => {
+    if (!compact) return;
+    if (details) sectionRef.current?.querySelector('footer')?.focus();
+    else if (showPlan) listRef.current?.focus({ preventScroll: true });
+    else if (!editing)
+      mainRef.current?.querySelector<HTMLElement>('[aria-selected="true"][role="tab"]')?.focus();
+  }, [compact, details, showPlan, editing, review]);
+
+  // Bring the destination into view first. If the pair is too far apart the selected
+  // row takes priority. Recheck on resize even if focus hasn't moved.
+  const destination = compact ? focusedRow?.into : undefined;
   useEffect(() => {
-    if (!session.focus) return;
-    listRef.current
-      ?.querySelector<HTMLElement>(`[data-sha="${session.focus}"]`)
-      ?.scrollIntoView({ block: 'nearest' });
-  }, [session.focus]);
+    if (!session.focus || !showPlan) return;
+    const reveal = (sha: string) =>
+      listRef.current
+        ?.querySelector<HTMLElement>(`[data-sha="${sha}"]`)
+        ?.scrollIntoView({ block: 'nearest' });
+    if (destination) reveal(destination);
+    reveal(session.focus);
+  }, [session.focus, destination, showPlan, sizes.height]);
 
   const cancel = () => {
     if (running) return;
@@ -152,6 +211,7 @@ export function HistoryEditor({ session, model, color }: HistoryEditorProps) {
 
   /** Selects a commit the header or a notice talks about, with the list focused. */
   const show = (sha: string) => {
+    if (compact) backToPlan();
     select(sha);
     listRef.current?.focus({ preventScroll: true });
   };
@@ -167,7 +227,7 @@ export function HistoryEditor({ session, model, color }: HistoryEditorProps) {
     };
     if (mod && key === 'enter') {
       handled();
-      void applyRewrite();
+      if (!event.repeat) submit();
     } else if (!inText && mod && key === 'z' && !event.shiftKey) {
       handled();
       undoArrangement();
@@ -177,6 +237,8 @@ export function HistoryEditor({ session, model, color }: HistoryEditorProps) {
     } else if (!inText && event.key === 'Escape') {
       handled();
       if (confirmCancel) setConfirmCancel(false);
+      else if (details) setDetails(false);
+      else if (!showPlan) backToPlan();
       else cancel();
     }
   };
@@ -280,6 +342,10 @@ export function HistoryEditor({ session, model, color }: HistoryEditorProps) {
       ref={sectionRef}
       className={styles.root}
       aria-label={target ? `Rebase ${branch} onto ${target}` : `Edit history of ${branch}`}
+      data-compact={compact || undefined}
+      data-details={details || undefined}
+      data-editing={editing || undefined}
+      data-plan={showPlan || undefined}
       data-rebase={target ? '' : undefined}
       initial={{ opacity: 0, y: 6 }}
       animate={{ opacity: 1, y: 0 }}
@@ -348,33 +414,38 @@ export function HistoryEditor({ session, model, color }: HistoryEditorProps) {
           className={styles.cancel}
           disabled={running}
           title={running ? 'Git is applying the edit' : undefined}
-          onClick={cancel}
+          onClick={details ? () => setDetails(false) : showPlan ? cancel : backToPlan}
         >
-          Cancel
+          {showPlan ? 'Cancel' : 'Back'}
         </button>
         <button
           type="button"
           className={[styles.apply, conflictStep && !problem ? styles.applyWarning : ''].join(' ')}
-          disabled={!canApply}
+          disabled={needsReview ? session.applying || (details && !!(problem || session.error)) : !canApply}
           aria-busy={session.applying || undefined}
           title={
-            session.applying
-              ? 'Applying…'
-              : !dirty
-                ? 'Nothing changes yet'
-                : (problem?.message ??
-                  (conflictStep
-                    ? 'Git will stop at the predicted conflict so you can resolve it (Ctrl+Enter)'
-                    : 'Ctrl+Enter'))
+            needsReview
+              ? 'Review the proposed history (Ctrl+Enter)'
+              : session.applying
+                ? 'Applying…'
+                : !dirty
+                  ? 'Nothing changes yet'
+                  : (problem?.message ??
+                    (conflictStep
+                      ? 'Git will stop at the predicted conflict so you can resolve it (Ctrl+Enter)'
+                      : 'Ctrl+Enter'))
           }
-          onClick={() => void applyRewrite()}
+          onClick={(event) => {
+            // A double-click on Review must not also confirm the edit.
+            if (!compact || event.detail < 2) submit();
+          }}
         >
-          {session.applying ? <Icon name="loading" spin /> : <Icon name="check" />}
-          {target ? 'Rebase' : 'Apply'}
+          {session.applying ? <Icon name="loading" spin /> : !compact ? <Icon name="check" /> : null}
+          {needsReview ? 'Review' : target ? 'Rebase' : 'Apply'}
         </button>
       </header>
 
-      <ActionBar session={session} />
+      {showPlan ? <ActionBar session={session} /> : null}
 
       <AnimatePresence>
         {confirmCancel ? (
@@ -499,17 +570,19 @@ export function HistoryEditor({ session, model, color }: HistoryEditorProps) {
           </div>
           {drag ? <DragLabel drag={drag} session={session} /> : null}
         </div>
-        <Splitter
-          orientation={stacked ? 'horizontal' : 'vertical'}
-          size={stacked ? heightNow : widthNow}
-          min={stacked ? MIN_HEIGHT : MIN_WIDTH}
-          max={stacked ? maxHeight(sizes.height) : maxWidth(sizes.width)}
-          defaultSize={stacked ? Math.round(sizes.height * 0.38) : autoWidth(sizes.width)}
-          onResize={stacked ? setPaneHeight : setPaneWidth}
-          // Back to the size that follows the editor's.
-          onReset={() => (stacked ? setPaneHeight(0) : setPaneWidth(0))}
-          label="Resize result"
-        />
+        {!compact ? (
+          <Splitter
+            orientation={stacked ? 'horizontal' : 'vertical'}
+            size={stacked ? heightNow : widthNow}
+            min={stacked ? MIN_HEIGHT : MIN_WIDTH}
+            max={stacked ? maxHeight(sizes.height) : maxWidth(sizes.width)}
+            defaultSize={stacked ? Math.round(sizes.height * 0.38) : autoWidth(sizes.width)}
+            onResize={stacked ? setPaneHeight : setPaneWidth}
+            // Back to the size that follows the editor's.
+            onReset={() => (stacked ? setPaneHeight(0) : setPaneWidth(0))}
+            label="Resize result"
+          />
+        ) : null}
         <ResultPane
           session={session}
           results={results}
@@ -517,19 +590,23 @@ export function HistoryEditor({ session, model, color }: HistoryEditorProps) {
           color={color}
           focusedGroup={focusedGroup}
           problem={problem}
-          pane={pane}
-          onPane={setPane}
+          compact={compact}
+          pane={compact ? (review ?? 'result') : pane}
+          onPane={selectPane}
         />
       </div>
 
       <Footer
+        compact={compact}
+        details={details}
+        onDetails={showDetails}
         session={session}
         model={model}
         problem={problem}
         conflict={dirty ? conflictStep : undefined}
         onShow={show}
         // The keys go back to the list.
-        onFixed={() => listRef.current?.focus({ preventScroll: true })}
+        onFixed={() => (compact ? backToPlan() : listRef.current?.focus({ preventScroll: true }))}
       />
       {/* Why it cannot be applied, said once as it happens and again for each refused Apply. */}
       <div className={styles.announce} aria-live="polite">
@@ -541,6 +618,8 @@ export function HistoryEditor({ session, model, color }: HistoryEditorProps) {
 
 /** The editor's width at which the result pane goes under the list (its CSS container query). */
 const STACK_AT = 700;
+/** Below this height stacked panes lose most of the plan to controls and notices. */
+const COMPACT_HEIGHT = 420;
 /** The result pane's limits: it stays usable, and leaves the list 40% of the editor's width. */
 const MIN_WIDTH = 260;
 const MAX_WIDTH = 900;
@@ -555,25 +634,30 @@ const within = (size: number, min: number, max: number) => Math.max(min, Math.mi
 
 /** The editor's main area, and the height of its result pane: how far the divider goes, and where. */
 function useSizes(main: { readonly current: HTMLElement | null }) {
-  const [sizes, setSizes] = useState({ width: 0, height: 0, paneHeight: 0 });
+  const [sizes, setSizes] = useState({ width: 0, height: 0, paneHeight: 0, editorHeight: 0 });
   useLayoutEffect(() => {
     const element = main.current;
     const pane = element?.querySelector<HTMLElement>(':scope > aside');
-    if (!element || !pane) return;
+    const editor = element?.parentElement;
+    if (!element || !pane || !editor) return;
     const measure = () => {
       // A hidden tab (no width) keeps its last sizes.
-      if (element.clientWidth === 0) return;
+      if (editor.clientWidth === 0) return;
       const next = {
-        width: element.clientWidth,
+        width: editor.clientWidth,
+        editorHeight: editor.clientHeight,
         height: element.clientHeight,
         paneHeight: pane.offsetHeight,
       };
       setSizes((last) =>
-        (['width', 'height', 'paneHeight'] as const).every((key) => last[key] === next[key]) ? last : next,
+        (['width', 'height', 'paneHeight', 'editorHeight'] as const).every((key) => last[key] === next[key])
+          ? last
+          : next,
       );
     };
     measure();
     const observer = new ResizeObserver(measure);
+    observer.observe(editor);
     observer.observe(element);
     observer.observe(pane);
     return () => observer.disconnect();

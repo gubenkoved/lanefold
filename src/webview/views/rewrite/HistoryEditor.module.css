@@ -1637,3 +1637,138 @@ button.predict:focus-visible {
     display: none;
   }
 }
+
+/* When stacked panes would leave little more than their headings, use one at a time.
+   Keep the same 32px rows for the graph and drag targets. */
+.foldTarget,
+.root[data-compact] .columns,
+.root[data-compact][data-editing] .paneTabs,
+.root[data-compact][data-plan] .resultPane,
+.root[data-compact]:not([data-plan]) .planPane,
+.root[data-details] .main {
+  display: none;
+}
+
+.root[data-compact] .header {
+  min-height: 36px;
+}
+
+.root[data-compact] .actionBar {
+  min-height: 30px;
+}
+
+.root[data-compact] .row {
+  --col-date: 0px;
+}
+.root[data-compact] .row .date {
+  visibility: hidden;
+}
+
+.root[data-compact] .foldTarget {
+  display: block;
+  margin-left: auto;
+  font-size: var(--lf-text-xs);
+  white-space: nowrap;
+}
+
+.root[data-compact] .resultPane,
+.root[data-details] .footer {
+  flex: 1 1 auto;
+  min-height: 0;
+  height: auto;
+  max-height: none;
+}
+
+.compactNotice {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex: 0 0 auto;
+  min-height: 32px;
+  padding: 2px var(--lf-3);
+  gap: var(--lf-2);
+  border-top: 1px solid var(--lf-hairline);
+  font-size: var(--lf-text-sm);
+}
+.compactNotice .notice {
+  min-width: 0;
+}
+.compactNotice .notice > span {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.comparison {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--lf-3);
+  padding: 0 var(--lf-3) var(--lf-2);
+  overflow-y: auto;
+  font-size: var(--lf-text-sm);
+  overflow-wrap: anywhere;
+}
+.comparison h3 {
+  position: sticky;
+  top: 0;
+  margin: 0;
+  padding: 5px 0;
+  background: var(--lf-bg-subtle);
+  font-size: inherit;
+}
+.comparison ol {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.comparison li {
+  padding: 3px 4px;
+  border-top: 1px solid var(--lf-hairline);
+}
+.comparison small {
+  display: block;
+  color: var(--lf-fg-muted);
+  font-size: var(--lf-text-xs);
+}
+
+@container (max-width: 380px) {
+  .root[data-compact] .paneTab {
+    padding: 0 4px;
+  }
+  .root[data-compact] .header {
+    gap: 4px;
+    padding: 0 4px;
+  }
+  .root[data-compact] .actionBar {
+    gap: 0;
+    padding: 0 2px;
+  }
+  .root[data-compact] .actionButton {
+    padding: 0 3px;
+  }
+}
+
+@container (max-width: 420px) {
+  .root[data-compact] .row[data-role='member'] .message {
+    position: relative;
+    padding-bottom: 13px;
+    line-height: 16px;
+  }
+  .root[data-compact] .foldTarget {
+    position: absolute;
+    bottom: 0;
+    line-height: 13px;
+  }
+  .compactNotice {
+    gap: 2px;
+    padding: 0 4px;
+    font-size: var(--lf-text-xs);
+  }
+  .compactNotice .notice {
+    line-height: 1.25;
+  }
+  .compactNotice .textButton {
+    padding-inline: 2px;
+  }
+}
