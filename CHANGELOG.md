@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.4.2
+
+- Menus list deleting a branch or tag, exporting a patch and going to a parent or
+  child directly, without a submenu. A tag keeps its **Delete tag** submenu when
+  you have two or more remotes.
+- Branch menus have two groups: **Edit branch** for what changes the branch, and
+  **View** for its reflog, upstream and display. You can now add a branch to
+  favorites or hide it from its label in the graph too.
+- Moving the pointer diagonally into a submenu no longer leaves a row it crossed
+  highlighted. A submenu you close with the Left key stays closed.
+- When you discard changes in the history editor, the warning icon stays beside the
+  question, and narrow panels show its whole text.
+
 ## 1.4.1
 
 - **Smart checkout** lets you compare untracked files with the versions on the
