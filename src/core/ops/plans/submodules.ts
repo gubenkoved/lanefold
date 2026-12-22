@@ -337,7 +337,10 @@ export async function planSyncSubmodules(
     (submodule) => submodule.settingsUrl && submodule.state !== 'uninitialized',
   );
   for (const submodule of changed)
-    b.notice('info', `${submodule.path}: ${submodule.settingsUrl} → ${submodule.url}.`);
+    b.notice(
+      'info',
+      `Change the URL for ${submodule.path} from ${submodule.settingsUrl} to ${submodule.url}.`,
+    );
   b.notice(
     'info',
     changed.length > 0

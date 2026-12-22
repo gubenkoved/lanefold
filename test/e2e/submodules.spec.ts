@@ -69,6 +69,27 @@ test('lists a submodule at another commit and updates it to the recorded one', a
   await expect(submodules(page).getByRole('treeitem', { name: 'libs/lib: up to date' })).toBeVisible();
 });
 
+test('a narrow sync review keeps both URLs and the notice icon inside the pane', async ({ page }) => {
+  const { app } = makeApp();
+  const oldUrl = 'https://example.invalid/legacy/lib.git';
+  const newUrl = 'https://example.invalid/engineering/long-submodule-name-for-review.git';
+  git(app, 'config', 'submodule.libs/lib.url', oldUrl);
+  git(app, 'config', '-f', '.gitmodules', 'submodule.libs/lib.url', newUrl);
+  await page.goto(harnessUrl({ repo: app }));
+  await submodules(page)
+    .getByRole('treeitem', { name: /libs\/lib/ })
+    .click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'Sync its changed URL from .gitmodules…' }).click();
+  const sheet = page.getByRole('dialog');
+  const notice = sheet.getByRole('listitem').filter({ hasText: oldUrl });
+  await expect(notice).toBeVisible();
+  await page.setViewportSize({ width: 320, height: 300 });
+  await notice.scrollIntoViewIfNeeded();
+  await expect.poll(() => notice.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
+  await expect(notice.locator('.codicon')).toBeInViewport({ ratio: 1 });
+  await expect(notice).toHaveText(`Change the URL for libs/lib from ${oldUrl} to ${newUrl}.`);
+});
+
 test('opens a submodule in Lanefold from the keyboard', async ({ page }) => {
   const { app } = makeApp();
   await page.goto(harnessUrl({ repo: app }));

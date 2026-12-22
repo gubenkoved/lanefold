@@ -284,6 +284,8 @@
 
 .notice {
   --c: var(--lf-info);
+  /* Paths and URLs can be wider than the review pane. */
+  overflow-wrap: anywhere;
   display: flex;
   align-items: flex-start;
   gap: 8px;

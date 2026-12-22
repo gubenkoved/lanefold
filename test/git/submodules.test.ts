@@ -423,7 +423,7 @@ describe('submodules (real git)', () => {
     expect(update).toContain(`libs/lib does not have ${newer.slice(0, 8)} yet: git fetches it first`);
     expect(update).toContain(`It still fetches from ${lib.path}, but .gitmodules says ${other.path} now`);
     const sync = await plan({ kind: 'syncSubmodules', paths: ['libs/lib'] });
-    expect(notices(sync)).toContain(`libs/lib: ${lib.path} → ${other.path}.`);
+    expect(notices(sync)).toContain(`Change the URL for libs/lib from ${lib.path} to ${other.path}.`);
     expect((await ops.execute(sync.id)).status).toBe('done');
     expect((await readSubmodules(repo))[0]!.settingsUrl).toBeUndefined();
   });
