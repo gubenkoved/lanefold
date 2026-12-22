@@ -39,7 +39,8 @@ test('changing the target in a rebase review keeps the selected branch distinct 
   page,
 }) => {
   const repo = stacked();
-  git(repo, 'branch', 'release', 'feature/search');
+  // Give the new target its own commit so its pill cannot shorten the one review() clicks.
+  git(repo, 'branch', 'release', 'feature/search~1');
   git(repo, 'tag', 'release', 'HEAD');
   await open(page, repo);
   const sheet = await review(page);
