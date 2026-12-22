@@ -27,38 +27,35 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-      - run: npm ci
-      - name: Lint
+      - uses: ./.github/actions/setup
+      - name: Lint, format and types
         if: matrix.os == 'ubuntu-latest'
-        run: npm run lint
-      - name: Format
-        if: matrix.os == 'ubuntu-latest'
-        run: npm run format:check
-      - run: npm run typecheck
+        run: npm run check
+      - name: Types
+        if: matrix.os != 'ubuntu-latest'
+        run: npm run typecheck
       - name: Unit and git tests
         run: npx vitest run
       - run: npm run build
 
   e2e:
-    name: UI e2e (harness)
+    name: UI e2e (harness, ${{ matrix.shard }}/4)
+    strategy:
+      fail-fast: false
+      matrix:
+        # The longest gate by far, split over runners: more workers on one runner instead would
+        # make tests time out.
+        shard: [1, 2, 3, 4]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-      - run: npm ci
+      - uses: ./.github/actions/setup
       - run: npx playwright install --with-deps chromium
-      - run: npm run test:e2e
+      - run: npm run test:e2e -- --shard=${{ matrix.shard }}/4
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: playwright-report
+          name: playwright-report-${{ matrix.shard }}
           path: |
             playwright-report
             test-results
@@ -74,11 +71,7 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-      - run: npm ci
+      - uses: ./.github/actions/setup
       - name: Integration tests (Linux, virtual display)
         if: runner.os == 'Linux'
         run: xvfb-run -a npm run test:vscode
@@ -92,11 +85,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-      - run: npm ci
+      - uses: ./.github/actions/setup
       - run: npx playwright install --with-deps chromium
       - run: npm run test:perf
       - uses: actions/upload-artifact@v4
@@ -114,11 +103,7 @@ jobs:
     needs: [check]
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-      - run: npm ci
+      - uses: ./.github/actions/setup
       - run: npm run package
       - uses: actions/upload-artifact@v4
         with:

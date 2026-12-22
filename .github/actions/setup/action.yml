@@ -1,0 +1,21 @@
+name: Set up Node and the dependencies
+description: Node, npm's download cache and `npm ci`.
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@v4
+      with:
+        node-version: 22
+    - name: Find npm's cache
+      id: npm
+      shell: bash
+      run: echo "cache=$(npm config get cache)" >> "$GITHUB_OUTPUT"
+    # setup-node's own cache asks for the exact lockfile, which every release changes (it holds the
+    # version), so each release downloaded everything again. The latest cache does nearly as well.
+    - uses: actions/cache@v4
+      with:
+        path: ${{ steps.npm.outputs.cache }}
+        key: npm-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+        restore-keys: npm-${{ runner.os }}-
+    - run: npm ci
+      shell: bash
