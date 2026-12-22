@@ -64,6 +64,43 @@ test('a branch already open elsewhere offers its worktree directly after the war
   await expect(sheet.getByRole('button', { name: 'Not possible' })).toBeDisabled();
 });
 
+test('clean worktree removal starts on Cancel and keeps deliberate keyboard confirmation', async ({
+  page,
+}) => {
+  const repo = copyDemo();
+  const folder = join(dirname(repo), 'aurora-clean');
+  git(repo, 'worktree', 'add', '-q', '-b', 'clean', folder);
+  await page.goto(harnessUrl({ repo }));
+  const row = page.getByRole('group', { name: 'Worktrees' }).getByText('aurora-clean');
+  const sheet = page.getByRole('dialog');
+  const cancel = sheet.getByRole('button', { name: 'Cancel' });
+  const remove = sheet.getByRole('button', { name: 'Remove worktree', exact: true });
+  const review = async () => {
+    await row.click({ button: 'right' });
+    await page.getByRole('menuitem', { name: 'Remove worktree…' }).click();
+    await expect(remove).toBeEnabled();
+    await expect(cancel).toBeFocused();
+  };
+
+  await review();
+  await page.keyboard.press('Enter');
+  await expect(sheet).toBeHidden();
+  expect(existsSync(folder)).toBe(true);
+
+  await review();
+  await page.keyboard.press('Tab');
+  await expect(remove).toBeFocused();
+  await expect(remove).toHaveCSS('outline-offset', '2px');
+  await expect(remove).toHaveCSS(
+    'outline-color',
+    await sheet.evaluate((el) => el.ownerDocument.defaultView!.getComputedStyle(el).color),
+  );
+  await page.keyboard.press('Shift+Tab');
+  await expect(cancel).toBeFocused();
+  await page.keyboard.press('Control+Enter');
+  await expect.poll(() => existsSync(folder)).toBe(false);
+});
+
 async function missingReview(page: Page, unique: boolean) {
   const repo = copyDemo({ stash: true });
   const folder = join(dirname(repo), 'charts');
@@ -286,6 +323,7 @@ test('worktree removal shows untracked files hidden by status before asking for 
   const consent = sheet.getByRole('checkbox', { name: /^Delete its uncommitted changes/ });
   const files = sheet.getByRole('list', { name: 'What is deleted' }).getByRole('listitem');
   await expect(consent).not.toBeChecked();
+  await expect(consent).toBeFocused();
   await expect(files).toHaveText(['notes.txtuntracked']);
   await expect(sheet.getByRole('button', { name: 'Not possible' })).toBeDisabled();
   await page.keyboard.press('Control+Enter');

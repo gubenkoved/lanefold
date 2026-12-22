@@ -1517,10 +1517,11 @@ export function OperationSheet() {
     return () => window.removeEventListener('keydown', onKeyDown, true);
   }, [sheet]);
 
-  // Reset starts on Cancel. Other sheets start on the first field, else Run once the plan is there,
-  // else Cancel when nothing can run. Focus goes back where it was when the sheet closes.
+  // Reset starts on Cancel. Other reviews prefer the first field, then a safe default
+  // once the plan arrives. Plain Enter must not confirm a destructive action on open.
   const open = !!sheet;
   const ready = !!plan && !sheet?.busy;
+  const destructive = plan?.destructive;
   const returnFocus = useRef<HTMLElement | null>(null);
   // What had focus last outside the sheet: a field can take focus as the sheet mounts, before
   // the effect below runs (and before the sheet's ref is set).
@@ -1556,11 +1557,11 @@ export function OperationSheet() {
     const target =
       (element.hasAttribute('data-reset') ? element.querySelector<HTMLElement>('[data-cancel]') : null) ??
       element.querySelector<HTMLElement>('input:not(:disabled), textarea:not(:disabled)') ??
-      element.querySelector<HTMLElement>('[data-primary]:not([disabled])') ??
+      (ready && !destructive ? element.querySelector<HTMLElement>('[data-primary]:enabled') : null) ??
       (ready ? element.querySelector<HTMLElement>('[data-cancel]') : null) ??
       element;
     target.focus({ preventScroll: true });
-  }, [open, ready]);
+  }, [open, ready, destructive]);
   // Asked to run what cannot run: the field that is wrong gets focus, to be put right.
   const attempts = sheet?.attempts ?? 0;
   useEffect(() => {

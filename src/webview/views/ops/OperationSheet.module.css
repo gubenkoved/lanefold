@@ -689,6 +689,17 @@
   filter: brightness(1.1);
 }
 
+/* Keep the focus ring separate from the red fill. High contrast keeps its own focus color. */
+.run.danger:focus-visible {
+  outline-offset: 2px;
+  outline-color: var(--lf-fg);
+}
+
+:global(body.vscode-high-contrast) .run.danger:focus-visible,
+:global(body.vscode-high-contrast-light) .run.danger:focus-visible {
+  outline-color: var(--lf-focus);
+}
+
 /* The risk grows after consent. Let it wrap below the worktree title, keeping
    both visible while the folder description scrolls with the file list. */
 .dialog[data-narrow-worktree] {
