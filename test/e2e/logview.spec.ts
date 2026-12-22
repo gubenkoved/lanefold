@@ -133,7 +133,10 @@ test('compact log keeps history visible and restores saved details sizes when sp
   await open(page);
   const divider = page.getByRole('separator', { name: 'Resize details' });
   await expect(divider).toHaveAttribute('aria-valuenow', '444');
-  await graphRow(page, 'Add dark mode toggle').click();
+  // With a narrow graph the row's center can land on the main branch pill.
+  const tip = graphRow(page, 'Add dark mode toggle');
+  await tip.getByText('Add dark mode toggle', { exact: true }).click();
+  await expect(tip).toHaveAttribute('aria-selected', 'true');
   await page.setViewportSize({ width: 1600, height: 420 });
   await expect(divider).toHaveAttribute('aria-valuenow', '950');
 

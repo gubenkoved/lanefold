@@ -480,6 +480,8 @@ test('a repository switch before Git starts leaves the commit draft and both ind
   await expect(page.getByRole('status')).toContainText('aurora · Commit stopped');
   expect(snapshot()).toEqual(before);
   await page.getByRole('button', { name: 'Open aurora' }).click();
+  // Both repositories have an Uncommitted changes row. Wait for Aurora's graph.
+  await expect(graphRow(page, 'Add dark mode toggle')).toBeVisible();
   await graphRow(page, 'Uncommitted changes').click();
   await expect(box).toHaveValue('Keep this draft');
 });
