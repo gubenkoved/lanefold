@@ -203,7 +203,9 @@
 }
 
 .detailsToggle:hover {
-  text-decoration: underline;
+  background: var(--lf-hover);
+  border-radius: var(--lf-radius);
+  box-shadow: 0 0 0 2px var(--lf-hover);
 }
 
 .commitHeader:not([data-expanded]) .subject {
