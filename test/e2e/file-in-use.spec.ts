@@ -122,7 +122,7 @@ test('a merge git gave up on half-way changes nothing, and Retry merges once the
     lock(repo);
     await page.goto(harnessUrl({ repo }));
     await graphRow(page, 'two').getByText('other', { exact: true }).click();
-    await page.getByRole('menuitem', { name: /Merge into main/ }).click();
+    await page.getByRole('menuitem', { name: 'Merge other into main' }).click();
     const sheet = page.getByRole('dialog');
     await sheet.getByRole('button', { name: 'Merge', exact: true }).click();
 

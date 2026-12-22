@@ -26,6 +26,7 @@ test('a branch’s menu rebases onto it with the commits arranged first, and Und
   const head = git(repo, 'rev-parse', 'HEAD');
   await open(page, repo);
   await graphRow(page, 'Show recent searches').getByText('feature/search', { exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Edit branch' }).click();
   await page.getByRole('menuitem', { name: 'Rebase interactively…' }).click();
 
   const editor = rebaseEditor(page, 'feature/search');

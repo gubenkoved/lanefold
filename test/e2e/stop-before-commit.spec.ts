@@ -18,7 +18,7 @@ async function open(page: Page, repo: string): Promise<void> {
 /** Opens the review of merging `branch` (a branch label in the graph) into main. */
 async function mergeSheet(page: Page, row: string, branch: string) {
   await graphRow(page, row).getByText(branch, { exact: true }).click();
-  await page.getByRole('menuitem', { name: 'Merge into main' }).click();
+  await page.getByRole('menuitem', { name: `Merge ${branch} into main` }).click();
   const sheet = page.getByRole('dialog');
   await expect(sheet.getByRole('heading', { name: `Merge ${branch} into main` })).toBeVisible();
   return sheet;

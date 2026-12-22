@@ -196,6 +196,7 @@ test('a branch’s menu opens its own reflog, and the view switches to any branc
   await page.goto(harnessUrl({ repo }));
   const tree = page.getByRole('complementary', { name: 'Branches' }).getByRole('tree');
   await tree.getByRole('treeitem', { name: 'login', exact: true }).click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'Edit branch' }).click();
   await page.getByRole('menuitem', { name: 'Reflog of this branch' }).click();
 
   // The branch's own moves, in words, numbered as git numbers them; none of HEAD's checkouts.

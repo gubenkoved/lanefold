@@ -186,7 +186,7 @@ test('a conflicting merge stops with a banner and can be aborted', async ({ page
   await page.goto(harnessUrl({ repo }));
   await expect(graphRow(page, 'Shorten README')).toBeVisible();
   await graphRow(page, 'Rewrite README intro').getByText('readme-rewrite', { exact: true }).click();
-  await page.getByRole('menuitem', { name: /Merge into main/ }).click();
+  await page.getByRole('menuitem', { name: 'Merge readme-rewrite into main' }).click();
 
   const sheet = page.getByRole('dialog');
   await expect(sheet).toContainText('Predicted conflicts');

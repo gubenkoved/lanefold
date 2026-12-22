@@ -53,10 +53,12 @@ test('after Fetch and prune, a remote’s menu deletes the branches whose upstre
   const row = tree.getByRole('treeitem', { name: 'feature/search' });
   await expect(row).toHaveAttribute('title', /origin\/feature\/search is gone/);
   await row.click({ button: 'right' });
+  await page
+    .getByRole('menu', { name: 'Branch feature/search' })
+    .getByRole('menuitem', { name: 'Delete branch' })
+    .click();
   await expect(
-    page
-      .getByRole('menu', { name: 'Branch feature/search' })
-      .getByRole('menuitem', { name: 'Delete branches whose upstream is gone…' }),
+    page.getByRole('menu').nth(1).getByRole('menuitem', { name: 'Delete branches whose upstream is gone…' }),
   ).toBeVisible();
   await page.keyboard.press('Escape');
   await filter.fill('');

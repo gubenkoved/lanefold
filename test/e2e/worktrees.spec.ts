@@ -12,6 +12,7 @@ test('opens a branch in a new worktree from the branches pane', async ({ page, r
 
   const pane = page.getByRole('complementary', { name: 'Branches' });
   await pane.getByRole('treeitem', { name: 'login' }).click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'Edit branch' }).click();
   await page.getByRole('menuitem', { name: 'Open in a new worktree…' }).click();
   const sheet = page.getByRole('dialog');
   const folder = join(dirname(repo), 'aurora-feature-login');

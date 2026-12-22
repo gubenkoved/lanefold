@@ -39,6 +39,7 @@ test('the branches pane reveals, filters and hides branches in the view', async 
 
   // Shown again from the context menu.
   await experiment.click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'Tracking and display' }).click();
   await page.getByRole('menuitem', { name: 'Show in this view' }).click();
   await expect(graphRow(page, 'Try vector tiles')).toBeVisible();
   await expect(experiment).toHaveAttribute('aria-checked', 'true');

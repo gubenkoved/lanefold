@@ -259,7 +259,7 @@ test('a squash with a staged draft offers manual review and Undo preserves the d
   const index = git(repo, 'write-tree');
   await open(page, repo);
   await graphRow(page, 'New search feature').getByText('search-v2', { exact: true }).click();
-  await page.getByRole('menuitem', { name: 'Merge into main' }).click();
+  await page.getByRole('menuitem', { name: 'Merge search-v2 into main' }).click();
   const sheet = page.getByRole('dialog');
   await sheet.getByText('Squash', { exact: true }).click();
   await expect(sheet).toContainText('local-draft.md');
@@ -294,7 +294,8 @@ test('a merge the branch already has reads as not possible, with nothing to choo
   await graphRow(page, 'Improve README').getByText('main', { exact: true }).click();
   await page.getByRole('menuitem', { name: 'Show only this branch' }).click();
   await graphRow(page, 'Improve README').click({ button: 'right' });
-  await page.getByRole('menuitem', { name: /^Merge/ }).click();
+  await page.getByRole('menuitem', { name: 'Merge or rebase' }).click();
+  await page.getByRole('menuitem', { name: 'Merge into main' }).click();
   const sheet = page.getByRole('dialog');
   // Named by the branch there, not by its hash.
   await expect(sheet.getByRole('heading', { name: 'Merge origin/main into main' })).toBeVisible();
@@ -373,7 +374,8 @@ test('a branch checked out in another worktree is opened there, not checked out 
   const sheet = page.getByRole('dialog');
 
   await branches.getByRole('treeitem', { name: 'login' }).click({ button: 'right' });
-  await page.getByRole('menuitem', { name: /Delete branch/ }).click();
+  await page.getByRole('menuitem', { name: 'Delete branch', exact: true }).click();
+  await page.getByRole('menu').nth(1).getByRole('menuitem', { name: 'Delete branch', exact: true }).click();
   await expect(sheet.locator('[data-level="danger"]')).toContainText(
     `feature/login is checked out in another worktree, ${folder}.`,
   );
@@ -429,7 +431,8 @@ test('confirmations say what was done; after Undo, Redo', async ({ page }) => {
   await open(page, repo);
   const branches = page.getByRole('complementary', { name: 'Branches' });
   await branches.getByRole('treeitem', { name: 'timezone' }).click({ button: 'right' });
-  await page.getByRole('menuitem', { name: /Delete branch/ }).click();
+  await page.getByRole('menuitem', { name: 'Delete branch', exact: true }).click();
+  await page.getByRole('menu').nth(1).getByRole('menuitem', { name: 'Delete branch', exact: true }).click();
   const toast = page.getByRole('status');
   await expect(toast).toContainText('Deleted branch hotfix/timezone');
   await expect(toast).toContainText('hotfix/timezone was at');
@@ -513,7 +516,7 @@ for (const policy of ['false', 'only', 'custom'] as const) {
     const head = git(repo, 'rev-parse', 'HEAD');
     await open(page, repo);
     await graphRow(page, 'New search feature').getByText('search-v2', { exact: true }).click();
-    await page.getByRole('menuitem', { name: 'Merge into main' }).click();
+    await page.getByRole('menuitem', { name: 'Merge search-v2 into main' }).click();
     const sheet = page.getByRole('dialog');
     await expect(sheet.getByRole('radiogroup', { name: 'How' })).toHaveAccessibleDescription(
       'Use Git’s merge settings for the current branch.',

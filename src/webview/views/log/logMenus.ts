@@ -849,7 +849,7 @@ function intoHeadEntries(model: LogModel, ref: RefInfo): MenuEntry[] {
   return [
     {
       id: 'merge',
-      label: `Merge into ${into}`,
+      label: ref.kind === 'branch' ? `Merge ${ref.short} into ${into}` : `Merge into ${into}`,
       icon: 'git-merge',
       hint: `git merge ${distinctRefName(ref, model.refs.refs)}`,
       disabled: !!reason,
@@ -865,8 +865,6 @@ function intoHeadEntries(model: LogModel, ref: RefInfo): MenuEntry[] {
       reason: settled,
       onSelect: () => void runOperation({ kind: 'rebase', onto: ref.name }),
     },
-    // Possible where a plain rebase has nothing to do: the commits after the branch are edited.
-    interactiveRebaseEntry(ref.name, ref.name, unbornReason(model)),
   ];
 }
 
@@ -912,12 +910,117 @@ export function showRefMenu(
     ? model.refs.refs.find((r) => r.kind === 'remote' && r.short === ref.upstream)
     : undefined;
   const remotes = context.remotes?.map((remote) => remote.name) ?? [];
-  const refOps: MenuEntry[] = [];
+
+  const title: MenuEntry = { kind: 'title', label: `${KIND_LABEL[ref.kind]} ${ref.short}` };
+  const history: MenuEntry = {
+    id: 'only',
+    label: ref.kind === 'tag' ? 'Show history of this tag' : 'Show only this branch',
+    icon: 'filter',
+    hint: `git log ${revision}`,
+    onSelect: () => openHistoryTab(revision),
+  };
+  const reflog: MenuEntry = {
+    id: 'reflog',
+    label: 'Reflog of this branch',
+    icon: 'history',
+    hint: `git reflog ${revision}`,
+    onSelect: () => showReflog(ref.name),
+  };
+  const compare: MenuEntry[] = [
+    // With itself, for the branch checked out: nothing to compare.
+    ...(ref.isHead
+      ? []
+      : ([
+          {
+            id: 'compare-current',
+            label: current ? `Compare with ${current}` : 'Compare with HEAD',
+            icon: 'git-compare',
+            hint: `git diff ${currentRev}...${revision}`,
+            disabled: model.refs.head.unborn,
+            reason: unbornReason(model),
+            onSelect: () => openCompareTab(currentRev, revision, 'three-dot'),
+          },
+        ] satisfies MenuEntry[])),
+    {
+      id: 'compare-with',
+      label: 'Compare with…',
+      icon: 'git-compare',
+      onSelect: () => pickCompareTarget(anchor, model, (rev) => openCompareTab(rev, revision, 'three-dot')),
+    },
+    // Ahead and behind its upstream: one of the two was rewritten (rebased, amended, pushed
+    // over). The upstream is taken for the branch as it was before.
+    ...(upstream && !ref.gone && ref.ahead && ref.behind
+      ? ([
+          {
+            id: 'compare-rewrite',
+            label: `Compare with ${upstream.short} as a rewrite`,
+            icon: 'git-compare',
+            hint: `git range-diff <base>..${distinctRefName(upstream, model.refs.refs)} <base>..${revision}`,
+            onSelect: () => compareAsRewrite(distinctRefName(upstream, model.refs.refs), revision),
+          },
+        ] satisfies MenuEntry[])
+      : []),
+  ];
+  const goToUpstream: MenuEntry[] = upstream
+    ? [
+        {
+          id: 'upstream',
+          label: `Go to ${upstream.short}`,
+          icon: 'cloud',
+          onSelect: () => {
+            if (!graph.goTo(upstream.target)) toast(`${upstream.short} is not in this view`);
+          },
+        },
+      ]
+    : [];
+  const copy: MenuEntry = {
+    id: 'copy',
+    label: 'Copy name',
+    icon: 'copy',
+    onSelect: () => void copyWithToast(ref.short, 'name'),
+  };
+  // Interactive rebase can still edit commits when a plain rebase would do nothing.
+  const interactive = interactiveRebaseEntry(ref.name, ref.name, unbornReason(model));
+
   if (ref.kind === 'branch') {
     const live = upstream && !ref.gone ? upstream : undefined;
     const target = ref.upstreamTarget;
     const pushedTo = target?.remote ?? (remotes.includes('origin') ? 'origin' : remotes[0]);
-    refOps.push(
+    const deletion: MenuEntry[] = [
+      {
+        id: 'delete',
+        label: 'Delete branch',
+        icon: 'trash',
+        hint: `git branch -d ${ref.short}`,
+        danger: true,
+        disabled: ref.isHead,
+        reason: 'Check out another branch first',
+        onSelect: () => void runOperation({ kind: 'deleteBranch', name: ref.short }),
+      },
+      // With its branch on the remote, reviewed: that part cannot be undone. (Not for the branch
+      // checked out: Delete branch says why.)
+      ...(live && !ref.isHead
+        ? ([
+            {
+              id: 'delete-both',
+              label: `Delete branch and ${live.short}…`,
+              icon: 'trash',
+              hint: target
+                ? `git branch -d ${ref.short}, git push ${target.remote} --delete ${target.branch}`
+                : 'Review both branches before deleting.',
+              danger: true,
+              onSelect: () =>
+                void runOperation({ kind: 'deleteBranch', name: ref.short, remote: true }, { review: true }),
+            },
+          ] satisfies MenuEntry[])
+        : []),
+      // Its upstream is gone, and others' too: all of them at once.
+      ...(ref.gone && goneBranches(model.refs.refs, []).length > 1
+        ? deleteGoneEntries(model.refs.refs, [])
+        : []),
+    ];
+    openMenu(anchor, [
+      title,
       // The branch checked out is not checked out, merged or rebased onto again.
       ...(ref.isHead
         ? []
@@ -930,8 +1033,12 @@ export function showRefMenu(
               onSelect: () => void runOperation({ kind: 'checkout', target: ref.short }),
             },
           ] satisfies MenuEntry[])),
+      history,
+      ...compare,
+      copy,
+      ...(links ? [links.open, links.copy] : []),
+      { kind: 'separator' },
       ...intoHeadEntries(model, ref),
-      ...(ref.isHead ? [] : ([{ kind: 'separator' }] satisfies MenuEntry[])),
       ...(ref.isHead && ref.upstream
         ? ([
             {
@@ -977,55 +1084,60 @@ export function showRefMenu(
       ...fastForwardEntries(ref, live),
       { kind: 'separator' },
       {
-        id: 'worktree',
-        label: 'Open in a new worktree…',
-        icon: 'multiple-windows',
-        hint: `git worktree add <folder> ${ref.short}`,
-        disabled: ref.isHead,
-        reason: 'Checked out here (one worktree per branch)',
-        onSelect: () => openInNewWorktree(context.repoId, ref.short),
+        kind: 'submenu',
+        id: 'edit-branch',
+        label: 'Edit branch',
+        icon: 'git-branch',
+        entries: [
+          ...(ref.isHead ? [] : [interactive]),
+          {
+            id: 'worktree',
+            label: 'Open in a new worktree…',
+            icon: 'multiple-windows',
+            hint: `git worktree add <folder> ${ref.short}`,
+            disabled: ref.isHead,
+            reason: 'Checked out here (one worktree per branch)',
+            onSelect: () => openInNewWorktree(context.repoId, ref.short),
+          },
+          {
+            id: 'rename',
+            label: 'Rename…',
+            icon: 'edit',
+            hint: `git branch -m ${ref.short} <new>`,
+            onSelect: () => void runOperation({ kind: 'renameBranch', from: ref.short, to: ref.short }),
+          },
+          reflog,
+        ],
       },
       {
-        id: 'rename',
-        label: 'Rename…',
-        icon: 'edit',
-        hint: `git branch -m ${ref.short} <new>`,
-        onSelect: () => void runOperation({ kind: 'renameBranch', from: ref.short, to: ref.short }),
+        kind: 'submenu',
+        id: 'tracking',
+        label: 'Tracking and display',
+        icon: 'settings-gear',
+        entries: [
+          ...upstreamEntries(model, ref, anchor),
+          ...goToUpstream,
+          ...(extra.length ? [{ kind: 'separator' } as const, ...extra] : []),
+        ],
       },
-      ...upstreamEntries(model, ref, anchor),
-      {
-        id: 'delete',
-        label: 'Delete branch',
-        icon: 'trash',
-        hint: `git branch -d ${ref.short}`,
-        danger: true,
-        disabled: ref.isHead,
-        reason: 'Check out another branch first',
-        onSelect: () => void runOperation({ kind: 'deleteBranch', name: ref.short }),
-      },
-      // With its branch on the remote, reviewed: that part cannot be undone. (Not for the branch
-      // checked out: Delete branch says why.)
-      ...(live && !ref.isHead
-        ? ([
+      // Keep the reason visible on the checked-out branch. A bulk cleanup can still apply to others.
+      ...(ref.isHead && deletion.length === 1
+        ? deletion
+        : ([
             {
-              id: 'delete-both',
-              label: `Delete branch and ${live.short}…`,
+              kind: 'submenu',
+              id: 'delete-branch',
+              label: 'Delete branch',
               icon: 'trash',
-              hint: target
-                ? `git branch -d ${ref.short}, git push ${target.remote} --delete ${target.branch}`
-                : 'Review both branches before deleting.',
-              danger: true,
-              onSelect: () =>
-                void runOperation({ kind: 'deleteBranch', name: ref.short, remote: true }, { review: true }),
+              entries: deletion,
             },
-          ] satisfies MenuEntry[])
-        : []),
-      // Its upstream is gone, and others' too: all of them at once.
-      ...(ref.gone && goneBranches(model.refs.refs, []).length > 1
-        ? deleteGoneEntries(model.refs.refs, [])
-        : []),
-    );
-  } else if (ref.kind === 'remote') {
+          ] satisfies MenuEntry[])),
+    ]);
+    return;
+  }
+
+  const refOps: MenuEntry[] = [];
+  if (ref.kind === 'remote') {
     const owner =
       model.refs.refs.find((r) => r.upstream === ref.short && r.upstreamTarget)?.upstreamTarget?.remote ??
       remoteOfName(ref.short, remotes);
@@ -1048,6 +1160,7 @@ export function showRefMenu(
         onSelect: () => void runOperation({ kind: 'checkout', target: ref.short }),
       },
       ...intoHeadEntries(model, ref),
+      interactive,
       // Fetched first, then merged or rebased as the review has it (the branch's own pull, when
       // this is its upstream).
       {
@@ -1145,77 +1258,17 @@ export function showRefMenu(
     );
   }
   openMenu(anchor, [
-    { kind: 'title', label: `${KIND_LABEL[ref.kind]} ${ref.short}` },
+    title,
     ...refOps,
     { kind: 'separator' },
-    {
-      id: 'only',
-      label: ref.kind === 'tag' ? 'Show history of this tag' : 'Show only this branch',
-      icon: 'filter',
-      hint: `git log ${revision}`,
-      onSelect: () => openHistoryTab(revision),
-    },
-    // Where the branch has pointed: the way back to what a reset, a rebase or a forced fetch left.
-    ...(ref.kind === 'tag'
-      ? []
-      : ([
-          {
-            id: 'reflog',
-            label: 'Reflog of this branch',
-            icon: 'history',
-            hint: `git reflog ${revision}`,
-            onSelect: () => showReflog(ref.name),
-          },
-        ] satisfies MenuEntry[])),
-    // With itself, for the branch checked out: nothing to compare.
-    ...(ref.isHead
-      ? []
-      : ([
-          {
-            id: 'compare-current',
-            label: current ? `Compare with ${current}` : 'Compare with HEAD',
-            icon: 'git-compare',
-            hint: `git diff ${currentRev}...${revision}`,
-            disabled: model.refs.head.unborn,
-            reason: unbornReason(model),
-            onSelect: () => openCompareTab(currentRev, revision, 'three-dot'),
-          },
-        ] satisfies MenuEntry[])),
-    {
-      id: 'compare-with',
-      label: 'Compare with…',
-      icon: 'git-compare',
-      onSelect: () => pickCompareTarget(anchor, model, (rev) => openCompareTab(rev, revision, 'three-dot')),
-    },
-    // Ahead and behind its upstream: one of the two was rewritten (rebased, amended, pushed
-    // over). The upstream is taken for the branch as it was before.
-    ...(upstream && !ref.gone && ref.ahead && ref.behind
-      ? ([
-          {
-            id: 'compare-rewrite',
-            label: `Compare with ${upstream.short} as a rewrite`,
-            icon: 'git-compare',
-            hint: `git range-diff <base>..${distinctRefName(upstream, model.refs.refs)} <base>..${revision}`,
-            onSelect: () => compareAsRewrite(distinctRefName(upstream, model.refs.refs), revision),
-          },
-        ] satisfies MenuEntry[])
-      : []),
-    ...(upstream
-      ? ([
-          {
-            id: 'upstream',
-            label: `Go to ${upstream.short}`,
-            icon: 'cloud',
-            onSelect: () => {
-              if (!graph.goTo(upstream.target)) toast(`${upstream.short} is not in this view`);
-            },
-          },
-        ] satisfies MenuEntry[])
-      : []),
+    history,
+    ...(ref.kind === 'tag' ? [] : [reflog]),
+    ...compare,
+    ...goToUpstream,
     ...(links ? [links.open] : []),
     { kind: 'separator' },
     ...extra,
-    { id: 'copy', label: 'Copy name', icon: 'copy', onSelect: () => void copyWithToast(ref.short, 'name') },
+    copy,
     ...(links ? [links.copy] : []),
   ]);
 }

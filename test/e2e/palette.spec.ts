@@ -65,7 +65,7 @@ test('the branch menu and a tag picked for merge keep their own revisions throug
   await open(page, repo);
   const sheet = page.getByRole('dialog');
   await graphRow(page, 'New branch work').getByText('release', { exact: true }).click();
-  await page.getByRole('menuitem', { name: 'Merge into main' }).click();
+  await page.getByRole('menuitem', { name: 'Merge release into main' }).click();
   await expect(sheet).toContainText('Merge branch release into main');
   await expect(sheet).toContainText('git merge --no-edit refs/heads/release');
   await sheet.getByRole('button', { name: 'Merge', exact: true }).click();

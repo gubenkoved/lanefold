@@ -112,6 +112,57 @@ test('commit menus: what HEAD already has is disabled, HEAD itself is not offere
   await page.keyboard.press('Escape');
 });
 
+test('local branches keep navigation and both push choices in view at panel height', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 420 });
+  await open(page);
+  const tree = page.getByRole('complementary', { name: 'Branches' }).getByRole('tree');
+  await tree.getByRole('treeitem', { name: 'search', exact: true }).first().click({ button: 'right' });
+  const menu = page.getByRole('menu', { name: 'Branch feature/search' });
+  const items = menu.getByRole('menuitem');
+  await expect(items).toHaveText([
+    'Check out',
+    'Show only this branch',
+    'Compare with main',
+    'Compare with…',
+    'Copy name',
+    'Merge feature/search into main',
+    'Rebase main onto feature/search',
+    'Push to origin/feature/search',
+    'Push to another branch…',
+    'Edit branch',
+    'Tracking and display',
+    'Delete branch',
+  ]);
+  await expect(items.first()).toBeInViewport({ ratio: 1 });
+  await expect(items.last()).toBeInViewport({ ratio: 1 });
+  await page.keyboard.press('End');
+  await page.keyboard.press('ArrowRight');
+  const submenu = page.getByRole('menu').nth(1);
+  await expect(submenu.getByRole('menuitem')).toHaveText([
+    'Delete branch',
+    'Delete branch and origin/feature/search…',
+  ]);
+  await page.keyboard.press('ArrowLeft');
+  await page.keyboard.press('ArrowUp');
+  await page.keyboard.press('ArrowRight');
+  await expect(submenu.getByRole('menuitem')).toHaveText([
+    'Change upstream…',
+    'Stop tracking origin/feature/search',
+    'Go to origin/feature/search',
+    'Add to favorites',
+    /Hide in this view/,
+  ]);
+  await page.keyboard.press('ArrowLeft');
+  await page.keyboard.press('ArrowUp');
+  await page.keyboard.press('ArrowRight');
+  await expect(submenu.getByRole('menuitem')).toHaveText([
+    'Rebase interactively…',
+    'Open in a new worktree…',
+    'Rename…',
+    'Reflog of this branch',
+  ]);
+});
+
 test('branch menus: the current branch leaves out acting on itself; merged branches say so', async ({
   page,
 }) => {
@@ -119,8 +170,15 @@ test('branch menus: the current branch leaves out acting on itself; merged branc
   await graphRow(page, 'Add dark mode toggle').getByText('main', { exact: true }).click();
   const menu = page.getByRole('menu', { name: 'Branch main' });
   await expect(menu.getByRole('menuitem', { name: /Pull from origin\/main/ })).toBeVisible();
-  for (const name of [/^Check out$/, /^Merge into main$/, /^Rebase main onto main$/, /^Compare with main$/])
+  for (const name of [
+    /^Check out$/,
+    /^Merge main into main$/,
+    /^Rebase main onto main$/,
+    /^Compare with main$/,
+  ])
     await expect(menu.getByRole('menuitem', { name })).toHaveCount(0);
+  await expect(menu.getByRole('menuitem', { name: 'Push to another branch…' })).toBeVisible();
+  await expect(menu.getByRole('menuitem', { name: 'Delete branch' })).toBeDisabled();
   await menu.getByRole('menuitem', { name: 'Delete branch' }).hover();
   await expect(page.getByText('Check out another branch first')).toBeVisible();
   await page.keyboard.press('Escape');
@@ -128,7 +186,7 @@ test('branch menus: the current branch leaves out acting on itself; merged branc
   await graphRow(page, 'Remember the last signed-in user')
     .getByText('feature/login', { exact: true })
     .click();
-  const merge = page.getByRole('menuitem', { name: 'Merge into main' });
+  const merge = page.getByRole('menuitem', { name: 'Merge feature/login into main' });
   await expect(merge).toBeDisabled();
   await merge.hover();
   await expect(page.getByText('main already contains feature/login')).toBeVisible();

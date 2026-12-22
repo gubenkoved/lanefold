@@ -368,7 +368,7 @@ for (const theme of THEMES) {
       await page.goto(harnessUrl({ repo, theme }));
       const sheet = page.getByRole('dialog');
       await graphRow(page, 'Show recent searches').getByText('feature/search', { exact: true }).click();
-      await page.getByRole('menuitem', { name: 'Merge into main' }).click();
+      await page.getByRole('menuitem', { name: 'Merge feature/search into main' }).click();
       await sheet.getByRole('button', { name: 'More options' }).click();
       await sheet.getByRole('checkbox', { name: 'Stop before committing' }).check();
       await sheet.getByRole('radio', { name: 'Keep main’s lines' }).click();
@@ -377,7 +377,7 @@ for (const theme of THEMES) {
       await page.keyboard.press('Escape');
       await expect(sheet).toBeHidden();
       await graphRow(page, 'Start of another project').getByText('imported', { exact: true }).click();
-      await page.getByRole('menuitem', { name: 'Merge into main' }).click();
+      await page.getByRole('menuitem', { name: 'Merge imported into main' }).click();
       const anyway = sheet.getByRole('checkbox', { name: 'Merge anyway' });
       await expect(anyway).toBeVisible();
       // The form alone: what a sheet that cannot run dims is not this option's.
@@ -660,6 +660,7 @@ for (const theme of THEMES) {
       await page.goto(harnessUrl({ repo, theme }));
       const tree = page.getByRole('complementary', { name: 'Branches' }).getByRole('tree');
       await tree.getByRole('treeitem', { name: 'login', exact: true }).click({ button: 'right' });
+      await page.getByRole('menuitem', { name: 'Edit branch' }).click();
       await page.getByRole('menuitem', { name: 'Reflog of this branch' }).click();
       const panel = page.getByRole('tabpanel', { name: 'Reflog' });
       await expect(panel.getByRole('listbox', { name: 'Reflog' })).toContainText('feature/login@{0}');
