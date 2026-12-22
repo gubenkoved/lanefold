@@ -1,4 +1,5 @@
 dialog.dialog {
+  --notice-padding: 8px 14px;
   padding: 0;
   width: min(640px, 100% - 32px);
   max-width: none;
@@ -23,8 +24,6 @@ dialog.dialog {
 }
 .path,
 .edit,
-.note,
-.error,
 .combine {
   margin: 0;
   padding: 10px 14px;
@@ -146,13 +145,7 @@ dialog.dialog {
   background: var(--vscode-input-background, var(--lf-bg));
   color: inherit;
 }
-.note,
 .error {
-  font-size: var(--lf-text-sm);
-  background: color-mix(in srgb, var(--lf-info) 10%, transparent);
-}
-.error {
-  background: color-mix(in srgb, var(--lf-error) 12%, transparent);
   max-height: 25vh;
   overflow: auto;
 }

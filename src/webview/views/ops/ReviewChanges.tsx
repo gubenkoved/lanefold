@@ -1,6 +1,6 @@
 import type { SheetState } from '../../state/operationSheet';
 import type { StagingChange, PlanNotice } from '../../../shared/operations';
-import { ReviewNotice } from './ReviewNotice';
+import { ReviewNotice } from '../../components/ReviewNotice';
 import { useOperations } from '../../state/operations';
 import { CleanList } from './CleanList';
 import { inlinePath } from '../../components/PathText';
@@ -11,9 +11,8 @@ const stagingLabels = { added: 'Newly staged', updated: 'Updated', unstaged: 'No
 
 function StagingNotice({ changes }: { changes: readonly StagingChange[] }) {
   return (
-    <ReviewNotice level="warning" variant="panel" alert>
+    <ReviewNotice level="warning" alert headline="Staging changed. Nothing was committed.">
       <div className={styles.staging}>
-        <strong>Staging changed. Nothing was committed.</strong>
         {changes.map(({ kind, path }, i) => (
           <div key={i}>
             <span>{stagingLabels[kind]}</span>
@@ -44,8 +43,8 @@ export function ReviewChanges({ sheet }: { sheet: SheetState }) {
         </>
       ) : null}
       {sheet.destinationsChanged ? (
-        <ReviewNotice level="warning" variant="panel" alert>
-          Push stopped. The destination changed or couldn’t be verified. Nothing was sent.
+        <ReviewNotice level="warning" alert headline="Push stopped.">
+          The destination changed or couldn’t be verified. Nothing was sent.
         </ReviewNotice>
       ) : null}
     </>
@@ -72,16 +71,13 @@ export function ReviewFiles({ sheet, blocked }: { sheet: SheetState; blocked: bo
 
 export function CleanChanges({ additions, notices }: { additions: number; notices: readonly PlanNotice[] }) {
   return (
-    <ReviewNotice level="warning" variant="panel" alert>
+    <ReviewNotice level="warning" alert headline="Nothing was deleted.">
       <div>
-        <strong>
-          Nothing was deleted.{' '}
-          {additions === 1
-            ? 'One item was added after review.'
-            : additions
-              ? `${additions.toLocaleString()} items were added after review.`
-              : 'Review the updated list.'}
-        </strong>
+        {additions === 1
+          ? 'One item was added after review.'
+          : additions
+            ? `${additions.toLocaleString()} items were added after review.`
+            : 'Review the updated list.'}
         {notices.map((notice, index) => (
           <div key={index}>{inlinePath(notice.text)}</div>
         ))}

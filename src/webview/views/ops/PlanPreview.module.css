@@ -14,19 +14,12 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 6px;
-  padding: 10px 12px;
-  border: 1px solid var(--lf-hairline);
-  border-radius: 6px;
   overflow-wrap: anywhere;
 }
 
 .destinations code {
   white-space: pre-wrap;
   font-family: var(--lf-mono);
-}
-
-.destinations span {
-  color: var(--lf-fg-muted);
 }
 
 .sectionTitle {
@@ -63,6 +56,8 @@
 }
 
 .refName {
+  min-width: 0;
+  overflow-wrap: anywhere;
   font-weight: 600;
 }
 
@@ -79,21 +74,6 @@
 .deleted {
   color: var(--lf-deleted-text);
   font-size: var(--lf-text-xs);
-}
-
-.conflicts {
-  display: flex;
-  align-items: flex-start;
-  gap: 6px;
-  color: var(--lf-warning);
-  font-size: var(--lf-text-sm);
-}
-
-.conflicts code {
-  margin: 0 3px;
-  font-family: var(--lf-mono);
-  font-size: var(--lf-text-xs);
-  color: var(--lf-fg);
 }
 
 .copy {

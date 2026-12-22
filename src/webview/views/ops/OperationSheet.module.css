@@ -74,6 +74,7 @@
 }
 
 .summary {
+  overflow-wrap: anywhere;
   margin: 0;
   color: var(--lf-fg-muted);
   font-size: var(--lf-text-sm);
@@ -81,7 +82,7 @@
 }
 
 /* What it would do, while it cannot: dimmed, but still readable. */
-.summary[data-dimmed] {
+:global(body:not(.vscode-high-contrast-light, .vscode-high-contrast)) .summary[data-dimmed] {
   opacity: 0.85;
 }
 
@@ -152,12 +153,6 @@
   overflow: hidden;
   clip-path: inset(50%);
   white-space: nowrap;
-}
-
-.error {
-  margin: 0;
-  color: var(--lf-error);
-  font-size: var(--lf-text-sm);
 }
 
 .footer {
@@ -276,17 +271,13 @@
   outline-color: var(--lf-focus);
 }
 
-/* The risk grows after consent. Let it wrap below the worktree title, keeping
-   both visible while the folder description scrolls with the file list. */
-.dialog[data-narrow-worktree] {
+/* Keep the actions visible even with a long title or several risks. */
+.dialog[data-compact-header] {
   & .header {
     flex: none;
     padding-block: 10px;
-  }
-
-  & .titleRow {
-    flex-wrap: wrap;
-    row-gap: 5px;
+    max-height: 42vh;
+    overflow-y: auto;
   }
 
   & .title {
@@ -294,21 +285,22 @@
     max-height: max(2lh, 100vh - 200px);
     overflow: auto;
   }
-
-  & .badge {
-    max-width: 100%;
-    white-space: normal;
-    overflow-wrap: anywhere;
-  }
-
-  & .summary {
-    overflow-wrap: anywhere;
-  }
 }
 
 /* Leave the actions a full row. Reset and multi-destination Push have their
    own compact layouts. A held review must stay visible above the actions. */
 @media (max-width: 480px) {
+  .titleRow {
+    flex-wrap: wrap;
+    row-gap: 5px;
+  }
+
+  .badge {
+    max-width: 100%;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
   .dialog:not([data-reset]) .footer:not([data-push]) {
     flex-wrap: wrap;
     justify-content: flex-end;

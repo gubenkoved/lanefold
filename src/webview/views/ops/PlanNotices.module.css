@@ -1,0 +1,18 @@
+.list {
+  --notice-gap: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: var(--notice-gap);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.list > [data-variant='band'] + [data-variant='guidance'] {
+  margin-top: calc(-1 * var(--notice-gap));
+  padding-top: 8px;
+}
+
+.files {
+  margin-top: 5px;
+}

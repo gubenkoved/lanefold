@@ -194,6 +194,7 @@ test('a hook that refuses the commit: what it printed stays in view, next to the
   // All of what the hook printed, as it printed it, and the option it names in view.
   const refusal = box.getByRole('group', { name: 'The hook’s refusal' });
   await expect(refusal).toContainText('The pre-commit hook refused the commit.');
+  await expect(refusal.locator('[data-level="danger"]')).toHaveCSS('border-top-width', '0px');
   await expect(refusal.getByLabel('What the hook printed')).toHaveText(
     'src/dashboard.css\n  12:3  error  Unexpected !important\n\n1 problem',
   );

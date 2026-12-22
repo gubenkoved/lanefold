@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { parseIdentity } from '../../../shared/commitMessage';
 import type { OpState, SplitState } from '../../../shared/operations';
 import { create } from 'zustand';
+import { ReviewNotice } from '../../components/ReviewNotice';
 import { Icon } from '../../components/Icon';
 import { toast } from '../../components/Toast';
 import { useHost } from '../../hostContext';
@@ -478,25 +479,26 @@ function NewCommitBox({
           </div>
           {draft.refusal ? (
             <div className={styles.refusal} role="group" aria-label="The hook’s refusal">
-              <div className={styles.refusalHead}>
-                <Icon name="error" />
-                <span>{draft.refusal.message}</span>
-                <button
-                  type="button"
-                  className={styles.dismiss}
-                  aria-label="Dismiss"
-                  title="Dismiss"
-                  onClick={() => updateDraft(repoId, { refusal: undefined })}
-                >
-                  <Icon name="close" />
-                </button>
-              </div>
-              {draft.refusal.output ? (
-                // It scrolls: focusable, so the keyboard can scroll it too.
-                <pre className={styles.printed} tabIndex={0} aria-label="What the hook printed">
-                  {draft.refusal.output}
-                </pre>
-              ) : null}
+              <ReviewNotice level="danger">
+                <div className={styles.refusalHead}>
+                  <span>{draft.refusal.message}</span>
+                  <button
+                    type="button"
+                    className={styles.dismiss}
+                    aria-label="Dismiss"
+                    title="Dismiss"
+                    onClick={() => updateDraft(repoId, { refusal: undefined })}
+                  >
+                    <Icon name="close" />
+                  </button>
+                </div>
+                {draft.refusal.output ? (
+                  // It scrolls: focusable, so the keyboard can scroll it too.
+                  <pre className={styles.printed} tabIndex={0} aria-label="What the hook printed">
+                    {draft.refusal.output}
+                  </pre>
+                ) : null}
+              </ReviewNotice>
             </div>
           ) : null}
           <CommitOptions repoId={repoId} choices={draft} amend={draft.amend} onChange={setOptions} />

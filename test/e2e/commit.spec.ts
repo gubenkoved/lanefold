@@ -123,7 +123,8 @@ for (const andPush of [false, true]) {
     await message.fill('Notes draft');
     await message.press(andPush ? 'Control+Shift+Enter' : 'Control+Enter');
     const sheet = page.getByRole('dialog');
-    await expect(sheet).toContainText('Staging changed');
+    await expect(sheet.getByRole('alert')).toHaveAttribute('data-variant', 'band');
+    await expect(sheet.getByRole('alert')).toContainText('Staging changed');
     await expect(sheet).toContainText('NOTES.md');
     await expect(sheet).toContainText('Notes draft');
     const confirm = sheet.getByRole('button', { name: andPush ? 'Commit & Push' : 'Commit', exact: true });

@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 import { lowContrast } from './contrast';
 import { harnessUrl } from './paths';
-import { copyDemo, git, graphRow, openedDiffs } from './support';
+import { copyDemo, debugUrl, git, graphRow, openedDiffs } from './support';
 
 async function open(page: Page, repo: string): Promise<void> {
   await page.goto(harnessUrl({ repo }));
@@ -236,6 +236,64 @@ test('a hard reset is reviewed with its consequences before running', async ({ p
   expect(git(repo, 'log', '-1', '--format=%s')).toBe('Add dark mode toggle');
 });
 
+test('short reviews keep the actions visible and blocked summaries readable in high contrast', async ({
+  page,
+}) => {
+  const repo = copyDemo({ stash: true });
+  await page.goto(harnessUrl({ repo, theme: 'light-hc' }));
+  await expect(graphRow(page, 'Add dark mode toggle')).toBeVisible();
+  await page.setViewportSize({ width: 360, height: 240 });
+  const sheet = page.getByRole('dialog');
+  for (const operation of [
+    { kind: 'bisectStart', bad: 'main', good: ['HEAD~2'], run: 'npm test' },
+    { kind: 'moveBranch', name: 'main', to: 'HEAD~1' },
+  ]) {
+    await page.request.get(
+      debugUrl(page, 'command', {
+        command: 'runOperation',
+        args: JSON.stringify({ repoId: repo, operation, review: true }),
+      }),
+    );
+    await expect(sheet.locator('[data-busy="false"]')).toBeVisible();
+    await expect(sheet.locator('header p')).toHaveCount(0);
+    await expect(sheet.locator('[data-busy] > p').first()).toBeVisible();
+    const cancel = sheet.getByRole('button', { name: 'Cancel' });
+    await expect(cancel).toBeInViewport({ ratio: 1 });
+    await expect(sheet.locator('[data-primary]')).toBeInViewport({ ratio: 1 });
+    await expect.poll(() => lowContrast(sheet)).toEqual([]);
+    await cancel.click();
+    await expect(sheet).toBeHidden();
+  }
+});
+
+test('narrow merge reviews show every strategy and disclose all predicted paths', async ({ page }) => {
+  const repo = copyDemo({ stash: true });
+  const paths = Array.from({ length: 8 }, (_, i) => `shared-${i}.txt`);
+  git(repo, 'checkout', '-qb', 'parallel');
+  for (const branch of ['parallel', 'main']) {
+    git(repo, 'checkout', '-q', branch);
+    for (const path of paths) writeFileSync(join(repo, path), branch + '\n');
+    git(repo, 'add', '.');
+    git(repo, 'commit', '-qm', `Review ${branch}`);
+  }
+  await page.goto(harnessUrl({ repo }));
+  await graphRow(page, 'Review parallel').getByText('parallel', { exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Merge parallel into main' }).click();
+  const sheet = page.getByRole('dialog');
+  const more = sheet.getByRole('button', { name: 'Show all 8 files' });
+  await expect(more).toBeVisible();
+  await page.setViewportSize({ width: 360, height: 520 });
+  await expect(sheet.getByRole('radio', { name: 'Squash' })).toBeInViewport({ ratio: 1 });
+  await expect
+    .poll(() => sheet.locator('[data-busy]').evaluate((el) => el.scrollWidth - el.clientWidth))
+    .toBe(0);
+  await more.press('Enter');
+  await expect(sheet.locator('[data-level="warning"] li')).toHaveText(paths);
+  await more.press('Space');
+  await expect(more).toHaveAttribute('aria-expanded', 'false');
+  await expect(sheet.getByRole('button', { name: 'Cancel' })).toBeInViewport({ ratio: 1 });
+});
+
 test('a conflicting merge stops with a banner and can be aborted', async ({ page }) => {
   const repo = copyDemo({ stash: true });
   git(repo, 'checkout', '-q', '-b', 'readme-rewrite', 'HEAD~2');
@@ -252,7 +310,10 @@ test('a conflicting merge stops with a banner and can be aborted', async ({ page
   await page.getByRole('menuitem', { name: 'Merge readme-rewrite into main' }).click();
 
   const sheet = page.getByRole('dialog');
-  await expect(sheet).toContainText('Predicted conflicts');
+  const conflict = sheet.locator('[data-level="warning"]').filter({ hasText: 'Predicted conflicts' });
+  await expect(conflict).toHaveAttribute('data-variant', 'band');
+  await expect(conflict).toContainText('README.md');
+  await expect(sheet.getByText(/Predicted conflicts/)).toHaveCount(1);
   await sheet.getByRole('button', { name: 'Merge', exact: true }).click();
 
   const banner = page.getByRole('region', { name: 'Operation in progress' });

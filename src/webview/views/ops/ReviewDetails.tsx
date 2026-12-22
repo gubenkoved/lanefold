@@ -30,7 +30,7 @@ export function DisclosureButton({
       onClick={() => onChange(!expanded)}
     >
       <Icon name={expanded ? 'chevron-down' : 'chevron-right'} />
-      {children}
+      <span>{children}</span>
     </button>
   );
 }

@@ -1,7 +1,6 @@
 import type { SheetState } from '../../state/operationSheet';
 import { AnimatePresence, motion } from 'motion/react';
-import { useEffect, useId, useState } from 'react';
-import { type Operation } from '../../../shared/operations';
+import { useEffect, useId, useMemo, useState } from 'react';
 import { Icon } from '../../components/Icon';
 import { closeSheet, confirmSheet, useOperations } from '../../state/operations';
 import { pathLabel } from '../../components/PathText';
@@ -12,22 +11,25 @@ import { ReviewBody } from './ReviewBody';
 import { useSheetDialog } from './useSheetDialog';
 import styles from './OperationSheet.module.css';
 
-// Keep a single copy of the folder description as it moves into the scrollable review.
-function useNarrowWorktreeReview(operation: Operation | undefined) {
-  const [query] = useState(() => matchMedia('(max-width: 480px)'));
-  const [narrow, setNarrow] = useState(query.matches);
+function useViewport(query: string) {
+  const media = useMemo(() => matchMedia(query), [query]);
+  const [matches, setMatches] = useState(media.matches);
   useEffect(() => {
-    const update = () => setNarrow(query.matches);
-    query.addEventListener('change', update);
-    return () => query.removeEventListener('change', update);
-  }, [query]);
-  return narrow && operation?.kind === 'removeWorktree';
+    const update = () => setMatches(media.matches);
+    update();
+    media.addEventListener('change', update);
+    return () => media.removeEventListener('change', update);
+  }, [media]);
+  return matches;
 }
 
 /** Review sheet: inputs, effects, warnings and the exact commands, before anything runs. */
 export function OperationSheet() {
   const sheet = useOperations((state) => state.sheet);
-  const narrowWorktree = useNarrowWorktreeReview(sheet?.operation);
+  // Put the description in the scrollable body when a tall header would hide the actions.
+  const narrow = useViewport('(max-width: 480px)');
+  const short = useViewport('(max-height: 320px)');
+  const compact = short || (narrow && sheet?.operation.kind === 'removeWorktree');
 
   const dialogRef = useSheetDialog(sheet);
   const noticeId = useId();
@@ -53,9 +55,9 @@ export function OperationSheet() {
             className={styles.dialog}
             role="dialog"
             aria-modal="true"
-            aria-label={pathLabel(plan?.title ?? (reset ? 'Reset' : 'Operation'))}
+            aria-label={pathLabel(reset ? (plan?.title ?? 'Reset') : review.title)}
             data-operation-sheet
-            data-narrow-worktree={narrowWorktree || undefined}
+            data-compact-header={(compact && !reset) || undefined}
             data-reset={reset ? true : undefined}
             tabIndex={-1}
             initial={{ opacity: 0, y: 12, scale: 0.98 }}
@@ -74,7 +76,7 @@ export function OperationSheet() {
                 {plan && !review.blocked && <PlanEffects plan={plan} />}
               </ResetReview>
             ) : (
-              <ReviewBody sheet={sheet} review={review} narrowWorktree={narrowWorktree} />
+              <ReviewBody sheet={sheet} review={review} compact={compact} />
             )}
             <div className={styles.live} aria-live="polite">
               {review.announcement}

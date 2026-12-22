@@ -57,7 +57,7 @@
   display: flex;
   align-items: flex-start;
   gap: 5px;
-  color: var(--lf-error);
+  color: color-mix(in srgb, var(--lf-error) 65%, var(--lf-fg));
   font-size: var(--lf-text-xs);
   line-height: 1.4;
 }
@@ -94,6 +94,31 @@
 /* The toggle keeps to its own width in the column (it looks like every toggle: Segmented). */
 .segmented {
   align-self: flex-start;
+  max-width: 100%;
+}
+
+/* Long choices must all stay in view. Keep the same tab stop and source order. */
+@media (max-width: 440px) {
+  .field .segmented {
+    display: grid;
+    width: 100%;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+  }
+
+  .field .segmented:has(> button:nth-child(4)) {
+    grid-auto-flow: row;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .field .segmented > button {
+    justify-content: center;
+    height: auto;
+    min-height: 24px;
+    padding: 4px;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
 }
 
 /* What a rebase goes onto: a button that opens the list of branches to choose another. */

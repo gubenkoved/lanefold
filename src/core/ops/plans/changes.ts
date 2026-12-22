@@ -225,7 +225,8 @@ export async function planDiscard(
   b.restorePaths = [...tracked, ...fresh];
   b.notice(
     'warning',
-    `${count === 1 ? 'Its' : 'Their'} uncommitted changes are thrown away. Lanefold saves a snapshot first, so Undo brings them back.`,
+    `${count === 1 ? 'Its' : 'Their'} uncommitted changes are thrown away.`,
+    'Lanefold saves a snapshot first, so Undo brings them back.',
   );
   return title;
 }
@@ -281,7 +282,8 @@ export async function planDiscardLines(
     b.notice('info', 'What is staged of it stays as it is.');
   b.notice(
     'warning',
-    'Those changes are thrown away. Lanefold saves a snapshot first, so Undo brings them back.',
+    'Those changes are thrown away.',
+    'Lanefold saves a snapshot first, so Undo brings them back.',
   );
   b.risk('Discards changes');
   b.snapshot = true;
@@ -343,7 +345,8 @@ export async function planRestoreFiles(
     b.risk('Replaces changes');
     b.notice(
       'warning',
-      `Uncommitted changes to ${overwritten.length === 1 ? overwritten[0] : plural(overwritten.length, 'file')} are replaced. Lanefold saves a snapshot first, so Undo brings them back.`,
+      `Uncommitted changes to ${overwritten.length === 1 ? overwritten[0] : plural(overwritten.length, 'file')} are replaced.`,
+      'Lanefold saves a snapshot first, so Undo brings them back.',
     );
   } else {
     b.notice('info', 'Undo puts the current version back.');

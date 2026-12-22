@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { plural, summarizePaths } from '../util/wording';
 import type { HeadInfo, RefsSnapshot, WorkingTreeSummary, WorktreeChanges } from '../../shared/models';
 import type {
   CleanPreview,
@@ -548,10 +549,19 @@ export async function planOperation(ctx: PlanContext, operation: Operation): Pro
       b.block(`This version of Lanefold cannot run “${String((operation as { kind?: unknown }).kind)}”.`);
   }
   if (b.conflicts?.predicted) {
-    b.notice(
-      'warning',
-      `Expect conflicts in ${b.conflicts.files.length} file${b.conflicts.files.length === 1 ? '' : 's'}. Git will stop so you can resolve them, or abort.`,
-    );
+    const files = b.conflicts.files;
+    const summary = summarizePaths(files);
+    const headline = files.length
+      ? `Predicted conflicts in ${plural(files.length, 'file')}.`
+      : 'Predicted conflicts.';
+    b.notices.push({
+      level: 'warning',
+      ...noticeText(
+        headline,
+        `${summary.text ? summary.text + '. ' : ''}Git will stop so you can resolve them, or abort.`,
+      ),
+      ...(summary.paths ? { paths: summary.paths } : {}),
+    });
   }
   // Credentials written into URLs stay here: the webview sees them hidden, git gets them as written.
   let destinations: OperationPlan['pushDestinations'];

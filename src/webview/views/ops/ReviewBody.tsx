@@ -1,6 +1,7 @@
 import type { SheetState } from '../../state/operationSheet';
 import { ReviewDetails } from './ReviewDetails';
-import { PlanNotices } from './ReviewNotice';
+import { ReviewNotice } from '../../components/ReviewNotice';
+import { PlanNotices } from './PlanNotices';
 import { Icon } from '../../components/Icon';
 import { closeSheet, runOperation } from '../../state/operations';
 import { addRemote } from '../../state/remotes';
@@ -17,11 +18,11 @@ import styles from './OperationSheet.module.css';
 export function ReviewBody({
   sheet,
   review,
-  narrowWorktree,
+  compact,
 }: {
   sheet: SheetState;
   review: SheetReview;
-  narrowWorktree: boolean;
+  compact: boolean;
 }) {
   const { plan, operation } = sheet;
   const { blocked, errors, listed, soft } = review;
@@ -50,16 +51,16 @@ export function ReviewBody({
     <>
       <header className={styles.header}>
         <div className={styles.titleRow}>
-          <h2 className={styles.title}>{inlinePath(plan?.title ?? 'Preparing…')}</h2>
+          <h2 className={styles.title}>{inlinePath(review.title)}</h2>
           {plan?.destructive ? (
             <span className={styles.badge}>{plan.risk ?? 'Rewrites or discards'}</span>
           ) : null}
           {sheet.busy ? <Icon name="loading" spin className={styles.spinner} /> : null}
         </div>
-        {!narrowWorktree ? description : null}
+        {!compact ? description : null}
       </header>
       <div className={styles.body} data-busy={sheet.busy}>
-        {narrowWorktree ? description : null}
+        {compact ? description : null}
 
         <ReviewChanges sheet={sheet} />
         {!destinationAfterFields ? destinations : null}
@@ -68,15 +69,7 @@ export function ReviewBody({
         {sheet.cleanChanged && plan && !blocked ? (
           <CleanChanges additions={plan.clean?.added?.length ?? 0} notices={listed} />
         ) : listed.length > 0 ? (
-          <PlanNotices
-            notices={listed}
-            soft={soft}
-            plainInfo={
-              messageFirst ||
-              operation.kind === 'addWorktree' ||
-              (operation.kind === 'checkout' && !plan?.blocked && !operation.carry)
-            }
-          />
+          <PlanNotices notices={listed} soft={soft} />
         ) : null}
 
         {messageFirst ? fields : null}
@@ -114,7 +107,11 @@ export function ReviewBody({
             <PlanCommands plan={plan} blocked={blocked} />
           )
         ) : null}
-        {sheet.error ? <p className={styles.error}>{sheet.error}</p> : null}
+        {sheet.error ? (
+          <ReviewNotice level="danger" alert>
+            {inlinePath(sheet.error)}
+          </ReviewNotice>
+        ) : null}
       </div>
     </>
   );

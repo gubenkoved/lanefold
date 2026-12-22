@@ -315,6 +315,7 @@ test('a separate push URL requires review and a change refreshes it without send
   git(repo, 'remote', 'set-url', '--push', 'origin', remote);
   await sheet.locator('[data-primary]').click();
   await expect(sheet.getByRole('alert')).toContainText('Push stopped');
+  await expect(sheet.getByRole('alert')).toHaveAttribute('data-variant', 'band');
   await expect(sheet).toContainText(remote);
   await expect(sheet).not.toContainText(mirror);
   for (const path of [remote, mirror]) expect(git(path, 'rev-parse', 'main')).toBe(old);

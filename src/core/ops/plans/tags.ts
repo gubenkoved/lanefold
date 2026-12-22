@@ -116,7 +116,8 @@ export async function planMoveTag(
       b.orphaned = orphaned;
       b.notice(
         'warning',
-        `${plural(orphaned, 'commit')} ${orphaned === 1 ? 'is' : 'are'} only on ${op.name} and will no longer be on any branch or tag. Undo moves the tag back.`,
+        `${plural(orphaned, 'commit')} ${orphaned === 1 ? 'is' : 'are'} only on ${op.name} and will no longer be on any branch or tag.`,
+        'Undo moves the tag back.',
       );
     }
   }

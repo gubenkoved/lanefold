@@ -4,6 +4,7 @@ import { absoluteTime, relativeLong, relativeTime } from '../../../shared/time';
 import { errorText } from '../../bridge/errorText';
 import { EmptyState } from '../../components/EmptyState';
 import { FoldedMessage } from '../../components/FoldedMessage';
+import { ReviewNotice } from '../../components/ReviewNotice';
 import { Icon } from '../../components/Icon';
 import { openMenu, type MenuEntry } from '../../components/Menu';
 import { openPicker, type PickerItem } from '../../components/Picker';
@@ -186,12 +187,10 @@ function EntryDetails({ repoId, entry, of }: { repoId: string; entry: ReflogEntr
           <ShaChip sha={entry.sha} />
         </div>
         {entry.lost ? (
-          <div className={styles.lost} role="note">
-            <Icon name="warning" />
-            <span>
-              No branch or tag holds this commit any more: only the reflog does, and git eventually forgets
-              it. Put a branch on it to keep it.
-            </span>
+          <div role="note">
+            <ReviewNotice level="warning" headline="No branch or tag holds this commit.">
+              Git eventually removes it from the reflog. Create a branch to keep it.
+            </ReviewNotice>
           </div>
         ) : null}
         <div className={styles.actions}>

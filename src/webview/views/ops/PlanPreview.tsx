@@ -5,6 +5,7 @@ import { CommandLine } from '../../components/CommandLine';
 import { Icon } from '../../components/Icon';
 import { copyText } from '../../state/queries';
 import { inlinePath } from '../../components/PathText';
+import { ReviewNotice } from '../../components/ReviewNotice';
 import styles from './PlanPreview.module.css';
 
 const short = (value: string | undefined) =>
@@ -19,7 +20,7 @@ function refLabel(ref: string): { name: string; icon: string } {
 }
 
 export function PlanEffects({ plan }: { plan: OperationPlan }) {
-  if (plan.changes.length === 0 && !plan.conflicts?.predicted) return null;
+  if (plan.changes.length === 0) return null;
   return (
     <section className={styles.section}>
       <h3 className={styles.sectionTitle}>What changes</h3>
@@ -51,18 +52,6 @@ export function PlanEffects({ plan }: { plan: OperationPlan }) {
           );
         })}
       </ul>
-      {plan.conflicts?.predicted ? (
-        <div className={styles.conflicts}>
-          <Icon name="warning" />
-          <span>
-            Predicted conflicts:{' '}
-            {plan.conflicts.files.slice(0, 6).map((file) => (
-              <code key={file}>{inlinePath(file)}</code>
-            ))}
-            {plan.conflicts.files.length > 6 ? ` +${plan.conflicts.files.length - 6} more` : ''}
-          </span>
-        </div>
-      ) : null}
     </section>
   );
 }
@@ -155,13 +144,13 @@ export function PushDestinations({
         </code>
       ))}
       {urls.length > 1 ? (
-        <span>
+        <ReviewNotice level="warning">
           {urls.length === 2
             ? 'Git pushes to both. If one fails, the other may still update.'
             : 'Git pushes to all of them. If one fails, others may still update.'}
-        </span>
+        </ReviewNotice>
       ) : separate ? (
-        <span>This differs from the fetch URL for {remote}.</span>
+        <ReviewNotice level="info">This differs from the fetch URL for {remote}.</ReviewNotice>
       ) : null}
     </section>
   );

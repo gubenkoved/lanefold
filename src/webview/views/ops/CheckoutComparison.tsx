@@ -1,6 +1,7 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { CheckoutChoice, CheckoutReview } from '../../../shared/operations';
 import { errorText } from '../../bridge/errorText';
+import { ReviewNotice } from '../../components/ReviewNotice';
 import { Icon } from '../../components/Icon';
 import { compareSavedFiles, report, useOperations } from '../../state/operations';
 import { hostRpc } from '../../state/store';
@@ -120,9 +121,9 @@ function Comparison({ review, repoId }: { review: CheckoutReview; repoId: string
           )}
         </div>
         {file.edited && (
-          <p className={styles.note}>
+          <ReviewNotice level="info">
             This file changed after checkout. Compare your current edit with the saved copy.
-          </p>
+          </ReviewNotice>
         )}
         <div className={styles.pair} key={active}>
           {(['destination', 'local'] as const).map((take) => {
@@ -158,7 +159,7 @@ function Comparison({ review, repoId }: { review: CheckoutReview; repoId: string
           })}
         </div>
         {!text ? (
-          <p className={styles.note}>Binary or large file. Choose one complete version.</p>
+          <ReviewNotice level="info">Binary or large file. Choose one complete version.</ReviewNotice>
         ) : choice?.take === 'combined' ? (
           <div className={styles.edit}>
             <label htmlFor="combined-file">Combined result</label>
@@ -181,19 +182,21 @@ function Comparison({ review, repoId }: { review: CheckoutReview; repoId: string
           </button>
         )}
         {choice?.take === 'local' && (
-          <p className={styles.note}>
+          <ReviewNotice level="info">
             Your saved version will replace the file on disk as an unstaged change.
-          </p>
+          </ReviewNotice>
         )}
         {review.separateUndo && (
-          <p className={styles.note}>
+          <ReviewNotice level="info">
             Other changes were made after checkout. Undo will restore only the files applied here.
-          </p>
+          </ReviewNotice>
         )}
       </div>
       {error && (
-        <div role="alert" className={styles.error}>
-          {error}
+        <div className={styles.error}>
+          <ReviewNotice level="danger" alert>
+            {error}
+          </ReviewNotice>
         </div>
       )}
       <footer className={`${sheet.footer} ${styles.footer}`}>

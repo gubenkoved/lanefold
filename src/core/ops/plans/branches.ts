@@ -437,8 +437,11 @@ export async function planDeleteBranch(
       b.notice(
         'danger',
         target
-          ? `${orphaned} commit${are} only on ${op.name} and ${target.tracking.short}, and will no longer be on any branch. Undo brings ${op.name} back, but not ${target.tracking.short}.`
-          : `${orphaned} commit${are} only on ${op.name} and will no longer be on any branch. Undo brings the branch back.`,
+          ? `${orphaned} commit${are} only on ${op.name} and ${target.tracking.short}, and will no longer be on any branch.`
+          : `${orphaned} commit${are} only on ${op.name} and will no longer be on any branch.`,
+        target
+          ? `Undo brings ${op.name} back, but not ${target.tracking.short}.`
+          : 'Undo brings the branch back.',
       );
     }
   }
@@ -568,7 +571,8 @@ export async function planDeleteBranches(
     b.orphaned = left.size;
     b.notice(
       'danger',
-      `${plural(left.size, 'commit')} of ${listOf(leaving)} ${left.size === 1 ? 'is' : 'are'} on no other branch and will no longer be on any branch. Undo brings ${deleted.length === 1 ? 'the branch' : 'the branches'} back.`,
+      `${plural(left.size, 'commit')} of ${listOf(leaving)} ${left.size === 1 ? 'is' : 'are'} on no other branch and will no longer be on any branch.`,
+      `Undo brings ${deleted.length === 1 ? 'the branch' : 'the branches'} back.`,
     );
   }
   const remoteBranches = branches.flatMap((branch) => (branch.upstream ? [branch.upstream.short] : []));
@@ -800,7 +804,7 @@ export async function planMoveBranch(
       const undo = `Undo moves ${op.name} back.`;
       const commits = plural(orphaned, 'commit');
       if (elsewhere) b.notice('warning', `Moving ${op.name} would leave ${commits} off all branches.`, undo);
-      else b.notice('warning', `${commits} will no longer be on any branch. ${undo}`);
+      else b.notice('warning', `${commits} will no longer be on any branch.`, undo);
       await warnIfPublished(ctx, b, tip, target, op.name);
     } else if (await isAncestor(ctx.repo, tip, target)) {
       b.notice('info', `${op.name} moves forward (fast-forward): no commit leaves it.`);

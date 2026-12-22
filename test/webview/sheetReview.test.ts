@@ -31,6 +31,15 @@ function sheet(
 const create: Operation = { kind: 'createBranch', name: '', at: 'HEAD' };
 
 describe('reviewing a plan', () => {
+  it('distinguishes a failed plan from one still being prepared', () => {
+    const pending = sheet(create, { busy: true, plan: undefined });
+    expect(deriveReview(pending, 'review').title).toBe('Preparing…');
+    expect(deriveReview({ ...pending, busy: false, error: 'Branch unavailable' }, 'review')).toMatchObject({
+      title: 'Could not prepare the operation',
+      disabled: true,
+    });
+  });
+
   it('lets Enter reveal a required field without offering to run an incomplete plan', () => {
     const form = sheet(
       create,

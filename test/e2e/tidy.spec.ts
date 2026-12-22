@@ -229,6 +229,7 @@ test('Clean opens the changed folder and requires new approval after every addit
   write(repo, { 'local/private.env': 'new' });
   await remove.click();
   await expect(sheet.getByRole('alert')).toContainText('Nothing was deleted');
+  await expect(sheet.getByRole('alert')).toHaveAttribute('data-variant', 'band');
   await expect(sheet.getByRole('button', { name: /local\/.*3 files/ })).toHaveAttribute(
     'aria-expanded',
     'true',

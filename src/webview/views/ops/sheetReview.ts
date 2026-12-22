@@ -82,6 +82,7 @@ export function deriveReview(sheet: SheetState, noticeId: string) {
       ? (plan.notices.find((n) => n.level === 'danger')?.text ?? '')
       : '';
 
-  return { soft, errors, listed, blocked, notPossible, announcement, disabled: !canPressRun(sheet) };
+  const title = plan?.title ?? (sheet.error ? 'Could not prepare the operation' : 'Preparing…');
+  return { title, soft, errors, listed, blocked, notPossible, announcement, disabled: !canPressRun(sheet) };
 }
 export type SheetReview = ReturnType<typeof deriveReview>;

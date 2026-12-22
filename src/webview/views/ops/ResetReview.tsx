@@ -6,7 +6,8 @@ import { inlinePath, pathLabel } from '../../components/PathText';
 import { Segmented } from '../../components/Segmented';
 import { editSheet } from '../../state/operations';
 import { DisclosureButton, ReviewPaths } from './ReviewDetails';
-import { noticeDetail, ReviewNotice } from './ReviewNotice';
+import { ReviewNotice } from '../../components/ReviewNotice';
+import { noticeDetail } from './PlanNotices';
 import styles from './ResetReview.module.css';
 
 const modes = [
@@ -130,15 +131,10 @@ export function ResetReview({
         </div>
         <div className={styles.messages} aria-live="polite" aria-atomic="true">
           {pending ? (
-            <ReviewNotice
-              variant="guidance"
-              level="info"
-              loading
-              headline={`Checking the ${mode.label} reset…`}
-            />
+            <ReviewNotice level="info" loading headline={`Checking the ${mode.label} reset…`} />
           ) : null}
           {headline ? (
-            <ReviewNotice variant="band" level={blocked ? 'danger' : 'warning'} headline={headline}>
+            <ReviewNotice level={blocked ? 'danger' : 'warning'} headline={headline}>
               {detail ? <div>{inlinePath(detail)}</div> : null}
               {risks.map((notice, index) =>
                 notice === first ? null : <div key={index}>{inlinePath(notice.text)}</div>,
@@ -146,9 +142,7 @@ export function ResetReview({
             </ReviewNotice>
           ) : null}
           {!pending && !error && guidance ? (
-            <ReviewNotice variant="guidance" level="info">
-              {inlinePath(guidance)}
-            </ReviewNotice>
+            <ReviewNotice level="info">{inlinePath(guidance)}</ReviewNotice>
           ) : null}
         </div>
         {details ? (
