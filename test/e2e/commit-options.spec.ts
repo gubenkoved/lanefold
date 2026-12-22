@@ -30,6 +30,47 @@ function refusingHook(repo: string, lines: readonly string[]): void {
   chmodSync(file, 0o755);
 }
 
+test('resizing an open co-author picker keeps the selection and Credit in view', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 480 });
+  const box = (await openChanges(page, copyDemo())).getByRole('form', { name: 'Commit' });
+  await box.getByRole('button', { name: 'More options' }).click();
+  const add = box.getByRole('button', { name: 'Add…' });
+  await add.click();
+  const picker = page.getByRole('dialog', { name: 'Co-authors' });
+  const bob = picker.getByRole('option', { name: /Bob Builder/ });
+  await bob.click();
+  await page.setViewportSize({ width: 820, height: 330 });
+  await expect(picker).toBeInViewport({ ratio: 1 });
+  await expect(bob).toHaveAttribute('aria-selected', 'true');
+  const search = picker.getByRole('combobox');
+  await expect(search).toBeFocused();
+  await search.fill('Bob');
+  await page.setViewportSize({ width: 760, height: 260 });
+  await expect(search).toHaveValue('Bob');
+  await page.keyboard.press('Tab');
+  const credit = picker.getByRole('button', { name: 'Credit' });
+  await expect(credit).toBeFocused();
+  await expect(credit).toBeInViewport({ ratio: 1 });
+  await page.keyboard.press('Enter');
+  await expect(box.getByRole('group', { name: 'Co-authors' })).toContainText('Bob Builder');
+  await expect(box.getByRole('button', { name: 'Change…' })).toBeFocused();
+});
+
+test('resizing away the commit form cancels pending co-author choices', async ({ page }) => {
+  const details = await openChanges(page, copyDemo());
+  await details.getByRole('button', { name: 'More options' }).click();
+  await details.getByRole('button', { name: 'Add…' }).click();
+  const picker = page.getByRole('dialog', { name: 'Co-authors' });
+  await picker.getByRole('option', { name: /Bob Builder/ }).click();
+  await page.setViewportSize({ width: 520, height: 280 });
+  await expect(picker).toBeHidden();
+  const view = details.getByRole('button', { name: 'View changes' });
+  await expect(view).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(details.getByRole('button', { name: 'Add…' })).toBeVisible();
+  await expect(details.getByRole('group', { name: 'Co-authors' })).not.toContainText('Bob Builder');
+});
+
 test('commits for another author with co-authors; the options are for that commit only', async ({ page }) => {
   const repo = copyDemo();
   const details = await openChanges(page, repo);

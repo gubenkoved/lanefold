@@ -1,4 +1,3 @@
-import { autoUpdate, computePosition, flip, offset, shift } from '@floating-ui/dom';
 import {
   useEffect,
   useId,
@@ -15,6 +14,7 @@ import { openLink } from '../../state/codeHosts';
 import { hostIcon, linkOn, remotesAmong } from './codeLinks';
 import type { Containment } from './ContainedIn';
 import { copyWithToast, ShaChip } from './parts';
+import { positionCard } from './useCardPosition';
 import styles from './HashCard.module.css';
 
 /** How long the pointer rests on the hash before the card opens, and may stray before it closes. */
@@ -39,7 +39,6 @@ export function HashCard({
   // Open for this commit: another one selected, its card waits to be asked for.
   const [openFor, setOpenFor] = useState<string>();
   const open = openFor === sha;
-  const [position, setPosition] = useState<{ x: number; y: number }>();
   const rootRef = useRef<HTMLSpanElement>(null);
   const cardRef = useRef<HTMLDivElement>(null);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
@@ -57,18 +56,7 @@ export function HashCard({
     const reference = rootRef.current;
     const card = cardRef.current;
     if (!open || !reference || !card) return;
-    // Kept beside the hash while the pane scrolls or resizes.
-    const stop = autoUpdate(reference, card, () => {
-      void computePosition(reference, card, {
-        strategy: 'fixed',
-        placement: 'bottom-start',
-        middleware: [offset(4), flip({ padding: 8 }), shift({ padding: 8 })],
-      }).then(({ x, y }) => setPosition({ x, y }));
-    });
-    return () => {
-      stop();
-      setPosition(undefined);
-    };
+    return positionCard(reference, card, 'bottom-start', 4);
   }, [open]);
 
   const close = (refocus: boolean) => {
@@ -117,17 +105,7 @@ export function HashCard({
     >
       <ShaChip sha={sha} />
       {open ? (
-        <div
-          ref={cardRef}
-          className={styles.card}
-          role="group"
-          aria-labelledby={`${id}-hash`}
-          style={{
-            left: position?.x ?? -9999,
-            top: position?.y ?? -9999,
-            visibility: position ? 'visible' : 'hidden',
-          }}
-        >
+        <div ref={cardRef} className={styles.card} role="group" aria-labelledby={`${id}-hash`}>
           <div id={`${id}-hash`} className={styles.hash}>
             <span className={styles.visuallyHidden}>Commit </span>
             {sha}

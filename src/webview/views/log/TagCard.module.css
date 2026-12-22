@@ -2,6 +2,9 @@
 .card {
   position: fixed;
   z-index: 800;
+  visibility: hidden;
+  max-height: calc(100vh - 16px);
+  overflow-y: auto;
   width: max-content;
   max-width: min(420px, calc(100vw - 16px));
   padding: 10px 12px;

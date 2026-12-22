@@ -1,5 +1,4 @@
-import { computePosition, flip, offset, shift } from '@floating-ui/dom';
-import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import type { RefInfo } from '../../../shared/models';
 import { Icon } from '../../components/Icon';
 import { SyncCount } from '../../components/SyncCount';
@@ -8,6 +7,7 @@ import type { PillTarget, StashMark } from '../../graph/GraphView';
 import type { CardHold } from './graphHover';
 import { TagCard } from './TagCard';
 import { upstreamText } from './upstreams';
+import { useCardPosition } from './useCardPosition';
 import styles from './PillCard.module.css';
 
 /**
@@ -30,7 +30,7 @@ export function PillCard({
   repoIdOf: (ref: RefInfo) => string;
 }) {
   if (pill.kind === 'ref' && pill.ref.kind === 'tag')
-    return <TagCard repoId={repoIdOf(pill.ref)} tag={pill.ref} rect={rect} hold={hold} />;
+    return <TagCard repoId={repoIdOf(pill.ref)} tag={pill.ref} anchor={rect} hold={hold} />;
   return (
     <Card rect={rect} hold={hold}>
       {pill.kind === 'ref' ? (
@@ -48,28 +48,9 @@ export function PillCard({
 
 /** A card below `rect`, kept in the window; with `hold`, it stays while the pointer is on it. */
 function Card({ rect, hold, children }: { rect: DOMRect; hold?: CardHold; children: ReactNode }) {
-  const ref = useRef<HTMLDivElement>(null);
-  const [position, setPosition] = useState<{ x: number; y: number }>();
-  useLayoutEffect(() => {
-    if (!ref.current) return;
-    void computePosition({ getBoundingClientRect: () => rect }, ref.current, {
-      strategy: 'fixed',
-      placement: 'bottom-start',
-      middleware: [offset(6), flip({ padding: 8 }), shift({ padding: 8 })],
-    }).then(({ x, y }) => setPosition({ x, y }));
-  }, [rect]);
+  const ref = useCardPosition(rect, 6);
   return (
-    <div
-      ref={ref}
-      className={`${styles.card} ${hold ? styles.held : ''}`}
-      role="tooltip"
-      {...hold}
-      style={{
-        left: position?.x ?? -9999,
-        top: position?.y ?? -9999,
-        visibility: position ? 'visible' : 'hidden',
-      }}
-    >
+    <div ref={ref} className={`${styles.card} ${hold ? styles.held : ''}`} role="tooltip" {...hold}>
       {children}
     </div>
   );

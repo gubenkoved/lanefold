@@ -1,5 +1,5 @@
-import { computePosition, flip, offset, shift, type Placement } from '@floating-ui/dom';
-import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import type { Placement } from '@floating-ui/dom';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import type { RefInfo, TagDetails, TagRemoteInfo } from '../../../shared/models';
 import { names } from '../../../shared/tagMarks';
 import type { HostRpc } from '../../bridge/host';
@@ -10,6 +10,7 @@ import { useQuery, type QueryState } from '../../state/queries';
 import type { CardHold } from './graphHover';
 import { Avatar } from './parts';
 import { SignatureLine } from './Signature';
+import { useCardPosition } from './useCardPosition';
 import styles from './TagCard.module.css';
 
 /** Lines of a tag's message a hover shows, and a commit's details before "Show all". */
@@ -217,14 +218,14 @@ export function TagSummary({
 /** Where a tag is pointed at: the pill or row it is shown for. */
 export interface TagHoverTarget {
   readonly tag: RefInfo;
-  readonly rect: DOMRect;
+  readonly anchor: DOMRect | Element;
 }
 
 /** A tag's details beside its pill or row, while the pointer (or the keyboard) rests on it. */
 export function TagCard({
   repoId,
   tag,
-  rect,
+  anchor,
   placement = 'bottom-start',
   id,
   hold,
@@ -236,31 +237,9 @@ export function TagCard({
   /** Keeps the card while the pointer is on it (shown from the graph). */
   hold?: CardHold;
 }) {
-  const ref = useRef<HTMLDivElement>(null);
-  const [position, setPosition] = useState<{ x: number; y: number }>();
-  const query = useTagDetails(repoId, tag);
-  useLayoutEffect(() => {
-    if (!ref.current) return;
-    void computePosition({ getBoundingClientRect: () => rect }, ref.current, {
-      strategy: 'fixed',
-      placement,
-      middleware: [offset(6), flip({ padding: 8 }), shift({ padding: 8 })],
-    }).then(({ x, y }) => setPosition({ x, y }));
-    // Placed again once the details are in: the card grows.
-  }, [rect, placement, query.data, query.error]);
+  const ref = useCardPosition(anchor, 6, placement);
   return (
-    <div
-      ref={ref}
-      id={id}
-      className={`${styles.card} ${hold ? styles.held : ''}`}
-      role="tooltip"
-      {...hold}
-      style={{
-        left: position?.x ?? -9999,
-        top: position?.y ?? -9999,
-        visibility: position ? 'visible' : 'hidden',
-      }}
-    >
+    <div ref={ref} id={id} className={`${styles.card} ${hold ? styles.held : ''}`} role="tooltip" {...hold}>
       <TagSummary repoId={repoId} tag={tag} lines={CARD_LINES} />
     </div>
   );
@@ -299,7 +278,7 @@ export function useTagHover(): {
     timer.current = setTimeout(() => {
       // The list may have scrolled meanwhile: the pointer must still be on the tag it came to.
       if (!element.isConnected || (pointer && !element.matches(':hover'))) return;
-      setTarget({ tag, rect: element.getBoundingClientRect() });
+      setTarget({ tag, anchor: element });
     }, REST_MS);
   }, []);
   return { target, id, rest, leave, hide };

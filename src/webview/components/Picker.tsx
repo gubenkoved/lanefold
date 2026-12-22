@@ -1,4 +1,4 @@
-import { computePosition, flip, offset, shift } from '@floating-ui/dom';
+import { autoUpdate, computePosition, flip, offset, shift } from '@floating-ui/dom';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { create } from 'zustand';
 import { Icon } from './Icon';
@@ -116,27 +116,72 @@ function PickerPanel({ anchor, options }: { anchor: MenuAnchor; options: PickerO
   }, [options, query]);
 
   useLayoutEffect(() => {
-    if (!panelRef.current) return;
+    const panel = panelRef.current;
+    const list = listRef.current;
+    if (!panel || !list) return;
     const reference =
       anchor instanceof Element
         ? anchor
         : {
-            getBoundingClientRect: () => ({
-              x: anchor.x,
-              y: anchor.y,
-              left: anchor.x,
-              top: anchor.y,
-              right: anchor.x,
-              bottom: anchor.y,
-              width: 0,
-              height: 0,
-            }),
+            getBoundingClientRect: () => new DOMRect(anchor.x, anchor.y),
           };
-    void computePosition(reference, panelRef.current, {
-      strategy: 'fixed',
-      placement: 'bottom-start',
-      middleware: [offset(4), flip({ padding: 8 }), shift({ padding: 8 })],
-    }).then(({ x, y }) => setPosition({ x, y }));
+    // A compact layout may replace the whole form with a button that opens it.
+    const scope = anchor instanceof Element ? anchor.closest('aside') : null;
+    const padding = 8;
+    const gap = 4;
+    let revision = 0;
+    const stop = autoUpdate(reference, panel, () => {
+      const current = ++revision;
+      if (anchor instanceof Element) {
+        if (!anchor.getClientRects().length || getComputedStyle(anchor).visibility === 'hidden') {
+          const restore = panel.contains(document.activeElement);
+          closePicker();
+          if (restore) scope?.querySelector<HTMLElement>('[data-picker-fallback] button')?.focus();
+          return;
+        }
+        // A shorter window can push the opener below a scrolling commit form.
+        const rect = anchor.getBoundingClientRect();
+        if (rect.bottom > window.innerHeight || rect.top < 0)
+          anchor.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+      }
+
+      const rect = reference.getBoundingClientRect();
+      const available = Math.max(rect.top, window.innerHeight - rect.bottom) - padding - gap;
+      // Keep the search and action row, and enough room for up to three choices.
+      const controls = panel.offsetHeight - list.offsetHeight;
+      const third = list.children[2];
+      const minimum =
+        controls +
+        (third
+          ? third.getBoundingClientRect().bottom - list.getBoundingClientRect().top + list.scrollTop
+          : list.scrollHeight);
+      const center = available < minimum;
+      const limit = window.innerHeight - 2 * padding;
+      panel.style.maxHeight = `${center ? limit : Math.min(limit, available)}px`;
+      if (center) {
+        setPosition({
+          x: (window.innerWidth - panel.offsetWidth) / 2,
+          y: (window.innerHeight - panel.offsetHeight) / 2,
+        });
+        return;
+      }
+      void computePosition(reference, panel, {
+        strategy: 'fixed',
+        placement: 'bottom-start',
+        middleware: [offset(gap), flip({ padding }), shift({ padding, crossAxis: true })],
+      }).then(({ x, y }) => {
+        if (current === revision) setPosition({ x, y });
+      });
+    });
+    const observer = new ResizeObserver(() =>
+      list.querySelector('[data-active="true"]')?.scrollIntoView({ block: 'nearest' }),
+    );
+    observer.observe(list);
+    return () => {
+      observer.disconnect();
+      revision++;
+      stop();
+    };
   }, [anchor]);
 
   // Take focus once the panel is visible (a hidden element cannot have it), so typing filters.
@@ -168,8 +213,8 @@ function PickerPanel({ anchor, options }: { anchor: MenuAnchor; options: PickerO
     };
   }, []);
 
-  useEffect(() => {
-    listRef.current?.querySelector(`[data-index="${active}"]`)?.scrollIntoView({ block: 'nearest' });
+  useLayoutEffect(() => {
+    listRef.current?.querySelector('[data-active="true"]')?.scrollIntoView({ block: 'nearest' });
   }, [active]);
 
   const choose = (item: PickerItem) => {
@@ -271,7 +316,6 @@ function PickerPanel({ anchor, options }: { anchor: MenuAnchor; options: PickerO
                 id={`lf-picker-option-${index}`}
                 // The list is driven from the search box: its items are not Tab stops.
                 tabIndex={-1}
-                data-index={index}
                 aria-selected={options.multi ? checked.has(item.value) : index === active}
                 className={styles.item}
                 data-active={index === active}

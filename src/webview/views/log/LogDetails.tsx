@@ -142,7 +142,7 @@ export function LogDetails({
         aria-label="Commit details"
       >
         {compact ? (
-          <div className={styles.summary}>
+          <div className={styles.summary} data-picker-fallback={!expanded || undefined}>
             {!expanded ? <Summary model={model} selection={selection} repository={repository} /> : null}
             <ActionButton
               icon={expanded ? 'arrow-left' : 'screen-full'}

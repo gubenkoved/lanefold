@@ -281,6 +281,7 @@ export class GraphView {
   /** What each pill stands for (pills are made anew whenever their row is filled). */
   private readonly pillTargets = new WeakMap<Element, PillTarget>();
   private hoverTimer: ReturnType<typeof setTimeout> | undefined;
+  private repositionHover = false;
   /** What the view was last asked to show a card for: a row, and on it a pill. */
   private shown: { readonly row: number; readonly pill: string | undefined } | undefined;
   /** The pointer is on that card (see holdCard). */
@@ -715,6 +716,7 @@ export class GraphView {
       this.fittedViewportWidth = this.viewportWidth;
       this.contentVersion++;
     }
+    this.repositionHover = !!this.shown;
     this.invalidate();
   }
 
@@ -855,6 +857,11 @@ export class GraphView {
       mark(`first-rows:${model.id}`);
     }
     this.renderRows(model, first, last, transitionT);
+    // Fitting the columns can replace or collapse pills. Resolve the source on the new rows.
+    if (this.repositionHover) {
+      this.repositionHover = false;
+      if (this.shown) this.placeHover(this.shown.row, this.shown.pill);
+    }
     this.paint(model, first, last, transitionT);
     this.renderScrollbar(model);
     this.renderStatus(model);
@@ -902,6 +909,7 @@ export class GraphView {
       Math.abs(width - this.graphWidth) >= 0.25 ||
       this.root.style.getPropertyValue('--lf-col-graph') === ''
     ) {
+      this.repositionHover = !!this.shown;
       this.graphWidth = width;
       this.root.style.setProperty('--lf-col-graph', `${Math.round(width)}px`);
     }
@@ -2256,20 +2264,30 @@ export class GraphView {
   private showHover(row: number, pill: PillTarget | undefined): void {
     this.hoverTimer = undefined;
     if (this.hoverRow !== row || this.dragSelect || this.drag?.active) return;
-    const element = pill && this.pillElement(row, pillKey(pill));
-    if (pill && element) {
-      this.shown = { row, pill: pillKey(pill) };
-      this.callbacks.onPillHover?.(pill, row, element.getBoundingClientRect());
-      return;
-    }
-    // Selected rows already show their details in the side pane: no hover card for them.
-    const selected = this.model ? this.selected.has(this.model.sha(row)) : false;
-    if (pill || selected) {
+    // Selected rows already show their details in the side pane.
+    if (!pill && this.model && this.selected.has(this.model.sha(row))) {
       this.closeCard();
       return;
     }
-    this.shown = { row, pill: undefined };
-    this.callbacks.onHover(row, this.rowRect(row));
+    this.placeHover(row, pill && pillKey(pill));
+  }
+
+  private placeHover(row: number, pill: string | undefined): void {
+    const top = row * this.rowHeight - this.scrollTop;
+    if (top >= this.viewportHeight || top + this.rowHeight <= 0 || !this.viewportHeight)
+      return this.forgetHover();
+    if (pill !== undefined) {
+      const element = this.pillElement(row, pill);
+      const target = element && this.pillTargets.get(element);
+      if (!element || !target) return this.forgetHover();
+      this.shown = { row, pill };
+      this.callbacks.onPillHover?.(target, row, element.getBoundingClientRect());
+    } else {
+      const rect = this.rowRect(row);
+      if (!rect) return this.forgetHover();
+      this.shown = { row, pill };
+      this.callbacks.onHover(row, rect);
+    }
   }
 
   /** The card goes in a moment, unless the pointer reaches it (or comes back to the rows). */

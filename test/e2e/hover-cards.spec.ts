@@ -32,6 +32,26 @@ async function moveOnto(page: Page, target: Locator): Promise<void> {
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2, { steps: 12 });
 }
 
+test('resizing the graph moves an open tag card with its pill and dismisses it when the row goes', async ({
+  page,
+}) => {
+  await open(page);
+  const tag = pill(page, 'Polish dashboard layout', 'v1.0.0');
+  await tag.hover();
+  const card = page.getByRole('tooltip');
+  await expect(card).toContainText('v1.0.0');
+  await page.setViewportSize({ width: 820, height: 330 });
+  await expect(card).toBeInViewport({ ratio: 1 });
+  await expect
+    .poll(async () => {
+      const [label, popup] = await Promise.all([tag.boundingBox(), card.boundingBox()]);
+      return label && popup && popup.y + popup.height <= label.y && Math.abs(label.x - popup.x) < 2;
+    })
+    .toBe(true);
+  await page.setViewportSize({ width: 520, height: 280 });
+  await expect(card).toBeHidden();
+});
+
 test('a branch’s pill shows the branch’s card, without a tooltip of its own', async ({ page }) => {
   await open(page);
   const card = page.getByRole('tooltip');

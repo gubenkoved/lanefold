@@ -1,5 +1,4 @@
-import { computePosition, flip, offset, shift } from '@floating-ui/dom';
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useMemo } from 'react';
 import type { CommitDetails } from '../../../shared/models';
 import { absoluteTime, isWorkingTreeSha, relativeLong, shortSha } from '../../graph/format';
 import type { LogModel } from '../../graph/logModel';
@@ -8,6 +7,7 @@ import { fetchCommitDetails, useQuery } from '../../state/queries';
 import { totals } from './FileList';
 import type { CardHold, HoverTarget } from './graphHover';
 import { Avatar, RefPills } from './parts';
+import { useCardPosition } from './useCardPosition';
 import styles from './HoverCard.module.css';
 
 const BODY_LINES = 8;
@@ -29,36 +29,18 @@ export function HoverCard({
   hold?: CardHold;
 }) {
   const host = useHost();
-  const ref = useRef<HTMLDivElement>(null);
-  const [position, setPosition] = useState<{ x: number; y: number } | undefined>();
   const sha = target.row < model.rowCount ? model.sha(target.row) : undefined;
   const meta = sha ? model.metaOf(sha) : undefined;
   const details = useQuery<CommitDetails>(sha && meta ? `${repoId}:${sha}` : undefined, () =>
     fetchCommitDetails(host.rpc, repoId, sha!),
   );
 
-  useLayoutEffect(() => {
-    if (!ref.current) return;
-    const { rect } = target;
-    const x = rect.left + Math.min(72, rect.width / 4);
-    const reference = {
-      getBoundingClientRect: () => ({
-        x,
-        y: rect.top,
-        left: x,
-        top: rect.top,
-        right: x,
-        bottom: rect.bottom,
-        width: 0,
-        height: rect.height,
-      }),
-    };
-    void computePosition(reference, ref.current, {
-      strategy: 'fixed',
-      placement: 'bottom-start',
-      middleware: [offset(4), flip({ padding: 8 }), shift({ padding: 8 })],
-    }).then(({ x: left, y: top }) => setPosition({ x: left, y: top }));
-  }, [target, details.data]);
+  const { rect } = target;
+  const anchor = useMemo(
+    () => new DOMRect(rect.left + Math.min(72, rect.width / 4), rect.top, 0, rect.height),
+    [rect],
+  );
+  const ref = useCardPosition(anchor, 4);
 
   if (!sha || !meta || isWorkingTreeSha(sha)) return null;
   const current = details.data?.sha === sha ? details.data : undefined;
@@ -68,17 +50,7 @@ export function HoverCard({
   const stats = current ? totals(current.files) : undefined;
 
   return (
-    <div
-      ref={ref}
-      className={`${styles.card} ${hold ? styles.held : ''}`}
-      role="tooltip"
-      {...hold}
-      style={{
-        left: position?.x ?? -9999,
-        top: position?.y ?? -9999,
-        visibility: position ? 'visible' : 'hidden',
-      }}
-    >
+    <div ref={ref} className={`${styles.card} ${hold ? styles.held : ''}`} role="tooltip" {...hold}>
       {repository ? (
         <div className={styles.repository}>
           <span className={styles.repositoryDot} style={{ background: repository.color }} />

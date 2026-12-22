@@ -28,6 +28,49 @@ test('the reflog says what happened in words, and takes focus when it opens', as
   );
 });
 
+test('resizing the open reflog picker keeps the active branch visible and selectable', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 780 });
+  await page.goto(harnessUrl());
+  await page.getByRole('button', { name: 'New view' }).click();
+  await page.getByRole('menuitem', { name: /Reflog/ }).click();
+  const source = page.getByRole('button', { name: /^Reflog of / });
+  await source.click();
+  const picker = page.getByRole('dialog', { name: 'Reflog of' });
+  await expect(picker.getByRole('combobox')).toBeFocused();
+  await page.keyboard.press('PageDown');
+  const active = picker.getByRole('option', { selected: true });
+  const name = await active.innerText();
+  await page.setViewportSize({ width: 520, height: 280 });
+  await expect(picker).toBeInViewport({ ratio: 1 });
+  await expect(active).toHaveText(name);
+  await expect(active).toBeInViewport({ ratio: 1 });
+  // Enough room for several branches below the button, then only room in the center.
+  const gap = async () => {
+    const button = (await source.boundingBox())!;
+    return Math.round((await picker.boundingBox())!.y - button.y - button.height);
+  };
+  await expect.poll(gap).toBe(4);
+  await page.setViewportSize({ width: 520, height: 190 });
+  await expect
+    .poll(async () => {
+      const box = (await picker.boundingBox())!;
+      return Math.round(box.y + box.height / 2);
+    })
+    .toBe(95);
+  await expect(active).toHaveText(name);
+  await expect(active).toBeInViewport({ ratio: 1 });
+  await page.setViewportSize({ width: 520, height: 280 });
+  await expect.poll(gap).toBe(4);
+  await page.keyboard.press('Escape');
+  await expect(source).toBeFocused();
+  await source.click();
+  await picker.getByRole('combobox').fill('feature/login');
+  await page.setViewportSize({ width: 820, height: 330 });
+  await expect(picker.getByRole('combobox')).toHaveValue('feature/login');
+  await picker.getByRole('option', { name: 'feature/login', exact: true }).click();
+  await expect(source).toHaveText('feature/login');
+});
+
 test('compact reflog keeps keyboard focus visible on the way to recovery', async ({ page }) => {
   const repo = copyDemo();
   git(repo, 'switch', '-q', '--detach');

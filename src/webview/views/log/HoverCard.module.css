@@ -1,6 +1,9 @@
 .card {
   position: fixed;
   z-index: 800;
+  visibility: hidden;
+  max-height: calc(100vh - 16px);
+  overflow-y: auto;
   display: flex;
   flex-direction: column;
   gap: 6px;
@@ -15,6 +18,10 @@
   font-size: var(--lf-text-sm);
   pointer-events: none;
   animation: card-in var(--lf-dur-2) var(--lf-ease-out);
+
+  & > * {
+    flex-shrink: 0;
+  }
 }
 
 /* Shown from the graph: the pointer may come onto it, to read it or select its text. */
