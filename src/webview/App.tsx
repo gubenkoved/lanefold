@@ -17,6 +17,7 @@ import { CompareView } from './views/compare/CompareView';
 import { ConsoleView } from './views/ConsoleView';
 import { LogView } from './views/log/LogView';
 import { OpBanner } from './views/ops/OpBanner';
+import { CheckoutComparison } from './views/ops/CheckoutComparison';
 import { OperationSheet } from './views/ops/OperationSheet';
 import { ReflogView } from './views/reflog/ReflogView';
 import { ReposLogView } from './views/repos/ReposLogView';
@@ -230,6 +231,7 @@ export function App() {
         <MenuHost />
         <PickerHost />
         <OperationSheet />
+        <CheckoutComparison />
         <ToastHost />
       </div>
     </MotionConfig>

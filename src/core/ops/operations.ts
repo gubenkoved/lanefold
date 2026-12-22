@@ -5,6 +5,8 @@ import { join } from 'node:path';
 import { isReadOnlyGitCommand } from '../../shared/commandLine';
 import { isObjectId } from '../../shared/oid';
 import type {
+  CheckoutChoice,
+  CheckoutReview,
   JournalEntry,
   Operation,
   OperationKind,
@@ -43,6 +45,7 @@ import { readSubmoduleConflicts, withSubmoduleConflicts } from '../repo/submodul
 import { readWorktrees } from '../repo/worktrees';
 import { Emitter } from '../util/emitter';
 import { plural } from '../util/wording';
+import { compareCheckout, prepareChoices, savedDifferences } from './checkoutReview';
 import { bisectRunEnded, saysStep } from './bisectRun';
 import {
   JOURNAL_LIMIT,
@@ -244,7 +247,14 @@ export class RepoOperations {
   }
 
   get undoInfo(): UndoInfo {
-    return { undo: this.undoStack.at(-1)?.title, redo: this.redoStack.at(-1)?.title };
+    const entry = this.undoStack.at(-1);
+    return {
+      undo: entry?.title,
+      redo: this.redoStack.at(-1)?.title,
+      ...(entry?.checkoutReview && entry.stash?.created
+        ? { checkoutReview: { entryId: entry.id, stash: entry.stash.created } }
+        : {}),
+    };
   }
 
   async opState(): Promise<OpState> {
@@ -404,6 +414,84 @@ export class RepoOperations {
     );
   }
 
+  private async checkoutEntry(id: string) {
+    const entry = this.undoStack.at(-1);
+    if (
+      !entry?.checkoutReview ||
+      entry.id !== id ||
+      !sameState(await readRefState(this.repo), entry.after) ||
+      (await readOpState(this.repo)).kind
+    )
+      throw new Error('Checkout is no longer current. Check the original copies in Stashes.');
+    return entry;
+  }
+
+  checkoutReview(id: string): Promise<CheckoutReview> {
+    return this.enqueue(async () => compareCheckout(this.repo, await this.checkoutEntry(id)));
+  }
+
+  applyCheckoutReview(
+    id: string,
+    state: WorkState,
+    choices: readonly CheckoutChoice[],
+  ): Promise<OperationResult> {
+    const title = 'Apply saved files';
+    return this.enqueue(() =>
+      this.busy(title, async (): Promise<OperationResult> => {
+        try {
+          const entry = await this.checkoutEntry(id);
+          const review = await compareCheckout(this.repo, entry);
+          const changed = 'Files changed during comparison. Review the saved copies again from Stashes.';
+          if (!sameWorkState(state, review.state)) return this.refused(title, changed, 'stale');
+          const { paths, afterFiles } = await prepareChoices(this.repo, entry, review, choices);
+          // Once the user has resolved conflicts or edited other files, those changes
+          // must survive Undo. Only then does applying the files need a new snapshot.
+          const snapshot =
+            paths.length && review.separateUndo
+              ? await takeSnapshot(this.repo, title, this.journalId)
+              : undefined;
+          if (paths.length) {
+            if (!(await this.waitForLock()) || !sameWorkState(state, await readWorkState(this.repo)))
+              return this.refused(title, changed, 'stale');
+            await this.checkoutEntry(id);
+            await this.repo.git(
+              ['restore', '--worktree', `--source=${afterFiles.worktree}`, ...filePaths(...paths)],
+              { label: title },
+            );
+          }
+          let updated: JournalEntry = {
+            ...entry,
+            checkoutReview: undefined,
+            ...(!review.separateUndo ? { afterFiles } : {}),
+          };
+          this.undoStack[this.undoStack.length - 1] = updated;
+          if (snapshot) {
+            updated = {
+              id: randomUUID(),
+              title,
+              kind: 'restoreFiles',
+              time: Date.now(),
+              before: entry.after,
+              after: entry.after,
+              snapshot,
+              afterFiles,
+            };
+            this.record(updated);
+          } else this.persist();
+          return {
+            status: 'done',
+            title,
+            outcome: paths.length ? 'Applied saved file choices' : 'Kept destination files',
+            message: 'Original copies remain in Stashes.',
+            entry: review.separateUndo && !snapshot ? undefined : updated,
+          };
+        } catch (error) {
+          return this.refused(title, failureText(error));
+        }
+      }),
+    );
+  }
+
   /** Undoes the last journaled operation; with `entryId`, only if it is still that one. */
   undo(entryId?: string): Promise<OperationResult> {
     return this.enqueue(() => this.busy('Undo', () => this.travel('undo', entryId)));
@@ -536,6 +624,9 @@ export class RepoOperations {
     let snapshot: string | undefined;
     let filesBefore: WorkState | undefined;
     let stashBefore: string | undefined;
+    let savedCopies: string | undefined;
+    let comparison: string[] | undefined;
+    let trackedStash: string | undefined;
     /** For a typed command: the stash list, to tell afterwards what it did to it. */
     let stashesBefore: StashList | undefined;
     /** A typed command in an operation Lanefold started: whether there is work since it stopped. */
@@ -552,7 +643,8 @@ export class RepoOperations {
       if (typed) stashesBefore = await readStashes(this.repo);
       if (typed && control && this.pending)
         workAtStop = await workSinceStop(this.repo, opState, this.stop).catch(() => false);
-      if (record.stash?.creates || record.carries) stashBefore = await stashTop(this.repo);
+      if (record.stash?.creates || record.carries || record.compareTarget)
+        stashBefore = await stashTop(this.repo);
       if (record.protectWork && (await workSinceStop(this.repo, opState, this.stop))) {
         const work = await takeSnapshot(this.repo, plan.title);
         await saveSnapshotAsStash(this.repo, work, `Lanefold: changes saved before ${quote(plan.title)}`);
@@ -694,14 +786,31 @@ export class RepoOperations {
             printed.push(result.stderr);
             return result.stdout;
           };
+          const safePop = async () =>
+            !record.compareTarget || (!!trackedStash && (await stashTop(this.repo)) === trackedStash);
+          if (command.args[0] === 'stash' && command.args[1] === 'pop' && !(await safePop()))
+            throw new Error('The stash list changed. Your edits are still in Stashes.');
           try {
             output = await run(command.args);
+            if (record.compareTarget && command.args[0] === 'stash' && command.args[1] === 'push') {
+              const sha = await stashTop(this.repo);
+              if (!sha || sha === (savedCopies ?? stashBefore))
+                throw new Error('Git did not save a new stash. Review your files before switching.');
+              if (index === 0) {
+                const paths = plan.carryOver!.untracked!;
+                const actual = await readStashUntracked(this.repo, sha);
+                if (actual.length !== paths.length || !actual.every((path) => paths.includes(path)))
+                  throw new Error('The stash contents changed. Check Stashes before switching.');
+                comparison = await savedDifferences(this.repo, sha, snapshot!, paths, record.compareTarget);
+                savedCopies = sha;
+              } else trackedStash = sha;
+            }
           } catch (error) {
             // A plan that commits nothing leaves nothing in progress, conflicts or not.
             if (record.afterStop)
               await this.repo.git([...record.afterStop], { env, label: plan.title }).catch(() => undefined);
             // Another way to the same end (it may fail too; conflicts left behind rule it out).
-            if (command.fallback && (await conflictedPaths(this.repo)).length === 0) {
+            if (command.fallback && (await safePop()) && (await conflictedPaths(this.repo)).length === 0) {
               output = await run(command.fallback);
               continue;
             }
@@ -711,7 +820,7 @@ export class RepoOperations {
             if (!stopped) await putBack(error);
             // Put back what the steps before set aside (the failure still ends the operation) —
             // unless git stopped in the middle (a conflict): that waits until it is done.
-            if (command.onFailure && !stopped)
+            if (command.onFailure && !stopped && (await safePop()))
               await this.repo.git([...command.onFailure], { env, label: plan.title }).catch(() => undefined);
             failedAt = index;
             throw error;
@@ -927,9 +1036,11 @@ export class RepoOperations {
         ? await this.bringBack(this.pending.carried, env, plan.title)
         : undefined;
 
-    const stash = typed
-      ? stashChangeBetween(stashesBefore, await readStashes(this.repo))
-      : await this.stashChange(record.stash, stashBefore);
+    const stash = savedCopies
+      ? { created: savedCopies }
+      : typed
+        ? stashChangeBetween(stashesBefore, await readStashes(this.repo))
+        : await this.stashChange(record.stash, stashBefore);
     const filesAfter = record.exactUndo ? await readWorkState(this.repo) : undefined;
     const pathsAfter =
       record.restorePaths && snapshot ? await fingerprintPaths(this.repo, record.restorePaths) : undefined;
@@ -990,6 +1101,7 @@ export class RepoOperations {
         stoppedTracking: record.stopsTracking,
         cleaned: record.cleans,
         stash,
+        checkoutReview: comparison?.length && after.head === record.compareTarget ? comparison : undefined,
         afterFiles: filesAfter,
         branchSettings: record.branchSettings,
         onto: replayTarget(record),
@@ -1021,7 +1133,10 @@ export class RepoOperations {
       const from = pending?.before ?? before;
       const summary = describeRefs(from, after, 'confirmation', plan.rewrite);
       const message =
-        (stashMessage(plan.operation, stash) ??
+        ((comparison?.length === 0
+          ? 'The saved files already match the destination. Copies remain in Stashes.'
+          : undefined) ??
+          stashMessage(plan.operation, stash) ??
           submoduleMessage(plan.operation) ??
           record.doneMessage ??
           synced ??
@@ -1069,6 +1184,7 @@ export class RepoOperations {
             (plan.operation.kind === 'checkout'
               ? `Switched; your changes conflict with the new branch in ${plural(conflicted.length, 'file')}. Resolve them (they are also kept on the stash list), or Undo.`
               : `${pastTense(plan.title)}; your changes conflict with the result in ${plural(conflicted.length, 'file')}. Resolve them (they are also kept on the stash list), or Undo.`) +
+            (entry?.checkoutReview ? ' After resolving, compare your saved files in Stashes.' : '') +
             (stale ? ` ${describeStaleFiles(stale)}` : ''),
           entry,
           conflicts: conflicted,

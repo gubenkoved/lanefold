@@ -7,7 +7,7 @@ import { Icon } from '../../components/Icon';
 import { Splitter, usePersistentSize } from '../../components/Splitter';
 import { toast } from '../../components/Toast';
 import { useHost } from '../../hostContext';
-import { runOperation, useOperations } from '../../state/operations';
+import { compareSavedFiles, runOperation, useOperations } from '../../state/operations';
 import { useQuery, useRepoVersion } from '../../state/queries';
 import { selectStash, useStashSelection } from '../../state/stashes';
 import { showInLog, useApp } from '../../state/store';
@@ -105,6 +105,7 @@ function StashDetailsPane({
 }) {
   const host = useHost();
   const head = useApp((state) => state.heads[repoId]);
+  const review = useOperations((state) => state.undo.checkoutReview);
   const running = useOperations((state) => state.running);
   const details = useQuery<StashDetails>(`${repoId}:${entry.sha}`, () =>
     host.rpc.call('stash.details', { repoId, sha: entry.sha }),
@@ -142,10 +143,20 @@ function StashDetailsPane({
           {baseSubject(entry) ? ` “${baseSubject(entry)}”` : ''}
         </div>
         <div className={styles.actions}>
+          {review?.stash === entry.sha && (
+            <ActionButton
+              icon="diff"
+              primary
+              label="Compare saved files"
+              disabled={!!running}
+              title="Compare the original local copies with the checkout"
+              onClick={() => void compareSavedFiles(repoId, review.entryId)}
+            />
+          )}
           <ActionButton
             icon="git-stash-apply"
             label="Apply"
-            primary
+            primary={review?.stash !== entry.sha}
             disabled={!!running}
             title="Bring these changes back; the stash stays on the list"
             onClick={() => apply(entry, { index })}

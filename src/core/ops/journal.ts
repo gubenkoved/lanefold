@@ -110,6 +110,18 @@ export function validJournal(value: unknown): Journal | undefined {
     optional(x.mixedReset, (flag) => typeof flag === 'boolean' && x.kind === 'reset') &&
     optional(x.cleaned, (flag) => typeof flag === 'boolean') &&
     optional(x.afterFiles, workState) &&
+    optional(
+      x.checkoutReview,
+      (paths) =>
+        x.kind === 'checkout' &&
+        Array.isArray(paths) &&
+        paths.length > 0 &&
+        paths.every(isFilePath) &&
+        record(x.stash) &&
+        isObjectId(x.stash.created) &&
+        isObjectId(x.snapshot) &&
+        workState(x.afterFiles),
+    ) &&
     optional(x.keepFiles, (keep) => typeof keep === 'boolean') &&
     optional(x.branchSettings, branchSettings) &&
     optional(

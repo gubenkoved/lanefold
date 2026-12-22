@@ -325,8 +325,8 @@ function StagingNotice({ changes }: { changes: readonly StagingChange[] }) {
   );
 }
 
-function trackedCheckout(plan: OperationPlan | undefined) {
-  return plan?.operation.kind === 'checkout' && !!plan.carryOver && !plan.carryOver.untracked;
+function carryCheckout(plan: OperationPlan | undefined) {
+  return plan?.operation.kind === 'checkout' && !!plan.carryOver;
 }
 
 /** Uncommitted changes in the way, offered to be set aside and brought back after (`what` does). */
@@ -343,7 +343,7 @@ function CarryOver({
   return plan?.carryOver || operation.carry ? (
     <Checkbox
       label={
-        trackedCheckout(plan)
+        carryCheckout(plan)
           ? 'Carry my changes over'
           : `Carry my uncommitted changes over (stash them, ${what}, then restore them)`
       }
@@ -1300,6 +1300,28 @@ function Effects({ plan }: { plan: OperationPlan }) {
   );
 }
 
+function CheckoutCommands({ plan, blocked }: { plan: OperationPlan; blocked: boolean }) {
+  const [expanded, setExpanded] = useState(false);
+  return (
+    <>
+      <button
+        type="button"
+        className={styles.toggleCommands}
+        aria-expanded={expanded}
+        onClick={() => setExpanded(!expanded)}
+      >
+        <Icon name={expanded ? 'chevron-down' : 'chevron-right'} /> Git commands
+      </button>
+      {expanded && (
+        <>
+          {!blocked && <Effects plan={plan} />}
+          <Commands plan={plan} blocked={blocked} />
+        </>
+      )}
+    </>
+  );
+}
+
 function Commands({ plan, blocked }: { plan: OperationPlan; blocked: boolean }) {
   const [copied, setCopied] = useState(false);
   if (plan.commands.length === 0) return null;
@@ -1434,7 +1456,8 @@ export function OperationSheet() {
   const additions = plan?.clean?.added?.length ?? 0;
   const needsCleanApproval = !!sheet?.cleanChanged && !sheet.cleanAccepted;
   const needsStagingApproval = !!sheet?.stagingChanges && !sheet.stagingAccepted;
-  const messageFirst = trackedCheckout(plan);
+  const messageFirst = carryCheckout(plan);
+  const compareAfterSwitch = messageFirst && !!plan?.carryOver?.untracked;
   // Keep the branch input and discard checkbox anchored as the proposed command changes.
   const summary =
     sheet?.operation.kind === 'removeWorktree' && (sheet.operation.missing || plan?.detachedReview)
@@ -1742,7 +1765,7 @@ export function OperationSheet() {
                     </div>
                   ) : null}
                   {/* What it would change is not what happens while it cannot run. */}
-                  {plan && !blocked ? <Effects plan={plan} /> : null}
+                  {plan && !blocked && !compareAfterSwitch ? <Effects plan={plan} /> : null}
                   {/* People need the list before deciding whether to delete local work. */}
                   {plan?.clean && (!blocked || sheet.operation.kind === 'removeWorktree') ? (
                     <>
@@ -1785,7 +1808,11 @@ export function OperationSheet() {
                   {/* Never offer to copy the unrestricted commit that the squash review just blocked. */}
                   {plan &&
                   !(blocked && sheet.operation.kind === 'merge' && sheet.operation.strategy === 'squash') ? (
-                    <Commands plan={plan} blocked={blocked} />
+                    compareAfterSwitch ? (
+                      <CheckoutCommands plan={plan} blocked={blocked} />
+                    ) : (
+                      <Commands plan={plan} blocked={blocked} />
+                    )
                   ) : null}
                   {sheet.error ? <p className={styles.error}>{sheet.error}</p> : null}
                 </div>

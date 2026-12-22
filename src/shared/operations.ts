@@ -645,7 +645,31 @@ export interface StashChange {
   readonly removed?: { readonly sha: string; readonly subject: string; readonly below?: number };
 }
 
+export interface CheckoutFile {
+  readonly edited: boolean;
+  readonly path: string;
+  readonly destination?: string;
+  readonly local?: string;
+  readonly destinationBytes: number;
+  readonly localBytes: number;
+}
+
+export type CheckoutChoice = { readonly path: string } & (
+  { readonly take: 'local' | 'destination' } | { readonly take: 'combined'; readonly text: string }
+);
+
+export interface CheckoutReview {
+  readonly entryId: string;
+  readonly from: string;
+  readonly to: string;
+  readonly files: readonly CheckoutFile[];
+  readonly separateUndo: boolean;
+  readonly state: WorkState;
+}
+
 export interface JournalEntry {
+  /** Regular files saved separately while switching, awaiting comparison. */
+  readonly checkoutReview?: readonly string[];
   readonly id: string;
   readonly title: string;
   readonly kind: OperationKind | 'undo' | 'redo';
@@ -856,6 +880,7 @@ export interface BisectState {
 }
 
 export interface UndoInfo {
+  readonly checkoutReview?: { readonly stash: string; readonly entryId: string };
   /** Title of the operation Undo would revert, if any. */
   readonly undo?: string;
   readonly redo?: string;

@@ -179,6 +179,7 @@ export interface PlanRecord {
    * stops in between, they come back once the stopped operation is done or aborted.
    */
   readonly carries?: boolean;
+  readonly compareTarget?: string;
   /**
    * Runs when a command fails, before anything looks at what git left: the plan commits nothing,
    * so there is nothing to continue. Git forgets the cherry-pick or revert it would take to be
@@ -275,6 +276,7 @@ export class PlanBuilder {
   /** Blocked by a worktree that has the branch checked out (its folder). */
   worktree: string | undefined;
   carries = false;
+  compareTarget?: string;
   /** See PlanRecord.afterStop. */
   afterStop: string[] | undefined;
   outcome: string | undefined;
@@ -622,6 +624,7 @@ export async function planOperation(ctx: PlanContext, operation: Operation): Pro
     doneMessage: b.doneMessage,
     env: b.env,
     carries: b.carries || undefined,
+    compareTarget: b.compareTarget,
     afterStop: b.afterStop,
     outcome: b.outcome,
     branchSettings: b.branchSettings,

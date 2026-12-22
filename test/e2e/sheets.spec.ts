@@ -619,3 +619,72 @@ for (const policy of ['false', 'only', 'custom'] as const) {
     await expect.poll(() => git(repo, 'show', '-s', '--format=%P', 'HEAD')).toBe(head + ' ' + tip);
   });
 }
+
+for (const theme of ['dark-modern', 'light-modern'] as const) {
+  test(`smart checkout compares the saved files and undoes both choices with the switch in ${theme}`, async ({
+    page,
+  }) => {
+    const repo = copyDemo({ stash: 'including untracked' });
+    git(repo, 'checkout', '-qb', 'layout');
+    for (const path of ['colors.txt', 'layout.txt']) writeFileSync(join(repo, path), 'branch\n');
+    git(repo, 'add', 'colors.txt', 'layout.txt');
+    git(repo, 'commit', '-qm', 'New layout');
+    git(repo, 'checkout', '-q', 'main');
+    for (const path of ['colors.txt', 'layout.txt']) writeFileSync(join(repo, path), 'mine\n');
+    await page.setViewportSize({ width: 360, height: 540 });
+    await page.goto(harnessUrl({ repo, theme }));
+    await expect(graphRow(page, 'Add dark mode toggle')).toBeVisible();
+    await page.request.get(
+      debugUrl(page, 'command', {
+        command: 'runOperation',
+        args: JSON.stringify({
+          repoId: repo,
+          operation: { kind: 'checkout', target: 'layout' },
+          review: true,
+        }),
+      }),
+    );
+    const sheet = page.getByRole('dialog');
+    await sheet.getByRole('checkbox', { name: 'Carry my changes over' }).check();
+    await expect(sheet).toContainText('layout already tracks 2 of your untracked files.');
+    const details = sheet.getByRole('button', { name: 'Git commands' });
+    await expect(details).toHaveAttribute('aria-expanded', 'false');
+    await details.click();
+    await expect(sheet).toContainText('stash push --include-untracked');
+    await expect(sheet.getByRole('heading', { name: 'What changes' })).toHaveCount(1);
+    await details.click();
+    await sheet.getByRole('button', { name: 'Check out', exact: true }).click();
+    const comparison = page.getByRole('dialog', { name: 'Compare saved files' });
+    await expect(comparison).toContainText('Compare saved files');
+    await expect(comparison.getByRole('button', { name: 'Review later' })).toBeFocused();
+    await page.mouse.move(1, 1);
+    expect(await lowContrast(comparison)).toEqual([]);
+    await expect(comparison.getByRole('button', { name: /layout\.txt/ })).toHaveCSS(
+      'background-color',
+      'rgba(0, 0, 0, 0)',
+    );
+    await expect(comparison.getByRole('button', { name: /Combine manually/ })).toHaveCSS(
+      'background-color',
+      'rgba(0, 0, 0, 0)',
+    );
+    await comparison.getByRole('button', { name: 'Use local copy' }).click();
+    await comparison.getByRole('button', { name: 'Next file' }).click();
+    await comparison.getByRole('button', { name: /Combine manually/ }).click();
+    await comparison.getByRole('textbox', { name: 'Combined result' }).fill('merged\n');
+    expect(await lowContrast(comparison)).toEqual([]);
+    for (const button of await comparison.getByRole('button', { name: /Start from/ }).all())
+      await expect(button).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+    await comparison.getByRole('button', { name: 'Apply choices' }).click();
+    await expect(comparison).toBeHidden();
+    expect(readFileSync(join(repo, 'colors.txt'), 'utf8')).toBe('mine\n');
+    expect(readFileSync(join(repo, 'layout.txt'), 'utf8')).toBe('merged\n');
+    await page
+      .getByRole('status')
+      .filter({ hasText: 'Applied saved file choices' })
+      .getByRole('button', { name: 'Undo' })
+      .click();
+    await expect(page.getByRole('status')).toContainText('Undid');
+    expect(git(repo, 'branch', '--show-current')).toBe('main');
+    expect(readFileSync(join(repo, 'layout.txt'), 'utf8')).toBe('mine\n');
+  });
+}

@@ -809,3 +809,17 @@
     padding-block: 4px;
   }
 }
+
+.toggleCommands {
+  display: inline-flex;
+  gap: 5px;
+  align-items: center;
+  align-self: flex-start;
+  color: var(--lf-link);
+  border: none;
+  background: transparent;
+  padding: 0;
+}
+.toggleCommands:hover {
+  text-decoration: underline;
+}

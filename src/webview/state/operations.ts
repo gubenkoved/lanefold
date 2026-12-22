@@ -1,6 +1,13 @@
 import { create } from 'zustand';
 import { isReadOnlyGitCommand, parseCommandLine } from '../../shared/commandLine';
-import type { Operation, OperationPlan, OperationResult, OpState, UndoInfo } from '../../shared/operations';
+import type {
+  CheckoutReview,
+  Operation,
+  OperationPlan,
+  OperationResult,
+  OpState,
+  UndoInfo,
+} from '../../shared/operations';
 import { errorText } from '../bridge/errorText';
 import { dismissInactiveRepoToasts, toast, type ToastKind } from '../components/Toast';
 import { hostRpc, useApp } from './store';
@@ -46,6 +53,7 @@ export interface SheetState {
 }
 
 interface OperationsStore {
+  readonly comparison?: { repoId: string; review: CheckoutReview };
   readonly sheet?: SheetState;
   readonly undo: UndoInfo;
   readonly opState?: OpState;
@@ -102,6 +110,16 @@ async function execute(repoId: string, planId: string, kind: Operation['kind']) 
     return await hostRpc().call('op.execute', { repoId, planId });
   } finally {
     useOperations.setState({ running: undefined });
+  }
+}
+
+export async function compareSavedFiles(repoId: string, entryId: string) {
+  try {
+    const review = await hostRpc().call('op.checkoutReview', { repoId, entryId });
+    if (activeRepo() === repoId && !useOperations.getState().sheet)
+      useOperations.setState({ comparison: { repoId, review } });
+  } catch (error) {
+    toast('Could not compare saved files', { kind: 'error', repoId, detail: errorText(error) });
   }
 }
 
@@ -246,6 +264,8 @@ export function report(
   switch (result.status) {
     case 'done': {
       const entry = result.entry;
+      if (entry?.checkoutReview && repoId && repoId === activeRepo())
+        void compareSavedFiles(repoId, entry.id);
       // What was done (“Deleted branch x”), rather than what was asked for.
       const headline = result.outcome ?? result.title;
       // Undoes exactly this operation, in its repository (refused if something else was
@@ -988,7 +1008,7 @@ export function connectOperations(): void {
     if (state.activeRepoId === lastRepo) return;
     lastRepo = state.activeRepoId;
     dismissInactiveRepoToasts(lastRepo);
-    useOperations.setState({ undo: {}, opState: undefined });
+    useOperations.setState({ undo: {}, opState: undefined, comparison: undefined });
     if (lastRepo) {
       void refreshUndo(lastRepo);
       void refreshOpState(lastRepo);

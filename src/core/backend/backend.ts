@@ -773,6 +773,9 @@ export class Backend implements Disposable {
         platform.openMultiDiff({ repo: this.repo(repoId), title, files, base, target }),
 
       'op.plan': ({ repoId, operation }) => this.ops(repoId).plan(operation),
+      'op.checkoutReview': ({ repoId, entryId }) => this.ops(repoId).checkoutReview(entryId),
+      'op.applyCheckoutReview': ({ repoId, entryId, state, choices }) =>
+        this.operation(repoId, () => this.ops(repoId).applyCheckoutReview(entryId, state, choices)),
       'op.execute': ({ repoId, planId }) => this.operation(repoId, () => this.ops(repoId).execute(planId)),
       'op.undo': ({ repoId, entryId }) => this.operation(repoId, () => this.ops(repoId).undo(entryId)),
       'op.redo': ({ repoId }) => this.operation(repoId, () => this.ops(repoId).redo()),

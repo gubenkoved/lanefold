@@ -1,0 +1,183 @@
+dialog.dialog {
+  padding: 0;
+  width: min(640px, 100% - 32px);
+  max-width: none;
+  max-height: calc(100% - 32px);
+  margin: auto;
+  overflow-wrap: anywhere;
+}
+.dialog::backdrop {
+  background: var(--lf-popup-tint);
+}
+.body {
+  min-height: 0;
+  overflow: auto;
+}
+.path,
+.files button,
+.combine,
+.edit {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.path,
+.edit,
+.note,
+.error,
+.combine {
+  margin: 0;
+  padding: 10px 14px;
+}
+.path,
+.edit label {
+  font-weight: 600;
+}
+.files {
+  max-height: 20vh;
+  overflow: auto;
+  padding: 6px;
+  border-bottom: 1px solid var(--lf-hairline);
+}
+.files button,
+.combine,
+.edit button {
+  background: transparent;
+  border: none;
+}
+.files button:hover {
+  background: var(--vscode-list-hoverBackground, var(--lf-secondary-hover));
+}
+.files button {
+  width: 100%;
+  text-align: left;
+  padding: 5px 8px;
+  overflow-wrap: anywhere;
+}
+.files button span:last-child,
+.path span:last-child {
+  margin-left: auto;
+  font-size: var(--lf-text-sm);
+  font-weight: 400;
+  white-space: nowrap;
+  color: var(--lf-fg-muted);
+}
+.pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  background: var(--lf-bg);
+  border-block: 1px solid var(--lf-hairline);
+}
+.pair section {
+  display: flex;
+  flex-direction: column;
+  --tone: var(--lf-info);
+}
+.pair section + section {
+  border-left: 1px solid var(--lf-hairline);
+  --tone: var(--lf-success);
+}
+.pair h3 {
+  margin: 0;
+  padding: 9px 12px;
+  color: var(--lf-fg-muted);
+  font-size: var(--lf-text-xs);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.pair h3 bdi {
+  text-transform: none;
+}
+.pair pre {
+  max-height: 31vh;
+  white-space: pre-wrap;
+  overflow: auto;
+  tab-size: 2;
+  margin: 0 0 auto;
+  font: var(--lf-text-sm)/1.5 var(--vscode-editor-font-family, monospace);
+  user-select: text;
+  padding: 0 12px;
+}
+.pair pre span {
+  display: block;
+  min-height: 1.5em;
+  margin-inline: -12px;
+  padding-inline: 12px;
+}
+.pair pre span[data-changed] {
+  background: color-mix(in srgb, var(--tone) 13%, var(--lf-bg));
+  box-shadow: inset 2px 0 var(--tone);
+  font-weight: 600;
+}
+.pair button {
+  margin: 10px 12px;
+  justify-content: center;
+  min-height: 28px;
+  height: auto;
+}
+.dialog button[aria-pressed='true'] {
+  background: var(--vscode-list-activeSelectionBackground, var(--lf-primary-bg));
+  color: var(--vscode-list-activeSelectionForeground, var(--lf-primary-fg));
+}
+.dialog button[aria-pressed='true'] span:last-child {
+  color: inherit;
+}
+.combine,
+.edit button {
+  color: var(--lf-link);
+}
+.combine:hover,
+.edit button:hover {
+  text-decoration: underline;
+}
+.edit {
+  flex-wrap: wrap;
+  font-size: var(--lf-text-sm);
+}
+.edit label {
+  margin-right: auto;
+}
+.edit textarea {
+  width: 100%;
+  height: 100px;
+  resize: vertical;
+  font-family: var(--vscode-editor-font-family, monospace);
+  padding: 8px;
+  background: var(--vscode-input-background, var(--lf-bg));
+  color: inherit;
+}
+.note,
+.error {
+  font-size: var(--lf-text-sm);
+  background: color-mix(in srgb, var(--lf-info) 10%, transparent);
+}
+.error {
+  background: color-mix(in srgb, var(--lf-error) 12%, transparent);
+  max-height: 25vh;
+  overflow: auto;
+}
+.footer {
+  justify-content: flex-end;
+  flex-wrap: wrap;
+}
+.footer button {
+  padding-inline: 10px;
+}
+@media (max-width: 520px) {
+  .pair {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .pair section + section {
+    border-left: 0;
+    border-top: 1px solid var(--lf-hairline);
+  }
+  .pair pre {
+    max-height: 15vh;
+  }
+  .path {
+    flex-wrap: wrap;
+  }
+  .footer {
+    padding: 8px;
+  }
+}

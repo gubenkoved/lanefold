@@ -35,7 +35,17 @@ import type {
   WorktreeChanges,
   WorktreeInfo,
 } from './models';
-import type { Operation, OperationPlan, OperationResult, OpState, PullMode, UndoInfo } from './operations';
+import type {
+  CheckoutChoice,
+  CheckoutReview,
+  WorkState,
+  Operation,
+  OperationPlan,
+  OperationResult,
+  OpState,
+  PullMode,
+  UndoInfo,
+} from './operations';
 import type { RebaseStart, ReplayOptions, RewriteEntry, RewriteRange, RewriteSimulation } from './rewrite';
 import type { SignatureStatus } from './signature';
 import type {
@@ -358,6 +368,13 @@ export interface HostApi {
   /** Plans an operation (nothing runs): commands, effects, warnings, predicted conflicts. */
   'op.plan'(params: { repoId: string; operation: Operation }): OperationPlan;
   /** Runs a plan after re-checking that the repository is still as planned. */
+  'op.checkoutReview'(params: { repoId: string; entryId: string }): CheckoutReview;
+  'op.applyCheckoutReview'(params: {
+    repoId: string;
+    entryId: string;
+    state: WorkState;
+    choices: readonly CheckoutChoice[];
+  }): OperationResult;
   'op.execute'(params: { repoId: string; planId: string }): OperationResult;
   /** Undoes the last journaled operation; with `entryId`, only if it is still that one. */
   'op.undo'(params: { repoId: string; entryId?: string }): OperationResult;
