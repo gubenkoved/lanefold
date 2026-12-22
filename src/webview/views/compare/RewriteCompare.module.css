@@ -551,8 +551,8 @@
 }
 
 .root[data-compact] .header {
-  padding: 9px 10px;
-  gap: 6px;
+  padding: 6px 10px;
+  gap: 4px;
 }
 
 @container rewrite-list (max-width: 560px) {
