@@ -729,9 +729,8 @@ export class Backend implements Disposable {
       // Only a submodule or worktree of a repository already open: never any folder asked for.
       'repo.openLinked': async ({ repoId, path }) => {
         const folder = await linkedRepositoryFolder(this.repo(repoId), path);
-        const linked =
-          registry.all.find((repo) => paths.same(repo.root, folder)) ??
-          (await platform.openRepository(folder));
+        // Record the explicit open even when built-in Git already discovered it.
+        const linked = await platform.openRepository(folder);
         if (!linked || !registry.get(linked.id)) throw new Error(`Lanefold could not open ${folder}.`);
         registry.setActive(linked.id);
         return { repoId: linked.id };
