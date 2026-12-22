@@ -10,10 +10,11 @@ Requirements: Node.js 22 or later and git 2.30 or later.
 ```bash
 npm install
 npm run build        # the extension (esbuild) and the webview (Vite)
-npm run typecheck
-npm run lint
+npm run check        # lint, format and types, side by side
 npm test             # unit tests and tests against real git repositories
 ```
+
+`npm run check` keeps what it found in `out/cache`, so a second run looks only at what changed.
 
 Press <kbd>F5</kbd> in VS Code ("Run Lanefold") to start an Extension Development Host. After
 `npm run demo-repo -- out/demo`, "Run Lanefold (demo repository)" opens a sample repository with
@@ -36,13 +37,17 @@ gives webviews, captured by the integration tests with `LANEFOLD_CAPTURE_THEMES=
 
 ## Tests
 
-| Command               | What it covers                                                                                |
-| --------------------- | --------------------------------------------------------------------------------------------- |
-| `npm run test:unit`   | Parsers, RPC, graph layout, planners and view logic                                           |
-| `npm run test:git`    | Core services against throwaway repositories built from fixtures                              |
-| `npm run test:e2e`    | Playwright against the harness, including an accessibility audit of every view in four themes |
-| `npm run test:perf`   | Performance budgets: a long history, very many refs, huge commits and working trees           |
-| `npm run test:vscode` | The extension in a real VS Code (on Linux, run it with `xvfb-run -a`)                         |
+| Command                | What it covers                                                                                |
+| ---------------------- | --------------------------------------------------------------------------------------------- |
+| `npm run test:changed` | The unit and git tests that import a file with uncommitted changes                            |
+| `npm run test:unit`    | Parsers, RPC, graph layout, planners and view logic                                           |
+| `npm run test:git`     | Core services against throwaway repositories built from fixtures                              |
+| `npm run test:e2e`     | Playwright against the harness, including an accessibility audit of every view in four themes |
+| `npm run test:perf`    | Performance budgets: a long history, very many refs, huge commits and working trees           |
+| `npm run test:vscode`  | The extension in a real VS Code (on Linux, run it with `xvfb-run -a`)                         |
+
+`npm run test:changed` is for the time between commits: it goes by imports, so a test that reads a
+file some other way is not picked. Run all the tests (`npm test`) before committing.
 
 `npm run menus` prints how many actions each submenu holds in every state of a repository that
 changes its menu. A unit test fails when one can hold fewer than three: list those in the menu
