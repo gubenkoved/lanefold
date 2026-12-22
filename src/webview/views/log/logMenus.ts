@@ -36,8 +36,6 @@ export interface MenuContext {
   readonly remotes?: readonly RemoteInfo[];
 }
 
-const nothing = () => undefined;
-
 /** A commit named for people in a menu: its subject, quoted (its short hash until that is loaded). */
 function commitName(model: LogModel, sha: string): string {
   const subject = model.metaOf(sha)?.subject;
@@ -67,35 +65,17 @@ function unbornReason(model: LogModel): string | undefined {
   return head.unborn ? `${head.branch ?? 'HEAD'} has no commits yet` : undefined;
 }
 
-/**
- * The history editor's entries for a commit; for one it cannot reach, Reword and Edit history
- * stay in the menu, disabled, saying why (the branch to check out, or where editing stops).
- */
-function rewriteEntries(model: LogModel, sha: string): MenuEntry[] {
+function rewriteMenu(model: LogModel, sha: string): MenuEntry {
   const entries = commitRewriteEntries(model, sha);
-  if (entries.length > 0) return entries;
-  const reason = editBlocker(model, sha, editableHistory(model));
-  return [
-    { kind: 'separator' },
-    {
-      id: 'reword',
-      label: 'Reword…',
-      icon: 'edit',
-      shortcut: 'F2',
-      disabled: true,
-      reason,
-      onSelect: nothing,
-    },
-    {
-      kind: 'submenu',
-      id: 'rewrite',
-      label: 'Edit history',
-      icon: 'git-pull-request-draft',
-      disabled: true,
-      reason,
-      entries: [],
-    },
-  ];
+  return {
+    kind: 'submenu',
+    id: 'rewrite',
+    label: 'Edit history',
+    icon: 'git-pull-request-draft',
+    entries,
+    disabled: entries.length === 0,
+    reason: entries.length === 0 ? editBlocker(model, sha, editableHistory(model)) : undefined,
+  };
 }
 
 /** Stages every uncommitted change (conflicts aside), then reviews amending `commit` with them. */
@@ -330,50 +310,59 @@ export function showRowMenu(context: MenuContext, row: number, x: number, y: num
       ];
     }
     const sha = commits[0]!;
+    const hash: MenuEntry = {
+      id: 'copy-sha',
+      label: 'Commit hash',
+      shortcut: 'Ctrl+C',
+      hint: sha,
+      onSelect: () => void copyWithToast(sha, 'hash'),
+    };
+    const more: MenuEntry[] = [
+      {
+        id: 'copy-short',
+        label: 'Short hash',
+        hint: shortSha(sha),
+        onSelect: () => void copyWithToast(shortSha(sha), 'short hash'),
+      },
+      {
+        id: 'copy-subject',
+        label: 'Subject',
+        onSelect: () => void copyWithToast(model.metaOf(sha)?.subject ?? '', 'subject'),
+      },
+      {
+        id: 'copy-message',
+        label: 'Full message',
+        onSelect: () =>
+          void fetchCommitDetails(rpc, repoId, sha).then(
+            (details) =>
+              copyWithToast(
+                details.body ? `${details.subject}\n\n${details.body}` : details.subject,
+                'message',
+              ),
+            (error: unknown) =>
+              toast('Could not read the message', { kind: 'error', detail: errorText(error) }),
+          ),
+      },
+      ...(link ? [link] : []),
+    ];
+    const patches = patchEntries([sha]);
+    if (shas.length === 1) {
+      return [
+        { ...hash, label: 'Copy commit hash', icon: 'copy' },
+        {
+          kind: 'submenu',
+          id: 'copy',
+          label: 'Copy more',
+          icon: 'clippy',
+          entries: [...more, { kind: 'separator' }, ...patches],
+        },
+      ];
+    }
+    // A commit selected together with the working tree.
     return [
       { kind: 'separator' },
-      {
-        kind: 'submenu',
-        id: 'copy',
-        label: 'Copy',
-        icon: 'copy',
-        entries: [
-          {
-            id: 'copy-sha',
-            label: 'Commit hash',
-            shortcut: 'Ctrl+C',
-            hint: sha,
-            onSelect: () => void copyWithToast(sha, 'hash'),
-          },
-          {
-            id: 'copy-short',
-            label: 'Short hash',
-            hint: shortSha(sha),
-            onSelect: () => void copyWithToast(shortSha(sha), 'short hash'),
-          },
-          {
-            id: 'copy-subject',
-            label: 'Subject',
-            onSelect: () => void copyWithToast(model.metaOf(sha)?.subject ?? '', 'subject'),
-          },
-          {
-            id: 'copy-message',
-            label: 'Full message',
-            onSelect: () =>
-              void fetchCommitDetails(rpc, repoId, sha).then(
-                (details) =>
-                  copyWithToast(
-                    details.body ? `${details.subject}\n\n${details.body}` : details.subject,
-                    'message',
-                  ),
-                (error: unknown) =>
-                  toast('Could not read the message', { kind: 'error', detail: errorText(error) }),
-              ),
-          },
-          ...(link ? [link] : []),
-        ],
-      },
-      ...patchEntries([sha]),
+      { kind: 'submenu', id: 'copy', label: 'Copy', icon: 'copy', entries: [hash, ...more] },
+      ...patches,
     ];
   };
 
@@ -570,54 +559,6 @@ export function showRowMenu(context: MenuContext, row: number, x: number, y: num
           },
         ]
       : [];
-  const operations: MenuEntry[] = [
-    { kind: 'separator' },
-    {
-      id: 'checkout',
-      label: 'Check out this commit',
-      icon: 'target',
-      hint: `git switch --detach ${shortSha(sha)}`,
-      disabled: isHead && head.detached,
-      reason: 'It is checked out',
-      onSelect: () => void runOperation({ kind: 'checkout', target: sha, detach: true }),
-    },
-    {
-      id: 'new-branch',
-      label: 'New branch here…',
-      icon: 'git-branch-create',
-      hint: `git switch -c <name> ${shortSha(sha)}`,
-      onSelect: () => void runOperation({ kind: 'createBranch', name: '', at: sha, checkout: true }),
-    },
-    {
-      id: 'new-tag',
-      label: 'New tag here…',
-      icon: 'tag-add',
-      hint: `git tag <name> ${shortSha(sha)}`,
-      onSelect: () => void runOperation({ kind: 'createTag', name: '', at: sha }),
-    },
-    { kind: 'separator' },
-    ...pick,
-    {
-      id: 'revert',
-      label: 'Revert this commit',
-      icon: 'discard',
-      hint: `git revert ${shortSha(sha)}`,
-      disabled: !!unborn,
-      reason: unborn,
-      onSelect: () => void runOperation({ kind: 'revert', commits: [sha] }),
-    },
-    ...onto,
-    {
-      id: 'reset',
-      label: `Reset ${current} to here…`,
-      icon: 'debug-restart',
-      hint: `git reset --mixed ${shortSha(sha)}`,
-      disabled: !!unborn,
-      reason: unborn,
-      onSelect: () => void runOperation({ kind: 'reset', to: sha, mode: 'mixed' }),
-    },
-    ...pushUpTo,
-  ];
   const links = commitLinkEntries(context, { kind: 'commit', sha }, [sha], { copy: 'Link' });
   openMenu(anchor, [
     {
@@ -675,26 +616,66 @@ export function showRowMenu(context: MenuContext, row: number, x: number, y: num
         },
       ],
     },
+    ...copyEntries([sha], links && { ...links.copy, icon: undefined }),
+    { kind: 'separator' },
     {
-      id: 'history',
-      label: 'Show history from here',
-      icon: 'history',
-      hint: `git log ${shortSha(sha)}`,
-      onSelect: () => openHistoryTab(sha, shortSha(sha)),
+      id: 'checkout',
+      label: 'Check out this commit',
+      icon: 'target',
+      hint: `git switch --detach ${shortSha(sha)}`,
+      disabled: isHead && head.detached,
+      reason: 'It is checked out',
+      onSelect: () => void runOperation({ kind: 'checkout', target: sha, detach: true }),
     },
     {
+      id: 'new-branch',
+      label: 'New branch here…',
+      icon: 'git-branch-create',
+      hint: `git switch -c <name> ${shortSha(sha)}`,
+      onSelect: () => void runOperation({ kind: 'createBranch', name: '', at: sha, checkout: true }),
+    },
+    {
+      id: 'new-tag',
+      label: 'New tag here…',
+      icon: 'tag-add',
+      hint: `git tag <name> ${shortSha(sha)}`,
+      onSelect: () => void runOperation({ kind: 'createTag', name: '', at: sha }),
+    },
+    { kind: 'separator' },
+    ...pick,
+    ...pushUpTo,
+    rewriteMenu(model, sha),
+    ...(onto.length
+      ? ([
+          {
+            kind: 'submenu',
+            id: 'merge-rebase',
+            label: 'Merge or rebase',
+            icon: 'git-merge',
+            entries: onto,
+          },
+        ] satisfies MenuEntry[])
+      : []),
+    {
       kind: 'submenu',
-      id: 'go',
-      label: 'Go to',
-      icon: 'arrow-down',
-      disabled: parentRow < 0 && children.length === 0,
-      reason: 'Neither its parent nor a child is in this view',
+      id: 'navigate',
+      label: 'Navigate',
+      icon: 'go-to-file',
       entries: [
+        {
+          id: 'history',
+          label: 'Show history from here',
+          icon: 'history',
+          hint: `git log ${shortSha(sha)}`,
+          onSelect: () => openHistoryTab(sha, shortSha(sha)),
+        },
+        ...(links ? [links.open] : []),
+        { kind: 'separator' },
         {
           id: 'parent',
           label: parents > 1 ? 'First parent' : 'Parent',
           icon: 'arrow-down',
-          shortcut: '→',
+          shortcut: 'Right Arrow',
           disabled: parentRow < 0,
           reason: parents === 0 ? 'The first commit has no parent' : 'Its parent is not in this view',
           onSelect: () => graph.selectRow(parentRow),
@@ -713,18 +694,33 @@ export function showRowMenu(context: MenuContext, row: number, x: number, y: num
           id: 'child',
           label: 'Child',
           icon: 'arrow-up',
-          shortcut: '←',
+          shortcut: 'Left Arrow',
           disabled: children.length === 0,
           reason: 'No newer commit in this view',
           onSelect: () => graph.selectRow(children[children.length - 1]!),
         },
+        ...bisectEntries(sha),
       ],
     },
-    ...(links ? [links.open] : []),
-    ...operations,
-    ...rewriteEntries(model, sha),
-    ...bisectEntries(sha),
-    ...copyEntries([sha], links && { ...links.copy, icon: undefined }),
+    { kind: 'separator' },
+    {
+      id: 'revert',
+      label: 'Revert this commit',
+      icon: 'discard',
+      hint: `git revert ${shortSha(sha)}`,
+      disabled: !!unborn,
+      reason: unborn,
+      onSelect: () => void runOperation({ kind: 'revert', commits: [sha] }),
+    },
+    {
+      id: 'reset',
+      label: `Reset ${current} to here…`,
+      icon: 'debug-restart',
+      hint: `git reset --mixed ${shortSha(sha)}`,
+      disabled: !!unborn,
+      reason: unborn,
+      onSelect: () => void runOperation({ kind: 'reset', to: sha, mode: 'mixed' }),
+    },
   ]);
 }
 

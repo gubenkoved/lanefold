@@ -407,6 +407,7 @@ test('a branch pill opens a comparison with the current branch', async ({ page }
 test('the commit menu opens the history from a commit in a new tab', async ({ page }) => {
   await open(page);
   await graphRow(page, 'Polish dashboard layout').click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'Navigate' }).hover();
   await page.getByRole('menuitem', { name: /Show history from here/ }).click();
   const tabs = page.getByRole('tab');
   await expect(tabs).toHaveCount(4);

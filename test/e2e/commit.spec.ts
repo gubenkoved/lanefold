@@ -152,6 +152,7 @@ test('replacing a reviewed blob again resets consent before an older commit can 
   const head = git(repo, 'rev-parse', 'HEAD');
   await page.goto(harnessUrl({ repo }));
   await graphRow(page, 'Update dependencies').click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'Edit history' }).hover();
   await page.getByRole('menuitem', { name: 'Amend with the staged changes…' }).click();
   const sheet = page.getByRole('dialog');
   const amend = sheet.getByRole('button', { name: 'Amend', exact: true });

@@ -12,6 +12,7 @@ test('saves a commit as a patch file, then recreates the commit from it', async 
 
   await page.goto(harnessUrl({ repo }));
   await graphRow(page, 'Add dark mode toggle').click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'Copy more' }).hover();
   await page.getByRole('menuitem', { name: 'Save as patch file…' }).click();
   await expect.poll(async () => (await files()).saved.length).toBe(1);
   const [patch] = (await files()).saved;
@@ -22,7 +23,7 @@ test('saves a commit as a patch file, then recreates the commit from it', async 
   await expect(graphRow(page, 'Add dark mode toggle')).toBeHidden();
   // Let the reload that follows the reset settle before using the menus.
   await expect(graphRow(page, 'Improve README')).toBeVisible();
-  await expect(page.getByText('19 commits')).toBeVisible();
+  await expect(page.getByText('19 commits', { exact: true })).toBeVisible();
   await files({ pick: patch! });
   await page
     .getByRole('button', { name: /aurora/ })

@@ -88,8 +88,6 @@ export function commitRewriteEntries(model: LogModel, sha: string): MenuEntry[] 
   const branch = model.refs.head.branch ?? 'HEAD';
   const staged = model.workingTree?.staged ?? 0;
   return [
-    { kind: 'separator' },
-    // With something staged, the quickest way to put it into this commit.
     ...(staged > 0
       ? ([
           {
@@ -118,74 +116,64 @@ export function commitRewriteEntries(model: LogModel, sha: string): MenuEntry[] 
           editMessage: sha,
         }),
     },
+    { kind: 'separator' },
     {
-      kind: 'submenu',
-      id: 'rewrite',
-      label: 'Edit history',
-      icon: 'git-pull-request-draft',
-      entries: [
-        {
-          id: 'rewrite-here',
-          label: `Edit ${branch} from here…`,
-          icon: 'list-ordered',
-          hint: `git rebase -i ${parent ? shortSha(parent) : '--root'}`,
-          onSelect: () => void startRewrite({ base: parent, select: [sha] }),
-        },
-        {
-          id: 'squash-parent',
-          label: 'Squash into parent…',
-          icon: 'fold-down',
-          hint: 'one commit, both messages',
-          disabled: !parentEditable,
-          reason: parentEditable ? undefined : parentOutOfReach(model, parent),
-          onSelect: () =>
-            void startRewrite({
-              base: grandparent,
-              arrange: withAction(sha, 'squash'),
-              select: [sha],
-              editMessage: parent!,
-            }),
-        },
-        {
-          id: 'fixup-parent',
-          label: 'Fixup into parent…',
-          icon: 'combine',
-          hint: 'one commit, parent’s message',
-          disabled: !parentEditable,
-          reason: parentEditable ? undefined : parentOutOfReach(model, parent),
-          onSelect: () =>
-            void startRewrite({ base: grandparent, arrange: withAction(sha, 'fixup'), select: [sha] }),
-        },
-        {
-          id: 'edit-stop',
-          label: 'Stop here to amend…',
-          icon: 'debug-pause',
-          hint: 'git rebase -i (edit)',
-          onSelect: () =>
-            void startRewrite({ base: parent, arrange: withAction(sha, 'edit'), select: [sha] }),
-        },
-        {
-          id: 'split',
-          label: 'Split commit…',
-          icon: 'split-vertical',
-          // Its changes go back to the working tree on top of its parent: the first commit has none.
-          hint: 'commit its changes in parts',
-          disabled: parent === null,
-          reason: 'The first commit has nothing before it to split from',
-          onSelect: () =>
-            void startRewrite({ base: parent, arrange: withAction(sha, 'split'), select: [sha] }),
-        },
-        { kind: 'separator' },
-        {
-          id: 'drop',
-          label: 'Drop commit…',
-          icon: 'trash',
-          danger: true,
-          hint: 'leave it out of the history',
-          onSelect: () =>
-            void startRewrite({ base: parent, arrange: withAction(sha, 'drop'), select: [sha] }),
-        },
-      ],
+      id: 'rewrite-here',
+      label: `Edit ${branch} from here…`,
+      icon: 'list-ordered',
+      hint: `git rebase -i ${parent ? shortSha(parent) : '--root'}`,
+      onSelect: () => void startRewrite({ base: parent, select: [sha] }),
+    },
+    {
+      id: 'squash-parent',
+      label: 'Squash into parent…',
+      icon: 'fold-down',
+      hint: 'one commit, both messages',
+      disabled: !parentEditable,
+      reason: parentEditable ? undefined : parentOutOfReach(model, parent),
+      onSelect: () =>
+        void startRewrite({
+          base: grandparent,
+          arrange: withAction(sha, 'squash'),
+          select: [sha],
+          editMessage: parent!,
+        }),
+    },
+    {
+      id: 'fixup-parent',
+      label: 'Fixup into parent…',
+      icon: 'combine',
+      hint: 'one commit, parent’s message',
+      disabled: !parentEditable,
+      reason: parentEditable ? undefined : parentOutOfReach(model, parent),
+      onSelect: () =>
+        void startRewrite({ base: grandparent, arrange: withAction(sha, 'fixup'), select: [sha] }),
+    },
+    {
+      id: 'edit-stop',
+      label: 'Stop here to amend…',
+      icon: 'debug-pause',
+      hint: 'git rebase -i (edit)',
+      onSelect: () => void startRewrite({ base: parent, arrange: withAction(sha, 'edit'), select: [sha] }),
+    },
+    {
+      id: 'split',
+      label: 'Split commit…',
+      icon: 'split-vertical',
+      // Its changes go back to the working tree on top of its parent: the first commit has none.
+      hint: 'commit its changes in parts',
+      disabled: parent === null,
+      reason: 'The first commit has nothing before it to split from',
+      onSelect: () => void startRewrite({ base: parent, arrange: withAction(sha, 'split'), select: [sha] }),
+    },
+    { kind: 'separator' },
+    {
+      id: 'drop',
+      label: 'Drop commit…',
+      icon: 'trash',
+      danger: true,
+      hint: 'leave it out of the history',
+      onSelect: () => void startRewrite({ base: parent, arrange: withAction(sha, 'drop'), select: [sha] }),
     },
   ];
 }

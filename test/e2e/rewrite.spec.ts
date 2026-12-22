@@ -167,6 +167,7 @@ test('amending a commit keeps a later fixup separate from its target', async ({ 
   await open(page, repo);
   await expect(graphRow(page, 'Uncommitted changes')).toContainText('1 staged');
   await graphRow(page, 'Update dependencies').click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'Edit history' }).hover();
   await page.getByRole('menuitem', { name: 'Amend with the staged changes…' }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'Amend', exact: true }).click();
   await expect(page.getByRole('status').getByRole('button', { name: 'Undo' })).toBeVisible();
@@ -187,6 +188,7 @@ test('amends an earlier commit with the staged changes, from its menu or by drag
   const head = git(repo, 'rev-parse', 'HEAD');
   await open(page, repo);
   await graphRow(page, 'Update dependencies').click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'Edit history' }).hover();
   await page.getByRole('menuitem', { name: 'Amend with the staged changes…' }).click();
   const sheet = page.getByRole('dialog');
   await expect(sheet).toContainText('git commit -m');
@@ -257,6 +259,7 @@ test('rewording in a short bottom panel shows the whole message box, ready to ty
   await page.setViewportSize({ width: 1400, height: 320 });
   await page.goto(harnessUrl());
   await graphRow(page, 'Improve README').click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'Edit history' }).hover();
   await page.getByRole('menuitem', { name: /^Reword/ }).click();
   const message = historyEditor(page).getByRole('textbox', { name: 'Commit message' });
   await expect(message).toBeFocused();
@@ -270,6 +273,7 @@ test('a result card being reworded resizes without stretching, and the cards abo
 }) => {
   await page.goto(harnessUrl());
   await graphRow(page, 'Update dependencies').click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'Edit history' }).hover();
   await page.getByRole('menuitem', { name: /^Reword/ }).click();
   const message = historyEditor(page).getByRole('textbox', { name: 'Commit message' });
   await expect(message).toBeFocused();

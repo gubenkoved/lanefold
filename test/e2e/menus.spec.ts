@@ -10,17 +10,49 @@ async function open(page: Page, repo?: string): Promise<void> {
   await expect(graphRow(page, 'Add dark mode toggle')).toBeVisible();
 }
 
+test('a single commit keeps the common actions in view at panel height', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 420 });
+  await open(page);
+  await graphRow(page, 'Improve README').click({ button: 'right' });
+  const menu = page.getByRole('menu').first();
+  const items = menu.getByRole('menuitem');
+  await expect(items).toHaveText([
+    /Open changes/,
+    'Compare',
+    /Copy commit hash/,
+    'Copy more',
+    'Check out this commit',
+    'New branch here…',
+    'New tag here…',
+    'Cherry-pick onto main',
+    'Edit history',
+    'Merge or rebase',
+    'Navigate',
+    'Revert this commit',
+    'Reset main to here…',
+  ]);
+  await expect(items.first()).toBeInViewport({ ratio: 1 });
+  await expect(items.last()).toBeInViewport({ ratio: 1 });
+  await expect(items.nth(2)).toContainText('Ctrl+C');
+  await menu.getByRole('menuitem', { name: 'Edit history' }).hover();
+  const edits = page.getByRole('menu').nth(1);
+  await expect(edits.getByRole('menuitem', { name: 'Reword…' })).toContainText('F2');
+  await expect(edits.getByRole('menuitem', { name: 'Split commit…' })).toBeVisible();
+  await expect(edits.getByRole('menuitem', { name: 'Amend with the staged changes…' })).toBeVisible();
+});
+
 test('a disabled item says why when pointed at, and stays put when chosen', async ({ page }) => {
   await open(page);
   await graphRow(page, 'Initial commit').click({ button: 'right' });
-  const menu = page.getByRole('menu');
+  const root = page.getByRole('menu').first();
+  await expect(root.getByRole('menuitem', { name: 'Cherry-pick onto main' })).toBeDisabled();
+  await expect(page.getByText('Point at an action for details')).toBeVisible();
+  await root.getByRole('menuitem', { name: 'Merge or rebase' }).click();
+  const menu = page.getByRole('menu').nth(1);
   const merge = menu.getByRole('menuitem', { name: 'Merge into main' });
   await expect(merge).toBeDisabled();
-  await expect(menu.getByRole('menuitem', { name: 'Cherry-pick onto main' })).toBeDisabled();
   // Merges lie between it and main's tip: a rebase onto it lays them out in a straight line.
   await expect(menu.getByRole('menuitem', { name: 'Rebase main onto here' })).toBeEnabled();
-  // Idle, the footer invites pointing; on a disabled item it gives the reason.
-  await expect(page.getByText('Point at an action for details')).toBeVisible();
   await merge.hover();
   await expect(page.getByText('main already contains it')).toBeVisible();
   // Clicked anyway (Playwright waits for enabled elements unless forced): nothing happens.
@@ -46,6 +78,7 @@ test('commit menus: what HEAD already has is disabled, HEAD itself is not offere
   await open(page);
   // On main after its last merge: a rebase onto what main holds in a straight line does nothing.
   await graphRow(page, 'Update dependencies').click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'Merge or rebase' }).hover();
   const rebase = page.getByRole('menuitem', { name: 'Rebase main onto here' });
   await expect(rebase).toBeDisabled();
   await expect(page.getByRole('menuitem', { name: 'Rebase interactively…' })).toBeDisabled();
@@ -55,17 +88,17 @@ test('commit menus: what HEAD already has is disabled, HEAD itself is not offere
 
   // On main below its last merge: merging and picking do nothing; the editor cannot reach it.
   await graphRow(page, 'Initial commit').click({ button: 'right' });
-  const reword = page.getByRole('menuitem', { name: 'Reword…' });
-  await expect(reword).toBeDisabled();
-  await reword.hover();
+  const history = page.getByRole('menuitem', { name: 'Edit history' });
+  await expect(history).toBeDisabled();
+  await history.hover();
   await expect(
     page.getByText(/^Editing reaches back to the last merge, 6f7248cf; a rebase goes past it$/),
   ).toBeVisible();
-  await expect(page.getByRole('menuitem', { name: 'Edit history' })).toBeDisabled();
   await page.keyboard.press('Escape');
 
   // On another branch: the branch to check out.
   await graphRow(page, 'Debounce search requests').click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'Merge or rebase' }).hover();
   await expect(page.getByRole('menuitem', { name: 'Merge into main' })).toBeEnabled();
   await page.getByRole('menuitem', { name: 'Edit history' }).hover();
   await expect(page.getByText('Check out feature/search to edit it')).toBeVisible();
@@ -74,7 +107,7 @@ test('commit menus: what HEAD already has is disabled, HEAD itself is not offere
   // HEAD's own commit: no picking, merging, rebasing or comparing it onto itself.
   await graphRow(page, 'Add dark mode toggle').click({ button: 'right' });
   await expect(page.getByRole('menuitem', { name: 'Revert this commit' })).toBeVisible();
-  for (const name of ['Cherry-pick onto main', 'Merge into main', 'Rebase main onto here'])
+  for (const name of ['Cherry-pick onto main', 'Merge or rebase'])
     await expect(page.getByRole('menuitem', { name })).toHaveCount(0);
   await page.keyboard.press('Escape');
 });
@@ -200,12 +233,16 @@ test('a menu keeps its width while the pointer moves between items with long and
 }) => {
   await open(page);
   await graphRow(page, 'Improve README').click({ button: 'right' });
-  await page.getByRole('menuitem', { name: 'Copy', exact: true }).hover();
-  // The submenu: a whole commit hash for a hint, then items with short ones or none.
+  const root = page.getByRole('menu');
+  const hash = root.getByRole('menuitem', { name: /Copy commit hash/ });
+  await hash.hover();
+  const width = (await root.boundingBox())!.width;
+  await root.getByRole('menuitem', { name: 'New tag here…' }).hover();
+  expect((await root.boundingBox())!.width).toBe(width);
+  await page.getByRole('menuitem', { name: 'Copy more', exact: true }).hover();
   const submenu = page.getByRole('menu').nth(1);
-  await expect(submenu.getByRole('menuitem', { name: 'Commit hash' })).toBeVisible();
   const widths = new Set<number>();
-  for (const name of ['Commit hash', 'Short hash', 'Subject', 'Full message', 'Commit hash']) {
+  for (const name of ['Short hash', 'Subject', 'Full message', 'Copy as patch', 'Short hash']) {
     await submenu.getByRole('menuitem', { name }).hover();
     await expect(submenu.locator('[data-active="true"]')).toContainText(name);
     widths.add(Math.round((await submenu.boundingBox())!.width));

@@ -101,6 +101,22 @@ test('the hash card works from the keyboard', async ({ page }) => {
   await expect(chip).toBeFocused();
 });
 
+test('the commit menu copies the selected hash directly and keeps other formats under Copy more', async ({
+  page,
+}) => {
+  const repo = hostedDemo();
+  const sha = git(repo, 'rev-parse', 'origin/main');
+  await page.goto(harnessUrl({ repo }));
+  const row = graphRow(page, 'Improve README');
+  await row.click({ button: 'right' });
+  await page.getByRole('menuitem', { name: /Copy commit hash/ }).click();
+  await expect.poll(() => clipboard(page)).toBe(sha);
+  await row.click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'Copy more' }).hover();
+  await page.getByRole('menuitem', { name: 'Link', exact: true }).click();
+  await expect.poll(() => clipboard(page)).toBe(`https://github.com/acme/aurora/commit/${sha}`);
+});
+
 test('menus open commits, comparisons, branches and files on GitHub', async ({ page }) => {
   const repo = hostedDemo();
   const base = 'https://github.com/acme/aurora';
@@ -109,6 +125,7 @@ test('menus open commits, comparisons, branches and files on GitHub', async ({ p
   await page.goto(harnessUrl({ repo }));
 
   await graphRow(page, 'Improve README').click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'Navigate' }).hover();
   await page.getByRole('menuitem', { name: 'Open on GitHub' }).click();
   await expect.poll(() => opened(page)).toEqual([`${base}/commit/${readme}`]);
 

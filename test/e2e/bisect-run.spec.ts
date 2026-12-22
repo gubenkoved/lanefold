@@ -116,6 +116,7 @@ test('a command that takes long shows as running and is stopped; one that cannot
   // From the graph too: nothing else starts while the command decides, and it says why.
   const toast = page.getByRole('status');
   await graphRow(page, 'Update dependencies').click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'Navigate' }).hover();
   await page.getByRole('menuitem', { name: 'Mark as good' }).click();
   await expect(toast).toContainText('A command is deciding the bisect');
   await expect(toast).toContainText('Stop the command first');
