@@ -485,3 +485,99 @@
   color: var(--lf-fg-muted);
   font-size: var(--lf-text-xs);
 }
+
+.empty {
+  overflow: auto;
+}
+
+.root .overview {
+  max-height: 35%;
+  flex: none;
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
+
+.bar {
+  display: flex;
+  align-items: center;
+  flex: none;
+  height: 32px;
+  padding: 0 8px;
+  gap: 6px;
+  background: var(--lf-bg-subtle);
+  border-bottom: 1px solid var(--lf-hairline);
+  font-size: var(--lf-text-sm);
+  white-space: nowrap;
+}
+
+.bar strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.bar button {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  gap: 4px;
+  height: 22px;
+  padding: 0 6px;
+  border: 1px solid var(--lf-hairline);
+  border-radius: var(--lf-radius);
+  background: var(--lf-bg);
+  color: var(--lf-fg);
+  font-size: var(--lf-text-sm);
+}
+
+.bar button:hover:not(:disabled) {
+  background: var(--lf-hover);
+}
+
+.bar :global(.codicon) {
+  flex: none;
+  font-size: 14px;
+}
+
+.end {
+  margin-left: auto;
+}
+
+.root[data-compact] .list {
+  min-height: 0;
+}
+
+.root[data-compact] .side {
+  flex: 1;
+}
+
+.root[data-compact] .header {
+  padding: 9px 10px;
+  gap: 6px;
+}
+
+@container rewrite-list (max-width: 560px) {
+  .root[data-compact] .row {
+    grid-template-columns: 104px minmax(0, 1fr);
+    column-gap: 4px;
+  }
+
+  .root[data-compact] .commit:has(.absent) {
+    display: none;
+  }
+
+  .root[data-compact] .row:has(.absent) .status {
+    grid-row: span 1;
+  }
+}
+
+@container rewrite-list (max-width: 400px) {
+  .root[data-compact] .row {
+    grid-template-columns: 98px minmax(0, 1fr);
+    margin: 0 2px;
+    padding: 3px 4px;
+  }
+
+  .root[data-compact] .hash {
+    display: none;
+  }
+}

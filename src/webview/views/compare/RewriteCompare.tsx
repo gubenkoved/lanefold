@@ -1,4 +1,13 @@
-import { useId, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react';
+import {
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type MouseEvent,
+  type ReactNode,
+} from 'react';
 import type {
   CommitDetails,
   PairedCommit,
@@ -12,6 +21,8 @@ import type { HostRpc } from '../../bridge/host';
 import { EmptyState } from '../../components/EmptyState';
 import { FoldedMessage } from '../../components/FoldedMessage';
 import { Icon } from '../../components/Icon';
+import { IconButton } from '../../components/IconButton';
+import { usePanelSize } from '../../components/usePanelSize';
 import { openMenu, type MenuEntry } from '../../components/Menu';
 import { Splitter } from '../../components/Splitter';
 import { toast } from '../../components/Toast';
@@ -386,6 +397,8 @@ export interface RewriteCompareProps {
   readonly active: boolean;
   /** The view is narrow: what differs goes under the commits, not beside them. */
   readonly stacked: boolean;
+  /** Short panels use separate list and detail screens. */
+  readonly compact?: { readonly modeButton: ReactNode; readonly revisions: ReactNode };
   /** The size of the pane of what differs (its width, or its height when stacked): the tab's own. */
   readonly paneSize: number;
   readonly onResizePane: (size: number) => void;
@@ -400,6 +413,7 @@ export function RewriteCompare({
   compare,
   active,
   stacked,
+  compact: controls,
   paneSize,
   onResizePane,
 }: RewriteCompareProps) {
@@ -428,20 +442,51 @@ export function RewriteCompare({
   // Several comparisons can be open at once, each in its tab: their rows' ids are their own.
   const listId = useId();
   const rowId = (index: number) => `${listId}pair-${index}`;
+  const selectedId = rowId(position);
+
+  const [splitRef, bounds] = usePanelSize();
+  const min = stacked ? 140 : 280;
+  // Leave the list its minimum size and the splitter its hairline. A resize of
+  // the window must not overwrite the user's preferred size.
+  const max = Math.max(min, Math.min(900, Math.floor(stacked ? bounds.height - 81 : bounds.width - 221)));
+  const size = Math.min(max, Math.max(min, paneSize));
+
+  const compact = !!controls;
+  const [details, setDetails] = useState(false);
+  const [summaryOpen, setSummaryOpen] = useState(false);
+  const inspecting = compact && details && !!selected && !query.error;
+  const sideRef = useRef<HTMLElement>(null);
+  const backRef = useRef<HTMLButtonElement>(null);
+  const previous = useRef(false);
+  if (!compact && summaryOpen) setSummaryOpen(false);
+  if (!inspecting && details) setDetails(false);
+
+  useLayoutEffect(() => {
+    if (inspecting) backRef.current?.focus();
+    else if (previous.current) listRef.current?.focus({ preventScroll: true });
+    previous.current = inspecting;
+  }, [inspecting]);
+
+  useLayoutEffect(() => {
+    if (!active) return;
+    if (sideRef.current) sideRef.current.scrollTop = 0;
+    if (!inspecting) document.getElementById(selectedId)?.scrollIntoView({ block: 'nearest' });
+  }, [active, inspecting, compact, selectedId, summaryOpen, selectedKey]);
+
+  const move = (delta: number) => {
+    const index = Math.max(0, Math.min(pairs.length - 1, position + delta));
+    setSelectedKey(pairKey(pairs[index]!));
+  };
 
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if (!selected) return;
-    const move = (delta: number) => {
-      const index = Math.max(0, Math.min(pairs.length - 1, position + delta));
-      setSelectedKey(pairKey(pairs[index]!));
-      document.getElementById(rowId(index))?.scrollIntoView({ block: 'nearest' });
-    };
     if (event.key === 'ArrowDown') move(1);
     else if (event.key === 'ArrowUp') move(-1);
     else if (event.key === 'PageDown') move(10);
     else if (event.key === 'PageUp') move(-10);
     else if (event.key === 'Home') move(-pairs.length);
     else if (event.key === 'End') move(pairs.length);
+    else if (event.key === 'Enter' && compact) setDetails(true);
     else if (event.key === 'Enter' && selected.new) showInLog(repoId, selected.new.sha);
     else if (event.key === 'ContextMenu' || (event.key === 'F10' && event.shiftKey)) {
       const element = document.getElementById(rowId(position));
@@ -450,8 +495,45 @@ export function RewriteCompare({
     event.preventDefault();
   };
 
-  if (query.error) return <ErrorLine error={query.error} />;
-  if (!data) return <LoadingLine text="Comparing commit by commit…" />;
+  const notes = data ? comparisonNotes(data) : [];
+  const toolbar = controls && !inspecting && (
+    <>
+      <div className={styles.bar}>
+        {controls.modeButton}
+        {data && (
+          <>
+            <strong>
+              {pairs.length.toLocaleString()} {pairs.length === 1 ? 'commit' : 'commits'}
+            </strong>
+            <button
+              type="button"
+              className={styles.end}
+              aria-expanded={summaryOpen}
+              onClick={() => setSummaryOpen(!summaryOpen)}
+            >
+              {notes.length > 0 && <Icon name="info" title="Comparison notes" />}
+              Summary <Icon name={summaryOpen ? 'chevron-up' : 'chevron-down'} />
+            </button>
+          </>
+        )}
+      </div>
+      {controls.revisions}
+    </>
+  );
+  if (query.error)
+    return (
+      <>
+        {toolbar}
+        <ErrorLine error={query.error} />
+      </>
+    );
+  if (!data)
+    return (
+      <>
+        {toolbar}
+        <LoadingLine text="Comparing commit by commit…" />
+      </>
+    );
 
   const summary = (
     <div className={styles.summary}>
@@ -465,98 +547,167 @@ export function RewriteCompare({
       {query.loading ? <Icon name="loading" spin className={styles.busy} title="Comparing again…" /> : null}
     </div>
   );
-  const notes = comparisonNotes(data).map((note) => (
-    <p key={note} className={styles.note} role="note">
-      <Icon name="info" />
-      <span>{note}</span>
-    </p>
-  ));
+  const overview = (
+    <div className={styles.overview}>
+      {summary}
+      {notes.map((note) => (
+        <p key={note} className={styles.note} role="note">
+          <Icon name="info" />
+          <span>{note}</span>
+        </p>
+      ))}
+    </div>
+  );
 
-  if (pairs.length === 0) {
+  if (compact && summaryOpen && pairs.length > 0)
     return (
-      <div className={styles.root}>
-        {summary}
-        {notes}
-        <EmptyState
-          icon="git-compare"
-          title="No commits to compare"
-          description={
-            data.old.tip === data.new.tip
-              ? `${revLabel(a)} and ${revLabel(b)} are the same commit.`
-              : `Lanefold compared ${basisText(data)}: neither ${revLabel(a)} nor ${revLabel(b)} has any.`
-          }
-        />
-      </div>
+      <>
+        {toolbar}
+        <div className={styles.empty} tabIndex={0} role="region" aria-label="Comparison summary">
+          {overview}
+        </div>
+      </>
+    );
+
+  if (!selected) {
+    return (
+      <>
+        {toolbar}
+        <div className={styles.empty}>
+          {(!compact || summaryOpen) && overview}
+          <EmptyState
+            icon="git-compare"
+            title="No commits to compare"
+            description={
+              data.old.tip === data.new.tip
+                ? `${revLabel(a)} and ${revLabel(b)} are the same commit.`
+                : `Lanefold compared ${basisText(data)}: neither ${revLabel(a)} nor ${revLabel(b)} has any.`
+            }
+          />
+        </div>
+      </>
     );
   }
 
+  const subject = (selected.new ?? selected.old)?.subject || '(no message)';
   return (
-    <div className={styles.root}>
-      {summary}
-      {notes}
-      <div className={styles.split} data-stacked={stacked}>
-        <div className={styles.list}>
-          <div className={styles.columns} aria-hidden="true">
-            <span>What became of it</span>
-            <span>Before · {revLabel(a)}</span>
-            <span>After · {revLabel(b)}</span>
+    <>
+      {toolbar}
+      <div
+        className={styles.root}
+        data-compact={compact || undefined}
+        onKeyDown={(event) => {
+          if (event.key === 'Escape' && inspecting) {
+            event.preventDefault();
+            setDetails(false);
+          }
+        }}
+      >
+        {inspecting && (
+          <div className={styles.bar}>
+            <button ref={backRef} type="button" onClick={() => setDetails(false)}>
+              <Icon name="arrow-left" /> Back to commits
+            </button>
+            <span className={styles.end}>
+              {position + 1} of {pairs.length}
+            </span>
+            <IconButton
+              icon="chevron-up"
+              label="Previous commit"
+              disabled={position === 0}
+              onClick={() => move(-1)}
+            />
+            <IconButton
+              icon="chevron-down"
+              label="Next commit"
+              disabled={position === pairs.length - 1}
+              onClick={() => move(1)}
+            />
           </div>
-          <div
-            ref={listRef}
-            className={styles.options}
-            role="listbox"
-            aria-label={`Commits of ${revLabel(a)} and what became of them in ${revLabel(b)}`}
-            tabIndex={0}
-            aria-activedescendant={position >= 0 ? rowId(position) : undefined}
-            onKeyDown={onKeyDown}
-          >
-            {pairs.map((pair, index) => (
-              <div
-                key={pairKey(pair)}
-                id={rowId(index)}
-                role="option"
-                aria-selected={pair === selected}
-                aria-label={pairLabel(pair)}
-                className={styles.row}
-                data-status={pair.status}
-                onClick={() => {
-                  setSelectedKey(pairKey(pair));
-                  listRef.current?.focus();
-                }}
-                onDoubleClick={() => pair.new && showInLog(repoId, pair.new.sha)}
-                onContextMenu={(event) => {
-                  event.preventDefault();
-                  setSelectedKey(pairKey(pair));
-                  openMenu({ x: event.clientX, y: event.clientY }, pairMenu(repoId, pair));
-                }}
-              >
-                <span className={styles.status}>
-                  <Icon name={STATUS_TEXT[pair.status].icon} />
-                  {STATUS_TEXT[pair.status].label}
-                </span>
-                <Side commit={pair.old} side="before" />
-                <Side commit={pair.new} side="after" />
+        )}
+        {!compact && overview}
+        <div ref={splitRef} className={styles.split} data-stacked={stacked}>
+          {!inspecting && (
+            <div className={styles.list}>
+              <div className={styles.columns} aria-hidden="true">
+                <span>What became of it</span>
+                <span>Before · {revLabel(a)}</span>
+                <span>After · {revLabel(b)}</span>
               </div>
-            ))}
-          </div>
+              <div
+                ref={listRef}
+                className={styles.options}
+                role="listbox"
+                aria-label={`Commits of ${revLabel(a)} and what became of them in ${revLabel(b)}`}
+                tabIndex={0}
+                aria-activedescendant={position >= 0 ? rowId(position) : undefined}
+                onKeyDown={onKeyDown}
+              >
+                {pairs.map((pair, index) => (
+                  <div
+                    key={pairKey(pair)}
+                    id={rowId(index)}
+                    role="option"
+                    aria-selected={pair === selected}
+                    aria-label={pairLabel(pair)}
+                    className={styles.row}
+                    data-status={pair.status}
+                    onClick={() => {
+                      setSelectedKey(pairKey(pair));
+                      listRef.current?.focus({ preventScroll: true });
+                    }}
+                    onDoubleClick={() =>
+                      compact ? setDetails(true) : pair.new && showInLog(repoId, pair.new.sha)
+                    }
+                    onContextMenu={(event) => {
+                      event.preventDefault();
+                      setSelectedKey(pairKey(pair));
+                      openMenu({ x: event.clientX, y: event.clientY }, pairMenu(repoId, pair));
+                    }}
+                  >
+                    <span className={styles.status}>
+                      <Icon name={STATUS_TEXT[pair.status].icon} />
+                      {STATUS_TEXT[pair.status].label}
+                    </span>
+                    <Side commit={pair.old} side="before" />
+                    <Side commit={pair.new} side="after" />
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+          {!compact && (
+            <Splitter
+              orientation={stacked ? 'horizontal' : 'vertical'}
+              size={size}
+              min={min}
+              max={max}
+              defaultSize={stacked ? 260 : 420}
+              onResize={onResizePane}
+              label="Resize what differs"
+            />
+          )}
+          {(!compact || inspecting) && (
+            <aside
+              ref={sideRef}
+              className={styles.side}
+              style={compact ? undefined : stacked ? { height: size } : { width: size }}
+              aria-label="What differs"
+            >
+              <PairDetails key={pairKey(selected)} repoId={repoId} pair={selected} />
+            </aside>
+          )}
         </div>
-        <Splitter
-          orientation={stacked ? 'horizontal' : 'vertical'}
-          size={paneSize}
-          min={stacked ? 140 : 280}
-          max={900}
-          defaultSize={stacked ? 260 : 420}
-          onResize={onResizePane}
-          label="Resize what differs"
-        />
-        <aside
-          className={styles.side}
-          style={stacked ? { height: paneSize } : { width: paneSize }}
-          aria-label="What differs"
-        >
-          {selected ? <PairDetails key={pairKey(selected)} repoId={repoId} pair={selected} /> : null}
-        </aside>
+        {compact && !inspecting && (
+          <div className={styles.bar}>
+            <Icon name={STATUS_TEXT[selected.status].icon} />
+            <strong title={subject}>{subject}</strong>
+            <button className={styles.end} type="button" onClick={() => setDetails(true)}>
+              View details <Icon name="chevron-right" />
+            </button>
+          </div>
+        )}
       </div>
-    </div>
+    </>
   );
 }

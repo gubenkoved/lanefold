@@ -61,6 +61,8 @@ function clearSubmitted(repoId: string, submitted: StoredDraft): void {
 }
 
 export interface CommitBoxProps {
+  /** Inspecting an inline diff in a short file list. */
+  readonly inspecting?: boolean;
   readonly repoId: string;
   readonly branch?: string;
   /** The current HEAD commit (for amending), if any. */
@@ -185,6 +187,7 @@ function ContinueBox({ state, conflicted }: { state: OpState; conflicted: number
 }
 
 function NewCommitBox({
+  inspecting,
   repoId,
   branch,
   head,
@@ -230,6 +233,10 @@ function NewCommitBox({
   const count = chosen.length + Number(draft.noVerify);
   const setOptions = (change: Partial<CommitChoices>) => updateDraft(repoId, { ...change, more: true });
   const formRef = useRef<HTMLFormElement>(null);
+  const [showForm, setShowForm] = useState(false);
+  const foldedRef = useRef<HTMLButtonElement>(null);
+  const foldable = inspecting && !split;
+  if (!foldable && showForm) setShowForm(false);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const optionsId = useId();
   const optionsRef = useRef<HTMLDivElement>(null);
@@ -334,6 +341,26 @@ function NewCommitBox({
     void commit(false);
   };
 
+  if (foldable && !showForm && !draft.more) {
+    return (
+      <div className={styles.folded}>
+        <span>{staged} staged</span>
+        <button
+          ref={foldedRef}
+          type="button"
+          className={styles.more}
+          aria-expanded={false}
+          onClick={() => {
+            setShowForm(true);
+            requestAnimationFrame(() => textRef.current?.focus());
+          }}
+        >
+          Commit message <Icon name="chevron-up" />
+        </button>
+      </div>
+    );
+  }
+
   return (
     <form
       ref={formRef}
@@ -426,6 +453,20 @@ function NewCommitBox({
           <Icon name={draft.more ? 'chevron-down' : 'chevron-right'} />
           Options
         </button>
+        {foldable && !draft.more ? (
+          <button
+            type="button"
+            className={styles.fold}
+            aria-label="Fold commit message"
+            title="Fold commit message"
+            onClick={() => {
+              setShowForm(false);
+              requestAnimationFrame(() => foldedRef.current?.focus());
+            }}
+          >
+            <Icon name="chevron-down" />
+          </button>
+        ) : null}
       </div>
       {draft.more ? (
         <div className={styles.optionsPanel} ref={optionsRef} id={optionsId} key={repoId}>

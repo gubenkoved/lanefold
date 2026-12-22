@@ -29,7 +29,7 @@ import { runOperation, useOperations } from '../../state/operations';
 import { copyText, useQuery, useRepoVersion } from '../../state/queries';
 import type { FileExpansion } from './FileList';
 import { ErrorLine, LoadingLine } from './parts';
-import { useViewWindow } from './viewWindow';
+import { scrollParent, useViewWindow } from './viewWindow';
 import { inlinePath, pathLabel } from '../../components/PathText';
 import styles from './InlineDiff.module.css';
 
@@ -57,24 +57,43 @@ const useExpanded = create<{ keys: ReadonlySet<string>; toggle(key: string): voi
  * Lets the files of an uncommitted-changes group expand to show their diff, where hunks and
  * lines can be staged, unstaged or discarded. `open` opens a file in the diff editor.
  */
-export function useInlineDiffs(
-  repoId: string,
-): (group: InlineGroup, open: (file: ChangedFile) => void) => FileExpansion {
+export function useInlineDiffs(repoId: string) {
   const keys = useExpanded((state) => state.keys);
   const toggle = useExpanded((state) => state.toggle);
-  return (group, open) => {
-    const key = (file: ChangedFile) => `${repoId}\0${group}\0${file.path}`;
-    return {
-      isExpanded: (file) => keys.has(key(file)),
-      toggle: (file) => toggle(key(file)),
-      render: (file) => (
-        <InlineDiff repoId={repoId} file={file} area={AREAS[group]} onOpen={() => open(file)} />
-      ),
-    };
-  };
+  const key = (group: InlineGroup, file: ChangedFile) => `${repoId}\0${group}\0${file.path}`;
+  const isExpanded = (group: InlineGroup, file: ChangedFile) => keys.has(key(group, file));
+  // Reveal only the diff just opened, never one remounted by a virtual list.
+  const pending = useRef<string | undefined>(undefined);
+  const expansion = (group: InlineGroup, open: (file: ChangedFile) => void): FileExpansion => ({
+    isExpanded: (file) => isExpanded(group, file),
+    toggle: (file) => {
+      pending.current = isExpanded(group, file) ? undefined : key(group, file);
+      toggle(key(group, file));
+    },
+    render: (file) => (
+      <InlineDiff
+        repoId={repoId}
+        file={file}
+        area={AREAS[group]}
+        onOpen={() => open(file)}
+        onReady={(element) => {
+          if (pending.current !== key(group, file)) return;
+          pending.current = undefined;
+          const list = scrollParent(element);
+          if (!list?.closest('[data-inspecting]')) return;
+          // Keep the file row above the hunk when there is room for it.
+          const top = element.getBoundingClientRect().top - list.getBoundingClientRect().top;
+          if (top < 0 || top + Math.min(element.offsetHeight, 100) > list.clientHeight)
+            list.scrollTop += top - (list.clientHeight >= 90 ? 24 : 0);
+        }}
+      />
+    ),
+  });
+  return { expansion, isExpanded };
 }
 
 interface InlineDiffProps {
+  readonly onReady: (element: HTMLElement) => void;
   readonly repoId: string;
   readonly file: ChangedFile;
   readonly area: DiffArea;
@@ -113,7 +132,7 @@ function readPicked(): boolean {
 }
 
 /** One file's diff under its row: hunks and lines to stage, unstage or discard. */
-export function InlineDiff({ repoId, file, area, onOpen }: InlineDiffProps) {
+function InlineDiff({ repoId, file, area, onOpen, onReady }: InlineDiffProps) {
   const host = useHost();
   // Staging, edits and Undo change the diff: read it again (the selection then starts over).
   const version = useRepoVersion(host.rpc, repoId, ['index', 'worktree']);
@@ -136,7 +155,15 @@ export function InlineDiff({ repoId, file, area, onOpen }: InlineDiffProps) {
       </div>
     );
   }
-  return <DiffView repoId={repoId} diff={data} onOpen={onOpen} onStale={() => setReload((n) => n + 1)} />;
+  return (
+    <DiffView
+      onReady={onReady}
+      repoId={repoId}
+      diff={data}
+      onOpen={onOpen}
+      onStale={() => setReload((n) => n + 1)}
+    />
+  );
 }
 
 /** A selection of changed lines, by position among the diff's added and removed lines. */
@@ -166,11 +193,13 @@ const WHOLE: Record<DiffArea, string> = {
 };
 
 function DiffView({
+  onReady,
   repoId,
   diff,
   onOpen,
   onStale,
 }: {
+  onReady: (element: HTMLElement) => void;
   repoId: string;
   diff: FileHunks;
   onOpen: () => void;
@@ -179,6 +208,9 @@ function DiffView({
   const host = useHost();
   const id = useId();
   const rootRef = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (rootRef.current) onReady(rootRef.current);
+  }, [onReady]);
   const listRefs = useRef<(HTMLDivElement | null)[]>([]);
   const dragging = useRef(false);
   /**

@@ -6,6 +6,7 @@ import { EmptyState } from '../../components/EmptyState';
 import { FoldedMessage } from '../../components/FoldedMessage';
 import { Icon } from '../../components/Icon';
 import { IconButton } from '../../components/IconButton';
+import { usePanelSize } from '../../components/usePanelSize';
 import { toast } from '../../components/Toast';
 import {
   absoluteTime,
@@ -74,22 +75,12 @@ export function DetailsPane(props: DetailsPaneProps) {
   const { selection } = props;
   // The chosen mode and endpoints belong to this selection, including across metadata loads.
   const selectionKey = useMemo(() => selection.join(','), [selection]);
-  const workingTree = selection.length === 1 && isWorkingTreeSha(selection[0]!);
+  if (selection.length === 1 && isWorkingTreeSha(selection[0]!)) return <WorkingTreeDetails {...props} />;
   let content;
   if (selection.length === 0) content = <SelectionHint model={props.model} compact={props.compact} />;
-  else if (selection.length === 1)
-    content = workingTree ? (
-      <WorkingTreeDetails {...props} />
-    ) : (
-      <CommitDetailsView {...props} sha={selection[0]!} />
-    );
+  else if (selection.length === 1) content = <CommitDetailsView {...props} sha={selection[0]!} />;
   else content = <SelectionDetails key={`${props.repoId}:${selectionKey}`} {...props} />;
-  return (
-    // Uncommitted changes adapt to the pane's height (see .workingTree).
-    <div className={styles.root} data-worktree={workingTree || undefined}>
-      {content}
-    </div>
-  );
+  return <div className={styles.root}>{content}</div>;
 }
 
 /** What the pane says with nothing selected: how to select, and what dragging does. */
@@ -418,7 +409,9 @@ function WorkingTreeDetails({ repoId, model }: DetailsPaneProps) {
   const filesVersion = useRepoVersion(host.rpc, repoId, ['index', 'worktree']);
   const key = `${repoId}:${model.id}:${JSON.stringify(tree)}:${filesVersion}`;
   const changes = useQuery(key, () => host.rpc.call('repo.worktreeChanges', { repoId }));
-  const inlineDiffs = useInlineDiffs(repoId);
+  // Measure the whole pane. Folding the form also shortens the header, changing the file area.
+  const [workRef, { height }] = usePanelSize();
+  const { expansion, isExpanded } = useInlineDiffs(repoId);
   const stashVersion = useRepoVersion(host.rpc, repoId, ['stash']);
   const stashes = useQuery(`${repoId}:stashes:${stashVersion}`, () =>
     host.rpc.call('stash.list', { repoId }),
@@ -482,6 +475,15 @@ function WorkingTreeDetails({ repoId, model }: DetailsPaneProps) {
         },
       ]
     : [];
+  // Check the files themselves: expanded rows can be outside a windowed list,
+  // and a staged file can disappear from its group without being collapsed.
+  const inspecting =
+    height > 0 &&
+    height <= 300 &&
+    groups.some(
+      ({ kind, files }) =>
+        kind !== 'conflicts' && files.some((file) => !file.submodule && isExpanded(kind, file)),
+    );
   const all = data ? [...data.conflicted, ...data.staged, ...data.unstaged] : [];
 
   const fileActions = (kind: GroupKind) => (file: ChangedFile) => {
@@ -595,7 +597,7 @@ function WorkingTreeDetails({ repoId, model }: DetailsPaneProps) {
   const counts = tree ? workingTreeCounts(tree).join(', ') : '';
 
   return (
-    <>
+    <div ref={workRef} className={styles.root} data-worktree>
       <header className={styles.workHeader}>
         <div className={styles.workTitle}>
           <h2 aria-label="Uncommitted changes">Changes</h2>
@@ -647,7 +649,7 @@ function WorkingTreeDetails({ repoId, model }: DetailsPaneProps) {
           ) : null}
         </div>
       </header>
-      <div className={styles.workingTree}>
+      <div className={styles.workingTree} data-inspecting={inspecting || undefined}>
         <div className={styles.changes}>
           {!data ? (
             changes.error ? (
@@ -707,7 +709,7 @@ function WorkingTreeDetails({ repoId, model }: DetailsPaneProps) {
                     expansion={
                       group.kind === 'conflicts'
                         ? undefined
-                        : inlineDiffs(group.kind, (file) =>
+                        : expansion(group.kind, (file) =>
                             openFileDiff(host.rpc, repoId, file, group.base, group.target),
                           )
                     }
@@ -720,6 +722,7 @@ function WorkingTreeDetails({ repoId, model }: DetailsPaneProps) {
           ) : null}
         </div>
         <CommitBox
+          inspecting={inspecting}
           repoId={repoId}
           branch={head.branch}
           head={head.sha}
@@ -728,6 +731,6 @@ function WorkingTreeDetails({ repoId, model }: DetailsPaneProps) {
           refreshing={changes.loading}
         />
       </div>
-    </>
+    </div>
   );
 }

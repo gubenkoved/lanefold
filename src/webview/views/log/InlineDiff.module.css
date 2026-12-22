@@ -305,3 +305,15 @@
   color: var(--lf-fg-faint);
   font-size: var(--lf-text-xs);
 }
+
+/* Clip the rounded corners without making a scroll container between a hunk
+   and the file list. Each bar stops at the end of its own hunk. */
+[data-inspecting] .root {
+  overflow: clip;
+}
+
+[data-inspecting] .bar {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+}

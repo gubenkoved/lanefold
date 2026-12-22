@@ -230,3 +230,63 @@ for (const theme of ['dark-modern', 'light-modern', 'dark-hc', 'light-hc']) {
     }
   });
 }
+
+test('compact rewrite details keep the recovery action, patch and selected pair reachable', async ({
+  page,
+}) => {
+  const repo = copyDemo({ stash: true });
+  const { before, after } = rewriteSearchBranch(repo);
+  await page.goto(harnessUrl({ repo }));
+  await page
+    .getByRole('complementary', { name: 'Branches' })
+    .getByRole('treeitem', { name: /^search/ })
+    .first()
+    .click({ button: 'right' });
+  await page.getByRole('menuitem', { name: /as a rewrite/ }).click();
+  const list = page.getByRole('listbox', { name: /what became of them/ });
+  const button = (name: string) => page.getByRole('button', { name, exact: true });
+  const dropped = list.getByRole('option', { name: /^Dropped/ });
+  await dropped.click();
+  await page.setViewportSize({ width: 520, height: 300 });
+  await expect(dropped).toBeInViewport({ ratio: 1 });
+  await button('Summary').click();
+  await expect(page.getByRole('region', { name: 'Comparison summary' })).toContainText('1 added, 1 dropped');
+  await button('Summary').click();
+  await button('View details').click();
+  await expect(button('Back to commits')).toBeFocused();
+  await expect(button('New branch here…')).toBeInViewport({ ratio: 1 });
+  await button('New branch here…').click();
+  await expect(page.getByRole('dialog', { name: 'Create a branch' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await button('Previous commit').click();
+  const patch = page.getByRole('button', { name: /search\.css/ });
+  await expect(patch).toBeInViewport({ ratio: 1 });
+  await button('Back to commits').click();
+  await expect(list).toBeFocused();
+  const changed = list.getByRole('option', { name: /^Changed/ });
+  await expect(changed).toHaveAttribute('aria-selected', 'true');
+  await page.setViewportSize({ width: 320, height: 240 });
+  await list.press('Enter');
+  await patch.click();
+  await expect
+    .poll(async () => (await openedDiffs(page)).at(-1))
+    .toMatchObject({
+      left: 'patch:' + git(repo, 'rev-parse', before + '~1') + ':src/search.css',
+      right: 'patch:' + git(repo, 'rev-parse', after + '~2') + ':src/search.css',
+    });
+  await button('Next commit').click();
+  await expect(button('New branch here…')).toBeInViewport({ ratio: 1 });
+  await page.keyboard.press('Escape');
+  await expect(list).toBeFocused();
+  await expect(dropped).toBeInViewport({ ratio: 1 });
+  await button('As a rewrite').click();
+  await expect(page.getByRole('menuitemcheckbox', { name: /Direct difference/ })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await page.setViewportSize({ width: 520, height: 620 });
+  const divider = page.getByRole('separator', { name: 'Resize what differs' });
+  await divider.press('Home');
+  await expect(button('New branch here…')).toBeInViewport({ ratio: 1 });
+  await expect(page.getByRole('complementary', { name: 'What differs' })).toBeInViewport({ ratio: 1 });
+  await page.setViewportSize({ width: 820, height: 330 });
+  await expect(button('New branch here…')).toBeInViewport({ ratio: 1 });
+});

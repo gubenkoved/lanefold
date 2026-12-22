@@ -3,6 +3,7 @@ import type { CompareSummary, RefsSnapshot, ViewConfig } from '../../../shared/m
 import { errorText } from '../../bridge/errorText';
 import { EmptyState } from '../../components/EmptyState';
 import { Icon } from '../../components/Icon';
+import { openMenu } from '../../components/Menu';
 import { openPicker } from '../../components/Picker';
 import { segmentedClass } from '../../components/Segmented';
 import { Splitter, usePersistentSize } from '../../components/Splitter';
@@ -27,7 +28,8 @@ import { openAllDiffs, openFileDiff } from '../log/diffActions';
 import { FileList, totals, TreeToggle } from '../log/FileList';
 import { fileMenu, openFileEntry } from '../log/fileMenus';
 import { openCompareTab, showRefMenu, showRowMenu } from '../log/logMenus';
-import { STACK_BELOW, useElementWidth } from '../log/LogView';
+import { STACK_BELOW } from '../log/LogDetails';
+import { usePanelSize } from '../../components/usePanelSize';
 import { ActionButton, ErrorLine, LoadingLine, Section } from '../log/parts';
 import { useLogModel } from '../log/useLogModel';
 import { customRevision, refPickerItems } from '../refItems';
@@ -42,6 +44,12 @@ function setCompare(tab: TabModel, patch: Partial<CompareConfig>): void {
 }
 
 const MODES: readonly CompareMode[] = ['three-dot', 'two-dot', 'rewrite'];
+
+const MODE_LABELS: Record<CompareMode, string> = {
+  'three-dot': 'Since common ancestor',
+  'two-dot': 'Direct difference',
+  rewrite: 'As a rewrite',
+};
 
 function RevButton({
   label,
@@ -187,9 +195,11 @@ export function CompareView({ tab, repoId, active }: CompareViewProps) {
   const [selected, setSelected] = useState<{ side: 'a' | 'b'; shas: readonly string[] }>();
   const [paneWidth, setPaneWidth] = usePersistentSize('compare.width', 420);
   const [paneHeight, setPaneHeight] = usePersistentSize('compare.height', 260);
-  const [rootRef, rootWidth] = useElementWidth<HTMLDivElement>();
+  const [rootRef, { width: rootWidth, height }] = usePanelSize();
   // Narrow panels put the changed files under the commits, as the log does.
   const stacked = rootWidth > 0 && rootWidth < STACK_BELOW;
+  // Two toolbar rows, the summary, three pairs and the default details pane.
+  const compact = rewrite && stacked && height < 460;
   const fromButton = useRef<HTMLButtonElement>(null);
   const toButton = useRef<HTMLButtonElement>(null);
   // Opened from the New view menu: the side still to choose takes focus (Enter opens its list).
@@ -255,98 +265,142 @@ export function CompareView({ tab, repoId, active }: CompareViewProps) {
 
   const files = data?.files ?? [];
   const stats = totals(files);
+  const revisions = (
+    <>
+      {fromSide}
+      <button
+        type="button"
+        className={styles.swap}
+        title="Swap sides"
+        aria-label="Swap sides"
+        onClick={() => setCompare(tab, { a: b, b: a })}
+      >
+        <Icon name="arrow-swap" />
+      </button>
+      {toSide}
+    </>
+  );
+  const modeButton = (
+    <button
+      type="button"
+      aria-haspopup="menu"
+      className={styles.mode}
+      onClick={(event) =>
+        openMenu(
+          event.currentTarget,
+          MODES.map((value) => ({
+            id: value,
+            label: MODE_LABELS[value],
+            checked: mode === value,
+            onSelect: () => setCompare(tab, { mode: value }),
+          })),
+        )
+      }
+    >
+      <Icon name="git-compare" /> {MODE_LABELS[mode]} <Icon name="chevron-down" />
+    </button>
+  );
+
   return (
     <div ref={rootRef} className={styles.root}>
-      <div className={styles.toolbar}>
-        {fromSide}
-        <button
-          type="button"
-          className={styles.swap}
-          title="Swap sides"
-          aria-label="Swap sides"
-          onClick={() => setCompare(tab, { a: b, b: a })}
-        >
-          <Icon name="arrow-swap" />
-        </button>
-        {toSide}
-        <div
-          className={segmentedClass()}
-          role="radiogroup"
-          aria-label="Comparison"
-          onKeyDown={(event) => {
-            // One Tab stop; the arrow keys move the choice, as in any radio group.
-            if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(event.key)) return;
-            event.preventDefault();
-            const step = event.key === 'ArrowLeft' || event.key === 'ArrowUp' ? MODES.length - 1 : 1;
-            const next = MODES[(MODES.indexOf(mode) + step) % MODES.length]!;
-            setCompare(tab, { mode: next });
-            event.currentTarget.querySelector<HTMLElement>(`[data-mode="${next}"]`)?.focus();
-          }}
-        >
-          <button
-            type="button"
-            role="radio"
-            data-mode="three-dot"
-            aria-checked={mode === 'three-dot'}
-            tabIndex={mode === 'three-dot' ? 0 : -1}
-            title={`What “to” changed since it diverged from “from” (git diff ${revLabel(a)}...${revLabel(b)})`}
-            onClick={() => setCompare(tab, { mode: 'three-dot' })}
-          >
-            Since common ancestor
-          </button>
-          <button
-            type="button"
-            role="radio"
-            data-mode="two-dot"
-            aria-checked={mode === 'two-dot'}
-            tabIndex={mode === 'two-dot' ? 0 : -1}
-            title={`The direct difference between the two (git diff ${revLabel(a)} ${revLabel(b)})`}
-            onClick={() => setCompare(tab, { mode: 'two-dot' })}
-          >
-            Direct difference
-          </button>
-          <button
-            type="button"
-            role="radio"
-            data-mode="rewrite"
-            aria-checked={rewrite}
-            tabIndex={rewrite ? 0 : -1}
-            title={`Commit by commit: what a rebase, an edit or a force push made of the commits of “from” (git range-diff <base>..${revLabel(a)} <base>..${revLabel(b)})`}
-            onClick={() => setCompare(tab, { mode: 'rewrite' })}
-          >
-            As a rewrite
-          </button>
+      {!compact && (
+        <div className={styles.toolbar}>
+          {revisions}
+          {rootWidth > 0 && rootWidth < 400 ? (
+            modeButton
+          ) : (
+            <div
+              className={segmentedClass()}
+              role="radiogroup"
+              aria-label="Comparison"
+              onKeyDown={(event) => {
+                // One Tab stop; the arrow keys move the choice, as in any radio group.
+                if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(event.key)) return;
+                event.preventDefault();
+                const step = event.key === 'ArrowLeft' || event.key === 'ArrowUp' ? MODES.length - 1 : 1;
+                const next = MODES[(MODES.indexOf(mode) + step) % MODES.length]!;
+                setCompare(tab, { mode: next });
+                event.currentTarget.querySelector<HTMLElement>(`[data-mode="${next}"]`)?.focus();
+              }}
+            >
+              <button
+                type="button"
+                role="radio"
+                data-mode="three-dot"
+                aria-checked={mode === 'three-dot'}
+                tabIndex={mode === 'three-dot' ? 0 : -1}
+                title={`What “to” changed since it diverged from “from” (git diff ${revLabel(a)}...${revLabel(b)})`}
+                onClick={() => setCompare(tab, { mode: 'three-dot' })}
+              >
+                {MODE_LABELS['three-dot']}
+              </button>
+              <button
+                type="button"
+                role="radio"
+                data-mode="two-dot"
+                aria-checked={mode === 'two-dot'}
+                tabIndex={mode === 'two-dot' ? 0 : -1}
+                title={`The direct difference between the two (git diff ${revLabel(a)} ${revLabel(b)})`}
+                onClick={() => setCompare(tab, { mode: 'two-dot' })}
+              >
+                {MODE_LABELS['two-dot']}
+              </button>
+              <button
+                type="button"
+                role="radio"
+                data-mode="rewrite"
+                aria-checked={rewrite}
+                tabIndex={rewrite ? 0 : -1}
+                title={`Commit by commit: what a rebase, an edit or a force push made of the commits of “from” (git range-diff <base>..${revLabel(a)} <base>..${revLabel(b)})`}
+                onClick={() => setCompare(tab, { mode: 'rewrite' })}
+              >
+                {MODE_LABELS['rewrite']}
+              </button>
+            </div>
+          )}
+          {data ? (
+            <span className={styles.baseInfo}>
+              {data.mergeBase ? (
+                <>
+                  common ancestor <code>{revLabel(data.mergeBase)}</code>
+                </>
+              ) : (
+                'no common ancestor'
+              )}
+            </span>
+          ) : null}
+          {/* At the end of its line, also when a narrow toolbar wraps it onto one of its own. */}
+          {rewrite ? null : (
+            <span className={styles.end}>
+              <ActionButton
+                icon="diff-multiple"
+                label="Open all changes"
+                primary
+                disabled={files.length === 0}
+                onClick={() =>
+                  openAllDiffs(host.rpc, repoId, `${revLabel(base)} ↔ ${revLabel(b)}`, files, base, b)
+                }
+              />
+            </span>
+          )}
         </div>
-        {data ? (
-          <span className={styles.baseInfo}>
-            {data.mergeBase ? (
-              <>
-                common ancestor <code>{revLabel(data.mergeBase)}</code>
-              </>
-            ) : (
-              'no common ancestor'
-            )}
-          </span>
-        ) : null}
-        {/* At the end of its line, also when a narrow toolbar wraps it onto one of its own. */}
-        {rewrite ? null : (
-          <span className={styles.end}>
-            <ActionButton
-              icon="diff-multiple"
-              label="Open all changes"
-              primary
-              disabled={files.length === 0}
-              onClick={() =>
-                openAllDiffs(host.rpc, repoId, `${revLabel(base)} ↔ ${revLabel(b)}`, files, base, b)
-              }
-            />
-          </span>
-        )}
-      </div>
+      )}
       {rewrite ? (
         <RewriteCompare
           repoId={repoId}
           compare={config}
+          compact={
+            compact
+              ? {
+                  modeButton,
+                  revisions: (
+                    <div className={styles.toolbar} data-compact>
+                      {revisions}
+                    </div>
+                  ),
+                }
+              : undefined
+          }
           active={active}
           stacked={stacked}
           paneSize={stacked ? paneHeight : paneWidth}

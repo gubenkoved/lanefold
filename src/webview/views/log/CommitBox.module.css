@@ -451,3 +451,31 @@
     padding-block: 0;
   }
 }
+
+.folded {
+  display: flex;
+  flex: none;
+  align-items: center;
+  height: 32px;
+  padding: 0 8px;
+  border-top: 1px solid var(--lf-hairline);
+  background: var(--lf-bg-subtle);
+  color: var(--lf-fg-muted);
+  font-size: var(--lf-text-xs);
+}
+
+.folded .more,
+.fold {
+  display: inline-flex;
+  align-items: center;
+  height: 22px;
+  padding: 0 6px;
+  border: 1px solid var(--lf-hairline);
+  border-radius: var(--lf-radius);
+  background: var(--lf-bg);
+  color: var(--lf-fg);
+}
+
+.fold:hover {
+  background: var(--lf-hover);
+}

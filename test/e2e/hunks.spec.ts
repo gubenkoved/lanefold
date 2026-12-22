@@ -243,3 +243,59 @@ test('shows the whitespace of lines that differ in whitespace only', async ({ pa
   // A change of the text itself shows the text alone.
   await expect(changes.getByRole('option', { name: /^Added line 34:/ })).not.toContainText('·');
 });
+
+test('a compact inline diff reveals its actions and preserves the draft and selection', async ({ page }) => {
+  const repo = copyDemo();
+  const details = await openChanges(page, repo);
+  await page.setViewportSize({ width: 520, height: 300 });
+  const button = (name: string) => details.getByRole('button', { name, exact: true });
+  await button('View changes').click();
+  const message = details.getByRole('textbox', { name: 'Commit message' });
+  await message.fill('Save the current layout');
+  const signoff = details.getByRole('checkbox', { name: 'Sign off' });
+  await signoff.check();
+  await button('Show changes in dashboard.css').click();
+  await expect(button('Stage hunk')).toBeInViewport({ ratio: 1 });
+  await expect(message).toBeHidden();
+  const removal = details.getByRole('option', { name: /^Removed line 1:/ });
+  await expect(removal).toBeInViewport({ ratio: 1 });
+  await removal.click();
+  await expect(button('Stage 1 line')).toBeInViewport({ ratio: 1 });
+  // At this height shortening the header would push the file area over the
+  // folding threshold. The action must stay still long enough to click.
+  await page.setViewportSize({ width: 520, height: 374 });
+  await button('Commit message').click();
+  await expect(message).toBeFocused();
+  await expect(message).toHaveValue('Save the current layout');
+  await expect(signoff).toBeChecked();
+  await button('Fold commit message').click();
+  await expect(button('Commit message')).toBeFocused();
+  await expect(removal).toHaveAttribute('aria-selected', 'true');
+  await button('Stage 1 line').click();
+  await expect.poll(() => gitRaw(repo, 'show', ':src/dashboard.css')).toEqual('');
+  await expect(button('Stage hunk')).toBeVisible();
+  await button('Hide changes in dashboard.css').click();
+  await expect(message).toHaveValue('Save the current layout');
+  await expect(message).toBeVisible();
+});
+
+test('the current hunk action follows a long diff in a short panel', async ({ page }) => {
+  const repo = copyDemo();
+  const lines = Array.from({ length: 48 }, (_, i) => 'const item' + i + ' = ' + i + ';').join('\n');
+  edit(repo, FORECAST, [BASE_URL, BASE_URL + '\n' + lines]);
+  const details = await openChanges(page, repo);
+  await page.setViewportSize({ width: 320, height: 240 });
+  await details.getByRole('button', { name: 'View changes' }).click();
+  await details.getByRole('button', { name: 'Show changes in forecast.ts' }).click();
+  const list = details.getByRole('listbox');
+  await list.press('End');
+  await list.press('Space');
+  const picked = list.getByRole('option', { selected: true });
+  await expect(picked).toContainText('item47');
+  await expect(picked).toBeInViewport({ ratio: 1 });
+  const stage = details.getByRole('button', { name: 'Stage 1 line' });
+  await expect(stage).toBeInViewport({ ratio: 1 });
+  await stage.click();
+  await expect.poll(() => gitRaw(repo, 'diff', '--cached', '--', FORECAST)).toContain('+const item47 = 47;');
+  expect(gitRaw(repo, 'diff', '--cached', '--', FORECAST)).not.toContain('item46');
+});

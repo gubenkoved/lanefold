@@ -118,6 +118,10 @@ for (const theme of THEMES) {
       await details.getByRole('button', { name: 'Show changes in dashboard.css' }).click();
       await expect(details.getByRole('listbox').first()).toBeVisible();
       await audit(page, 'an inline diff');
+      await page.setViewportSize({ width: 820, height: 330 });
+      await expect(details.getByRole('button', { name: 'Commit message', exact: true })).toBeVisible();
+      await audit(page, 'inline diff with folded commit form');
+      await page.setViewportSize({ width: 1280, height: 420 });
       await graphRow(page, 'Add dark mode toggle').click();
       await graphRow(page, 'Merge branch').click({ modifiers: ['Control'] });
       await audit(page, 'two commits compared');
@@ -617,6 +621,14 @@ for (const theme of THEMES) {
         .click();
       await differs.getByRole('button', { name: 'Show in the graph' }).focus();
       await audit(page, 'rewrite comparison, an unchanged pair selected in the unfocused list');
+      await page.setViewportSize({ width: 520, height: 300 });
+      const details = page.getByRole('button', { name: 'View details' });
+      await list.getByRole('option', { name: /^Dropped/ }).click();
+      await expect(details).toBeVisible();
+      await audit(page, 'compact rewrite list');
+      await details.click();
+      await expect(differs.getByRole('button', { name: 'New branch here…' })).toBeInViewport({ ratio: 1 });
+      await audit(page, 'compact rewrite recovery');
     });
 
     test('compact reflog selection and recovery actions', async ({ page }) => {

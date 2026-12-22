@@ -629,3 +629,29 @@
     display: none;
   }
 }
+
+/* Only the hunk actions stick in a short list. Leave space for them above
+   the line reached by the keyboard. */
+.workingTree[data-inspecting] .changes {
+  scroll-padding-top: 26px;
+}
+
+.workingTree[data-inspecting] .changes section > header {
+  position: static;
+}
+
+@container worktree (max-height: 300px) {
+  .workHeader:has(+ [data-inspecting]) {
+    padding-block: 3px;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+  }
+
+  .workHeader:has(+ [data-inspecting]) .workCounts {
+    grid-area: 1 / 2;
+    max-width: 32cqw;
+  }
+
+  .workHeader:has(+ [data-inspecting]) .workActions {
+    grid-area: 1 / 3;
+  }
+}

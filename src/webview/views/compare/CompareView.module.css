@@ -215,3 +215,52 @@
 .back:hover {
   background: var(--lf-hover);
 }
+
+.mode {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 22px;
+  padding: 0 6px;
+  border: 1px solid var(--lf-hairline);
+  border-radius: var(--lf-radius);
+  background: var(--lf-bg);
+  color: var(--lf-fg);
+  font-size: var(--lf-text-sm);
+}
+
+.mode:hover {
+  background: var(--lf-hover);
+}
+
+.toolbar[data-compact] {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) auto minmax(0, 1fr);
+  min-height: 32px;
+  padding: 3px 8px;
+  gap: 5px;
+}
+
+.toolbar[data-compact] .rev,
+.toolbar[data-compact] .swap {
+  height: 24px;
+}
+
+.toolbar[data-compact] .swap {
+  width: 24px;
+}
+
+.toolbar[data-compact] .rev :global(.codicon) {
+  flex: none;
+}
+
+@media (max-width: 400px) {
+  .toolbar[data-compact] .rev {
+    gap: 3px;
+    padding: 0 3px;
+  }
+
+  .toolbar[data-compact] .revSide {
+    display: none;
+  }
+}

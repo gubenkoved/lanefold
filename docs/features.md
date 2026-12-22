@@ -117,13 +117,17 @@ Everything Lanefold does, by area, followed by its keyboard shortcuts and settin
   side's own commits are compared: after a rebase onto a newer target, the target's commits are
   not listed as added. It opens from Compare with before in the operation's toast, from a reflog
   entry, from a branch that is ahead of and behind its upstream, and from As a rewrite in any
-  Compare tab.
+  Compare tab. In a short, narrow panel, select a row and choose **View details** or press
+  Enter. Step through commits with **Previous commit** and **Next commit**. **Back to commits**
+  or Escape returns to the selected row. **Summary** shows the totals, comparison basis and notes.
 - Split a commit by committing its changes in parts.
 
 ## Changes and commits
 
 - Stage and unstage files, hunks or single lines in the details pane. A file's menu has what the
-  buttons on its row do.
+  buttons on its row do. In a short panel, expanding a file folds the commit form and keeps
+  hunk actions visible as you scroll. **Commit message** reopens the draft without clearing
+  selected lines.
 - Commit, amend and sign off from the commit form; drafts are kept per repository. More options
   skip the hooks, name another author, credit co-authors, allow an empty commit, or make an
   amended commit yours. When a hook refuses a commit, what it printed stays in view.
