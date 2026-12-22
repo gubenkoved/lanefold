@@ -695,6 +695,13 @@
           "default": "full",
           "description": "Animation level. The OS 'reduce motion' preference always downgrades 'full' to 'reduced'."
         },
+        "lanefold.popupTint": {
+          "type": "number",
+          "default": 50,
+          "minimum": 0,
+          "maximum": 100,
+          "markdownDescription": "Background tint behind menus, pickers, commit options and review dialogs, in percent. Set `0` to turn it off. Hover cards never add tint. High contrast themes keep their existing appearance unless tint is turned off."
+        },
         "lanefold.graph.style": {
           "type": "string",
           "enum": [

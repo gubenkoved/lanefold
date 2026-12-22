@@ -115,6 +115,17 @@
   font-size: 12px;
 }
 
+/* The work area's overflow clips this to the file list above the form, even when it scrolls. */
+.box:has(> .optionsPanel)::before {
+  content: '';
+  position: absolute;
+  inset: auto 0 calc(100% + 1px);
+  height: 100cqh;
+  z-index: 1;
+  pointer-events: none;
+  background: var(--lf-popup-tint);
+}
+
 /* The space above this form is the height of the work area (100cqh) less
    the form itself (100%). Long settings and hook output scroll inside it. */
 .optionsPanel {

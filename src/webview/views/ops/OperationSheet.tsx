@@ -1556,6 +1556,7 @@ export function OperationSheet() {
       {sheet ? (
         <motion.div
           className={styles.backdrop}
+          data-lf-sheet
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}

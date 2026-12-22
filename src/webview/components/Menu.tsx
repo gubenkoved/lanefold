@@ -430,7 +430,7 @@ export function MenuHost() {
   if (!open || !anchor || !reference) return null;
   // Menus opened from a button (keyboard-friendly) start with the first item active.
   return (
-    <div ref={rootRef} className={styles.root}>
+    <div ref={rootRef} className={styles.root} data-lf-menu>
       <MenuPanel
         key={version}
         entries={entries}

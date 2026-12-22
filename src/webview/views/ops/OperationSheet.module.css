@@ -6,6 +6,12 @@
   align-items: flex-start;
   justify-content: center;
   padding: max(16px, 6vh) 16px 16px;
+  background: var(--lf-popup-tint);
+}
+
+/* Preserve the existing modal backdrop in high contrast themes. */
+:global(body.vscode-high-contrast) :not([data-tint-off]) > .backdrop,
+:global(body.vscode-high-contrast-light) :not([data-tint-off]) > .backdrop {
   background: color-mix(in srgb, var(--lf-bg) 45%, transparent);
   backdrop-filter: blur(1.5px);
 }

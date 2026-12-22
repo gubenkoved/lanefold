@@ -1,5 +1,6 @@
 import { MotionConfig } from 'motion/react';
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type CSSProperties } from 'react';
+import { DEFAULT_SETTINGS } from '../shared/models';
 import type { HostCommand } from '../shared/protocol';
 import { EmptyState } from './components/EmptyState';
 import { ErrorBoundary } from './components/ErrorBoundary';
@@ -138,6 +139,8 @@ export function App() {
   const gitError = useApp((state) => state.gitError);
   const repoCount = useApp((state) => state.repos.length);
   const motion = useMotionLevel();
+  const tint = useApp((state) => state.settings.popupTint);
+  const popupTint = Number.isFinite(tint) ? Math.min(100, Math.max(0, tint)) : DEFAULT_SETTINGS.popupTint;
   const widthRef = useWidthSteps();
   useEditorTitle();
 
@@ -206,7 +209,13 @@ export function App() {
 
   return (
     <MotionConfig reducedMotion={motion === 'full' ? 'user' : 'always'}>
-      <div className={styles.app} data-host={host.kind} ref={widthRef}>
+      <div
+        className={styles.app}
+        data-host={host.kind}
+        ref={widthRef}
+        data-tint-off={popupTint === 0 || undefined}
+        style={{ '--lf-popup-strength': `${popupTint}%` } as CSSProperties}
+      >
         {content ? (
           <main className={styles.main}>{content}</main>
         ) : (

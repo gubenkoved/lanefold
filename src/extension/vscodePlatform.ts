@@ -15,6 +15,7 @@ export function readSettings(): Settings {
     confirm: config.get('confirm', DEFAULT_SETTINGS.confirm),
     fetchInterval: fetchIntervalMinutes(config.get('fetch.interval')),
     animations: config.get('animations', DEFAULT_SETTINGS.animations),
+    popupTint: config.get('popupTint', DEFAULT_SETTINGS.popupTint),
     graphStyle: config.get('graph.style', DEFAULT_SETTINGS.graphStyle),
     density: config.get('graph.density', DEFAULT_SETTINGS.density),
     colors: config.get('graph.colors', DEFAULT_SETTINGS.colors),

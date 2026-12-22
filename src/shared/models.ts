@@ -42,6 +42,8 @@ export interface Settings {
    */
   readonly fetchInterval: number;
   readonly animations: AnimationLevel;
+  /** Background tint behind explicitly opened popups, in percent. */
+  readonly popupTint: number;
   readonly graphStyle: GraphStyle;
   readonly density: Density;
   readonly colors: readonly string[];
@@ -70,6 +72,7 @@ export const DEFAULT_SETTINGS: Settings = {
   confirm: 'destructive',
   fetchInterval: 0,
   animations: 'full',
+  popupTint: 50,
   graphStyle: 'curved',
   density: 'comfortable',
   colors: [],
