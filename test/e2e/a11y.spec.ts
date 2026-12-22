@@ -131,6 +131,18 @@ for (const theme of THEMES) {
       await audit(page, 'each selected edit to a file');
     });
 
+    test('compact log summary and full details', async ({ page }) => {
+      await page.setViewportSize({ width: 520, height: 300 });
+      await page.goto(harnessUrl({ theme }));
+      await graphRow(page, 'Add dark mode toggle').click();
+      const pane = page.getByRole('complementary', { name: 'Commit details' });
+      await expect(pane).toContainText('1 file changed');
+      await audit(page, 'compact selection');
+      await pane.getByRole('button', { name: 'View changes' }).click();
+      await expect(pane.getByRole('heading', { name: 'Add dark mode toggle' })).toBeVisible();
+      await audit(page, 'expanded details');
+    });
+
     test('a file’s history across renames, and its view options', async ({ page }) => {
       const repo = copyDemo({ stash: true });
       git(repo, 'mv', 'src/forecast.ts', 'src/weather.ts');

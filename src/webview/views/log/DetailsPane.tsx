@@ -7,7 +7,13 @@ import { FoldedMessage } from '../../components/FoldedMessage';
 import { Icon } from '../../components/Icon';
 import { IconButton } from '../../components/IconButton';
 import { toast } from '../../components/Toast';
-import { absoluteTime, isWorkingTreeSha, relativeLong, shortSha } from '../../graph/format';
+import {
+  absoluteTime,
+  isWorkingTreeSha,
+  relativeLong,
+  shortSha,
+  workingTreeCounts,
+} from '../../graph/format';
 import type { GraphView } from '../../graph/GraphView';
 import type { LogModel } from '../../graph/logModel';
 import { useHost } from '../../hostContext';
@@ -565,16 +571,7 @@ function WorkingTreeDetails({ repoId, model }: DetailsPaneProps) {
                   ? `No commits yet on ${head.branch}`
                   : `On branch ${head.branch}`
                 : null}
-            {tree
-              ? ` · ${[
-                  tree.conflicted ? `${tree.conflicted} conflicted` : '',
-                  tree.staged ? `${tree.staged} staged` : '',
-                  tree.unstaged ? `${tree.unstaged} modified` : '',
-                  tree.untracked ? `${tree.untracked} untracked` : '',
-                ]
-                  .filter(Boolean)
-                  .join(' · ')}`
-              : null}
+            {tree ? ` · ${workingTreeCounts(tree).join(' · ')}` : null}
           </div>
           <div className={styles.chips}>
             <ActionButton

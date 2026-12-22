@@ -3,7 +3,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 import { fixtureDir, harnessUrl } from './paths';
-import { git, graphRow, graphRows } from './support';
+import { git, graphRow, graphRows, openedDiffs } from './support';
 
 async function open(page: Page, repo?: string): Promise<void> {
   await page.goto(harnessUrl(repo ? { repo } : {}));
@@ -114,6 +114,86 @@ test('file buttons name their file', async ({ page }) => {
   await expect(
     pane.getByRole('button', { name: 'Discard changes to src/dashboard.css…', exact: true }),
   ).toBeAttached();
+});
+
+test('compact log keeps history visible and restores saved details sizes when space returns', async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    localStorage.setItem('lanefold.size.details.width', '950');
+    localStorage.setItem('lanefold.size.details.height', '600');
+  });
+  await page.setViewportSize({ width: 740, height: 420 });
+  await open(page);
+  const divider = page.getByRole('separator', { name: 'Resize details' });
+  await expect(divider).toHaveAttribute('aria-valuenow', '444');
+  await graphRow(page, 'Add dark mode toggle').click();
+  await page.setViewportSize({ width: 1600, height: 420 });
+  await expect(divider).toHaveAttribute('aria-valuenow', '950');
+
+  await page.setViewportSize({ width: 520, height: 520 });
+  await expect(divider).toHaveAttribute('aria-orientation', 'horizontal');
+  const grid = page.getByRole('tabpanel').getByRole('grid');
+  await expect.poll(async () => (await grid.boundingBox())!.height).toBeGreaterThan(100);
+  await page.setViewportSize({ width: 520, height: 900 });
+  await expect(divider).toHaveAttribute('aria-valuenow', '600');
+  await divider.press('ArrowDown');
+  await expect(divider).toHaveAttribute('aria-valuenow', '584');
+});
+
+test('compact log opens files and returns to the selected row with keyboard focus', async ({ page }) => {
+  await page.setViewportSize({ width: 520, height: 300 });
+  await open(page);
+  const grid = page.getByRole('tabpanel').getByRole('grid');
+  const pane = details(page);
+  const row = graphRow(page, 'Update dependencies');
+  const before = await grid.boundingBox();
+  await row.click();
+  await expect(pane).toContainText('Update dependencies');
+  await expect(pane).toContainText('2 files changed');
+  await expect(row).toBeInViewport({ ratio: 1 });
+  expect(await grid.boundingBox()).toEqual(before);
+  await pane.getByRole('button', { name: 'View changes' }).press('Enter');
+  await expect(grid).toBeHidden();
+  const back = pane.getByRole('button', { name: 'Back to graph' });
+  await expect(back).toBeFocused();
+  await pane.getByRole('button', { name: /package\.json/ }).click();
+  await expect.poll(async () => (await openedDiffs(page)).at(-1)?.title).toContain('package.json');
+  await expect(back).toBeInViewport({ ratio: 1 });
+  await back.click();
+  await expect(grid).toBeFocused();
+  await expect(row).toHaveAttribute('aria-selected', 'true');
+  await expect(row).toBeInViewport({ ratio: 1 });
+  expect(await grid.boundingBox()).toEqual(before);
+});
+
+test('compact log keeps a draft across the summary and a switch to the full layout', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 300 });
+  await open(page);
+  await graphRow(page, 'Uncommitted changes').click();
+  const pane = details(page);
+  const view = pane.getByRole('button', { name: 'View changes' });
+  await expect(view).toBeInViewport({ ratio: 1 });
+  await view.click();
+  const message = pane.getByRole('textbox', { name: 'Commit message' });
+  await message.fill('Notes draft');
+  await pane.getByRole('button', { name: 'Back to graph' }).click();
+  await view.click();
+  await expect(message).toHaveValue('Notes draft');
+  await page.setViewportSize({ width: 520, height: 700 });
+  await expect(pane.getByRole('button', { name: 'Back to graph' })).toBeHidden();
+  await expect(message).toHaveValue('Notes draft');
+  await page.setViewportSize({ width: 520, height: 300 });
+  await expect(view).toBeVisible();
+});
+
+test('compact log keeps a lower selected row visible when the split pane opens', async ({ page }) => {
+  await page.setViewportSize({ width: 520, height: 500 });
+  await open(page);
+  const row = graphRow(page, 'Debounce search requests');
+  await row.click();
+  await expect(details(page).getByRole('heading', { name: 'Debounce search requests' })).toBeVisible();
+  await expect(row).toBeInViewport({ ratio: 1 });
 });
 
 test.describe('in a narrow view', () => {

@@ -48,3 +48,70 @@
     opacity: 0;
   }
 }
+
+.summary {
+  display: flex;
+  align-items: center;
+  flex: none;
+  gap: 8px;
+  height: 32px;
+  padding: 0 10px 0 12px;
+  border-top: 1px solid var(--lf-hairline);
+  background: var(--lf-bg-subtle);
+  color: var(--lf-fg-strong);
+}
+
+.summary > strong,
+.summary > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.summary > span {
+  flex: none;
+  max-width: 40%;
+  color: var(--lf-fg-muted);
+  font-size: var(--lf-text-xs);
+}
+
+@container (max-width: 400px) {
+  .counts {
+    display: none;
+  }
+}
+
+.summary > button {
+  flex: none;
+}
+
+.summary > button:not(:first-child) {
+  margin-left: auto;
+}
+
+/* Keep the toolbar and graph in place behind full details, including the graph's scroll position. */
+.root[data-expanded] > :first-child,
+.root[data-expanded] .graph {
+  visibility: hidden;
+}
+
+.root[data-expanded] .body {
+  position: static;
+}
+
+.root[data-expanded] .graph {
+  margin-bottom: 32px;
+}
+
+.root[data-expanded] .details {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--lf-bg);
+}
+
+.root[data-expanded] .summary {
+  border-top: none;
+  border-bottom: 1px solid var(--lf-hairline);
+}

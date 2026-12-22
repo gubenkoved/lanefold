@@ -1,6 +1,6 @@
 /** Formatting helpers for graph rows and details (dates, initials, hashes, counts). */
 
-import type { CommitLineStats, CommitStats } from '../../shared/models';
+import type { CommitLineStats, CommitStats, WorkingTreeSummary } from '../../shared/models';
 
 export { absoluteTime, relativeLong, relativeTime, shortTime } from '../../shared/time';
 
@@ -64,6 +64,15 @@ export function cutName(name: string, width: number, measure: (text: string) => 
     else high = mid - 1;
   }
   return cut(low);
+}
+
+export function workingTreeCounts(tree: WorkingTreeSummary): string[] {
+  return [
+    tree.conflicted ? `${tree.conflicted} conflicted` : '',
+    tree.staged ? `${tree.staged} staged` : '',
+    tree.unstaged ? `${tree.unstaged} modified` : '',
+    tree.untracked ? `${tree.untracked} untracked` : '',
+  ].filter(Boolean);
 }
 
 /** True for the all-zero object ID Lanefold uses for the "uncommitted changes" row. */

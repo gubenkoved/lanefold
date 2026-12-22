@@ -691,7 +691,16 @@ export class GraphView {
 
   private measure(): void {
     const rect = this.body.getBoundingClientRect();
+    // Opening details can shorten the graph below the row just selected. Leave a user
+    // who has scrolled away from the selection where they are.
+    const keepFocus =
+      rect.height > 0 &&
+      rect.height < this.viewportHeight &&
+      this.selected.size > 0 &&
+      this.focusRowVisible();
     this.viewportHeight = rect.height;
+    if (keepFocus && (this.focusRow + 1) * this.rowHeight > this.scrollTop + rect.height)
+      this.revealRow(this.focusRow, 'nearest', false);
     // A panel of another width fits its columns afresh, to the graph as it settles in it.
     if (rect.width !== this.viewportWidth) this.columnsGraphWidth = 0;
     this.viewportWidth = rect.width;

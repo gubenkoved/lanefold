@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { EmptyState } from '../../components/EmptyState';
 import { Icon } from '../../components/Icon';
-import { Splitter, usePersistentSize } from '../../components/Splitter';
 import { toast } from '../../components/Toast';
 import { isWorkingTreeSha } from '../../graph/format';
 import { GraphPane } from '../../graph/GraphPane';
@@ -18,7 +17,8 @@ import { DetailsPane } from '../log/DetailsPane';
 import { useGraphHover } from '../log/graphHover';
 import { HoverCard } from '../log/HoverCard';
 import { openCommitChanges, openCompareTab, openFileHistoryTab } from '../log/logMenus';
-import { STACK_BELOW, usePersistentFlag, useWidth } from '../log/LogView';
+import { LogDetails, useDetailsLayout } from '../log/LogDetails';
+import { usePersistentFlag } from '../log/LogView';
 import { CommitChip, copyWithToast } from '../log/parts';
 import { PillCard } from '../log/PillCard';
 import { useFilteredModel, useLogSearch, type SearchMatches } from '../log/useLogSearch';
@@ -119,7 +119,6 @@ export function ReposLogView({ tab, active }: ReposLogViewProps) {
   const kind = useThemeKind();
   const view = tab.view!;
   const graphRef = useRef<GraphView | undefined>(undefined);
-  const rootRef = useRef<HTMLDivElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
 
   const repos = useApp((state) => state.repos);
@@ -163,10 +162,8 @@ export function ReposLogView({ tab, active }: ReposLogViewProps) {
   const matchIndex = cursor.matches === search.matches ? cursor.index : -1;
 
   const [detailsOpen, setDetailsOpen] = usePersistentFlag('details', true);
-  const [detailsWidth, setDetailsWidth] = usePersistentSize('details.width', 380);
-  const [detailsHeight, setDetailsHeight] = usePersistentSize('details.height', 240);
-  const width = useWidth(rootRef);
-  const stacked = width > 0 && width < STACK_BELOW;
+  const layout = useDetailsLayout(detailsOpen, selection);
+  const { bodyRef, stacked, expanded, setShowFull } = layout;
 
   const highlight = useMemo<Highlight | undefined>(() => {
     if (pinned) return { shas: new Set(pinned.shas), mode: 'highlight' };
@@ -175,8 +172,6 @@ export function ReposLogView({ tab, active }: ReposLogViewProps) {
   }, [pinned, search.matches, filterMode]);
   // Filtering, every row is a match: all of them count (not only those laid out so far).
   const matchCount = filterMode ? (filtered?.topology.rowCount ?? 0) : (search.matches?.shas.size ?? 0);
-  // Stacked under the graph with nothing selected, the details pane shrinks to a line.
-  const detailsCollapsed = stacked && selection.length === 0;
 
   // A single match is where the user wants to go (a pasted hash): select it, for a new query.
   const jumpedFor = useRef<string | undefined>(undefined);
@@ -214,10 +209,17 @@ export function ReposLogView({ tab, active }: ReposLogViewProps) {
       const inInput = (event.target as HTMLElement | null)?.closest('input, textarea');
       if ((mod && event.key.toLowerCase() === 'f') || (event.key === '/' && !inInput && !mod)) {
         event.preventDefault();
-        searchRef.current?.focus();
-        searchRef.current?.select();
+        const focusSearch = () => {
+          searchRef.current?.focus();
+          searchRef.current?.select();
+        };
+        if (expanded) {
+          setShowFull(false);
+          requestAnimationFrame(focusSearch);
+        } else focusSearch();
       } else if (event.key === 'F3') {
         event.preventDefault();
+        setShowFull(false);
         stepMatch(event.shiftKey ? -1 : 1);
       } else if (mod && event.key.toLowerCase() === 'c' && !inInput && !window.getSelection()?.toString()) {
         const graph = graphRef.current;
@@ -233,6 +235,7 @@ export function ReposLogView({ tab, active }: ReposLogViewProps) {
   });
 
   const reveal = (sha: string) => {
+    setShowFull(false);
     if (!graphRef.current?.goTo(sha)) toast('That commit is not in this view', { detail: sha.slice(0, 12) });
   };
 
@@ -277,10 +280,12 @@ export function ReposLogView({ tab, active }: ReposLogViewProps) {
 
   const details =
     detailsOpen && model ? (
-      <aside
-        className={logStyles.details}
-        style={detailsCollapsed ? undefined : stacked ? { height: detailsHeight } : { width: detailsWidth }}
-        aria-label="Commit details"
+      <LogDetails
+        layout={layout}
+        model={model}
+        selection={selection}
+        repository={selected}
+        onBack={() => graphRef.current?.focus()}
       >
         {bySource.size > 1 ? (
           <MixedSelection model={model} bySource={bySource} onReveal={reveal} kind={kind} />
@@ -292,7 +297,7 @@ export function ReposLogView({ tab, active }: ReposLogViewProps) {
               repoId={selected?.repoId ?? searchIds[0] ?? ''}
               model={model}
               selection={selection}
-              compact={detailsCollapsed}
+              compact={layout.hint}
               onReveal={reveal}
               onHighlight={(shas) =>
                 setPinned(
@@ -316,13 +321,13 @@ export function ReposLogView({ tab, active }: ReposLogViewProps) {
             />
           </div>
         )}
-      </aside>
+      </LogDetails>
     ) : null;
 
   const hovered = hover.target && model && active ? model.sourceAt(hover.target.row) : undefined;
 
   return (
-    <div ref={rootRef} className={logStyles.root}>
+    <div className={logStyles.root} data-expanded={expanded || undefined}>
       <ReposToolbar
         tab={tab}
         source={source}
@@ -350,7 +355,7 @@ export function ReposLogView({ tab, active }: ReposLogViewProps) {
         detailsOpen={detailsOpen}
         onToggleDetails={() => setDetailsOpen(!detailsOpen)}
       />
-      <div className={logStyles.body} data-stacked={stacked}>
+      <div className={logStyles.body} ref={bodyRef} data-stacked={stacked}>
         <GraphPane
           className={logStyles.graph}
           model={model}
@@ -378,22 +383,7 @@ export function ReposLogView({ tab, active }: ReposLogViewProps) {
             if (graph && model) showReposRefMenu({ rpc: host.rpc, model, graph }, ref, event);
           }}
         />
-        {details ? (
-          <>
-            {detailsCollapsed ? null : (
-              <Splitter
-                orientation={stacked ? 'horizontal' : 'vertical'}
-                size={stacked ? detailsHeight : detailsWidth}
-                min={stacked ? 120 : 260}
-                max={stacked ? 640 : Math.max(320, Math.round(width * 0.6))}
-                defaultSize={stacked ? 240 : 380}
-                onResize={stacked ? setDetailsHeight : setDetailsWidth}
-                label="Resize details"
-              />
-            )}
-            {details}
-          </>
-        ) : null}
+        {details}
       </div>
       {hover.target && model && hovered ? (
         hover.target.pill ? (

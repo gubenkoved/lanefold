@@ -49,6 +49,34 @@ function params(repos: readonly string[], session: string): string {
   return search.toString();
 }
 
+test('compact log keeps all repositories reachable with oversized saved panes', async ({ page }) => {
+  const { aurora, nimbus } = twoRepositories();
+  await page.addInitScript(() => {
+    localStorage.setItem('lanefold.size.details.width', '960');
+    localStorage.setItem('lanefold.size.details.height', '480');
+  });
+  await page.setViewportSize({ width: 800, height: 400 });
+  await page.goto(`/?${params([aurora, nimbus], randomUUID())}`);
+  await page.getByRole('button', { name: 'New view' }).click();
+  await page.getByRole('menuitem', { name: /All repositories/ }).click();
+  await expect(page.getByRole('tab', { name: /All repositories/ })).toHaveAttribute('aria-selected', 'true');
+  await expect(graphRow(page, 'Log slow requests')).toBeInViewport();
+  await page.setViewportSize({ width: 520, height: 300 });
+  await graphRow(page, 'Log slow requests').click();
+  const pane = page.getByRole('complementary', { name: 'Commit details' });
+  await expect(pane).toContainText('nimbus');
+  await expect(graphRow(page, 'Add dark mode toggle')).toBeInViewport({ ratio: 1 });
+  const view = pane.getByRole('button', { name: 'View changes' });
+  await view.click();
+  await pane.getByRole('button', { name: /log\.go/ }).click();
+  await expect.poll(async () => (await openedDiffs(page)).at(-1)?.repo).toMatch(/\/nimbus$/);
+  await pane.getByRole('button', { name: 'Back to graph' }).click();
+  await graphRow(page, 'Add dark mode toggle').click({ modifiers: ['ControlOrMeta'] });
+  await expect(pane).toContainText('2 commits selected');
+  await view.click();
+  await expect(pane).toContainText('cannot be compared');
+});
+
 test('all repositories in one graph: markers, details from each, filter, Show in', async ({ page }) => {
   const { aurora, nimbus } = twoRepositories();
   const query = params([aurora, nimbus], randomUUID());

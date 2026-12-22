@@ -26,6 +26,7 @@ import { BranchesPane } from './BranchesPane';
 import { DetailsPane } from './DetailsPane';
 import { useGraphHover } from './graphHover';
 import { HoverCard } from './HoverCard';
+import { LogDetails, useDetailsLayout } from './LogDetails';
 import { LogToolbar, updateView } from './LogToolbar';
 import {
   openCommitChanges,
@@ -45,8 +46,7 @@ import { useFilteredModel, useLogSearch, type SearchMatches } from './useLogSear
 import { refShown, withRef } from './viewRefs';
 import styles from './LogView.module.css';
 
-/** Width below which the details pane moves under the graph (or list, in other views). */
-export const STACK_BELOW = 700;
+export { STACK_BELOW } from './LogDetails';
 /** Width below which the branches pane is left out. */
 const BRANCHES_BELOW = 900;
 /**
@@ -149,13 +149,11 @@ export function LogView({ tab, repoId, active }: LogViewProps) {
   const matchIndex = cursor.matches === search.matches ? cursor.index : -1;
 
   const [detailsOpen, setDetailsOpen] = usePersistentFlag('details', true);
-  const [detailsWidth, setDetailsWidth] = usePersistentSize('details.width', 380);
-  const [detailsHeight, setDetailsHeight] = usePersistentSize('details.height', 240);
-  const width = useWidth(rootRef);
-  const stacked = width > 0 && width < STACK_BELOW;
+  const layout = useDetailsLayout(detailsOpen, selection);
+  const { bodyRef, width, stacked, expanded, setShowFull } = layout;
   const [branchesOpen, setBranchesOpen] = usePersistentFlag('branches', true);
   const [branchesWidth, setBranchesWidth] = usePersistentSize('branches.width', 230);
-  const besideDetails = detailsOpen && !stacked ? detailsWidth : 0;
+  const besideDetails = detailsOpen && !stacked ? layout.size : 0;
   const branchesRoom = width >= BRANCHES_BELOW && width - branchesWidth >= GRAPH_MIN;
   const branchesFit = branchesRoom && width - besideDetails - branchesWidth >= GRAPH_MIN;
   const toggleBranches = () => {
@@ -189,8 +187,6 @@ export function LogView({ tab, repoId, active }: LogViewProps) {
 
   // Filtering, every row is a match: all of them count (not only those laid out so far).
   const matchCount = filterMode ? (filtered?.topology.rowCount ?? 0) : (search.matches?.shas.size ?? 0);
-  // Stacked under the graph with nothing selected, the details pane shrinks to a line.
-  const detailsCollapsed = stacked && selection.length === 0;
 
   // History edit mode: the editor covers this tab while a session belongs to it.
   const rewrite = useRewrite((state) =>
@@ -276,10 +272,17 @@ export function LogView({ tab, repoId, active }: LogViewProps) {
       const inInput = (event.target as HTMLElement | null)?.closest('input, textarea');
       if ((mod && event.key.toLowerCase() === 'f') || (event.key === '/' && !inInput && !mod)) {
         event.preventDefault();
-        searchRef.current?.focus();
-        searchRef.current?.select();
+        const focusSearch = () => {
+          searchRef.current?.focus();
+          searchRef.current?.select();
+        };
+        if (expanded) {
+          setShowFull(false);
+          requestAnimationFrame(focusSearch);
+        } else focusSearch();
       } else if (event.key === 'F3') {
         event.preventDefault();
+        setShowFull(false);
         stepMatch(event.shiftKey ? -1 : 1);
       } else if (event.key === 'F2' && !inInput && graphRef.current?.root.contains(document.activeElement)) {
         // Reword the selected commit (in the history editor, message ready to type).
@@ -331,6 +334,7 @@ export function LogView({ tab, repoId, active }: LogViewProps) {
         // the graph, the branches pane steps aside).
         if (reveal.show !== 'row') setDetailsOpen(true);
         // The commit box takes the cursor once it is there (see below).
+        setShowFull(reveal.show !== 'row');
         if (reveal.show === 'commitBox') focusWhenShown('commitBox');
         else graph.focus();
         return true;
@@ -374,7 +378,7 @@ export function LogView({ tab, repoId, active }: LogViewProps) {
     if (attempt()) return;
     // Still streaming: try again as rows arrive.
     return model.subscribe(() => void attempt());
-  }, [revealRequest, model, setDetailsOpen, setFilterMode]);
+  }, [revealRequest, model, setDetailsOpen, setFilterMode, setShowFull]);
   // This view's own commit box: a log tab kept behind this one may have one too.
   useFocusWhenShown('commitBox', active, () => {
     const box = rootRef.current?.querySelector<HTMLElement>('form[aria-label="Commit"] textarea');
@@ -391,22 +395,24 @@ export function LogView({ tab, repoId, active }: LogViewProps) {
   };
 
   const reveal = (sha: string) => {
+    setShowFull(false);
     if (!graphRef.current?.goTo(sha)) toast('That commit is not in this view', { detail: sha.slice(0, 12) });
   };
 
   const details =
     detailsOpen && model ? (
-      <aside
-        className={styles.details}
-        style={detailsCollapsed ? undefined : stacked ? { height: detailsHeight } : { width: detailsWidth }}
-        aria-label="Commit details"
+      <LogDetails
+        layout={layout}
+        model={model}
+        selection={selection}
+        onBack={() => graphRef.current?.focus()}
       >
         <DetailsPane
           graphRef={graphRef}
           repoId={repoId}
           model={model}
           selection={selection}
-          compact={detailsCollapsed}
+          compact={layout.hint}
           onReveal={reveal}
           onHighlight={(shas) =>
             setPinned(
@@ -420,11 +426,11 @@ export function LogView({ tab, repoId, active }: LogViewProps) {
           }
           onOpenCompare={(a, b, mode) => openCompareTab(a, b, mode)}
         />
-      </aside>
+      </LogDetails>
     ) : null;
 
   return (
-    <div ref={rootRef} className={styles.root}>
+    <div ref={rootRef} className={styles.root} data-expanded={expanded || undefined}>
       <LogToolbar
         tab={tab}
         source={source}
@@ -452,7 +458,7 @@ export function LogView({ tab, repoId, active }: LogViewProps) {
         branchesOpen={branchesRoom ? branchesOpen && branchesFit : undefined}
         onToggleBranches={toggleBranches}
       />
-      <div className={styles.body} data-stacked={stacked}>
+      <div className={styles.body} ref={bodyRef} data-stacked={stacked}>
         {branchesFit && branchesOpen && !stacked ? (
           <>
             <aside className={styles.branches} style={{ width: branchesWidth }} aria-label="Branches">
@@ -544,22 +550,7 @@ export function LogView({ tab, repoId, active }: LogViewProps) {
             if (ctx) showDropMenu(ctx, item, row, x, y);
           }}
         />
-        {details ? (
-          <>
-            {detailsCollapsed ? null : (
-              <Splitter
-                orientation={stacked ? 'horizontal' : 'vertical'}
-                size={stacked ? detailsHeight : detailsWidth}
-                min={stacked ? 120 : 260}
-                max={stacked ? 640 : Math.max(320, Math.round(width * 0.6))}
-                defaultSize={stacked ? 240 : 380}
-                onResize={stacked ? setDetailsHeight : setDetailsWidth}
-                label="Resize details"
-              />
-            )}
-            {details}
-          </>
-        ) : null}
+        {details}
       </div>
       {hover.target && model && active && !rewrite ? (
         hover.target.pill ? (
