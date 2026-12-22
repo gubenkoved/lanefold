@@ -319,3 +319,72 @@ test('a conflicted file’s menu opens it and marks it resolved', async ({ page 
   await page.getByRole('menuitem', { name: 'Mark resolved (stage)' }).click();
   await expect.poll(() => git(repo, 'diff', '--name-only', '--diff-filter=U')).toBe('');
 });
+
+test('options keep the repository, counts and commit controls in place and name active overrides', async ({
+  page,
+}) => {
+  const details = await openChanges(page, copyDemo());
+  const message = details.getByRole('textbox', { name: 'Commit message' });
+  await message.fill('Improve dashboard spacing');
+  const more = details.getByRole('button', { name: 'More options' });
+  const commit = details.getByRole('button', { name: 'Commit 1 file' });
+  const header = details.getByText('on main', { exact: true });
+  const counts = details.getByText('1 staged, 1 modified', { exact: true });
+  await expect(counts).toBeInViewport({ ratio: 1 });
+  const positions = async () =>
+    Promise.all([header, counts, message, commit].map((item) => item.boundingBox()));
+  const initial = await positions();
+  await more.click();
+  await expect(details.getByText('aurora', { exact: true })).toBeInViewport({ ratio: 1 });
+  await expect(header).toBeInViewport({ ratio: 1 });
+  await expect(counts).toBeInViewport({ ratio: 1 });
+  expect(await positions()).toEqual(initial);
+  const skip = details.getByRole('checkbox', { name: 'Skip hooks' });
+  await expect(skip).not.toBeChecked();
+  await skip.check();
+  const author = details.getByLabel('Author', { exact: true });
+  await author.fill('Alice Archer <alice@example.com>');
+  await author.press('Escape');
+  await expect(more).toBeFocused();
+  await expect(details.getByText('Skip hooks', { exact: true })).toBeInViewport({ ratio: 1 });
+  await expect(details.getByText('Author: Alice Archer')).toBeInViewport({ ratio: 1 });
+  await more.click();
+  await expect(skip).toBeChecked();
+  await details.getByRole('button', { name: 'Done' }).click();
+  await expect(more).toBeFocused();
+  await expect(message).toHaveValue('Improve dashboard spacing');
+});
+
+test('a long file list scrolls without moving the message, counts or actions', async ({ page }) => {
+  const repo = copyDemo();
+  for (let n = 0; n < 18; n++) writeFileSync(join(repo, 'src', 'card-' + n + '.css'), 'demo');
+  const details = await openChanges(page, repo);
+  const message = details.getByRole('textbox', { name: 'Commit message' });
+  const counts = details.getByText('1 staged, 1 modified, 18 untracked');
+  await expect(counts).toBeInViewport({ ratio: 1 });
+  await expect(message).toBeInViewport({ ratio: 1 });
+  const initial = await message.boundingBox();
+  await message.fill('Dashboard changes');
+  const last = fileRow(details, 'card-9.css');
+  await last.scrollIntoViewIfNeeded();
+  await expect(last).toBeInViewport({ ratio: 1 });
+  await expect(counts).toBeInViewport({ ratio: 1 });
+  await expect(details.getByRole('button', { name: 'Commit 1 file' })).toBeInViewport({ ratio: 1 });
+  expect(await message.boundingBox()).toEqual(initial);
+  await details.getByRole('button', { name: 'More options' }).click();
+  await page.keyboard.press('Escape');
+  await expect(last).toBeInViewport({ ratio: 1 });
+  await expect(message).toHaveValue('Dashboard changes');
+});
+
+test('the shortest full changes pane still fits a file, draft and both commit actions', async ({ page }) => {
+  const details = await openChanges(page, copyDemo());
+  await page.setViewportSize({ width: 320, height: 240 });
+  await details.getByRole('button', { name: 'View changes' }).click();
+  const message = details.getByRole('textbox', { name: 'Commit message' });
+  await message.fill('Keep controls visible');
+  await expect(fileRow(details, 'NOTES.md')).toBeInViewport({ ratio: 1 });
+  await expect(message).toBeInViewport({ ratio: 1 });
+  await expect(details.getByRole('button', { name: 'Commit 1 file' })).toBeInViewport({ ratio: 1 });
+  await expect(details.getByRole('button', { name: 'Commit & Push' })).toBeInViewport({ ratio: 1 });
+});

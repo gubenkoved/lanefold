@@ -556,134 +556,150 @@ function WorkingTreeDetails({ repoId, model }: DetailsPaneProps) {
     }
   };
 
-  // The lists scroll above the commit box; in a short pane the whole pane scrolls instead, so
-  // the lists keep their room.
+  const repo = useApp((state) => state.repos.find((item) => item.id === repoId)?.name);
+  const branch = head.detached
+    ? 'Detached HEAD'
+    : head.branch && head.unborn
+      ? `No commits yet on ${head.branch}`
+      : head.branch
+        ? `on ${head.branch}`
+        : '';
+  const counts = tree ? workingTreeCounts(tree).join(', ') : '';
+
   return (
-    <div className={styles.workingTree}>
-      <div className={styles.changes}>
-        <header className={styles.header}>
-          <h2 className={styles.subject}>Uncommitted changes</h2>
-          <div className={styles.when}>
-            {head.detached
-              ? 'Detached HEAD'
-              : head.branch
-                ? head.unborn
-                  ? `No commits yet on ${head.branch}`
-                  : `On branch ${head.branch}`
-                : null}
-            {tree ? ` · ${workingTreeCounts(tree).join(' · ')}` : null}
-          </div>
-          <div className={styles.chips}>
+    <>
+      <header className={styles.workHeader}>
+        <div className={styles.workTitle}>
+          <h2 aria-label="Uncommitted changes">Changes</h2>
+          <span title={repo}>{repo}</span>
+          <span title={branch}>{branch}</span>
+        </div>
+        <div className={styles.workCounts} title={counts}>
+          {counts}
+        </div>
+        <div className={styles.workActions}>
+          <ActionButton
+            icon="diff-multiple"
+            label="Open diff"
+            collapsible="narrow"
+            disabled={all.length === 0}
+            title="Every change since HEAD (staged and unstaged) in a multi-file diff"
+            onClick={() =>
+              openAllDiffs(
+                host.rpc,
+                repoId,
+                'Uncommitted changes',
+                // One entry per path: staged and unstaged edits of a file collapse into HEAD ↔ disk.
+                [...new Map(all.map((file) => [file.path, file])).values()],
+                headRev,
+                'WORKTREE',
+              )
+            }
+          />
+          <ActionButton
+            icon="git-stash"
+            label="Stash…"
+            collapsible="narrow"
+            title="Set these changes aside on the stash list (git stash push)"
+            disabled={
+              !data || (all.length === 0 && data.untracked.length === 0) || data.conflicted.length > 0
+            }
+            onClick={() =>
+              void runOperation({ kind: 'stashPush', includeUntracked: (data?.untracked.length ?? 0) > 0 })
+            }
+          />
+          {stashCount > 0 ? (
             <ActionButton
-              icon="diff-multiple"
-              label="Open all changes"
-              primary
-              disabled={all.length === 0}
-              title="Every change since HEAD (staged and unstaged) in a multi-file diff"
-              onClick={() =>
-                openAllDiffs(
-                  host.rpc,
-                  repoId,
-                  'Uncommitted changes',
-                  // One entry per path: staged and unstaged edits of a file collapse into HEAD ↔ disk.
-                  [...new Map(all.map((file) => [file.path, file])).values()],
-                  headRev,
-                  'WORKTREE',
-                )
-              }
+              icon="list-unordered"
+              label={`${stashCount} stash${stashCount === 1 ? '' : 'es'}`}
+              collapsible
+              title="Show the stash list"
+              onClick={showStashes}
             />
-            <ActionButton
-              icon="git-stash"
-              label="Stash…"
-              title="Set these changes aside on the stash list (git stash push)"
-              disabled={
-                !data || (all.length === 0 && data.untracked.length === 0) || data.conflicted.length > 0
-              }
-              onClick={() =>
-                void runOperation({ kind: 'stashPush', includeUntracked: (data?.untracked.length ?? 0) > 0 })
-              }
-            />
-            {stashCount > 0 ? (
-              <ActionButton
-                icon="list-unordered"
-                label={`${stashCount} stash${stashCount === 1 ? '' : 'es'}`}
-                title="Show the stash list"
-                onClick={showStashes}
-              />
-            ) : null}
-          </div>
-        </header>
-        {!data ? (
-          changes.error ? (
-            <ErrorLine error={changes.error} />
+          ) : null}
+        </div>
+      </header>
+      <div className={styles.workingTree}>
+        <div className={styles.changes}>
+          {!data ? (
+            changes.error ? (
+              <ErrorLine error={changes.error} />
+            ) : (
+              <LoadingLine />
+            )
           ) : (
-            <LoadingLine />
-          )
-        ) : (
-          groups
-            .filter((group) => group.files.length > 0)
-            .map((group) => (
-              <Section
-                key={group.title}
-                title={group.title}
-                count={group.files.length}
-                stats={group.kind === 'untracked' ? undefined : totals(group.files)}
-                actions={
-                  <>
-                    {groupActions(group.kind, group.files)}
-                    <ActionButton
-                      icon="diff-multiple"
-                      label="Open all"
-                      title={`Open the ${group.allTitle.toLowerCase()} in a multi-file diff`}
-                      collapsible
-                      onClick={() =>
-                        openAllDiffs(host.rpc, repoId, group.allTitle, group.files, group.base, group.target)
-                      }
-                    />
-                  </>
-                }
-              >
-                <FileList
-                  files={group.files}
-                  untracked={group.kind === 'untracked'}
-                  onOpen={(file) => openFileDiff(host.rpc, repoId, file, group.base, group.target)}
-                  onContextMenu={(file, event) =>
-                    fileMenu(
-                      file,
-                      event,
-                      () => openFileDiff(host.rpc, repoId, file, group.base, group.target),
-                      worktreeFileEntries(repoId, file, group.kind, {
-                        stage,
-                        unstage,
-                        discard,
-                        markResolved: (paths) => call('conflict.markResolved', paths),
-                      }),
-                    )
+            groups
+              .filter((group) => group.files.length > 0)
+              .map((group) => (
+                <Section
+                  key={group.title}
+                  title={group.title}
+                  count={group.files.length}
+                  stats={group.kind === 'untracked' ? undefined : totals(group.files)}
+                  actions={
+                    <>
+                      {groupActions(group.kind, group.files)}
+                      <ActionButton
+                        icon="diff-multiple"
+                        label="Open all"
+                        title={`Open the ${group.allTitle.toLowerCase()} in a multi-file diff`}
+                        collapsible
+                        onClick={() =>
+                          openAllDiffs(
+                            host.rpc,
+                            repoId,
+                            group.allTitle,
+                            group.files,
+                            group.base,
+                            group.target,
+                          )
+                        }
+                      />
+                    </>
                   }
-                  actions={fileActions(group.kind)}
-                  expansion={
-                    group.kind === 'conflicts'
-                      ? undefined
-                      : inlineDiffs(group.kind, (file) =>
-                          openFileDiff(host.rpc, repoId, file, group.base, group.target),
-                        )
-                  }
-                />
-              </Section>
-            ))
-        )}
-        {data && all.length === 0 && data.untracked.length === 0 ? (
-          <Notice>The working tree is clean.</Notice>
-        ) : null}
+                >
+                  <FileList
+                    files={group.files}
+                    untracked={group.kind === 'untracked'}
+                    onOpen={(file) => openFileDiff(host.rpc, repoId, file, group.base, group.target)}
+                    onContextMenu={(file, event) =>
+                      fileMenu(
+                        file,
+                        event,
+                        () => openFileDiff(host.rpc, repoId, file, group.base, group.target),
+                        worktreeFileEntries(repoId, file, group.kind, {
+                          stage,
+                          unstage,
+                          discard,
+                          markResolved: (paths) => call('conflict.markResolved', paths),
+                        }),
+                      )
+                    }
+                    actions={fileActions(group.kind)}
+                    expansion={
+                      group.kind === 'conflicts'
+                        ? undefined
+                        : inlineDiffs(group.kind, (file) =>
+                            openFileDiff(host.rpc, repoId, file, group.base, group.target),
+                          )
+                    }
+                  />
+                </Section>
+              ))
+          )}
+          {data && all.length === 0 && data.untracked.length === 0 ? (
+            <Notice>The working tree is clean.</Notice>
+          ) : null}
+        </div>
+        <CommitBox
+          repoId={repoId}
+          branch={head.branch}
+          head={head.sha}
+          staged={data?.staged.length ?? tree?.staged ?? 0}
+          conflicted={data?.conflicted.length ?? tree?.conflicted ?? 0}
+          refreshing={changes.loading}
+        />
       </div>
-      <CommitBox
-        repoId={repoId}
-        branch={head.branch}
-        head={head.sha}
-        staged={data?.staged.length ?? tree?.staged ?? 0}
-        conflicted={data?.conflicted.length ?? tree?.conflicted ?? 0}
-        refreshing={changes.loading}
-      />
-    </div>
+    </>
   );
 }

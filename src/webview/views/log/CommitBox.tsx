@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { parseIdentity } from '../../../shared/commitMessage';
 import type { OpState, SplitState } from '../../../shared/operations';
 import { create } from 'zustand';
@@ -10,7 +10,7 @@ import { pushCommitted, runOperation, useOperations } from '../../state/operatio
 import { fetchCommitDetails } from '../../state/queries';
 import { describeOperation, patchNotApplied } from '../ops/OpBanner';
 import styles from './CommitBox.module.css';
-import { authorOf, chosenCount, CommitOptions, NO_CHOICES, type CommitChoices } from './CommitOptions';
+import { authorOf, choiceLabels, CommitOptions, NO_CHOICES, type CommitChoices } from './CommitOptions';
 
 interface Draft extends CommitChoices {
   readonly message: string;
@@ -226,20 +226,37 @@ function NewCommitBox({
           : !draft.amend && !draft.message.trim()
             ? 'Write a commit message'
             : undefined;
-  const chosen = chosenCount(draft, draft.amend);
+  const chosen = choiceLabels(draft, draft.amend);
+  const count = chosen.length + Number(draft.noVerify);
   const setOptions = (change: Partial<CommitChoices>) => updateDraft(repoId, { ...change, more: true });
-  // What unfolds under the message comes into view as it does (in a short pane the box scrolls
-  // with the lists): the options with the box, and a hook's refusal, which is there to be read.
   const formRef = useRef<HTMLFormElement>(null);
-  const refusalRef = useRef<HTMLDivElement>(null);
-  const { more, refusal, amend } = draft;
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const optionsId = useId();
+  const optionsRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    // Amending adds an option to them.
-    if (more) formRef.current?.scrollIntoView({ block: 'nearest' });
-  }, [more, amend]);
+    if (draft.refusal && optionsRef.current) optionsRef.current.scrollTop = 0;
+  }, [draft.refusal]);
+  const closeOptions = () => {
+    updateDraft(repoId, { more: false });
+    triggerRef.current?.focus({ preventScroll: true });
+  };
+
+  // Reveal the file list when returning to it. The co-author picker lives outside
+  // this pane and needs its anchor to stay mounted until the picker closes.
   useEffect(() => {
-    if (refusal) refusalRef.current?.scrollIntoView({ block: 'nearest' });
-  }, [refusal]);
+    const form = formRef.current;
+    const pane = form?.closest<HTMLElement>('[data-worktree]');
+    if (!draft.more || !form || !pane) return;
+    const outside = (event: Event) => {
+      if (event.target instanceof Node && !form.contains(event.target)) updateDraft(repoId, { more: false });
+    };
+    pane.addEventListener('focusin', outside);
+    pane.addEventListener('pointerdown', outside);
+    return () => {
+      pane.removeEventListener('focusin', outside);
+      pane.removeEventListener('pointerdown', outside);
+    };
+  }, [repoId, draft.more]);
 
   const toggleAmend = async (amend: boolean) => {
     const requested = updateDraft(repoId, { amend });
@@ -323,14 +340,12 @@ function NewCommitBox({
       className={styles.box}
       onSubmit={onSubmit}
       aria-label="Commit"
-      // In a short pane it scrolls with the lists: once in use, all of it comes into view. Not
-      // under the pointer, though: a box or button that is clicked takes focus on the way down,
-      // and moved away before the button comes up, it would not be clicked at all. (What is
-      // typed in, or reached with Tab, shows its focus: that is what tells them apart.)
-      onFocus={(event) => {
-        if (!event.target.matches(':focus-visible')) return;
-        const form = event.currentTarget;
-        requestAnimationFrame(() => form.scrollIntoView({ block: 'nearest' }));
+      onKeyDown={(event) => {
+        if (draft.more && event.key === 'Escape') {
+          event.preventDefault();
+          event.stopPropagation();
+          closeOptions();
+        }
       }}
     >
       {split ? (
@@ -399,47 +414,59 @@ function NewCommitBox({
         </label>
         <button
           type="button"
+          ref={triggerRef}
           className={styles.more}
           aria-expanded={draft.more}
+          aria-controls={draft.more ? optionsId : undefined}
+          aria-label={`More options${count && !draft.more ? ` ${count} chosen` : ''}`}
           title="Skip hooks, another author, co-authors, an empty commit"
           onClick={() => updateDraft(repoId, { more: !draft.more })}
         >
+          {draft.more && draft.noVerify ? <span className={styles.hooks}>Skip hooks</span> : null}
           <Icon name={draft.more ? 'chevron-down' : 'chevron-right'} />
-          More options
-          {/* Folded, it says that some are chosen: none is in effect unseen. */}
-          {chosen > 0 && !draft.more ? <span className={styles.chosen}>{chosen} chosen</span> : null}
+          Options
         </button>
       </div>
       {draft.more ? (
-        <CommitOptions
-          key={repoId}
-          repoId={repoId}
-          choices={draft}
-          amend={draft.amend}
-          onChange={setOptions}
-        />
-      ) : null}
-      {draft.refusal ? (
-        <div ref={refusalRef} className={styles.refusal} role="group" aria-label="The hook’s refusal">
-          <div className={styles.refusalHead}>
-            <Icon name="error" />
-            <span>{draft.refusal.message}</span>
-            <button
-              type="button"
-              className={styles.dismiss}
-              aria-label="Dismiss"
-              title="Dismiss"
-              onClick={() => updateDraft(repoId, { refusal: undefined })}
-            >
-              <Icon name="close" />
+        <div className={styles.optionsPanel} ref={optionsRef} id={optionsId} key={repoId}>
+          <div className={styles.optionsHead}>
+            <strong>Commit options</strong>
+            <button type="button" className={styles.link} onClick={closeOptions}>
+              Done
             </button>
           </div>
-          {draft.refusal.output ? (
-            // It scrolls: focusable, so the keyboard can scroll it too.
-            <pre className={styles.printed} tabIndex={0} aria-label="What the hook printed">
-              {draft.refusal.output}
-            </pre>
+          {draft.refusal ? (
+            <div className={styles.refusal} role="group" aria-label="The hook’s refusal">
+              <div className={styles.refusalHead}>
+                <Icon name="error" />
+                <span>{draft.refusal.message}</span>
+                <button
+                  type="button"
+                  className={styles.dismiss}
+                  aria-label="Dismiss"
+                  title="Dismiss"
+                  onClick={() => updateDraft(repoId, { refusal: undefined })}
+                >
+                  <Icon name="close" />
+                </button>
+              </div>
+              {draft.refusal.output ? (
+                // It scrolls: focusable, so the keyboard can scroll it too.
+                <pre className={styles.printed} tabIndex={0} aria-label="What the hook printed">
+                  {draft.refusal.output}
+                </pre>
+              ) : null}
+            </div>
           ) : null}
+          <CommitOptions repoId={repoId} choices={draft} amend={draft.amend} onChange={setOptions} />
+        </div>
+      ) : count || draft.refusal ? (
+        <div className={styles.chosen} title={chosen.join(', ')}>
+          {draft.noVerify ? <span className={styles.hooks}>Skip hooks</span> : null}
+          {draft.refusal ? <span>Hook refused</span> : null}
+          {chosen.map((label) => (
+            <span key={label}>{label}</span>
+          ))}
         </div>
       ) : null}
       {!branch && head && !split ? (

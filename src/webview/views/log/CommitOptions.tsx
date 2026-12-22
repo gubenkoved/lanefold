@@ -32,15 +32,16 @@ export function authorOf(choices: CommitChoices, amend: boolean): string {
   return amend && choices.resetAuthor ? '' : choices.author.trim();
 }
 
-/** How many of the choices are made (a folded form says so: none is in effect unseen). */
-export function chosenCount(choices: CommitChoices, amend: boolean): number {
-  return [
-    choices.noVerify,
-    choices.allowEmpty,
-    amend && choices.resetAuthor,
-    authorOf(choices, amend) !== '',
-    choices.coAuthors.length > 0,
-  ].filter(Boolean).length;
+/** Overrides to name on the folded form. Skip hooks has its own persistent label. */
+export function choiceLabels(choices: CommitChoices, amend: boolean): string[] {
+  const author = authorOf(choices, amend);
+  const count = choices.coAuthors.length;
+  const labels: string[] = [];
+  if (choices.allowEmpty) labels.push('Allow empty');
+  if (amend && choices.resetAuthor) labels.push('Make me the author');
+  if (author) labels.push(`Author: ${nameOf(author)}`);
+  if (count) labels.push(`${count} co-author${count === 1 ? '' : 's'}`);
+  return labels;
 }
 
 const nameOf = (identity: string) => parseIdentity(identity)?.name ?? identity;

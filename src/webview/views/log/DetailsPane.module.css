@@ -15,39 +15,121 @@
   animation: pane-in var(--lf-dur-2) var(--lf-ease-out);
 }
 
-/*
- * Uncommitted changes: the lists scroll above the commit box. A short pane (stacked under the
- * graph, a low panel) could leave the lists no room: there the whole pane scrolls instead, the
- * lists at their full height and the box after them.
- */
+/* The file list and the floating commit options share the space above the form. Keep at
+   least one file below its sticky section header, even if the whole pane must scroll. */
 .root[data-worktree] {
   container: worktree / size;
 }
 
 .workingTree {
+  container: workarea / size;
   display: flex;
-  flex: 1 1 auto;
   flex-direction: column;
+  flex: 1 1 auto;
   min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+}
+
+.workHeader {
+  line-height: 16px;
+  flex: none;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 3px 6px;
+  padding: 6px 10px 7px;
+  border-bottom: 1px solid var(--lf-hairline);
+  container: section-header / inline-size;
+}
+
+.workTitle {
+  min-width: 0;
+  display: flex;
+  align-items: baseline;
+  gap: 4px;
+  margin: 0;
+  font-size: var(--lf-text-sm);
+  font-weight: normal;
+  color: var(--lf-fg-muted);
+}
+
+.workTitle h2 {
+  margin: 0 4px 0 0;
+  color: var(--lf-fg-strong);
+  font-size: var(--lf-text-md);
+}
+
+.workTitle span,
+.workCounts {
   overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.workCounts {
+  grid-column: 1 / -1;
+  font-size: var(--lf-text-xs);
+  color: var(--lf-fg-muted);
+}
+
+.workActions {
+  display: flex;
+  grid-area: 1 / 2;
+  gap: 6px;
 }
 
 .changes {
-  flex: 1 1 auto;
+  flex: 1 0 56px;
   min-height: 0;
-  overflow-x: hidden;
-  overflow-y: auto;
+  overflow: hidden auto;
+  scroll-padding-top: 28px;
   animation: pane-in var(--lf-dur-2) var(--lf-ease-out);
 }
 
-@container worktree (max-height: 400px) {
-  .workingTree {
-    overflow-y: auto;
+@container worktree (max-height: 230px) {
+  .workHeader {
+    padding: 3px 6px;
+    row-gap: 0;
   }
+}
 
+@container worktree (max-height: 210px) {
+  .workHeader {
+    grid-template-columns: minmax(0, 1fr) minmax(0, max-content) auto;
+  }
+  .workTitle h2 {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .workCounts {
+    grid-column: 2;
+    max-width: 39cqw;
+  }
+  .workActions {
+    grid-column: 3;
+    gap: 3px;
+  }
+  .workActions button {
+    padding: 0 4px;
+  }
+  .workActions button > span:last-child {
+    display: none;
+  }
+}
+
+/* An extra row of overrides can leave less than a section and one file.
+   Let the section heading scroll away so every row can still be reached. */
+@container workarea (max-height: 150px) {
   .changes {
-    flex: 1 0 auto;
-    overflow: visible;
+    flex-basis: 34px;
+    scroll-padding-top: 0;
+  }
+  .changes section > header {
+    position: static;
   }
 }
 
