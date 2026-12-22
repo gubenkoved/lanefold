@@ -34,6 +34,44 @@ async function remoteBranchMenu(page: Page, name: string): Promise<void> {
   await pane.getByRole('tree').getByRole('treeitem', { name }).click({ button: 'right' });
 }
 
+test('remote branches put navigation first and deletion last at panel height', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 420 });
+  await page.goto(harnessUrl());
+  await remoteBranchMenu(page, 'review/maps');
+  const menu = page.getByRole('menu', { name: 'Remote branch origin/review/maps' });
+  const items = menu.getByRole('menuitem');
+  await expect(items).toHaveText([
+    'Check out as local branch',
+    'Show only this branch',
+    'Compare with main',
+    'Compare with…',
+    'Copy name',
+    'Fetch origin',
+    'Pull origin/review/maps into main…',
+    'Merge origin/review/maps into main',
+    'Rebase main onto origin/review/maps',
+    'Rebase interactively…',
+    'Reflog and display',
+    'Delete from origin…',
+  ]);
+  await expect(items.first()).toBeInViewport({ ratio: 1 });
+  await expect(items.last()).toBeInViewport({ ratio: 1 });
+  await page.keyboard.press('End');
+  await page.keyboard.press('ArrowUp');
+  await page.keyboard.press('ArrowRight');
+  const submenu = page.getByRole('menu').nth(1);
+  await expect(submenu.getByRole('menuitem')).toHaveText([
+    'Reflog of this branch',
+    'Add to favorites',
+    /Hide in this view/,
+  ]);
+  await submenu.getByRole('menuitem', { name: 'Hide in this view' }).click();
+  await expect(branchesPane(page).getByRole('treeitem', { name: 'review/maps' })).toHaveAttribute(
+    'aria-checked',
+    'false',
+  );
+});
+
 test('deletes a branch from its remote, after a review that says Undo cannot bring it back', async ({
   page,
 }) => {

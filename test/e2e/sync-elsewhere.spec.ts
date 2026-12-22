@@ -41,7 +41,7 @@ test('pulls another remote branch into the current one, after a review; Undo tak
   await remoteBranchMenu(page, 'review/maps');
   await page
     .getByRole('menu', { name: 'Remote branch origin/review/maps' })
-    .getByRole('menuitem', { name: 'Pull into main…' })
+    .getByRole('menuitem', { name: 'Pull origin/review/maps into main…' })
     .click();
 
   const sheet = page.getByRole('dialog', { name: 'Pull origin/review/maps into main' });

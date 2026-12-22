@@ -849,7 +849,7 @@ function intoHeadEntries(model: LogModel, ref: RefInfo): MenuEntry[] {
   return [
     {
       id: 'merge',
-      label: ref.kind === 'branch' ? `Merge ${ref.short} into ${into}` : `Merge into ${into}`,
+      label: `Merge ${ref.short} into ${into}`,
       icon: 'git-merge',
       hint: `git merge ${distinctRefName(ref, model.refs.refs)}`,
       disabled: !!reason,
@@ -979,6 +979,7 @@ export function showRefMenu(
     icon: 'copy',
     onSelect: () => void copyWithToast(ref.short, 'name'),
   };
+  const navigation = [history, ...compare, copy, ...(links ? [links.open, links.copy] : [])];
   // Interactive rebase can still edit commits when a plain rebase would do nothing.
   const interactive = interactiveRebaseEntry(ref.name, ref.name, unbornReason(model));
 
@@ -1033,10 +1034,7 @@ export function showRefMenu(
               onSelect: () => void runOperation({ kind: 'checkout', target: ref.short }),
             },
           ] satisfies MenuEntry[])),
-      history,
-      ...compare,
-      copy,
-      ...(links ? [links.open, links.copy] : []),
+      ...navigation,
       { kind: 'separator' },
       ...intoHeadEntries(model, ref),
       ...(ref.isHead && ref.upstream
@@ -1136,12 +1134,30 @@ export function showRefMenu(
     return;
   }
 
-  const refOps: MenuEntry[] = [];
   if (ref.kind === 'remote') {
     const owner =
       model.refs.refs.find((r) => r.upstream === ref.short && r.upstreamTarget)?.upstreamTarget?.remote ??
       remoteOfName(ref.short, remotes);
-    refOps.push(
+    const display: MenuEntry = extra.length
+      ? {
+          kind: 'submenu',
+          id: 'reflog-display',
+          label: 'Reflog and display',
+          icon: 'history',
+          entries: [reflog, { kind: 'separator' }, ...extra],
+        }
+      : reflog;
+    openMenu(anchor, [
+      title,
+      {
+        id: 'checkout',
+        label: 'Check out as local branch',
+        icon: 'target',
+        hint: `git switch -c … --track ${ref.name}`,
+        onSelect: () => void runOperation({ kind: 'checkout', target: ref.short }),
+      },
+      ...navigation,
+      { kind: 'separator' },
       {
         id: 'fetch',
         label: `Fetch ${owner ?? 'remote'}`,
@@ -1151,27 +1167,21 @@ export function showRefMenu(
         disabled: !owner,
         reason: 'Choose a remote from the Fetch menu.',
       },
-      { kind: 'separator' },
-      {
-        id: 'checkout',
-        label: 'Check out as local branch',
-        icon: 'target',
-        hint: `git switch -c … --track ${ref.name}`,
-        onSelect: () => void runOperation({ kind: 'checkout', target: ref.short }),
-      },
-      ...intoHeadEntries(model, ref),
-      interactive,
       // Fetched first, then merged or rebased as the review has it (the branch's own pull, when
       // this is its upstream).
       {
         id: 'pull-from',
-        label: `Pull into ${current ?? 'HEAD'}…`,
+        label: `Pull ${ref.short} into ${current ?? 'HEAD'}…`,
         icon: 'arrow-down',
         hint: 'Review the remote branch and how to bring in its commits.',
         disabled: !current || !!unbornReason(model),
         reason: unbornReason(model) ?? 'Check out a branch to pull into',
         onSelect: () => void runOperation({ kind: 'pull', from: ref.short }, { review: true }),
       },
+      ...intoHeadEntries(model, ref),
+      interactive,
+      { kind: 'separator' },
+      display,
       { kind: 'separator' },
       {
         id: 'delete-remote',
@@ -1182,89 +1192,85 @@ export function showRefMenu(
         // Always reviewed: Undo cannot bring it back.
         onSelect: () => void runOperation({ kind: 'deleteRemoteBranch', name: ref.short }, { review: true }),
       },
-    );
-  } else {
-    refOps.push(
-      {
-        id: 'checkout',
-        label: 'Check out (detached)',
-        icon: 'target',
-        hint: `git switch --detach ${ref.name}`,
-        onSelect: () => void runOperation({ kind: 'checkout', target: ref.name, detach: true }),
-      },
-      {
-        id: 'move',
-        label: 'Move to…',
-        icon: 'arrow-right',
-        hint: `git tag -f ${ref.short} <commit>`,
-        // The commit is chosen first, then the move is reviewed (a tag others have does not follow).
-        onSelect: () =>
-          openPicker(anchor, {
-            title: `Move ${ref.short} to`,
-            placeholder: 'Branch, tag or commit hash',
-            items: refPickerItems(model.refs, { includeHead: true }).filter(
-              (item) => !(item.group === 'Tags' && item.value === revision),
-            ),
-            custom: customRevision,
-            onPick: ([to]) =>
-              to && void runOperation({ kind: 'moveTag', name: ref.short, to }, { review: true }),
-          }),
-      },
-      { kind: 'separator' },
-      // What each remote has of the tag (as its tags were last read; unknown: both are offered).
-      ...remotes.map((remote): MenuEntry =>
-        ref.remotes?.[remote] === 'other'
-          ? {
-              id: `replace-${remote}`,
-              label: `Replace on ${remote}…`,
-              icon: 'cloud-upload',
-              hint: `git push ${remote} --force-with-lease refs/tags/${ref.short}`,
-              danger: true,
-              // Always reviewed: those who fetched the old one keep it.
-              onSelect: () =>
-                void runOperation(
-                  { kind: 'pushTag', name: ref.short, remote, replace: true },
-                  { review: true },
-                ),
-            }
-          : {
-              id: `push-${remote}`,
-              label: `Push to ${remote}`,
-              icon: 'cloud-upload',
-              hint: `git push ${remote} refs/tags/${ref.short}`,
-              disabled: ref.remotes?.[remote] === 'same',
-              reason: `${remote} has ${ref.short} already`,
-              onSelect: () => void runOperation({ kind: 'pushTag', name: ref.short, remote }),
-            },
-      ),
-      ...remotes.map((remote): MenuEntry => ({
-        id: `delete-remote-${remote}`,
-        label: `Delete from ${remote}…`,
-        icon: 'cloud',
-        hint: `git push ${remote} --delete refs/tags/${ref.short}`,
-        danger: true,
-        disabled: ref.remotes?.[remote] === 'none',
-        reason: `${remote} does not have ${ref.short}`,
-        onSelect: () => void runOperation({ kind: 'deleteRemoteTag', name: ref.short, remote }),
-      })),
-      {
-        id: 'delete',
-        label: 'Delete tag',
-        icon: 'trash',
-        hint: `git tag -d ${ref.short}`,
-        danger: true,
-        onSelect: () => void runOperation({ kind: 'deleteTag', name: ref.short }),
-      },
-    );
+    ]);
+    return;
   }
+
   openMenu(anchor, [
     title,
-    ...refOps,
+    {
+      id: 'checkout',
+      label: 'Check out (detached)',
+      icon: 'target',
+      hint: `git switch --detach ${ref.name}`,
+      onSelect: () => void runOperation({ kind: 'checkout', target: ref.name, detach: true }),
+    },
+    {
+      id: 'move',
+      label: 'Move to…',
+      icon: 'arrow-right',
+      hint: `git tag -f ${ref.short} <commit>`,
+      // The commit is chosen first, then the move is reviewed (a tag others have does not follow).
+      onSelect: () =>
+        openPicker(anchor, {
+          title: `Move ${ref.short} to`,
+          placeholder: 'Branch, tag or commit hash',
+          items: refPickerItems(model.refs, { includeHead: true }).filter(
+            (item) => !(item.group === 'Tags' && item.value === revision),
+          ),
+          custom: customRevision,
+          onPick: ([to]) =>
+            to && void runOperation({ kind: 'moveTag', name: ref.short, to }, { review: true }),
+        }),
+    },
+    { kind: 'separator' },
+    // What each remote has of the tag (as its tags were last read; unknown: both are offered).
+    ...remotes.map((remote): MenuEntry =>
+      ref.remotes?.[remote] === 'other'
+        ? {
+            id: `replace-${remote}`,
+            label: `Replace on ${remote}…`,
+            icon: 'cloud-upload',
+            hint: `git push ${remote} --force-with-lease refs/tags/${ref.short}`,
+            danger: true,
+            // Always reviewed: those who fetched the old one keep it.
+            onSelect: () =>
+              void runOperation(
+                { kind: 'pushTag', name: ref.short, remote, replace: true },
+                { review: true },
+              ),
+          }
+        : {
+            id: `push-${remote}`,
+            label: `Push to ${remote}`,
+            icon: 'cloud-upload',
+            hint: `git push ${remote} refs/tags/${ref.short}`,
+            disabled: ref.remotes?.[remote] === 'same',
+            reason: `${remote} has ${ref.short} already`,
+            onSelect: () => void runOperation({ kind: 'pushTag', name: ref.short, remote }),
+          },
+    ),
+    ...remotes.map((remote): MenuEntry => ({
+      id: `delete-remote-${remote}`,
+      label: `Delete from ${remote}…`,
+      icon: 'cloud',
+      hint: `git push ${remote} --delete refs/tags/${ref.short}`,
+      danger: true,
+      disabled: ref.remotes?.[remote] === 'none',
+      reason: `${remote} does not have ${ref.short}`,
+      onSelect: () => void runOperation({ kind: 'deleteRemoteTag', name: ref.short, remote }),
+    })),
+    {
+      id: 'delete',
+      label: 'Delete tag',
+      icon: 'trash',
+      hint: `git tag -d ${ref.short}`,
+      danger: true,
+      onSelect: () => void runOperation({ kind: 'deleteTag', name: ref.short }),
+    },
     { kind: 'separator' },
     history,
-    ...(ref.kind === 'tag' ? [] : [reflog]),
     ...compare,
-    ...goToUpstream,
     ...(links ? [links.open] : []),
     { kind: 'separator' },
     ...extra,
