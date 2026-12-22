@@ -59,6 +59,13 @@ describe('worktrees (real git)', () => {
 
     const remove = await ops.plan({ kind: 'removeWorktree', path: folder });
     expect(remove.destructive).toBe(true);
+    expect(remove.notices).toEqual([
+      {
+        level: 'warning',
+        headline: 'The folder is deleted.',
+        text: 'The folder is deleted. The branch feature and its commits stay.',
+      },
+    ]);
     await ops.execute(remove.id);
     expect(existsSync(folder)).toBe(false);
     expect((await readWorktrees(repo)).length).toBe(1);
@@ -467,6 +474,9 @@ describe('worktrees (real git)', () => {
       await writeFile(join(path, '.env'), 'private');
       await stale(id);
       expect(await readFile(join(path, '.env'), 'utf8')).toBe('private');
+      const review = await ops.plan({ kind: 'removeWorktree', path });
+      expect(review.notices.find((n) => n.level === 'warning')?.headline).toBeUndefined();
+      expect(review.notices.some((n) => n.level === 'danger' && n.text.includes('.env'))).toBe(true);
     });
 
     it('checks the branch even when the target commit stays the same', async () => {

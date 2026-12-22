@@ -187,7 +187,10 @@ test('saving detached work creates the branch first and requires a separate remo
   await expect(create).toBeEnabled();
   await create.click();
   await expect(remove).toBeEnabled();
-  await expect(sheet).toContainText('A branch or tag already contains');
+  const warning = sheet.locator('li[data-level="warning"]');
+  await expect(warning.locator('strong')).toHaveText('The folder is deleted.');
+  await expect(warning).toContainText(`A branch or tag already contains ${tip.slice(0, 8)}.`);
+  await expect(warning).toHaveCSS('border-top-width', '0px');
   expect(existsSync(folder)).toBe(true);
   expect(git(repo, 'branch', '--show-current')).toBe('main');
   expect(git(repo, 'rev-parse', 'refs/heads/feature/charts')).toBe(tip);

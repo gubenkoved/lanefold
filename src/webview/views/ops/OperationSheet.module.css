@@ -305,8 +305,8 @@
   flex: 0 0 auto;
 }
 
-/* Lead with the risk of losing detached commits. The branch advice belongs to
-   that warning. Other risks, such as deleting untracked files, stay separate. */
+/* Highlight the loss in a full-width band. Keep any advice that follows
+   unboxed, and leave additional risks such as untracked files separate. */
 .notices .notice:has(strong),
 .notices .notice:has(strong) + .notice[data-level='info'] {
   --notice-accent: color-mix(in srgb, var(--c) 65%, var(--lf-fg));

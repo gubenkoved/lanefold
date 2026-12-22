@@ -367,13 +367,13 @@ export async function planRemoveWorktree(
       [['-c', 'check for untracked files even if hidden in git status']],
     );
   }
-  if (!b.detachedReview)
-    b.notice(
-      'warning',
-      tree.branch
-        ? `The folder is deleted. The branch ${tree.branch} and its commits stay.`
-        : `The folder is deleted. A branch or tag already contains ${short(tree.head)}.`,
-    );
+  if (!b.detachedReview) {
+    const loss = 'The folder is deleted.';
+    const kept = keptCommits(tree);
+    // Keep file and submodule loss prominent when the folder contains local work.
+    if (paths.length === 0) b.notice('warning', loss, kept);
+    else b.notice('warning', `${loss} ${kept}`);
+  }
   // git deletes ignored files without asking (an .env, local settings): say which.
   if (ignored.length > 0) {
     const shown = ignored.slice(0, 5).join(', ');
@@ -383,6 +383,12 @@ export async function planRemoveWorktree(
     );
   }
   return name;
+}
+
+function keptCommits(tree: WorktreeInfo): string {
+  return tree.branch
+    ? `The branch ${tree.branch} and its commits stay.`
+    : `A branch or tag already contains ${short(tree.head)}.`;
 }
 
 // A repository-wide prune can also forget other worktrees, including newly missing ones.
@@ -408,13 +414,7 @@ async function planForget(
     ['worktree', 'remove', '--', tree.path],
     'Forget only this worktree. Other worktrees stay registered.',
   );
-  if (!b.detachedReview)
-    b.notice(
-      'info',
-      tree.branch
-        ? `The branch ${tree.branch} and its commits stay.`
-        : `A branch or tag already contains ${short(tree.head)}.`,
-    );
+  if (!b.detachedReview) b.notice('info', keptCommits(tree));
   b.notice(
     'warning',
     'If you moved the folder or disconnected a drive, reconnect it instead. Undo cannot restore this worktree.',
