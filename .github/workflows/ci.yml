@@ -16,14 +16,18 @@ concurrency:
 
 jobs:
   check:
-    name: Check (${{ matrix.os }})
+    name: Check (${{ matrix.os }}${{ matrix.shard && format(', {0}', matrix.shard) }})
     strategy:
       fail-fast: false
       matrix:
         # Linux always; macOS and Windows for pull requests, release tags, manual runs and the weekly
         # run (so a change that breaks them shows before a release). A job's `if` cannot see the
-        # matrix, so the event chooses the matrix itself.
-        os: ${{ fromJSON((github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch' || github.event_name == 'schedule' || startsWith(github.ref, 'refs/tags/v')) && '["ubuntu-latest", "windows-latest", "macos-latest"]' || '["ubuntu-latest"]') }}
+        # matrix, so the event chooses the matrix itself. Starting a process is slow on Windows and
+        # the git tests start thousands, so two runners share them there.
+        include: >-
+          ${{ fromJSON((github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch' || github.event_name == 'schedule' || startsWith(github.ref, 'refs/tags/v'))
+          && '[{"os": "ubuntu-latest"}, {"os": "windows-latest", "shard": "1/2"}, {"os": "windows-latest", "shard": "2/2"}, {"os": "macos-latest"}]'
+          || '[{"os": "ubuntu-latest"}]') }}
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -35,7 +39,7 @@ jobs:
         if: matrix.os != 'ubuntu-latest'
         run: npm run typecheck
       - name: Unit and git tests
-        run: npx vitest run
+        run: npx vitest run ${{ matrix.shard && format('--shard={0}', matrix.shard) }}
       - run: npm run build
 
   e2e:
