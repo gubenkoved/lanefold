@@ -472,8 +472,8 @@ export interface OperationPlan {
   readonly conflicts?: { readonly predicted: boolean; readonly files: readonly string[] };
   /** The plan cannot run as is (the reason is in a 'danger' notice). */
   readonly blocked?: boolean;
-  /** A checkout that uncommitted changes to these files are in the way of (they can be carried). */
-  readonly carryOver?: { readonly files: readonly string[] };
+  /** Local changes in the way, including any untracked paths a stash cannot merge. */
+  readonly carryOver?: { readonly files: readonly string[]; readonly untracked?: readonly string[] };
   /** History editing: what git will be told to do, and what comes out. */
   readonly rewrite?: RewritePreview;
   /** A plain rebase: its commits and where it starts. */

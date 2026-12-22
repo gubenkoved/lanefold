@@ -325,6 +325,10 @@ function StagingNotice({ changes }: { changes: readonly StagingChange[] }) {
   );
 }
 
+function trackedCheckout(plan: OperationPlan | undefined) {
+  return plan?.operation.kind === 'checkout' && !!plan.carryOver && !plan.carryOver.untracked;
+}
+
 /** Uncommitted changes in the way, offered to be set aside and brought back after (`what` does). */
 function CarryOver({
   operation,
@@ -338,7 +342,11 @@ function CarryOver({
   // Only when uncommitted changes are in the way (or were asked to be carried).
   return plan?.carryOver || operation.carry ? (
     <Checkbox
-      label={`Carry my uncommitted changes over (stash them, ${what}, then restore them)`}
+      label={
+        trackedCheckout(plan)
+          ? 'Carry my changes over'
+          : `Carry my uncommitted changes over (stash them, ${what}, then restore them)`
+      }
       checked={!!operation.carry}
       onChange={(carry) => editSheet({ ...operation, carry })}
     />
@@ -1426,11 +1434,14 @@ export function OperationSheet() {
   const additions = plan?.clean?.added?.length ?? 0;
   const needsCleanApproval = !!sheet?.cleanChanged && !sheet.cleanAccepted;
   const needsStagingApproval = !!sheet?.stagingChanges && !sheet.stagingAccepted;
+  const messageFirst = trackedCheckout(plan);
   // Keep the branch input and discard checkbox anchored as the proposed command changes.
   const summary =
     sheet?.operation.kind === 'removeWorktree' && (sheet.operation.missing || plan?.detachedReview)
       ? sheet.operation.path
-      : plan?.summary;
+      : messageFirst
+        ? (plan?.commands.find((command) => command.args[0] === 'switch')?.explanation ?? plan?.summary)
+        : plan?.summary;
   /** A form not filled in yet (and not asked to run): what it still needs is a hint, not an error. */
   const pristine =
     !sheet?.attempts &&
@@ -1445,6 +1456,11 @@ export function OperationSheet() {
       errors[notice.field] = { id: `${noticeId}-${index}`, text: notice.text, soft: soft(notice) };
   });
   const listed = plan?.notices.filter((notice) => !notice.field || !shownFields.includes(notice.field)) ?? [];
+  const fields = sheet ? (
+    <fieldset className={styles.fields} disabled={!!plan?.impossible}>
+      <Fields operation={sheet.operation} plan={plan} errors={errors} />
+    </fieldset>
+  ) : null;
   // Blocked for real (not just waiting for input): it reads as such, and says nothing will happen.
   // (The plan on screen counts: while the next one is coming, the sheet does not flicker.)
   const blocked = !!plan?.blocked && plan.notices.some((n) => n.level === 'danger' && !soft(n));
@@ -1646,10 +1662,7 @@ export function OperationSheet() {
                     </div>
                   ) : null}
                   {!destinationAfterFields ? destinations : null}
-                  {/* Nothing in the form changes a plan that cannot run at all. */}
-                  <fieldset className={styles.fields} disabled={!!plan?.impossible}>
-                    <Fields operation={sheet.operation} plan={plan} errors={errors} />
-                  </fieldset>
+                  {!messageFirst ? fields : null}
                   {destinationAfterFields ? destinations : null}
                   {sheet.cleanChanged && plan && !blocked ? (
                     <div className={styles.notice} data-level="warning" role="alert">
@@ -1672,6 +1685,7 @@ export function OperationSheet() {
                     <ul
                       className={styles.notices}
                       data-plain-info={
+                        messageFirst ||
                         sheet.operation.kind === 'addWorktree' ||
                         (sheet.operation.kind === 'checkout' && !plan?.blocked && !sheet.operation.carry) ||
                         undefined
@@ -1692,6 +1706,7 @@ export function OperationSheet() {
                       })}
                     </ul>
                   ) : null}
+                  {messageFirst ? fields : null}
                   {plan?.needsRemote ? (
                     <div className={styles.remedy}>
                       <button

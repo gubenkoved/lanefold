@@ -46,8 +46,13 @@ export function nameProblem(name: string, what: string): string | undefined {
  * files changed here that also differ there, and untracked files the target has.
  */
 export async function changesInTheWay(ctx: PlanContext, target: string): Promise<string[]> {
+  return (await switchOverlaps(ctx, target)).files;
+}
+
+async function switchOverlaps(ctx: PlanContext, target: string) {
   const tree = ctx.workingTree;
-  if (!ctx.head.sha || tree.staged + tree.unstaged + tree.untracked === 0) return [];
+  if (!ctx.head.sha || tree.staged + tree.unstaged + tree.untracked === 0)
+    return { files: [], untracked: [] };
   const options = { readOnly: true, background: true, label: 'Changes in the way' } as const;
   const [changed, differing, untracked] = await Promise.all([
     ctx.repo.git(['diff', '--name-only', '-z', '--no-renames', 'HEAD'], options),
@@ -58,7 +63,9 @@ export async function changesInTheWay(ctx: PlanContext, target: string): Promise
   ]);
   const paths = (text: string) => text.split('\0').filter(Boolean);
   const differs = new Set(paths(differing.stdout));
-  return [...paths(changed.stdout), ...paths(untracked.stdout)].filter((path) => differs.has(path));
+  const tracked = paths(changed.stdout).filter((path) => differs.has(path));
+  const other = paths(untracked.stdout).filter((path) => differs.has(path));
+  return { files: [...tracked, ...other], untracked: other };
 }
 
 async function ignoredSwitchPaths(ctx: PlanContext, target: string): Promise<string[]> {
@@ -129,7 +136,7 @@ async function carryChanges(
   branch?: string,
 ): Promise<void> {
   if (b.blocked) return;
-  const inTheWay = await changesInTheWay(ctx, target);
+  const { files: inTheWay, untracked } = await switchOverlaps(ctx, target);
   if (inTheWay.length === 0) {
     if (branch && dirtyCount(ctx.workingTree) + ctx.workingTree.untracked > 0)
       b.notice('info', `Your local changes will come with you to ${branch}.`);
@@ -137,11 +144,20 @@ async function carryChanges(
   }
   const where = branch ?? short(target);
   const list = describePaths(inTheWay);
+  // Stash pop cannot merge an untracked copy into a file tracked at the destination.
+  // Reserve the tracked-edit guidance for changes Git can reapply.
+  b.carryOver = untracked.length ? { files: inTheWay, untracked } : { files: inTheWay };
   if (!op.carry) {
-    b.carryOver = { files: inTheWay };
-    b.block(
-      `Your uncommitted changes to ${list} would be overwritten by ${where}’s version. Carry them over, or commit or stash them first.`,
-    );
+    if (untracked.length) {
+      b.block(
+        `Your uncommitted changes to ${list} would be overwritten by ${where}’s version. Carry them over, or commit or stash them first.`,
+      );
+    } else {
+      const single = inTheWay.length === 1;
+      b.block(`Switching would overwrite edits to ${single ? list : plural(inTheWay.length, 'file')}.`, {
+        detail: `${single ? '' : list + '. '}Commit, stash or carry over your changes first.`,
+      });
+    }
     return;
   }
   if (ctx.workingTree.conflicted > 0) {
@@ -157,7 +173,9 @@ async function carryChanges(
   );
   b.notice(
     'info',
-    `If your changes conflict with ${where}’s, git leaves conflict markers to resolve and keeps them on the stash list too. Undo puts everything back as it is now.`,
+    untracked.length
+      ? `If your changes conflict with ${where}’s, git leaves conflict markers to resolve and keeps them on the stash list too. Undo puts everything back as it is now.`
+      : 'Git will stash your changes, switch and reapply them. If edits conflict, the stash stays available. Resolve the conflicts or use Undo.',
   );
 }
 

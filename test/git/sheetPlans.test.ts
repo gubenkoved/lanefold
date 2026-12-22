@@ -182,6 +182,45 @@ describe('what review sheets say (real git)', () => {
     expect((await h.ops.plan({ ...target, carry: true })).notices).not.toContainEqual(kept);
   });
 
+  it('distinguishes overlapping untracked files from the tracked edits Git can merge', async () => {
+    await test.write('file-3.txt', 'mine\n');
+    await test.write('feature.txt', 'my draft\n');
+    await test.write('notes.txt', 'unrelated\n');
+    const checkout = { kind: 'checkout', target: 'feature' } as const;
+    const plan = await h.ops.plan(checkout);
+    expect(plan.blocked).toBe(true);
+    expect(plan.carryOver).toEqual({ files: ['file-3.txt', 'feature.txt'], untracked: ['feature.txt'] });
+  });
+
+  it('summarizes the tracked edits blocking checkout and explains recovery once carry is selected', async () => {
+    await test.checkoutNew('layout');
+    const files = ['chart.ts', 'config/theme.json', 'design/sidebar.css', 'layout.ts', 'widgets.ts'];
+    await test.commit('start', { files: Object.fromEntries(files.map((path) => [path, 'start\n'])) });
+    await test.checkoutNew('redesign');
+    await test.commit('update', { files: Object.fromEntries(files.map((path) => [path, 'new\n'])) });
+    await test.checkout('layout');
+    await test.write('config/theme.json', 'local\n');
+    const checkout = { kind: 'checkout', target: 'redesign' } as const;
+    expect(blocking(await h.ops.plan(checkout))).toMatchObject({
+      headline: 'Switching would overwrite edits to config/theme.json.',
+    });
+    for (const path of files) await test.write(path, 'local\n');
+    const blocked = await h.ops.plan(checkout);
+    expect(blocked.carryOver?.files).toEqual(files);
+    expect(blocking(blocked)).toMatchObject({
+      headline: 'Switching would overwrite edits to 5 files.',
+      text: 'Switching would overwrite edits to 5 files. chart.ts, config/theme.json and 3 more files. Commit, stash or carry over your changes first.',
+    });
+    const carrying = await h.ops.plan({ ...checkout, carry: true });
+    expect(carrying.blocked).toBeFalsy();
+    expect(carrying.notices).toEqual([
+      {
+        level: 'info',
+        text: 'Git will stash your changes, switch and reapply them. If edits conflict, the stash stays available. Resolve the conflicts or use Undo.',
+      },
+    ]);
+  });
+
   it('a checkout that leaves HEAD on no branch says so, and a plain switch needs no words', async () => {
     const detached = await h.run({ kind: 'checkout', target: c.two, detach: true });
     expect(detached).toMatchObject({ outcome: 'Checked out “two”', detached: c.two });

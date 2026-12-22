@@ -102,9 +102,25 @@ test('checking out a branch that local changes are in the way of carries them ov
     .getByRole('treeitem', { name: 'login' })
     .dblclick();
   const sheet = page.getByRole('dialog');
-  await expect(sheet).toContainText('src/dashboard.css would be overwritten');
+  const warning = sheet.locator('li[data-level="danger"]');
+  await expect(warning.locator('strong')).toHaveText('Switching would overwrite edits to src/dashboard.css.');
+  await expect(warning).toHaveCSS('border-top-width', '0px');
   await expect(sheet.getByRole('button', { name: 'Not possible' })).toBeDisabled();
-  await sheet.getByRole('checkbox', { name: /Carry my uncommitted changes over/ }).check();
+  const carry = sheet.getByRole('checkbox', { name: 'Carry my changes over', exact: true });
+  const summary = sheet.locator('header p');
+  const destination = await summary.innerText();
+  expect((await warning.boundingBox())!.y).toBeLessThan((await carry.boundingBox())!.y);
+  await carry.check();
+  const info = sheet.locator('li[data-level="info"]');
+  await expect(info).toContainText('Resolve the conflicts or use Undo.');
+  await expect(warning).toHaveCount(0);
+  await expect(info).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+  expect((await info.boundingBox())!.y).toBeLessThan((await carry.boundingBox())!.y);
+  await expect(summary).toHaveText(destination);
+  await expect(carry).toBeFocused();
+  await carry.uncheck();
+  await expect(warning).toBeVisible();
+  await carry.check();
   await expect(sheet).toContainText('stash push');
   await expect(sheet).toContainText('stash pop --index');
   await sheet.getByRole('button', { name: 'Check out' }).click();
