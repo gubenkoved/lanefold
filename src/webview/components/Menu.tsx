@@ -2,6 +2,7 @@ import { computePosition, flip, offset, shift, type Placement, type VirtualEleme
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { create } from 'zustand';
 import { chooseAction } from '../state/reviewFirst';
+import { ArrowKey, type ArrowShortcut } from './ArrowKey';
 import { DirectionArrow, Icon } from './Icon';
 import { hintKind } from './menuHint';
 import { inlinePath, pathLabel } from './PathText';
@@ -18,7 +19,7 @@ export type MenuEntry =
        * action runs (after a `$` prompt when it starts with `git`), a value it uses, or a note.
        */
       readonly hint?: string;
-      readonly shortcut?: string;
+      readonly shortcut?: string | ArrowShortcut;
       readonly disabled?: boolean;
       /** Why the item is disabled: the footer says it when the item is pointed at. */
       readonly reason?: string;
@@ -373,7 +374,13 @@ function MenuPanel({ entries, reference, placement, keyboard, onBack }: PanelPro
                   </span>
                 </span>
                 <span className={styles.shortcut}>
-                  {submenu ? <Icon name="chevron-right" /> : entry.shortcut}
+                  {submenu ? (
+                    <Icon name="chevron-right" />
+                  ) : typeof entry.shortcut === 'object' ? (
+                    <ArrowKey {...entry.shortcut} />
+                  ) : (
+                    entry.shortcut
+                  )}
                 </span>
               </button>
             );

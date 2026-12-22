@@ -194,7 +194,7 @@ export function showReposRowMenu(context: ReposMenuContext, row: number, x: numb
           id: 'parent',
           label: 'Parent',
           icon: 'arrow-down',
-          shortcut: '→',
+          shortcut: { arrow: 'right' },
           disabled: parentRow < 0,
           reason:
             model.topology.parentCount(row) === 0
@@ -206,7 +206,7 @@ export function showReposRowMenu(context: ReposMenuContext, row: number, x: numb
           id: 'child',
           label: 'Child',
           icon: 'arrow-up',
-          shortcut: '←',
+          shortcut: { arrow: 'left' },
           disabled: children.length === 0,
           reason: 'No newer commit in this view',
           onSelect: () => graph.selectRow(children[children.length - 1]!),

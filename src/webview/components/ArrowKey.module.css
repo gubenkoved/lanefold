@@ -1,0 +1,16 @@
+.key {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  vertical-align: middle;
+  min-width: 19px;
+  height: 16px;
+  border: 1px solid var(--vscode-keybindingLabel-border, var(--lf-hairline));
+  border-radius: 3px;
+  background: var(--vscode-keybindingLabel-background, var(--lf-bg-subtle));
+  color: var(--vscode-keybindingLabel-foreground, inherit);
+}
+
+.key :global(.codicon) {
+  font-size: 13px;
+}

@@ -66,7 +66,13 @@ test('columns are switched off, moved from the menu, the keyboard or by dragging
 
   // Moved from the menu: the rows' cells follow, in the DOM too.
   await heading(page, 'Date').click({ button: 'right' });
-  await page.getByRole('menuitem', { name: 'Move Date left' }).click();
+  const left = page.getByRole('menuitem', { name: 'Move Date left' });
+  await expect(left.locator('kbd .codicon-arrow-left')).toBeVisible();
+  await expect(left).toHaveAccessibleName('Move Date left Alt plus Left arrow');
+  await expect(
+    page.getByRole('menuitem', { name: 'Move Date right' }).locator('kbd .codicon-arrow-right'),
+  ).toBeVisible();
+  await left.click();
   await expect.poll(() => headings(page)).toEqual(['DATE', 'COMMIT MESSAGE', 'COMMIT']);
   const cells = await inScreenOrder(graphRow(page, 'Update dependencies').getByRole('gridcell'));
   expect(cells).toEqual([

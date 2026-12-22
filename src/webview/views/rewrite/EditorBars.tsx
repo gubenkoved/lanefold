@@ -242,14 +242,14 @@ export function ActionBar({ session }: { session: RewriteSession }) {
       <ToolButton
         icon="arrow-up"
         label="Move up (newer)"
-        shortcut="Alt+↑"
+        shortcut="Alt+Up arrow"
         disabled={count === 0}
         onClick={() => moveSelection('up')}
       />
       <ToolButton
         icon="arrow-down"
         label="Move down (older)"
-        shortcut="Alt+↓"
+        shortcut="Alt+Down arrow"
         disabled={count === 0}
         onClick={() => moveSelection('down')}
       />

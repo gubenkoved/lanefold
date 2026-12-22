@@ -98,6 +98,16 @@ test('all repositories in one graph: markers, details from each, filter, Show in
     graphRow(page, 'Add dark mode toggle').getByRole('gridcell', { name: 'aurora', exact: true }),
   ).toHaveCount(1);
   await expect(graphRow(page, 'Uncommitted changes')).toHaveCount(0);
+
+  await graphRow(page, 'Update dependencies').click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'Go to', exact: true }).hover();
+  await expect(
+    page.getByRole('menuitem', { name: 'Parent Right arrow' }).locator('kbd .codicon-arrow-right'),
+  ).toBeVisible();
+  await expect(
+    page.getByRole('menuitem', { name: 'Child Left arrow' }).locator('kbd .codicon-arrow-left'),
+  ).toBeVisible();
+  await page.keyboard.press('Escape');
   const legend = page.getByRole('group', { name: 'Repositories in this view' });
   await expect(legend.getByRole('button', { name: 'aurora', exact: true })).toHaveAttribute(
     'aria-pressed',

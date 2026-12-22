@@ -573,7 +573,7 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
+  justify-content: safe center;
   gap: 8px;
   height: 100%;
   padding: 16px;
@@ -582,8 +582,14 @@
   container: hint / size;
 }
 
+/* Let the help scroll when wrapped shortcuts leave too little room for the description. */
+.hint > :first-child {
+  min-height: min-content;
+}
+
 .keys {
   display: grid;
+  align-items: center;
   grid-template-columns: auto auto;
   gap: 4px 12px;
   margin: 0;
@@ -593,6 +599,7 @@
 
 .keys dt {
   justify-self: end;
+  text-align: right;
   font-family: var(--lf-mono);
   color: var(--lf-fg);
 }

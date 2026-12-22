@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import type { Autolink, CodeHost } from '../../../shared/codeHosts';
 import type { ChangedFile, CommitDetails, CommitMeta, CompareSummary } from '../../../shared/models';
 import { errorText } from '../../bridge/errorText';
+import { ArrowKey } from '../../components/ArrowKey';
 import { EmptyState } from '../../components/EmptyState';
 import { FoldedMessage } from '../../components/FoldedMessage';
 import { Icon } from '../../components/Icon';
@@ -132,14 +133,23 @@ function SelectionHint({ model, compact }: { model: LogModel; compact?: boolean 
         }
       />
       <dl className={styles.keys}>
-        <dt>Click · ↑↓</dt>
+        <dt>
+          Click or <ArrowKey arrow="up" /> <span className="visually-hidden">or </span>
+          <ArrowKey arrow="down" />
+        </dt>
         <dd>Select a commit</dd>
         <dt>Ctrl+Click</dt>
         <dd>Add to the selection</dd>
-        <dt>Shift+Click · drag</dt>
+        <dt>Shift+Click or drag</dt>
         <dd>Select a range</dd>
-        <dt>← →</dt>
-        <dd>Go to child / parent</dd>
+        <dt>
+          <ArrowKey arrow="left" />
+        </dt>
+        <dd>Go to a child</dd>
+        <dt>
+          <ArrowKey arrow="right" />
+        </dt>
+        <dd>Go to the first parent</dd>
         <dt>Enter</dt>
         <dd>Open all changes</dd>
         <dt>Drag a branch pill</dt>

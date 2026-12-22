@@ -158,7 +158,7 @@ export const PlanRowItem = memo(function PlanRowItem({
       <span
         className={styles.handle}
         data-handle
-        title="Drag to move (Alt+↑/↓), or onto another commit to fold it in"
+        title="Drag or press Alt+Up or Alt+Down to move. Drag onto another commit to fold it in."
       >
         <Icon name="gripper" />
       </span>

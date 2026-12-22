@@ -342,7 +342,7 @@ export class GraphView {
       cell.dataset.column = column;
       if (column === 'graph') return cell;
       cell.textContent = COLUMN_HEADINGS[column];
-      cell.title = 'Drag to move (Alt+←/→); right-click to choose the columns';
+      cell.title = 'Drag or press Alt+Left or Alt+Right to move. Right-click to choose columns.';
       cell.tabIndex = -1;
       return cell;
     };

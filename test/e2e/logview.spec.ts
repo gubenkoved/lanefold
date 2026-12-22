@@ -22,6 +22,43 @@ function newRepository(file: boolean): string {
 const searchBox = (page: Page) => page.getByRole('textbox', { name: /Search commits/ });
 const details = (page: Page) => page.getByRole('complementary', { name: 'Commit details' });
 
+test('the graph help pairs each arrow key with its destination', async ({ page }) => {
+  await page.setViewportSize({ width: 1400, height: 670 });
+  await open(page);
+  const keys = details(page).locator('dl');
+  await expect(keys.locator('kbd')).toHaveText(['Up arrow', 'Down arrow', 'Left arrow', 'Right arrow']);
+  await expect(keys.locator('dt:has(.codicon-arrow-left) + dd')).toHaveText('Go to a child');
+  await expect(keys.locator('dt:has(.codicon-arrow-right) + dd')).toHaveText('Go to the first parent');
+  const tip = graphRow(page, 'Add dark mode toggle');
+  await tip.click();
+  await page.keyboard.press('ArrowRight');
+  await expect(graphRow(page, 'Improve README')).toHaveAttribute('aria-selected', 'true');
+  await page.keyboard.press('ArrowLeft');
+  await expect(tip).toHaveAttribute('aria-selected', 'true');
+  await page.keyboard.press('Escape');
+  await expect(keys).toBeVisible();
+  await page.setViewportSize({ width: 1400, height: 350 });
+  await expect(keys).toBeHidden();
+  await expect(details(page).getByText('Nothing selected')).toBeVisible();
+});
+
+test('wrapped graph help stays below its description in a narrow side pane', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('lanefold.size.details.width', '260'));
+  await page.setViewportSize({ width: 1400, height: 467 });
+  await open(page);
+  const pane = details(page);
+  const keys = pane.locator('dl');
+  await expect(keys).toBeVisible();
+  const description = (await pane.locator('p').boundingBox())!;
+  expect((await keys.boundingBox())!.y).toBeGreaterThan(description.y + description.height);
+  const last = keys.getByText('Amend a commit with them');
+  await last.scrollIntoViewIfNeeded();
+  await expect(last).toBeInViewport({ ratio: 1 });
+  const title = pane.getByText('Nothing selected');
+  await title.scrollIntoViewIfNeeded();
+  await expect(title).toBeInViewport({ ratio: 1 });
+});
+
 test('filtering counts every match and says how many of the commits it shows', async ({ page }) => {
   await open(page);
   await page.getByRole('radio', { name: 'Filter' }).click();
