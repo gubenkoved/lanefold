@@ -411,6 +411,49 @@ describe('safety (real git)', () => {
       });
     }
 
+    it('names both ignored files without a redundant disclosure', async () => {
+      const files = { 'a.env': 'shared', 'b.env': 'shared' };
+      const target = await test.commit('shared', { files });
+      await test.commit('local', { files: { 'a.env': null, 'b.env': null, '.gitignore': '*.env\n' } });
+      await test.write('a.env', 'mine');
+      await test.write('b.env', 'mine');
+      const plan = await ops.plan({ kind: 'checkout', target, detach: true });
+      expect(plan.notices[0]).toEqual({
+        level: 'danger',
+        headline: 'Switching would overwrite 2 ignored files.',
+        text: 'Switching would overwrite 2 ignored files. a.env and b.env. Move these files to a safe place before switching.',
+      });
+    });
+
+    it('summarizes ignored paths and separates tracked edits without offering to stash ignored files', async () => {
+      const paths = ['a.env', 'b.env', 'c.env', 'd.env', 'z.env'];
+      const target = await test.commit('shared', {
+        files: { ...Object.fromEntries(paths.map((path) => [path, 'shared\n'])), 'notes.txt': 'branch\n' },
+      });
+      await test.commit('local', {
+        files: {
+          ...Object.fromEntries(paths.map((path) => [path, null])),
+          '.gitignore': '*.env\n',
+          'notes.txt': 'base\n',
+        },
+      });
+      for (const path of paths) await test.write(path, 'private\n');
+      await test.write('notes.txt', 'draft\n');
+      const plan = await ops.plan({ kind: 'checkout', target, detach: true, carry: true });
+      expect(plan.blocked).toBe(true);
+      expect(plan.notices[0]).toMatchObject({
+        level: 'danger',
+        headline: 'Switching would overwrite 5 ignored files.',
+        text: 'Switching would overwrite 5 ignored files. a.env, b.env and 3 more files. Move these files to a safe place before switching. Review your edits to notes.txt once the ignored files are safe.',
+        paths,
+      });
+      expect(plan.carryOver).toBeUndefined();
+      expect(plan.commands.map((command) => command.args[0])).toEqual(['switch']);
+      expect((await ops.execute(plan.id)).status).toBe('refused');
+      for (const path of paths) expect(await read(path)).toBe('private\n');
+      expect(await read('notes.txt')).toBe('draft\n');
+    });
+
     it.each([
       ['config/template', 'config', 'config'],
       ['config', 'config/local.env', 'config/'],

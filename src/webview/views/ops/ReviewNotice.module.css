@@ -71,3 +71,7 @@
 .notice[role='alert'] > div {
   flex: 1;
 }
+
+.files {
+  margin-top: 5px;
+}

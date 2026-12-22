@@ -13,8 +13,7 @@
   text-decoration: underline;
 }
 .toggle:focus-visible {
-  outline: 1px solid var(--lf-focus);
-  outline-offset: -1px;
+  outline-offset: 2px;
 }
 .details {
   display: grid;

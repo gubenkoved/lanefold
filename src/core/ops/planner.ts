@@ -314,13 +314,20 @@ export class PlanBuilder {
    */
   block(
     text: string,
-    options: { field?: string; missing?: boolean; final?: boolean; detail?: string } = {},
+    options: {
+      field?: string;
+      missing?: boolean;
+      final?: boolean;
+      detail?: string;
+      paths?: readonly string[];
+    } = {},
   ): void {
     this.blocked = true;
     if (options.final) this.impossible = true;
     this.notices.push({
       level: 'danger',
       ...noticeText(text, options.detail),
+      ...(options.paths?.length ? { paths: options.paths } : {}),
       ...(options.field ? { field: options.field } : {}),
       ...(options.missing ? { missing: true } : {}),
     });

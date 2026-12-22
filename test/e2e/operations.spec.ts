@@ -2,6 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
+import { lowContrast } from './contrast';
 import { harnessUrl } from './paths';
 import { copyDemo, git, graphRow, openedDiffs } from './support';
 
@@ -91,6 +92,47 @@ test('a branch can be created without replacing an ignored local file', async ({
   expect(git(repo, 'rev-parse', 'legacy')).toBe(target);
   expect(git(repo, 'branch', '--show-current')).toBe('main');
   expect(readFileSync(file, 'utf8')).toBe('personal\n');
+});
+
+test('blocked checkout discloses every ignored path and keeps the action disabled', async ({ page }) => {
+  const repo = copyDemo({ stash: 'including untracked' });
+  const paths = ['a.env', 'b.env', 'c a.env', 'd.env', 'long-name-'.repeat(7) + '.env'];
+  git(repo, 'checkout', '-qb', 'layout');
+  for (const path of paths) writeFileSync(join(repo, path), 'shared\n');
+  git(repo, 'add', '-f', '--', ...paths);
+  git(repo, 'commit', '-qm', 'Track settings');
+  git(repo, 'checkout', '-q', 'main');
+  writeFileSync(join(repo, '.git', 'info', 'exclude'), '\n*.env\n', { flag: 'a' });
+  for (const path of paths) writeFileSync(join(repo, path), 'personal\n');
+  await open(page, repo);
+  await page
+    .getByRole('complementary', { name: 'Branches' })
+    .getByRole('treeitem', { name: 'layout', exact: true })
+    .dblclick();
+  const sheet = page.getByRole('dialog');
+  const risk = sheet.locator('li[data-level="danger"]');
+  await expect(risk.locator('strong')).toHaveText('Switching would overwrite 5 ignored files.');
+  await expect(risk).toHaveCSS('border-top-width', '0px');
+  await expect(risk).toContainText('a.env, b.env and 3 more files.');
+  const toggle = risk.getByRole('button', { name: 'Show all 5 files' });
+  await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+  await expect(risk.getByRole('list')).toHaveCount(0);
+  await page.setViewportSize({ width: 360, height: 360 });
+  await toggle.press('Enter');
+  await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+  await expect(toggle).toBeFocused();
+  await expect(toggle).toHaveCSS('outline-offset', '2px');
+  await expect(risk.getByRole('listitem')).toHaveText(paths);
+  expect(await lowContrast(risk)).toEqual([]);
+  expect(await risk.evaluate((e) => e.scrollWidth - e.clientWidth)).toBe(0);
+  await expect(sheet.getByRole('button', { name: 'Not possible' })).toBeDisabled();
+  await expect(sheet.getByRole('button', { name: 'Cancel' })).toBeInViewport({ ratio: 1 });
+  await page.keyboard.press('Space');
+  await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+  await page.keyboard.press('Control+Enter');
+  await expect(sheet).toBeVisible();
+  expect(git(repo, 'branch', '--show-current')).toBe('main');
+  for (const path of paths) expect(readFileSync(join(repo, path), 'utf8')).toBe('personal\n');
 });
 
 test('checking out a branch that local changes are in the way of carries them over', async ({ page }) => {

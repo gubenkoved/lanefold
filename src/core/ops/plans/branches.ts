@@ -10,6 +10,7 @@ import { filePaths, revisions, validateRefName } from '../../git/args';
 import { readBranchSettings, readSettingsOfBranches } from '../../repo/branchSettings';
 import { readConfiguredRemotes, remoteBranchFor } from '../../repo/remotes';
 import { readWorktrees } from '../../repo/worktrees';
+import { summarizePaths } from '../../util/wording';
 import { regularBlobs } from '../checkoutReview';
 import { filesInWay, ignoredInWay, isRegularFile } from '../ignored';
 import type { PlanBuilder, PlanContext } from '../planner';
@@ -54,7 +55,7 @@ export async function changesInTheWay(ctx: PlanContext, target: string): Promise
 async function switchOverlaps(ctx: PlanContext, target: string, fresh = false) {
   const tree = ctx.workingTree;
   if (!ctx.head.sha || (!fresh && tree.staged + tree.unstaged + tree.untracked === 0))
-    return { files: [], untracked: [] };
+    return { files: [], tracked: [], untracked: [] };
   const options = { readOnly: true, background: true, label: 'Changes in the way' } as const;
   const [changed, differing] = await Promise.all([
     ctx.repo.git(['diff', '--name-only', '-z', '--no-renames', 'HEAD'], options),
@@ -64,7 +65,7 @@ async function switchOverlaps(ctx: PlanContext, target: string, fresh = false) {
   const differs = new Set(paths(differing.stdout));
   const tracked = paths(changed.stdout).filter((path) => differs.has(path));
   const other = fresh || tree.untracked > 0 ? await filesInWay(ctx.repo, [...differs], 'untracked') : [];
-  return { files: [...tracked, ...other], untracked: other };
+  return { files: [...tracked, ...other], tracked, untracked: other };
 }
 
 async function ignoredSwitchPaths(ctx: PlanContext, target: string): Promise<string[]> {
@@ -113,14 +114,24 @@ async function planSwitch(
     };
     return;
   }
+  const single = ignored.length === 1;
+  const summary = summarizePaths(ignored);
+  const what = single ? `the ignored file ${ignored[0]}` : plural(ignored.length, 'ignored file');
   const next = creating
     ? 'Uncheck “Switch to the new branch” to create it without switching.'
-    : 'Move the affected files to a safe place before switching.';
-  const what =
-    ignored.length === 1 && !ignored[0]!.endsWith('/')
-      ? `the ignored file ${ignored[0]}`
-      : `ignored files at ${describePaths(ignored)}`;
-  b.block(`Switching would overwrite ${what}. ${next}`);
+    : `Move ${single ? 'this file' : 'these files'} to a safe place before switching.`;
+  // Ignored files must be moved first. The next review can then offer Carry for
+  // edits to tracked files, without implying the ignored copies will be stashed.
+  let followUp = '';
+  if (!creating && dirtyCount(ctx.workingTree) > 0) {
+    const { tracked } = await switchOverlaps(ctx, target);
+    if (tracked.length)
+      followUp = ` Review your edits to ${describePaths(tracked)} once the ignored ${single ? 'file is' : 'files are'} safe.`;
+  }
+  b.block(`Switching would overwrite ${what}.`, {
+    detail: `${single ? '' : summary.text + '. '}${next}${followUp}`,
+    paths: summary.paths,
+  });
 }
 
 /**
@@ -135,7 +146,7 @@ async function carryChanges(
   branch?: string,
 ): Promise<void> {
   if (b.blocked) return;
-  const { files: inTheWay, untracked } = await switchOverlaps(ctx, target);
+  const { files: inTheWay, tracked, untracked } = await switchOverlaps(ctx, target);
   if (inTheWay.length === 0) {
     if (branch && dirtyCount(ctx.workingTree) + ctx.workingTree.untracked > 0)
       b.notice('info', `Your local changes will come with you to ${branch}.`);
@@ -191,7 +202,6 @@ async function carryChanges(
       return 'The files in the way changed. Review the checkout again.';
     return undefined;
   };
-  const tracked = inTheWay.slice(0, inTheWay.length - untracked.length);
   if (tracked.length) {
     carryAround(
       ctx,

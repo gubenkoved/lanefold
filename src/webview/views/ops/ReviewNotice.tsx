@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import type { NoticeLevel, PlanNotice } from '../../../shared/operations';
 import { Icon } from '../../components/Icon';
 import { inlinePath } from '../../components/PathText';
+import { ReviewDetails, ReviewPaths } from './ReviewDetails';
 import styles from './ReviewNotice.module.css';
 
 const icons = { info: 'info', warning: 'warning', danger: 'error' } as const;
@@ -69,6 +70,13 @@ export function PlanNotices({
             headline={notice.headline}
           >
             {inlinePath(noticeDetail(notice))}
+            {notice.paths?.length ? (
+              <div className={styles.files}>
+                <ReviewDetails label={`Show all ${notice.paths.length} files`}>
+                  <ReviewPaths paths={notice.paths} />
+                </ReviewDetails>
+              </div>
+            ) : null}
           </ReviewNotice>
         );
       })}
