@@ -271,20 +271,18 @@ export function CompareView({ tab, repoId, active }: CompareViewProps) {
 
   const files = data?.files ?? [];
   const stats = totals(files);
-  const revisions = (
-    <>
-      {fromSide}
-      <button
-        type="button"
-        className={styles.swap}
-        title="Swap sides"
-        aria-label="Swap sides"
-        onClick={() => setCompare(tab, { a: b, b: a })}
-      >
-        <Icon name="arrow-swap" />
-      </button>
-      {toSide}
-    </>
+  // Keep the revision buttons at the same positions in the toolbar as the empty view.
+  // Replacing them when both sides are chosen would lose the focus restored by the picker.
+  const swapButton = (
+    <button
+      type="button"
+      className={styles.swap}
+      title="Swap sides"
+      aria-label="Swap sides"
+      onClick={() => setCompare(tab, { a: b, b: a })}
+    >
+      <Icon name="arrow-swap" />
+    </button>
   );
   const modeButton = (
     <button
@@ -311,7 +309,9 @@ export function CompareView({ tab, repoId, active }: CompareViewProps) {
     <div ref={rootRef} className={styles.root}>
       {!compact && (
         <div className={styles.toolbar}>
-          {revisions}
+          {fromSide}
+          {swapButton}
+          {toSide}
           {rootWidth > 0 && rootWidth < 400 ? (
             modeButton
           ) : (
@@ -401,7 +401,9 @@ export function CompareView({ tab, repoId, active }: CompareViewProps) {
                   modeButton,
                   revisions: (
                     <div className={styles.toolbar} data-compact>
-                      {revisions}
+                      {fromSide}
+                      {swapButton}
+                      {toSide}
                     </div>
                   ),
                 }
