@@ -119,3 +119,35 @@
   border-top: none;
   border-bottom: 1px solid var(--lf-hairline);
 }
+
+.navigation {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  padding: 4px 8px;
+  border-bottom: 1px solid var(--lf-hairline);
+  background: var(--lf-bg-subtle);
+  font-size: var(--lf-text-sm);
+}
+
+.navigation > button:not(:last-child) {
+  max-width: calc(100% - 32px);
+}
+
+.navigation > button > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.navigation > :last-child {
+  margin-left: auto;
+}
+
+/* At phone width the selected row already identifies the commit. Keep Back on one line. */
+@container (max-width: 430px) {
+  .navigation:not([data-missing]) > span {
+    display: none;
+  }
+}

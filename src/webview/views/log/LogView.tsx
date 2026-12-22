@@ -1,6 +1,7 @@
 import { AnimatePresence } from 'motion/react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { distinctRefName } from '../../../shared/models';
+import { IconButton } from '../../components/IconButton';
 import { Splitter, usePersistentSize } from '../../components/Splitter';
 import { toast } from '../../components/Toast';
 import { isWorkingTreeSha } from '../../graph/format';
@@ -14,8 +15,8 @@ import { operationMarks } from './marks';
 import { requestReveal, takeReveal, useReveal } from '../../state/reveal';
 import { startRewrite, useRewrite } from '../../state/rewrite';
 import { showStash, useStashes } from '../../state/stashes';
-import type { TabModel } from '../../state/tabs';
-import { useApp } from '../../state/store';
+import { tabTitles, type TabModel } from '../../state/tabs';
+import { revealInAll, useApp } from '../../state/store';
 import { usePalette } from '../../state/theme';
 import { focusWhenShown, useFocusWhenShown } from '../../state/viewFocus';
 import { editableHistory } from '../rewrite/entryPoints';
@@ -38,7 +39,7 @@ import {
   showRowMenu,
   type MenuContext,
 } from './logMenus';
-import { copyWithToast, useCommitColor } from './parts';
+import { ActionButton, copyWithToast, useCommitColor } from './parts';
 import { editBlocker } from './reach';
 import { PillCard } from './PillCard';
 import { useLogModel } from './useLogModel';
@@ -320,6 +321,26 @@ export function LogView({ tab, repoId, active }: LogViewProps) {
     return () => window.removeEventListener('keydown', onKeyDown);
   });
 
+  const [navigation, setNavigation] = useState<{ sha: string; backTo?: string; missing: boolean }>();
+  const backTo = navigation?.backTo;
+  const backLabel = useApp((state) => {
+    if (!backTo) return undefined;
+    const tabs = state.tabs.tabs;
+    const previous = tabs.find((t) => t.id === backTo);
+    if (!previous) return undefined;
+    const title = tabTitles(tabs, state.heads[repoId]?.branch).get(previous.id);
+    return `Back to ${title}${previous.view?.paths?.length ? ' history' : ''}`;
+  });
+  if (!active && navigation) setNavigation(undefined);
+  useFocusWhenShown('log', active, () => {
+    graphRef.current?.focus();
+    return !!graphRef.current;
+  });
+  const limited =
+    view.scope.type !== 'all' ||
+    !!filtered ||
+    !!(view.paths?.length || view.lines || view.hidden?.length || view.firstParent || view.noMerges);
+  const waitingForFilter = filterMode && search.pending;
   // A commit the host asked to show (from a blame hover or the status bar), or the app itself
   // (the uncommitted changes of a commit being split).
   const revealRequest = useReveal((state) =>
@@ -327,16 +348,24 @@ export function LogView({ tab, repoId, active }: LogViewProps) {
   );
   useEffect(() => {
     const reveal = revealRequest;
-    if (!reveal || !model) return;
+    if (!reveal || !model || (reveal.show === 'blame' && waitingForFilter)) return;
+    // A live search is local to the mounted tab. If the proposed All tab is also
+    // filtered, use a fresh one without clearing either search.
+    if (reveal.backTo && limited) {
+      if (useReveal.getState().request?.id === reveal.id) revealInAll(repoId, reveal.sha, reveal.backTo);
+      return;
+    }
     const attempt = () => {
+      if (useReveal.getState().request?.id !== reveal.id) return true;
       const graph = graphRef.current;
       if (graph?.goTo(reveal.sha)) {
         takeReveal(reveal.id);
+        setNavigation(reveal.backTo ? { sha: reveal.sha, backTo: reveal.backTo, missing: false } : undefined);
         // Its details were asked for too: the pane opens for them (where both do not fit beside
         // the graph, the branches pane steps aside).
         if (reveal.show !== 'row') setDetailsOpen(true);
         // The commit box takes the cursor once it is there (see below).
-        setShowFull(reveal.show !== 'row');
+        setShowFull(reveal.show === 'details' || reveal.show === 'commitBox');
         if (reveal.show === 'commitBox') focusWhenShown('commitBox');
         else graph.focus();
         return true;
@@ -366,6 +395,13 @@ export function LogView({ tab, repoId, active }: LogViewProps) {
           return true;
         }
         takeReveal(reveal.id);
+        if (reveal.show === 'blame') {
+          // Wait for streaming to finish before leaving the user's log. A miss in All can
+          // still be a commit that no current branch reaches. Offer its own history there.
+          if (limited) revealInAll(repoId, reveal.sha);
+          else setNavigation({ sha: reveal.sha, backTo: reveal.backTo, missing: true });
+          return true;
+        }
         toast('That commit is not in this view', {
           detail: reveal.sha.slice(0, 12),
           action: {
@@ -380,7 +416,7 @@ export function LogView({ tab, repoId, active }: LogViewProps) {
     if (attempt()) return;
     // Still streaming: try again as rows arrive.
     return model.subscribe(() => void attempt());
-  }, [revealRequest, model, setDetailsOpen, setFilterMode, setShowFull]);
+  }, [revealRequest, model, limited, waitingForFilter, repoId, setDetailsOpen, setFilterMode, setShowFull]);
   // This view's own commit box: a log tab kept behind this one may have one too.
   useFocusWhenShown('commitBox', active, () => {
     const box = rootRef.current?.querySelector<HTMLElement>('form[aria-label="Commit"] textarea');
@@ -461,6 +497,44 @@ export function LogView({ tab, repoId, active }: LogViewProps) {
         branchesOpen={branchesRoom ? branchesOpen && branchesFit : undefined}
         onToggleBranches={toggleBranches}
       />
+      {navigation && (navigation.missing || backLabel) && !expanded && (
+        <div
+          className={styles.navigation}
+          data-missing={navigation.missing || undefined}
+          role="region"
+          aria-label="Commit navigation"
+        >
+          <span aria-live="polite">
+            {navigation.missing
+              ? `${navigation.sha.slice(0, 8)} could not be shown in All.`
+              : `Showing ${navigation.sha.slice(0, 8)} in All.`}
+          </span>
+          {navigation.missing && (
+            <ActionButton
+              label="Show its history"
+              onClick={() => openHistoryTab(navigation.sha, navigation.sha.slice(0, 8))}
+            />
+          )}
+          {backTo && backLabel && (
+            <ActionButton
+              label={backLabel}
+              onClick={() => {
+                useApp.getState().activateTab(backTo);
+                focusWhenShown('log');
+              }}
+            />
+          )}
+          <IconButton
+            icon="close"
+            label="Dismiss navigation"
+            small
+            onClick={() => {
+              setNavigation(undefined);
+              graphRef.current?.focus();
+            }}
+          />
+        </div>
+      )}
       <div className={styles.body} ref={bodyRef} data-stacked={stacked}>
         {branchesFit && branchesOpen && !stacked ? (
           <>
@@ -523,6 +597,7 @@ export function LogView({ tab, repoId, active }: LogViewProps) {
           label={`${tab.title} history`}
           onSelectionChange={(shas) => {
             setSelection({ shas });
+            setNavigation(undefined);
             setPinned(undefined);
             hover.dismiss();
           }}

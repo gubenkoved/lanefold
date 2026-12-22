@@ -645,6 +645,9 @@ export class GraphView {
     if (!this.model) return false;
     const row = this.model.rowOf(sha);
     if (row < 0) return false;
+    // A just-activated tab can still have the zero height measured while hidden.
+    // Center against its visible body before the next ResizeObserver notification.
+    if (!this.viewportHeight) this.measure();
     this.selectSingle(row);
     this.revealRow(row, 'center');
     return true;

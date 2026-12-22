@@ -22,6 +22,7 @@ import {
   consoleTab,
   defaultTabs,
   newTabId,
+  plainLogTab,
   restoreTabs,
   type TabModel,
   type TabsState,
@@ -83,6 +84,21 @@ export function showInLog(repoId: string, sha: string, show?: RevealShow): void 
     else addTab({ kind: 'log', title: 'All', view: { scope: { type: 'all' } } });
   }
   requestReveal(repoId, sha, show);
+}
+
+/** Keep the filtered tab intact. A typed search can also filter an otherwise plain All tab. */
+export function revealInAll(repoId: string, sha: string, backTo?: string): void {
+  const { tabs, activateTab, addTab } = useApp.getState();
+  const scope = { type: 'all' } as const;
+  const existing =
+    !backTo &&
+    plainLogTab(
+      tabs.tabs.filter((t) => t.id !== tabs.activeTabId && !t.view?.firstParent && !t.view?.noMerges),
+      scope,
+    );
+  if (existing) activateTab(existing.id);
+  else addTab({ kind: 'log', title: 'All', view: { scope } });
+  requestReveal(repoId, sha, 'blame', backTo ?? tabs.activeTabId);
 }
 
 /** Brings a log tab to the front (the history editor shows in one), opening one if there is none. */
@@ -348,7 +364,9 @@ export async function connectStore(connection: HostConnection): Promise<void> {
     else if (command === 'revealCommit') {
       const { repoId, sha } = (args ?? {}) as { repoId?: string; sha?: string };
       if (typeof repoId !== 'string' || typeof sha !== 'string') return;
-      void tabsLoaded().then(() => showInLog(repoId, sha));
+      void tabsLoaded().then(() => {
+        if (useApp.getState().activeRepoId === repoId) showInLog(repoId, sha, 'blame');
+      });
     } else if (command === 'openFileHistory' || command === 'openLineHistory') {
       void tabsLoaded().then(() => openHistoryFromHost(command, args));
     } else if (command === 'openCompare') {
