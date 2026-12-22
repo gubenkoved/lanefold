@@ -532,6 +532,8 @@ export interface CleanPreview {
   readonly changed?: readonly string[];
   /** A worktree's: the entries that are submodules checked out, which go with their repositories. */
   readonly submodules?: readonly string[];
+  /** Includes checked-out submodules beyond the preview limit, for deletion consent. */
+  readonly submoduleCount?: number;
 }
 
 /** A merge's two sides, for the choices its review offers. */

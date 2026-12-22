@@ -310,6 +310,7 @@ export async function planRemoveWorktree(
       entries: listed,
       total: all.length,
       changed: changed.filter((path) => listed.includes(path)),
+      submoduleCount: submodules.length,
       submodules: submodules.map((path) => `${path}/`).filter((path) => listed.includes(path)),
     };
     if (op.force) b.risk('Discards changes');

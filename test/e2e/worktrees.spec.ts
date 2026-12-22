@@ -223,6 +223,10 @@ test('discarding a detached commit is separate from deleting drafts and expires 
   await files.check();
   const force = sheet.getByRole('button', { name: 'Force remove' });
   await expect(force).toBeEnabled();
+  await expect(sheet.locator('li[data-level] strong')).toHaveText([
+    'Removing this worktree could lose 1 commit.',
+    'Undo cannot restore local changes.',
+  ]);
   git(folder, 'commit', '--allow-empty', '-qm', 'A later change');
   await force.click();
   await expect(sheet).toContainText('could lose 2 commits.');
@@ -348,4 +352,45 @@ test('removes a worktree with changes only once told to delete them too', async 
   // The main worktree alone: the pane lists no worktrees.
   await expect(pane.getByRole('group', { name: 'Worktrees' })).toBeHidden();
   expect(git(repo, 'branch', '--list', 'design/ui-refresh')).toContain('design/ui-refresh');
+});
+
+test('mixed deletion names submodules even beyond the displayed file list', async ({ page }) => {
+  const repo = copyDemo();
+  const folder = join(dirname(repo), 'aurora-mixed');
+  git(repo, 'worktree', 'add', '-q', '-b', 'feature/mixed', folder);
+  git(folder, 'submodule', 'add', '-q', '--', repo, 'libs/charts');
+  git(folder, 'commit', '-qm', 'Add charts');
+  appendFileSync(join(repo, '.git', 'info', 'exclude'), '\nlocal.tmp\n');
+  writeFileSync(join(folder, 'local.tmp'), 'ignored');
+  appendFileSync(join(folder, 'README.md'), 'editing');
+  for (let i = 0; i < 51; i++) writeFileSync(join(folder, `note-${i}.txt`), 'draft');
+  await page.goto(harnessUrl({ repo }));
+  await page.getByRole('group', { name: 'Worktrees' }).getByText('aurora-mixed').click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'Remove worktree…' }).click();
+  const sheet = page.getByRole('dialog');
+  const consent = sheet.getByRole('checkbox', { name: /untracked files and checked-out submodules/ });
+  const risks = sheet.locator('li[data-level] strong');
+  await expect(consent).not.toBeChecked();
+  await expect(sheet.getByRole('button', { name: 'Not possible' })).toBeDisabled();
+  await expect(risks).toHaveText([
+    'The folder contains unsaved work.',
+    'A submodule is checked out.',
+    'Undo cannot restore ignored files.',
+    'The folder is deleted.',
+  ]);
+  await expect(sheet.getByRole('list', { name: 'What is deleted' })).not.toContainText('libs/charts');
+  await consent.check();
+  await expect(sheet.getByRole('button', { name: 'Force remove' })).toBeEnabled();
+  await expect(risks).toHaveText([
+    'Undo cannot restore local changes.',
+    'Unpushed submodule commits will be lost.',
+    'Undo cannot restore ignored files.',
+    'The folder is deleted.',
+  ]);
+  await expect(sheet.locator('li[data-level]')).toHaveCount(4);
+  await expect(sheet).toContainText('the repository at libs/charts');
+  await expect(sheet).toContainText('also deletes local.tmp');
+  await page.keyboard.press('Escape');
+  await expect(sheet).toBeHidden();
+  expect(existsSync(join(folder, 'libs/charts/.git'))).toBe(true);
 });

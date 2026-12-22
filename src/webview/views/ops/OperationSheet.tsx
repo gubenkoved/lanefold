@@ -1009,7 +1009,12 @@ function Fields({
       const review = plan?.detachedReview;
       // Only when there is work to discard or deletion was already selected.
       const kept = plan?.clean;
-      const onlySubmodules = !!kept && kept.submodules?.length === kept.total;
+      const submodules = kept?.submoduleCount ?? 0;
+      const loss = !submodules
+        ? 'its uncommitted changes and untracked files'
+        : submodules === kept?.total
+          ? 'the submodules checked out in it'
+          : 'local changes, untracked files and checked-out submodules';
       return (
         <>
           {review ? (
@@ -1023,11 +1028,7 @@ function Fields({
           ) : null}
           {kept || operation.force ? (
             <Checkbox
-              label={
-                onlySubmodules
-                  ? 'Delete the submodules checked out in it too (Undo cannot bring them back)'
-                  : 'Delete its uncommitted changes and untracked files too (Undo cannot bring them back)'
-              }
+              label={`Delete ${loss} too (Undo cannot bring them back)`}
               checked={!!operation.force}
               onChange={(force) => editSheet({ ...operation, force })}
             />
