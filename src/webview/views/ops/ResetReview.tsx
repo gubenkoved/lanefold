@@ -5,6 +5,8 @@ import { DirectionArrow, Icon } from '../../components/Icon';
 import { inlinePath, pathLabel } from '../../components/PathText';
 import { Segmented } from '../../components/Segmented';
 import { editSheet } from '../../state/operations';
+import { DisclosureButton, ReviewPaths } from './ReviewDetails';
+import { noticeDetail, ReviewNotice } from './ReviewNotice';
 import styles from './ResetReview.module.css';
 
 const modes = [
@@ -56,7 +58,7 @@ export function ResetReview({
   // Lead with the blocking reason or the changes at risk, ahead of any branch warnings.
   const first = error ? undefined : (risks.find((n) => n.level === 'danger') ?? risks[0]);
   const headline = error || first?.headline || first?.text;
-  const detail = first?.headline ? first.text.slice(first.headline.length).trimStart() : undefined;
+  const detail = first?.headline ? noticeDetail(first) : undefined;
   const blocked = !!error || (plan?.blocked && !pending);
   const guidance = notices
     .filter((n) => n.level === 'info')
@@ -73,17 +75,15 @@ export function ResetReview({
     <>
       <header className={styles.title}>
         <h2>{detached ? 'Reset HEAD' : 'Reset branch'}</h2>
-        <button
-          type="button"
-          className={styles.toggle}
-          aria-label="Git commands and details"
-          aria-expanded={details}
-          aria-controls={details ? detailsId : undefined}
+        <DisclosureButton
+          label="Git commands and details"
+          expanded={details}
+          controls={detailsId}
           disabled={!plan}
-          onClick={() => setDetails(!details)}
+          onChange={setDetails}
         >
-          <Icon name={details ? 'chevron-down' : 'chevron-right'} /> Git commands
-        </button>
+          Git commands
+        </DisclosureButton>
       </header>
       <div className={styles.body} ref={body}>
         <button
@@ -130,28 +130,25 @@ export function ResetReview({
         </div>
         <div className={styles.messages} aria-live="polite" aria-atomic="true">
           {pending ? (
-            <div className={styles.review} data-level="info">
-              <Icon name="loading" spin />
-              <strong>Checking the {mode.label} reset…</strong>
-            </div>
+            <ReviewNotice
+              variant="guidance"
+              level="info"
+              loading
+              headline={`Checking the ${mode.label} reset…`}
+            />
           ) : null}
           {headline ? (
-            <div className={styles.review} data-level={blocked ? 'danger' : 'warning'}>
-              <Icon name={blocked ? 'error' : 'warning'} />
-              <div>
-                <strong>{inlinePath(headline)}</strong>
-                {detail ? <div>{inlinePath(detail)}</div> : null}
-                {risks.map((notice, index) =>
-                  notice === first ? null : <div key={index}>{inlinePath(notice.text)}</div>,
-                )}
-              </div>
-            </div>
+            <ReviewNotice variant="band" level={blocked ? 'danger' : 'warning'} headline={headline}>
+              {detail ? <div>{inlinePath(detail)}</div> : null}
+              {risks.map((notice, index) =>
+                notice === first ? null : <div key={index}>{inlinePath(notice.text)}</div>,
+              )}
+            </ReviewNotice>
           ) : null}
           {!pending && !error && guidance ? (
-            <div className={styles.review} data-level="info">
-              <Icon name="info" />
-              <div>{guidance}</div>
-            </div>
+            <ReviewNotice variant="guidance" level="info">
+              {inlinePath(guidance)}
+            </ReviewNotice>
           ) : null}
         </div>
         {details ? (
@@ -164,11 +161,7 @@ export function ResetReview({
                 {plan?.resetFiles?.length ? (
                   <section>
                     <h3>Files to replace ({plan.resetFiles.length})</h3>
-                    <ul>
-                      {plan.resetFiles.map((path) => (
-                        <li key={path}>{inlinePath(path)}</li>
-                      ))}
-                    </ul>
+                    <ReviewPaths paths={plan.resetFiles} />
                   </section>
                 ) : null}
               </>

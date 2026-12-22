@@ -274,69 +274,6 @@
   outline-offset: 1px;
 }
 
-.notices {
-  --notice-gap: 6px;
-  display: flex;
-  flex-direction: column;
-  gap: var(--notice-gap);
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.notice {
-  --c: var(--lf-info);
-  /* Paths and URLs can be wider than the review pane. */
-  overflow-wrap: anywhere;
-  display: flex;
-  align-items: flex-start;
-  gap: 8px;
-  padding: 7px 10px;
-  border-radius: var(--lf-radius);
-  border: 1px solid color-mix(in srgb, var(--c) 35%, transparent);
-  background: color-mix(in srgb, var(--c) 9%, transparent);
-  font-size: var(--lf-text-sm);
-  line-height: 1.45;
-}
-
-.notice :global(.codicon) {
-  margin-top: 1px;
-  color: var(--notice-accent, var(--c));
-  flex: 0 0 auto;
-}
-
-/* Guidance sits on the dialog background. Each risk has its own band. */
-.notices[data-plain-info] .notice[data-level='info'],
-.notices .notice:has(strong),
-.notices .notice:has(strong) + .notice[data-level='info'] {
-  --notice-accent: color-mix(in srgb, var(--c) 65%, var(--lf-fg));
-  gap: 9px;
-  padding: 0;
-  border: none;
-  border-radius: 0;
-  background: transparent;
-}
-
-.notices .notice:has(strong) {
-  margin-inline: calc(-1 * var(--body-inset));
-  padding: 8px var(--body-inset);
-  background: color-mix(in srgb, var(--c) 10%, transparent);
-}
-
-.notices .notice:has(strong) + .notice[data-level='info'] {
-  margin-top: calc(-1 * var(--notice-gap));
-  padding-top: 8px;
-}
-
-.notices .notice strong {
-  display: block;
-  color: var(--notice-accent);
-}
-
-.notice[role='alert'] {
-  scroll-margin-top: 14px;
-}
-
 .staging {
   flex: 1;
   min-width: 0;
@@ -356,14 +293,6 @@
 .staging bdi {
   white-space: pre-wrap;
   min-width: 0;
-}
-
-.notice[data-level='warning'] {
-  --c: var(--lf-warning);
-}
-
-.notice[data-level='danger'] {
-  --c: var(--lf-error);
 }
 
 /* The way on when a plan is blocked for want of something (a remote). */
@@ -808,18 +737,4 @@
   .dialog[data-reset] .footer {
     padding-block: 4px;
   }
-}
-
-.toggleCommands {
-  display: inline-flex;
-  gap: 5px;
-  align-items: center;
-  align-self: flex-start;
-  color: var(--lf-link);
-  border: none;
-  background: transparent;
-  padding: 0;
-}
-.toggleCommands:hover {
-  text-decoration: underline;
 }

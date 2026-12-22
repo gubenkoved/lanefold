@@ -12,6 +12,8 @@ import type {
 import { displayRev } from '../../../shared/oid';
 import type { RebaseTargetList } from '../../../shared/protocol';
 import { formatCommand } from '../../../shared/shell';
+import { ReviewDetails } from './ReviewDetails';
+import { PlanNotices, ReviewNotice } from './ReviewNotice';
 import { CommandLine } from '../../components/CommandLine';
 import { Icon } from '../../components/Icon';
 import { Segmented } from '../../components/Segmented';
@@ -310,8 +312,7 @@ const stagingLabels = { added: 'Newly staged', updated: 'Updated', unstaged: 'No
 
 function StagingNotice({ changes }: { changes: readonly StagingChange[] }) {
   return (
-    <div className={styles.notice} data-level="warning" role="alert">
-      <Icon name="warning" />
+    <ReviewNotice level="warning" variant="panel" alert>
       <div className={styles.staging}>
         <strong>Staging changed. Nothing was committed.</strong>
         {changes.map(({ kind, path }, i) => (
@@ -321,7 +322,7 @@ function StagingNotice({ changes }: { changes: readonly StagingChange[] }) {
           </div>
         ))}
       </div>
-    </div>
+    </ReviewNotice>
   );
 }
 
@@ -1239,7 +1240,6 @@ function Fields({
   }
 }
 
-const NOTICE_ICONS = { info: 'info', warning: 'warning', danger: 'error' } as const;
 const short = (value: string | undefined) =>
   value && /^[0-9a-f]{40,64}$/.test(value) ? value.slice(0, 8) : value;
 
@@ -1297,28 +1297,6 @@ function Effects({ plan }: { plan: OperationPlan }) {
         </div>
       ) : null}
     </section>
-  );
-}
-
-function CheckoutCommands({ plan, blocked }: { plan: OperationPlan; blocked: boolean }) {
-  const [expanded, setExpanded] = useState(false);
-  return (
-    <>
-      <button
-        type="button"
-        className={styles.toggleCommands}
-        aria-expanded={expanded}
-        onClick={() => setExpanded(!expanded)}
-      >
-        <Icon name={expanded ? 'chevron-down' : 'chevron-right'} /> Git commands
-      </button>
-      {expanded && (
-        <>
-          {!blocked && <Effects plan={plan} />}
-          <Commands plan={plan} blocked={blocked} />
-        </>
-      )}
-    </>
   );
 }
 
@@ -1677,19 +1655,15 @@ export function OperationSheet() {
                     </>
                   ) : null}
                   {sheet.destinationsChanged ? (
-                    <div role="alert" className={styles.notice} data-level="warning">
-                      <Icon name="warning" />
-                      <span>
-                        Push stopped. The destination changed or couldn’t be verified. Nothing was sent.
-                      </span>
-                    </div>
+                    <ReviewNotice level="warning" variant="panel" alert>
+                      Push stopped. The destination changed or couldn’t be verified. Nothing was sent.
+                    </ReviewNotice>
                   ) : null}
                   {!destinationAfterFields ? destinations : null}
                   {!messageFirst ? fields : null}
                   {destinationAfterFields ? destinations : null}
                   {sheet.cleanChanged && plan && !blocked ? (
-                    <div className={styles.notice} data-level="warning" role="alert">
-                      <Icon name="warning" />
+                    <ReviewNotice level="warning" variant="panel" alert>
                       <div>
                         <strong>
                           Nothing was deleted.{' '}
@@ -1703,31 +1677,17 @@ export function OperationSheet() {
                           <div key={index}>{inlinePath(notice.text)}</div>
                         ))}
                       </div>
-                    </div>
+                    </ReviewNotice>
                   ) : listed.length > 0 ? (
-                    <ul
-                      className={styles.notices}
-                      data-plain-info={
+                    <PlanNotices
+                      notices={listed}
+                      soft={soft}
+                      plainInfo={
                         messageFirst ||
                         sheet.operation.kind === 'addWorktree' ||
-                        (sheet.operation.kind === 'checkout' && !plan?.blocked && !sheet.operation.carry) ||
-                        undefined
+                        (sheet.operation.kind === 'checkout' && !plan?.blocked && !sheet.operation.carry)
                       }
-                    >
-                      {listed.map((notice, index) => {
-                        // A form nobody has filled in yet is not wrong: what it lacks reads as a hint.
-                        const level = soft(notice) ? 'info' : notice.level;
-                        return (
-                          <li key={index} className={styles.notice} data-level={level}>
-                            <Icon name={NOTICE_ICONS[level]} />
-                            <span>
-                              {notice.headline ? <strong>{inlinePath(notice.headline)}</strong> : null}
-                              {inlinePath(notice.text.slice(notice.headline?.length ?? 0))}
-                            </span>
-                          </li>
-                        );
-                      })}
-                    </ul>
+                    />
                   ) : null}
                   {messageFirst ? fields : null}
                   {plan?.needsRemote ? (
@@ -1809,7 +1769,10 @@ export function OperationSheet() {
                   {plan &&
                   !(blocked && sheet.operation.kind === 'merge' && sheet.operation.strategy === 'squash') ? (
                     compareAfterSwitch ? (
-                      <CheckoutCommands plan={plan} blocked={blocked} />
+                      <ReviewDetails label="Git commands">
+                        {!blocked && <Effects plan={plan} />}
+                        <Commands plan={plan} blocked={blocked} />
+                      </ReviewDetails>
                     ) : (
                       <Commands plan={plan} blocked={blocked} />
                     )

@@ -1,0 +1,73 @@
+.list {
+  --notice-gap: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: var(--notice-gap);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.notice {
+  --tone: var(--lf-info);
+  --accent: color-mix(in srgb, var(--tone) 65%, var(--lf-fg));
+  display: flex;
+  align-items: flex-start;
+  gap: var(--notice-icon-gap, 9px);
+  font-size: var(--lf-text-sm);
+  line-height: var(--notice-leading, 1.45);
+  overflow-wrap: anywhere;
+}
+
+.notice[data-level='warning'] {
+  --tone: var(--lf-warning);
+}
+.notice[data-level='danger'] {
+  --tone: var(--lf-error);
+}
+
+.notice > :global(.codicon) {
+  flex: none;
+  margin-top: 1px;
+  color: var(--accent);
+}
+
+.notice > div {
+  min-width: 0;
+}
+
+.notice > div > strong {
+  display: block;
+  color: var(--accent);
+}
+
+.notice[data-variant='band'] {
+  margin-inline: calc(-1 * var(--body-inset, 0px));
+  padding: var(--notice-padding, 8px var(--body-inset, 0px));
+  background: color-mix(in srgb, var(--tone) 10%, transparent);
+}
+
+.notice[data-variant='guidance'] {
+  padding: var(--notice-padding, 0);
+}
+
+.list > [data-variant='band'] + [data-variant='guidance'] {
+  margin-top: calc(-1 * var(--notice-gap));
+  padding-top: 8px;
+}
+
+.notice[data-variant='panel'] {
+  --accent: var(--tone);
+  gap: 8px;
+  padding: 7px 10px;
+  border-radius: var(--lf-radius);
+  border: 1px solid color-mix(in srgb, var(--tone) 35%, transparent);
+  background: color-mix(in srgb, var(--tone) 9%, transparent);
+}
+
+.notice[role='alert'] {
+  scroll-margin-top: 14px;
+}
+.notice[role='alert'] > div {
+  flex: 1;
+}
