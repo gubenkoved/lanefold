@@ -25,7 +25,7 @@ import { commitLinkEntries, refLinkEntries } from './codeLinks';
 import { openAllDiffs } from './diffActions';
 import { copyWithToast } from './parts';
 import { containsCommits, editBlocker, headContains, mergeSince } from './reach';
-import { selectionRange } from './selectionRange';
+import { selectionLabel, selectionRange } from './selectionRange';
 import { deleteGoneEntries } from './remoteMenu';
 import { goneBranches, remoteOfName, upstreamLabel } from './upstreams';
 
@@ -258,7 +258,7 @@ function orderedSelection(context: MenuContext): string[] {
 }
 
 function selectionHeading(model: LogModel, selection: readonly string[]): string {
-  const count = `${selection.length} commits selected`;
+  const count = `${selectionLabel(selection)} selected`;
   // Path and line histories can rewrite parents. Only the details pane checks
   // those against actual metadata, so don't guess at gaps here.
   if (model.view.paths?.length || model.view.lines) return count;
@@ -326,14 +326,11 @@ export function showRowMenu(
     shortcut: 'Ctrl+C',
     onSelect: () => void copyWithToast(commits.join('\n'), 'hashes'),
   });
-  const copyEntries = (shas: readonly string[], link?: MenuEntry): MenuEntry[] => {
-    const commits = shas.filter((s) => !isWorkingTreeSha(s));
-    if (commits.length === 0) return [];
-    if (commits.length > 1) return [{ kind: 'separator' }, copyHashes(commits), ...patchEntries(commits)];
-    const sha = commits[0]!;
+  const copyCommitEntries = (sha: string, link?: MenuEntry): MenuEntry[] => {
     const hash: MenuEntry = {
       id: 'copy-sha',
-      label: 'Commit hash',
+      label: 'Copy commit hash',
+      icon: 'copy',
       shortcut: 'Ctrl+C',
       hint: sha,
       onSelect: () => void copyWithToast(sha, 'hash'),
@@ -366,138 +363,132 @@ export function showRowMenu(
       },
       ...(link ? [link] : []),
     ];
-    const patches = patchEntries([sha]);
-    if (shas.length === 1) {
-      return [
-        { ...hash, label: 'Copy commit hash', icon: 'copy' },
-        {
-          kind: 'submenu',
-          id: 'copy',
-          label: 'Copy more',
-          icon: 'clippy',
-          entries: [...more, { kind: 'separator' }, ...patches],
-        },
-      ];
-    }
-    // A commit selected together with the working tree.
     return [
-      { kind: 'separator' },
-      { kind: 'submenu', id: 'copy', label: 'Copy', icon: 'copy', entries: [hash, ...more] },
-      ...patches,
+      hash,
+      {
+        kind: 'submenu',
+        id: 'copy',
+        label: 'Copy more',
+        icon: 'clippy',
+        entries: [...more, { kind: 'separator' }, ...patchEntries([sha])],
+      },
     ];
   };
 
-  const commitsOnly = selection.filter((s) => !isWorkingTreeSha(s));
   const unborn = unbornReason(model);
-  // Commits the checked-out history already has: nothing to pick.
-  const allOnBranch = commitsOnly.length > 0 && headContains(model, commitsOnly) === true;
-  const several: MenuEntry[] =
-    commitsOnly.length > 1
-      ? [
-          { kind: 'separator' },
-          {
-            id: 'cherry-pick-all',
-            label: `Cherry-pick ${commitsOnly.length} commits onto ${model.refs.head.branch ?? 'HEAD'}`,
-            icon: 'git-commit',
-            hint: 'git cherry-pick <oldest> … <newest>',
-            disabled: !!unborn || allOnBranch,
-            reason: unborn ?? `${model.refs.head.branch ?? 'HEAD'} already contains them`,
-            onSelect: () => void runOperation({ kind: 'cherryPick', commits: commitsOnly }, { review: true }),
-          },
-          {
-            id: 'revert-all',
-            label: `Revert ${commitsOnly.length} commits`,
-            icon: 'discard',
-            hint: 'git revert <newest> … <oldest>',
-            disabled: !!unborn,
-            reason: unborn,
-            onSelect: () => void runOperation({ kind: 'revert', commits: commitsOnly }, { review: true }),
-          },
-        ]
-      : [];
-
   if (selection.length > 1) {
-    const newer = selection[0]!;
-    const older = selection.at(-1)!;
-    const pair = selection.length === 2;
+    const commitsOnly = selection.filter((s) => !isWorkingTreeSha(s));
     const worktree = commitsOnly.length !== selection.length;
-    const olderRev = isWorkingTreeSha(older) ? newer : older;
+    const pair = selection.length === 2;
+    const newer = commitsOnly[0]!;
+    const older = commitsOnly.at(-1)!;
     const diff: MenuEntry = {
       id: 'diff',
-      label: 'Open changes between them',
-      icon: 'diff-multiple',
-      hint: worktree ? `git diff ${shortSha(olderRev)}` : `git diff ${shortSha(older)} ${shortSha(newer)}`,
+      label: worktree
+        ? pair
+          ? 'Compare with working tree'
+          : 'Compare oldest with working tree'
+        : 'Open changes between them',
+      icon: worktree ? 'git-compare' : 'diff-multiple',
+      hint: worktree ? `git diff ${shortSha(older)}` : `git diff ${shortSha(older)} ${shortSha(newer)}`,
       onSelect: () => {
         const target = worktree ? 'WORKTREE' : newer;
         void rpc
-          .call('diff.files', { repoId, base: olderRev, target })
+          .call('diff.files', { repoId, base: older, target })
           .then((files) =>
             files.length === 0
               ? toast('No differences')
               : openAllDiffs(
                   rpc,
                   repoId,
-                  `${shortSha(olderRev)} ↔ ${worktree ? 'Working Tree' : shortSha(newer)}`,
+                  `${shortSha(older)} ↔ ${worktree ? 'Working Tree' : shortSha(newer)}`,
                   files,
-                  olderRev,
+                  older,
                   target,
                 ),
           )
           .catch((error: unknown) => toast('Could not compare', { kind: 'error', detail: errorText(error) }));
       },
     };
-    const edits = selectionRewriteEntries(model, commitsOnly);
-    if (worktree) {
-      openMenu(anchor, [
-        { kind: 'header', label: pair ? 'Two commits' : `${selection.length} commits` },
-        ...(pair ? [diff] : []),
-        ...several,
-        ...(edits.length ? [{ kind: 'separator' } as const, ...edits] : []),
-        ...copyEntries(selection),
-      ]);
-      return;
-    }
-    openMenu(anchor, [
-      { kind: 'header', label: selectionHeading(model, selection) },
-      {
+    const entries: MenuEntry[] = [
+      { kind: 'header', label: worktree ? selectionLabel(selection) : selectionHeading(model, selection) },
+    ];
+    if (commitsOnly.length > 1) {
+      entries.push({
         id: 'review-selection',
         label: 'Review selected changes',
         icon: 'files',
-        hint: 'Show only the changes made by the selected commits',
+        hint: worktree
+          ? 'Show the selected edits and tracked working tree changes'
+          : 'Show only the changes made by the selected commits',
         onSelect: () => reviewSelection(selection),
-      },
-      ...(pair ? [diff] : []),
-      {
+      });
+    }
+    if (worktree) {
+      entries.push(
+        diff,
+        { kind: 'separator' },
+        { kind: 'header', label: pair ? 'Commit only' : 'Commits only' },
+      );
+    } else {
+      if (pair) entries.push(diff);
+      entries.push({
         id: 'compare-tab',
         label: pair ? 'Compare in a new tab' : 'Compare endpoints',
         icon: pair ? 'split-horizontal' : 'git-compare',
         hint: `git diff ${shortSha(older)} ${shortSha(newer)}`,
         onSelect: () => openCompareTab(older, newer, 'two-dot'),
-      },
-      ...(pair ? compareLinks(context, older, newer) : []),
-      copyHashes(selection),
-      ...several,
-      ...(edits.length
-        ? [
-            { kind: 'separator' } as const,
-            {
-              kind: 'submenu',
-              id: 'rewrite',
-              label: 'Edit history',
-              icon: 'git-pull-request-draft',
-              entries: edits,
-            } satisfies MenuEntry,
-          ]
-        : []),
-      ...(pair ? bisectEntries(newer, older) : []),
+      });
+      if (pair) entries.push(...compareLinks(context, older, newer));
+    }
+    // Everything below the comparison acts on commits, never the working tree.
+    if (commitsOnly.length === 1) {
+      openMenu(anchor, [...entries, ...copyCommitEntries(older)]);
+      return;
+    }
+    const allOnBranch = headContains(model, commitsOnly) === true;
+    entries.push(copyHashes(commitsOnly));
+    if (!worktree) entries.push({ kind: 'separator' });
+    entries.push(
       {
-        kind: 'submenu',
-        id: 'export-patch',
-        label: 'Export patch',
-        icon: 'diff',
-        entries: patchEntries(selection),
+        id: 'cherry-pick-all',
+        label: `Cherry-pick ${commitsOnly.length} commits onto ${model.refs.head.branch ?? 'HEAD'}`,
+        icon: 'git-commit',
+        hint: 'git cherry-pick <oldest> … <newest>',
+        disabled: !!unborn || allOnBranch,
+        reason: unborn ?? `${model.refs.head.branch ?? 'HEAD'} already contains them`,
+        onSelect: () => void runOperation({ kind: 'cherryPick', commits: commitsOnly }, { review: true }),
       },
-    ]);
+      {
+        id: 'revert-all',
+        label: `Revert ${commitsOnly.length} commits`,
+        icon: 'discard',
+        hint: 'git revert <newest> … <oldest>',
+        disabled: !!unborn,
+        reason: unborn,
+        onSelect: () => void runOperation({ kind: 'revert', commits: commitsOnly }, { review: true }),
+      },
+    );
+    const edits = selectionRewriteEntries(model, commitsOnly);
+    if (edits.length) {
+      if (!worktree) entries.push({ kind: 'separator' });
+      entries.push({
+        kind: 'submenu',
+        id: 'rewrite',
+        label: 'Edit history',
+        icon: 'git-pull-request-draft',
+        entries: edits,
+      });
+    }
+    if (!worktree && pair) entries.push(...bisectEntries(newer, older));
+    entries.push({
+      kind: 'submenu',
+      id: 'export-patch',
+      label: 'Export patch',
+      icon: 'diff',
+      entries: patchEntries(commitsOnly),
+    });
+    openMenu(anchor, entries);
     return;
   }
 
@@ -660,7 +651,7 @@ export function showRowMenu(
         },
       ],
     },
-    ...copyEntries([sha], links && { ...links.copy, icon: undefined }),
+    ...copyCommitEntries(sha, links && { ...links.copy, icon: undefined }),
     { kind: 'separator' },
     {
       id: 'checkout',

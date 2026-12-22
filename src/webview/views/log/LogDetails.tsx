@@ -5,6 +5,7 @@ import type { LogModel, RowSource } from '../../graph/logModel';
 import { useHost } from '../../hostContext';
 import { fetchCommitDetails, useQuery } from '../../state/queries';
 import { ActionButton, useModelVersion } from './parts';
+import { selectionLabel } from './selectionRange';
 import styles from './LogView.module.css';
 
 /** Width below which the details pane moves under the graph (or list, in other views). */
@@ -81,7 +82,7 @@ function Summary({
   let subject: string;
   let note: string | undefined;
   if (selection.length > 1) {
-    subject = `${selection.length} commits selected`;
+    subject = selectionLabel(selection, 'summary');
   } else if (isWorkingTreeSha(sha)) {
     subject = 'Uncommitted changes';
     if (model.workingTree) note = workingTreeCounts(model.workingTree).join(', ');

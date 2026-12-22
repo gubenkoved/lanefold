@@ -14,6 +14,7 @@ import { ActionButton, CommitChip, ErrorLine, LoadingLine, Section } from './par
 import {
   defaultView,
   historyRange,
+  selectionLabel,
   selectionRange,
   type SelectionView,
   type SelectionRange,
@@ -212,8 +213,7 @@ function Selection({ range, ...props }: DetailsPaneProps & { range: SelectionRan
       <header className={styles.header}>
         <div className={styles.eyebrow}>
           <Icon name="layers" />
-          {count} commit{count === 1 ? '' : 's'}
-          {worktree ? ' + working tree' : ''} selected
+          {selectionLabel(selection)} selected
           {!worktree ? <SelectionMeta {...props} /> : null}
         </div>
         <div className={segmentedClass('medium', styles.modes)} role="group" aria-label="View changes">

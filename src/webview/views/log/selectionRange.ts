@@ -8,6 +8,15 @@ export type SelectionRange =
   | { kind: 'gap'; missing: number; span: () => readonly string[] }
   | { kind: 'hidden' | 'separate' | 'unavailable' };
 
+/** The working tree heads an ordered selection but is never a commit. */
+export function selectionLabel(selection: readonly string[], format: 'full' | 'summary' = 'full'): string {
+  const tree = isWorkingTreeSha(selection[0]!);
+  const count = selection.length - Number(tree);
+  const commits = `${count} commit${count === 1 ? '' : 's'}`;
+  if (format === 'summary') return tree ? `Working tree, ${commits}` : `${commits} selected`;
+  return tree ? `${commits} and working tree` : commits;
+}
+
 export function defaultView(range: SelectionRange, selection: readonly string[]): SelectionView {
   // Comparing HEAD with the working tree is the usual way to see uncommitted changes.
   return selection.length === 2 && (range.kind !== 'chain' || isWorkingTreeSha(selection[0]!))

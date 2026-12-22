@@ -325,6 +325,55 @@ test('branch tips compare, scattered selections show paths and only first parent
   await expect(details).toContainText('relative to the first parent');
 });
 
+test('a mixed menu separates working tree comparison from commit-only actions', async ({ page }) => {
+  await open(page);
+  const worktree = graphRow(page, 'Uncommitted changes');
+  const older = graphRow(page, 'Improve README');
+  const menu = page.getByRole('menu').first();
+  const details = page.getByRole('complementary', { name: 'Commit details' });
+  await worktree.click();
+  await older.click({ modifiers: ['ControlOrMeta'] });
+  await worktree.click({ button: 'right' });
+  await expect(menu).toContainText('1 commit and working tree');
+  await expect(menu.getByText('Commit only', { exact: true })).toBeVisible();
+  await expect(menu.getByRole('menuitem')).toHaveText([
+    'Compare with working tree',
+    /Copy commit hash/,
+    'Copy more',
+  ]);
+  await menu.getByRole('menuitem', { name: 'Compare with working tree' }).click();
+  const comparison = {
+    base: git(DEMO_REPO, 'rev-parse', 'HEAD~1'),
+    target: 'WORKTREE',
+    files: expect.arrayContaining(['src/theme.ts', 'NOTES.md', 'src/dashboard.css']),
+  };
+  await expect.poll(async () => (await openedDiffs(page)).at(-1)).toMatchObject(comparison);
+  await graphRow(page, 'Add dark mode toggle').click({ modifiers: ['ControlOrMeta'] });
+  await older.click({ button: 'right' });
+  await expect(menu).toContainText('2 commits and working tree');
+  await expect(menu.getByText('Commits only', { exact: true })).toBeVisible();
+  await expect(menu.getByRole('menuitem')).toHaveText([
+    'Review selected changes',
+    'Compare oldest with working tree',
+    /Copy 2 commit hashes/,
+    'Cherry-pick 2 commits onto main',
+    'Revert 2 commits',
+    'Edit history',
+    'Export patch',
+  ]);
+  await menu.getByRole('menuitem', { name: 'Edit history' }).hover();
+  await expect(page.getByRole('menuitem', { name: 'Squash 2 commits…' })).toBeVisible();
+  await menu.getByRole('menuitem', { name: 'Compare oldest with working tree' }).click();
+  await expect.poll(async () => (await openedDiffs(page)).length).toBe(2);
+  await expect.poll(async () => (await openedDiffs(page)).at(-1)).toMatchObject(comparison);
+  await page.setViewportSize({ width: 520, height: 340 });
+  await expect(details).toContainText('Working tree, 2 commits');
+  await worktree.click({ button: 'right' });
+  await menu.getByRole('menuitem', { name: 'Review selected changes' }).click();
+  await expect(details.getByRole('button', { name: 'Selected changes' })).toBeFocused();
+  await expect(details).toContainText('Includes 2 commits and tracked working tree changes');
+});
+
 test('working tree stays on the right and a longer chain includes its edits', async ({ page }) => {
   await open(page);
   const details = page.getByRole('complementary', { name: 'Commit details' });

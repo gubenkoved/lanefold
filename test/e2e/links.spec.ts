@@ -101,6 +101,31 @@ test('the hash card works from the keyboard', async ({ page }) => {
   await expect(chip).toBeFocused();
 });
 
+test('mixed selections copy and export only the selected commits', async ({ page }) => {
+  const repo = copyDemo();
+  const head = git(repo, 'rev-parse', 'HEAD');
+  const previous = git(repo, 'rev-parse', 'HEAD~1');
+  await page.goto(harnessUrl({ repo }));
+  const tree = graphRow(page, 'Uncommitted changes');
+  await tree.click();
+  await graphRow(page, 'Improve README').click({ modifiers: ['ControlOrMeta'] });
+  await tree.click({ button: 'right' });
+  await page.getByRole('menuitem', { name: /Copy commit hash/ }).click();
+  await expect.poll(() => clipboard(page)).toBe(previous);
+  await graphRow(page, 'Add dark mode toggle').click({ modifiers: ['ControlOrMeta'] });
+  await tree.click({ button: 'right' });
+  await page.getByRole('menuitem', { name: /Copy 2 commit hashes/ }).click();
+  await expect.poll(() => clipboard(page)).toBe([head, previous].join('\n'));
+  await tree.click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'Export patch' }).hover();
+  await page.getByRole('menuitem', { name: 'Copy 2 commits as a patch' }).click();
+  await expect.poll(() => clipboard(page)).toContain('From ' + head);
+  const patch = await clipboard(page);
+  expect(patch).toContain('From ' + previous);
+  expect(patch).not.toContain('NOTES.md');
+  expect(patch).not.toContain('src/dashboard.css');
+});
+
 test('the commit menu copies the selected hash directly and keeps other formats under Copy more', async ({
   page,
 }) => {
