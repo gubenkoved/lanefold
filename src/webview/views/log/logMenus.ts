@@ -22,7 +22,7 @@ import {
   selectionRewriteEntries,
 } from '../rewrite/entryPoints';
 import { commitLinkEntries, refLinkEntries } from './codeLinks';
-import { openAllDiffs } from './diffActions';
+import { diffTitle, openAllDiffs } from './diffActions';
 import { copyWithToast } from './parts';
 import { containsCommits, editBlocker, headContains, mergeSince } from './reach';
 import { selectionLabel, selectionRange } from './selectionRange';
@@ -401,7 +401,7 @@ export function showRowMenu(
               : openAllDiffs(
                   rpc,
                   repoId,
-                  `${shortSha(older)} ↔ ${worktree ? 'Working Tree' : shortSha(newer)}`,
+                  diffTitle(shortSha(older), worktree ? 'Working Tree' : shortSha(newer)),
                   files,
                   older,
                   target,
@@ -623,7 +623,14 @@ export function showRowMenu(
               .then((files) =>
                 files.length === 0
                   ? toast('The working tree matches this commit')
-                  : openAllDiffs(rpc, repoId, `${shortSha(sha)} ↔ Working Tree`, files, sha, 'WORKTREE'),
+                  : openAllDiffs(
+                      rpc,
+                      repoId,
+                      diffTitle(shortSha(sha), 'Working Tree'),
+                      files,
+                      sha,
+                      'WORKTREE',
+                    ),
               )
               .catch((error: unknown) =>
                 toast('Could not compare', { kind: 'error', detail: errorText(error) }),

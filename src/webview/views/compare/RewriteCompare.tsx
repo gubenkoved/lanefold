@@ -32,7 +32,7 @@ import { runOperation } from '../../state/operations';
 import { fetchCommitDetails, useQuery, useRepoVersion } from '../../state/queries';
 import { showInLog } from '../../state/store';
 import { revLabel, type CompareConfig } from '../../state/tabs';
-import { openAllDiffs, openFileDiff } from '../log/diffActions';
+import { diffTitle, openAllDiffs, openFileDiff } from '../log/diffActions';
 import { FileList, totals, TreeToggle } from '../log/FileList';
 import { commitFileEntries, fileMenu } from '../log/fileMenus';
 import { ActionButton, copyWithToast, ErrorLine, LoadingLine, Section, ShaChip } from '../log/parts';
@@ -63,7 +63,7 @@ function openPatches(rpc: HostRpc, repoId: string, file: RewriteFile, old: strin
   rpc
     .call('diff.open', {
       repoId,
-      title: `${fileName(path)} (its change in ${shortSha(old)} ↔ in ${shortSha(now)})`,
+      title: `${fileName(path)} (patches ${diffTitle(shortSha(old), shortSha(now))})`,
       left: file.old ? { path: file.old.path, rev: old, patch: true } : undefined,
       right: file.new ? { path: file.new.path, rev: now, patch: true } : undefined,
     })

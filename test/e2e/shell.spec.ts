@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { harnessUrl } from './paths';
-import { copyDemo, debugUrl, git, graphRow } from './support';
+import { copyDemo, debugUrl, git, graphRow, openedDiffs } from './support';
 
 for (const theme of ['dark-modern', 'light-modern', 'dark-hc']) {
   test(`shell renders the repository, views and console (${theme})`, async ({ page }, testInfo) => {
@@ -169,6 +169,25 @@ test('the app never scrolls as a whole', async ({ page }) => {
     return root.scrollTop + root.scrollLeft + root.closest('html')!.scrollTop;
   });
   expect(scrolled).toBe(0);
+});
+
+test('comparison graph tooltips and native diff titles describe the revisions in order', async ({ page }) => {
+  const repoId = copyDemo();
+  const a = 'feature/search';
+  const b = 'main';
+  const base = git(repoId, 'merge-base', a, b);
+  await page.goto(harnessUrl({ repo: repoId }));
+  await expect(graphRow(page, 'Add dark mode toggle')).toBeVisible();
+  const args = JSON.stringify({ repoId, a, b });
+  expect((await page.request.get(debugUrl(page, 'command', { command: 'openCompare', args }))).status()).toBe(
+    204,
+  );
+  const panel = page.getByRole('tabpanel');
+  await expect(panel.getByTitle('main tracks origin/main (1 ahead)', { exact: true })).toBeVisible();
+  await panel.getByRole('button', { name: 'Open all changes' }).click();
+  await expect
+    .poll(async () => (await openedDiffs(page)).map(({ title }) => title))
+    .toEqual([`${base.slice(0, 8)} vs main`]);
 });
 
 test('comparison tabs keep both revisions and preserve a custom title', async ({ page }) => {

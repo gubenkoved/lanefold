@@ -16,6 +16,7 @@ import {
 } from './columns';
 import {
   absoluteTime,
+  branchTooltip,
   compactCount,
   cutName,
   filesChangedText,
@@ -1377,9 +1378,7 @@ export class GraphView {
         } else {
           const ahead = ref.ahead ?? 0;
           const behind = ref.behind ?? 0;
-          pill.title = ref.upstream
-            ? `${ref.short} → ${ref.upstream}${ahead || behind ? ` (↑${ahead} ↓${behind})` : ''}${ref.gone ? ' (upstream gone)' : ''}`
-            : `${ref.short} (local only)`;
+          pill.title = branchTooltip(ref);
           if (ahead || behind) {
             const badge = el('span', styles.pillUpstream!);
             if (ahead) badge.append(syncMark('up', ahead));

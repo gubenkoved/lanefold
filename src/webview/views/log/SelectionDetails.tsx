@@ -7,7 +7,7 @@ import { initials, isWorkingTreeSha, relativeTime, shortSha } from '../../graph/
 import { useHost } from '../../hostContext';
 import { useQuery, useRepoVersion } from '../../state/queries';
 import type { DetailsPaneProps } from './DetailsPane';
-import { openAllDiffs, openFileDiff, sideLabel } from './diffActions';
+import { diffTitle, openAllDiffs, openFileDiff, sideLabel } from './diffActions';
 import { FileList, totals, TreeToggle } from './FileList';
 import { fileMenu, openFileEntry } from './fileMenus';
 import { ActionButton, CommitChip, ErrorLine, LoadingLine, Section } from './parts';
@@ -365,7 +365,14 @@ function Selection({ range, ...props }: DetailsPaneProps & { range: SelectionRan
                 icon="diff-multiple"
                 disabled={!files.length}
                 onClick={() =>
-                  openAllDiffs(rpc, repoId, `${sideLabel(base)} ↔ ${sideLabel(target)}`, files, base, target)
+                  openAllDiffs(
+                    rpc,
+                    repoId,
+                    diffTitle(sideLabel(base), sideLabel(target)),
+                    files,
+                    base,
+                    target,
+                  )
                 }
               />
             </>

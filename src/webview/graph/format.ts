@@ -1,6 +1,6 @@
 /** Formatting helpers for graph rows and details (dates, initials, hashes, counts). */
 
-import type { CommitLineStats, CommitStats, WorkingTreeSummary } from '../../shared/models';
+import type { CommitLineStats, CommitStats, RefInfo, WorkingTreeSummary } from '../../shared/models';
 
 export { absoluteTime, relativeLong, relativeTime, shortTime } from '../../shared/time';
 
@@ -36,6 +36,23 @@ export function stringHash(text: string): number {
   let h = 2166136261;
   for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 16777619) >>> 0;
   return h;
+}
+
+/** How a local branch stands with its upstream, in words: "tracks origin/main (2 ahead)", "origin/main is gone". */
+export function upstreamText(ref: RefInfo): string | undefined {
+  if (!ref.upstream) return undefined;
+  if (ref.gone) return `${ref.upstream} is gone`;
+  const sync = [ref.ahead ? `${ref.ahead} ahead` : '', ref.behind ? `${ref.behind} behind` : '']
+    .filter(Boolean)
+    .join(', ');
+  return `tracks ${ref.upstream}${sync ? ` (${sync})` : ''}`;
+}
+
+/** The comparison graph uses native tooltips instead of branch hover cards. */
+export function branchTooltip(ref: RefInfo): string {
+  const tracking = upstreamText(ref);
+  if (!tracking) return `${ref.short} (local only)`;
+  return ref.gone ? `${ref.short} (${tracking})` : `${ref.short} ${tracking}`;
 }
 
 /** The abbreviation the UI shows for an object name ('' for none). */

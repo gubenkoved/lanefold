@@ -2,11 +2,10 @@ import type { ReactNode } from 'react';
 import type { RefInfo } from '../../../shared/models';
 import { Icon } from '../../components/Icon';
 import { SyncCount } from '../../components/SyncCount';
-import { absoluteTime, relativeLong } from '../../graph/format';
+import { absoluteTime, relativeLong, upstreamText } from '../../graph/format';
 import type { PillTarget, StashMark } from '../../graph/GraphView';
 import type { CardHold } from './graphHover';
 import { TagCard } from './TagCard';
-import { upstreamText } from './upstreams';
 import { useCardPosition } from './useCardPosition';
 import styles from './PillCard.module.css';
 

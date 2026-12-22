@@ -1,5 +1,5 @@
 import type { RefInfo } from '../../../shared/models';
-import { relativeLong } from '../../../shared/time';
+import { relativeLong, upstreamText } from '../../graph/format';
 
 /**
  * The remote of a remote branch's name (“origin/feature”): the longest of `remotes` it starts
@@ -38,16 +38,6 @@ export function goneBranches(
 export function upstreamLabel(branch: RefInfo): string | undefined {
   const target = branch.upstreamTarget;
   return target ? `${target.remote}/${target.branch}` : branch.upstream;
-}
-
-/** How a local branch stands with its upstream, in words: "tracks origin/main (2 ahead)", "origin/main is gone". */
-export function upstreamText(ref: RefInfo): string | undefined {
-  if (!ref.upstream) return undefined;
-  if (ref.gone) return `${ref.upstream} is gone`;
-  const sync = [ref.ahead ? `${ref.ahead} ahead` : '', ref.behind ? `${ref.behind} behind` : '']
-    .filter(Boolean)
-    .join(', ');
-  return `tracks ${ref.upstream}${sync ? ` (${sync})` : ''}`;
 }
 
 /** A ref in one line: its name, how it stands with its upstream, and when its commit was made. */

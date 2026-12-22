@@ -7,7 +7,7 @@ import { shortSha } from '../../graph/format';
 import type { GraphView } from '../../graph/GraphView';
 import type { LogSource, ReposLogModel } from '../../graph/reposLogModel';
 import { fetchCommitDetails } from '../../state/queries';
-import { openAllDiffs } from '../log/diffActions';
+import { diffTitle, openAllDiffs } from '../log/diffActions';
 import { openCommitChanges } from '../log/logMenus';
 import { copyWithToast } from '../log/parts';
 import { showInRepository } from './reposTab';
@@ -135,7 +135,7 @@ export function showReposRowMenu(context: ReposMenuContext, row: number, x: numb
                 : openAllDiffs(
                     rpc,
                     source.repoId,
-                    `${shortSha(older)} ↔ ${shortSha(newer)}`,
+                    diffTitle(shortSha(older), shortSha(newer)),
                     files,
                     older,
                     newer,
@@ -178,7 +178,14 @@ export function showReposRowMenu(context: ReposMenuContext, row: number, x: numb
           .then((files) =>
             files.length === 0
               ? toast('The working tree matches this commit')
-              : openAllDiffs(rpc, source.repoId, `${shortSha(sha)} ↔ Working Tree`, files, sha, 'WORKTREE'),
+              : openAllDiffs(
+                  rpc,
+                  source.repoId,
+                  diffTitle(shortSha(sha), 'Working Tree'),
+                  files,
+                  sha,
+                  'WORKTREE',
+                ),
           )
           .catch((error: unknown) => toast('Could not compare', { kind: 'error', detail: errorText(error) })),
     },

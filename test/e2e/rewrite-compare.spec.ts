@@ -161,12 +161,12 @@ test('two refs compared as a rewrite: the pairs, what differs in one, and its tw
     )
     .toEqual([
       {
-        name: `history.ts (${now('~1')} ↔ ${now('')})`,
+        name: `history.ts (${now('~1')} vs ${now('')})`,
         left: undefined,
         right: `${after}:src/history.ts`,
       },
       {
-        name: `search.css (its change in ${old('~1')} ↔ in ${now('~2')})`,
+        name: `search.css (patches ${old('~1')} vs ${now('~2')})`,
         left: `patch:${oldSha}:src/search.css`,
         right: `patch:${newSha}:src/search.css`,
       },

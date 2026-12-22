@@ -24,7 +24,7 @@ import {
 } from '../../state/tabs';
 import { useFocusWhenShown } from '../../state/viewFocus';
 import { DetailsPane } from '../log/DetailsPane';
-import { openAllDiffs, openFileDiff } from '../log/diffActions';
+import { diffTitle, openAllDiffs, openFileDiff } from '../log/diffActions';
 import { FileList, totals, TreeToggle } from '../log/FileList';
 import { fileMenu, openFileEntry } from '../log/fileMenus';
 import { openCompareTab, showRefMenu, showRowMenu } from '../log/logMenus';
@@ -384,7 +384,7 @@ export function CompareView({ tab, repoId, active }: CompareViewProps) {
                 primary
                 disabled={files.length === 0}
                 onClick={() =>
-                  openAllDiffs(host.rpc, repoId, `${revLabel(base)} ↔ ${revLabel(b)}`, files, base, b)
+                  openAllDiffs(host.rpc, repoId, diffTitle(revLabel(base), revLabel(b)), files, base, b)
                 }
               />
             </span>

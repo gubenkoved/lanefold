@@ -13,6 +13,11 @@ export function sideLabel(rev: string | undefined): string {
   return revLabel(rev);
 }
 
+/** Plain text for VS Code editor titles. Preserve each supplied label verbatim. */
+export function diffTitle(left: string, right: string): string {
+  return `${left} vs ${right}`;
+}
+
 function basename(path: string): string {
   return path.slice(path.lastIndexOf('/') + 1);
 }
@@ -40,7 +45,7 @@ export function openFileDiff(
     void showSubmoduleCommits(repoId, file.path, file.submodule, file.oldPath);
     return;
   }
-  const title = `${basename(file.path)} (${sideLabel(base)} ↔ ${sideLabel(target)})`;
+  const title = `${basename(file.path)} (${diffTitle(sideLabel(base), sideLabel(target))})`;
   const left =
     file.status === 'A' || base === undefined ? undefined : { path: file.oldPath ?? file.path, rev: base };
   const right = file.status === 'D' ? undefined : { path: file.path, rev: target };

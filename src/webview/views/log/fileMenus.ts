@@ -6,6 +6,7 @@ import { shortSha } from '../../graph/format';
 import { runOperation } from '../../state/operations';
 import { hostRpc } from '../../state/store';
 import type { LinkEntries } from './codeLinks';
+import { diffTitle } from './diffActions';
 import type { MenuPoint } from './FileList';
 import { openFileHistoryTab } from './logMenus';
 import { copyWithToast } from './parts';
@@ -190,7 +191,7 @@ export function commitFileEntries(
         void rpc
           .call('diff.open', {
             repoId,
-            title: `${file.path.slice(file.path.lastIndexOf('/') + 1)} (${shortSha(sha)} ↔ Working Tree)`,
+            title: `${file.path.slice(file.path.lastIndexOf('/') + 1)} (${diffTitle(shortSha(sha), 'Working Tree')})`,
             left: { path: file.path, rev: sha },
             right: { path: file.path, rev: 'WORKTREE' },
           })
