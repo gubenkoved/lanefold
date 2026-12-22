@@ -13,6 +13,12 @@ export default defineConfig(
     'test-results/',
     'playwright-report/',
     'node_modules/',
+    // Scratch copies, worktrees and what editor extensions generate: ESLint does not read .gitignore,
+    // and walking a large tmp/ takes minutes.
+    'tmp/',
+    'vsix/',
+    '.claude/',
+    '.github/modernize/',
   ]),
   js.configs.recommended,
   tseslint.configs.recommended,

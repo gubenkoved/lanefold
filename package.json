@@ -960,7 +960,7 @@
     "typecheck": "node dev/check.mjs types",
     "lint": "eslint . --cache --cache-strategy content --cache-location out/cache/eslint",
     "format": "prettier --write .",
-    "format:check": "prettier --check . --cache --cache-strategy content --cache-location out/cache/prettier",
+    "format:check": "prettier --check . \"!tmp\" --cache --cache-strategy content --cache-location out/cache/prettier",
     "test": "vitest run",
     "test:changed": "vitest run --changed --passWithNoTests",
     "test:unit": "vitest run --project unit",
