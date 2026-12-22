@@ -348,6 +348,7 @@ test('a merge the branch already has reads as not possible, with nothing to choo
   // origin/main alone does not hold it, so there the sheet is what says so.
   // origin/main's pill (with one remote, it leaves off its name).
   await graphRow(page, 'Improve README').getByText('main', { exact: true }).click();
+  await page.getByRole('menuitem', { name: 'View', exact: true }).click();
   await page.getByRole('menuitem', { name: 'Show only this branch' }).click();
   await graphRow(page, 'Improve README').click({ button: 'right' });
   await page.getByRole('menuitem', { name: 'Merge or rebase' }).click();
@@ -456,7 +457,6 @@ test('a branch checked out in another worktree is opened there, not checked out 
 
   await branches.getByRole('treeitem', { name: 'login' }).click({ button: 'right' });
   await page.getByRole('menuitem', { name: 'Delete branch', exact: true }).click();
-  await page.getByRole('menu').nth(1).getByRole('menuitem', { name: 'Delete branch', exact: true }).click();
   const deletion = sheet.locator('[data-level="danger"]').first();
   await expect(deletion.locator('strong')).toHaveText(
     'feature/login is already checked out in another worktree.',
@@ -524,7 +524,6 @@ test('confirmations say what was done; after Undo, Redo', async ({ page }) => {
   const branches = page.getByRole('complementary', { name: 'Branches' });
   await branches.getByRole('treeitem', { name: 'timezone' }).click({ button: 'right' });
   await page.getByRole('menuitem', { name: 'Delete branch', exact: true }).click();
-  await page.getByRole('menu').nth(1).getByRole('menuitem', { name: 'Delete branch', exact: true }).click();
   const toast = page.getByRole('status');
   await expect(toast).toContainText('Deleted branch hotfix/timezone');
   await expect(toast).toContainText('hotfix/timezone was at');

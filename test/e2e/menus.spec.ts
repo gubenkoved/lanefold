@@ -121,7 +121,6 @@ test('local branches keep navigation and both push choices in view at panel heig
   const items = menu.getByRole('menuitem');
   await expect(items).toHaveText([
     'Check out',
-    'Show only this branch',
     'Compare with main',
     'Compare with…',
     'Copy name',
@@ -130,37 +129,53 @@ test('local branches keep navigation and both push choices in view at panel heig
     'Push to origin/feature/search',
     'Push to another branch…',
     'Edit branch',
-    'Tracking and display',
-    'Delete branch',
-  ]);
-  await expect(items.first()).toBeInViewport({ ratio: 1 });
-  await expect(items.last()).toBeInViewport({ ratio: 1 });
-  await page.keyboard.press('End');
-  await page.keyboard.press('ArrowRight');
-  const submenu = page.getByRole('menu').nth(1);
-  await expect(submenu.getByRole('menuitem')).toHaveText([
+    'View',
     'Delete branch',
     'Delete branch and origin/feature/search…',
   ]);
-  await page.keyboard.press('ArrowLeft');
-  await page.keyboard.press('ArrowUp');
+  await expect(items.first()).toBeInViewport({ ratio: 1 });
+  await expect(items.last()).toBeInViewport({ ratio: 1 });
+  await menu.getByRole('menuitem', { name: 'Edit branch' }).hover();
   await page.keyboard.press('ArrowRight');
+  const submenu = page.getByRole('menu').nth(1);
   await expect(submenu.getByRole('menuitem')).toHaveText([
+    'Rename…',
+    'Rebase interactively…',
+    'Open in a new worktree…',
     'Change upstream…',
     'Stop tracking origin/feature/search',
+  ]);
+  await page.keyboard.press('ArrowLeft');
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowRight');
+  await expect(submenu.getByRole('menuitem')).toHaveText([
+    'Show only this branch',
+    'Reflog of this branch',
     'Go to origin/feature/search',
     'Add to favorites',
     /Hide in this view/,
   ]);
-  await page.keyboard.press('ArrowLeft');
-  await page.keyboard.press('ArrowUp');
-  await page.keyboard.press('ArrowRight');
-  await expect(submenu.getByRole('menuitem')).toHaveText([
-    'Rebase interactively…',
-    'Open in a new worktree…',
-    'Rename…',
-    'Reflog of this branch',
-  ]);
+});
+
+test('a branch’s label in the graph offers what its row in the pane does: a favorite, hidden here', async ({
+  page,
+}) => {
+  await open(page);
+  const pill = graphRow(page, 'Try vector tiles').getByText('experiment/maps', { exact: true });
+  const view = page.getByRole('menuitem', { name: 'View', exact: true });
+  const tree = page.getByRole('complementary', { name: 'Branches' }).getByRole('tree');
+  await pill.click({ button: 'right' });
+  await view.click();
+  await page.getByRole('menuitem', { name: 'Add to favorites' }).click();
+  await expect(tree.getByRole('treeitem', { name: /^Favorites/ })).toBeVisible();
+  await pill.click({ button: 'right' });
+  await view.click();
+  await expect(page.getByRole('menuitem', { name: 'Remove from favorites' })).toBeVisible();
+  await page.getByRole('menuitem', { name: 'Hide in this view' }).click();
+  await expect(tree.getByRole('treeitem', { name: 'experiment/maps' }).first()).toHaveAttribute(
+    'aria-checked',
+    'false',
+  );
 });
 
 test('branch menus: the current branch leaves out acting on itself; merged branches say so', async ({
@@ -198,7 +213,7 @@ test('a right click on a branch or tag pill opens its menu, not its commit’s',
     .getByText('v1.0.0', { exact: true })
     .click({ button: 'right' });
   const menu = page.getByRole('menu', { name: 'Tag v1.0.0' });
-  await expect(menu.getByRole('menuitem', { name: 'Delete tag' })).toBeVisible();
+  await expect(menu.getByRole('menuitem', { name: 'Delete local tag' })).toBeVisible();
   await expect(menu.getByRole('menuitem', { name: 'Open changes' })).toHaveCount(0);
   await page.keyboard.press('Escape');
 

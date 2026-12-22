@@ -42,7 +42,6 @@ test('remote branches put navigation first and deletion last at panel height', a
   const items = menu.getByRole('menuitem');
   await expect(items).toHaveText([
     'Check out as local branch',
-    'Show only this branch',
     'Compare with main',
     'Compare with…',
     'Copy name',
@@ -51,7 +50,7 @@ test('remote branches put navigation first and deletion last at panel height', a
     'Merge origin/review/maps into main',
     'Rebase main onto origin/review/maps',
     'Rebase interactively…',
-    'Reflog and display',
+    'View',
     'Delete from origin…',
   ]);
   await expect(items.first()).toBeInViewport({ ratio: 1 });
@@ -61,6 +60,7 @@ test('remote branches put navigation first and deletion last at panel height', a
   await page.keyboard.press('ArrowRight');
   const submenu = page.getByRole('menu').nth(1);
   await expect(submenu.getByRole('menuitem')).toHaveText([
+    'Show only this branch',
     'Reflog of this branch',
     'Add to favorites',
     /Hide in this view/,
@@ -121,11 +121,6 @@ test('deletes a branch with its remote branch; Undo brings the branch back, trac
     .click({ button: 'right' });
   await page
     .getByRole('menu', { name: 'Branch feature/search' })
-    .getByRole('menuitem', { name: 'Delete branch' })
-    .click();
-  await page
-    .getByRole('menu')
-    .nth(1)
     .getByRole('menuitem', { name: 'Delete branch and origin/feature/search…' })
     .click();
   const sheet = page.getByRole('dialog');
@@ -162,7 +157,7 @@ test('sets a branch’s upstream from a list of remote branches, and stops track
   await graphRow(page, 'Try vector tiles')
     .getByText('experiment/maps', { exact: true })
     .click({ button: 'right' });
-  await page.getByRole('menuitem', { name: 'Tracking and display' }).click();
+  await page.getByRole('menuitem', { name: 'Edit branch' }).click();
   await page.getByRole('menuitem', { name: 'Set upstream…' }).click();
   const picker = page.getByRole('dialog', { name: 'Upstream of experiment/maps' });
   await picker.getByRole('option', { name: /origin\/review\/maps/ }).click();
@@ -176,7 +171,7 @@ test('sets a branch’s upstream from a list of remote branches, and stops track
   await expect(row).toHaveAttribute('title', /tracks origin\/review\/maps/);
 
   await row.click({ button: 'right' });
-  await page.getByRole('menuitem', { name: 'Tracking and display' }).click();
+  await page.getByRole('menuitem', { name: 'Edit branch' }).click();
   await page.getByRole('menuitem', { name: 'Stop tracking origin/review/maps' }).click();
   await expect(toast).toContainText('Stopped tracking origin/review/maps');
   expect(git(repo, 'for-each-ref', '--format=%(upstream)', 'refs/heads/experiment/maps')).toBe('');

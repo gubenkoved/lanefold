@@ -12,6 +12,7 @@ import { GraphPane } from '../../graph/GraphPane';
 import type { GraphView } from '../../graph/GraphView';
 import type { LogModel } from '../../graph/logModel';
 import { useHost } from '../../hostContext';
+import { useFavoriteRefs } from '../../state/favorites';
 import { useRemotes } from '../../state/remotes';
 import { useQuery, useRepoVersion } from '../../state/queries';
 import { useApp } from '../../state/store';
@@ -29,6 +30,7 @@ import { FileList, totals, TreeToggle } from '../log/FileList';
 import { fileMenu, openFileEntry } from '../log/fileMenus';
 import { openCompareTab, showRefMenu, showRowMenu } from '../log/logMenus';
 import { STACK_BELOW } from '../log/LogDetails';
+import { favoriteEntry } from '../log/refDisplay';
 import { usePanelSize } from '../../components/usePanelSize';
 import { ActionButton, ErrorLine, LoadingLine, Section } from '../log/parts';
 import { useLogModel } from '../log/useLogModel';
@@ -128,6 +130,7 @@ function SidePane({
 }) {
   const host = useHost();
   const remotes = useRemotes(repoId);
+  const favorites = useFavoriteRefs(repoId);
   const empty = count === 0;
   return (
     <section className={styles.side} data-empty={empty}>
@@ -159,7 +162,12 @@ function SidePane({
           onRefClick={(ref, event) =>
             model &&
             graphRef.current &&
-            showRefMenu({ rpc: host.rpc, repoId, model, graph: graphRef.current, remotes }, ref, event)
+            showRefMenu(
+              { rpc: host.rpc, repoId, model, graph: graphRef.current, remotes },
+              ref,
+              event,
+              ref.kind === 'tag' ? [] : [favoriteEntry(repoId, ref, favorites)],
+            )
           }
         />
       )}

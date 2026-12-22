@@ -28,6 +28,7 @@ import {
 } from './remoteMenu';
 import { openLinkedRepository } from './submodules';
 import { SubmodulesSection } from './SubmodulesSection';
+import { favoriteEntry, shownEntry } from './refDisplay';
 import { TagCard, useTagHover } from './TagCard';
 import { refTitle, remoteOfName } from './upstreams';
 import { refShown, withRef, type RefShown } from './viewRefs';
@@ -699,27 +700,10 @@ export function BranchesPane({
   };
   const toggleShown = (ref: RefInfo) => setView(withRef(view, ref, !refShown(view, ref).shown, refs));
 
-  const extraEntries = (ref: RefInfo): MenuEntry[] => {
-    const shown = refShown(view, ref);
-    const entries: MenuEntry[] = [
-      {
-        id: 'favorite',
-        label: favorites.includes(ref.name) ? 'Remove from favorites' : 'Add to favorites',
-        icon: favorites.includes(ref.name) ? 'star-empty' : 'star-full',
-        onSelect: () => toggleFavorite(repoId, ref.name),
-      },
-      {
-        id: 'shown',
-        label: shown.shown ? 'Hide in this view' : 'Show in this view',
-        icon: shown.shown ? 'eye-closed' : 'eye',
-        shortcut: 'Space',
-        disabled: !!shown.fixed,
-        reason: shown.fixed,
-        onSelect: () => toggleShown(ref),
-      },
-    ];
-    return entries;
-  };
+  const extraEntries = (ref: RefInfo): MenuEntry[] => [
+    favoriteEntry(repoId, ref, favorites),
+    shownEntry(view, ref, refs, setView, 'Space'),
+  ];
 
   const rowElement = (row: Row) => document.getElementById(`branch-row-${row.id}`);
 

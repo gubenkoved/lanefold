@@ -963,6 +963,7 @@
     "test": "vitest run",
     "test:unit": "vitest run --project unit",
     "test:git": "vitest run --project git",
+    "menus": "vitest run --project unit test/webview/menuGroups.test.ts --mode menus --disable-console-intercept",
     "pretest:e2e": "npm run build:webview && node esbuild.mjs --harness",
     "test:e2e": "playwright test",
     "pretest:perf": "npm run build:webview && node esbuild.mjs --harness",

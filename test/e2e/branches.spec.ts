@@ -39,7 +39,7 @@ test('the branches pane reveals, filters and hides branches in the view', async 
 
   // Shown again from the context menu.
   await experiment.click({ button: 'right' });
-  await page.getByRole('menuitem', { name: 'Tracking and display' }).click();
+  await page.getByRole('menuitem', { name: 'View', exact: true }).click();
   await page.getByRole('menuitem', { name: 'Show in this view' }).click();
   await expect(graphRow(page, 'Try vector tiles')).toBeVisible();
   await expect(experiment).toHaveAttribute('aria-checked', 'true');
@@ -81,6 +81,7 @@ test('checkboxes add branches to the current branch, and to a view of one branch
   // A view of one branch (its own tab) takes more next to it; its last one stays.
   await filter.fill('maps');
   await item('experiment/maps').click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'View', exact: true }).click();
   await page.getByRole('menuitem', { name: 'Show only this branch' }).click();
   const maps = page.getByRole('tabpanel', { name: 'experiment/maps' });
   const mapsPane = maps.getByRole('complementary', { name: 'Branches' });

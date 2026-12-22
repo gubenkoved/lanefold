@@ -1,6 +1,6 @@
 import { AnimatePresence } from 'motion/react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { distinctRefName } from '../../../shared/models';
+import { distinctRefName, type ViewConfig } from '../../../shared/models';
 import { IconButton } from '../../components/IconButton';
 import { Splitter, usePersistentSize } from '../../components/Splitter';
 import { toast } from '../../components/Toast';
@@ -10,6 +10,7 @@ import type { EmptyNote, GraphView, Highlight } from '../../graph/GraphView';
 import { useHost } from '../../hostContext';
 import { useRemotes } from '../../state/remotes';
 import { useCodeHosts } from '../../state/codeHosts';
+import { useFavoriteRefs } from '../../state/favorites';
 import { useOperations } from '../../state/operations';
 import { operationMarks } from './marks';
 import { requestReveal, takeReveal, useReveal } from '../../state/reveal';
@@ -44,6 +45,7 @@ import { editBlocker } from './reach';
 import { PillCard } from './PillCard';
 import { useLogModel } from './useLogModel';
 import { useFilteredModel, useLogSearch, type SearchMatches } from './useLogSearch';
+import { favoriteEntry, shownEntry } from './refDisplay';
 import { refShown, withRef } from './viewRefs';
 import styles from './LogView.module.css';
 
@@ -124,6 +126,7 @@ export interface LogViewProps {
 export function LogView({ tab, repoId, active }: LogViewProps) {
   const host = useHost();
   const remotes = useRemotes(repoId);
+  const favorites = useFavoriteRefs(repoId);
   const view = tab.view!;
   const graphRef = useRef<GraphView | undefined>(undefined);
   const rootRef = useRef<HTMLDivElement>(null);
@@ -618,7 +621,17 @@ export function LogView({ tab, repoId, active }: LogViewProps) {
           onRefClick={(ref, event) => {
             hover.dismiss();
             const ctx = context();
-            if (ctx) showRefMenu(ctx, ref, event);
+            if (!ctx) return;
+            const refs = source?.refs.refs ?? [];
+            const setView = (next: ViewConfig) => {
+              if (next !== view) updateView(tab, next);
+            };
+            // A tag's menu lists these itself instead of in a group: left to the branches pane.
+            const extra =
+              ref.kind === 'tag'
+                ? []
+                : [favoriteEntry(repoId, ref, favorites), shownEntry(view, ref, refs, setView)];
+            showRefMenu(ctx, ref, event, extra);
           }}
           onStashClick={(sha, event) => {
             hover.dismiss();

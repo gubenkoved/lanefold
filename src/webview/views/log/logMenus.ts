@@ -481,13 +481,7 @@ export function showRowMenu(
       });
     }
     if (!worktree && pair) entries.push(...bisectEntries(newer, older));
-    entries.push({
-      kind: 'submenu',
-      id: 'export-patch',
-      label: 'Export patch',
-      icon: 'diff',
-      entries: patchEntries(commitsOnly),
-    });
+    entries.push(...patchEntries(commitsOnly));
     openMenu(anchor, entries);
     return;
   }
@@ -986,7 +980,20 @@ export function showRefMenu(
     icon: 'copy',
     onSelect: () => void copyWithToast(ref.short, 'name'),
   };
-  const navigation = [history, ...compare, copy, ...(links ? [links.open, links.copy] : [])];
+  const navigation = [...compare, copy, ...(links ? [links.open, links.copy] : [])];
+  // What only looks at a branch, apart from what changes it ("Edit branch").
+  const viewing: MenuEntry = {
+    kind: 'submenu',
+    id: 'view',
+    label: 'View',
+    icon: 'eye',
+    entries: [
+      history,
+      reflog,
+      ...goToUpstream,
+      ...(extra.length ? [{ kind: 'separator' } as const, ...extra] : []),
+    ],
+  };
   // Interactive rebase can still edit commits when a plain rebase would do nothing.
   const interactive = interactiveRebaseEntry(ref.name, ref.name, unbornReason(model));
 
@@ -994,6 +1001,7 @@ export function showRefMenu(
     const live = upstream && !ref.gone ? upstream : undefined;
     const target = ref.upstreamTarget;
     const pushedTo = target?.remote ?? (remotes.includes('origin') ? 'origin' : remotes[0]);
+    // One or two, never more: listed as they are (a group would only add a step).
     const deletion: MenuEntry[] = [
       {
         id: 'delete',
@@ -1094,6 +1102,13 @@ export function showRefMenu(
         label: 'Edit branch',
         icon: 'git-branch',
         entries: [
+          {
+            id: 'rename',
+            label: 'Rename…',
+            icon: 'edit',
+            hint: `git branch -m ${ref.short} <new>`,
+            onSelect: () => void runOperation({ kind: 'renameBranch', from: ref.short, to: ref.short }),
+          },
           ...(ref.isHead ? [] : [interactive]),
           {
             id: 'worktree',
@@ -1104,39 +1119,12 @@ export function showRefMenu(
             reason: 'Checked out here (one worktree per branch)',
             onSelect: () => openInNewWorktree(context.repoId, ref.short),
           },
-          {
-            id: 'rename',
-            label: 'Rename…',
-            icon: 'edit',
-            hint: `git branch -m ${ref.short} <new>`,
-            onSelect: () => void runOperation({ kind: 'renameBranch', from: ref.short, to: ref.short }),
-          },
-          reflog,
-        ],
-      },
-      {
-        kind: 'submenu',
-        id: 'tracking',
-        label: 'Tracking and display',
-        icon: 'settings-gear',
-        entries: [
+          { kind: 'separator' },
           ...upstreamEntries(model, ref, anchor),
-          ...goToUpstream,
-          ...(extra.length ? [{ kind: 'separator' } as const, ...extra] : []),
         ],
       },
-      // Keep the reason visible on the checked-out branch. A bulk cleanup can still apply to others.
-      ...(ref.isHead && deletion.length === 1
-        ? deletion
-        : ([
-            {
-              kind: 'submenu',
-              id: 'delete-branch',
-              label: 'Delete branch',
-              icon: 'trash',
-              entries: deletion,
-            },
-          ] satisfies MenuEntry[])),
+      viewing,
+      ...deletion,
     ]);
     return;
   }
@@ -1145,15 +1133,6 @@ export function showRefMenu(
     const owner =
       model.refs.refs.find((r) => r.upstream === ref.short && r.upstreamTarget)?.upstreamTarget?.remote ??
       remoteOfName(ref.short, remotes);
-    const display: MenuEntry = extra.length
-      ? {
-          kind: 'submenu',
-          id: 'reflog-display',
-          label: 'Reflog and display',
-          icon: 'history',
-          entries: [reflog, { kind: 'separator' }, ...extra],
-        }
-      : reflog;
     openMenu(anchor, [
       title,
       {
@@ -1188,7 +1167,7 @@ export function showRefMenu(
       ...intoHeadEntries(model, ref),
       interactive,
       { kind: 'separator' },
-      display,
+      viewing,
       { kind: 'separator' },
       {
         id: 'delete-remote',
@@ -1203,8 +1182,29 @@ export function showRefMenu(
     return;
   }
 
+  const deletion: MenuEntry[] = [
+    {
+      id: 'delete',
+      label: 'Delete local tag',
+      icon: 'trash',
+      hint: `git tag -d ${ref.short}`,
+      danger: true,
+      onSelect: () => void runOperation({ kind: 'deleteTag', name: ref.short }),
+    },
+    ...remotes.map((remote): MenuEntry => ({
+      id: `delete-remote-${remote}`,
+      label: `Delete from ${remote}…`,
+      icon: 'cloud',
+      hint: `git push ${remote} --delete refs/tags/${ref.short}`,
+      danger: true,
+      disabled: ref.remotes?.[remote] === 'none',
+      reason: `${remote} does not have ${ref.short}`,
+      onSelect: () => void runOperation({ kind: 'deleteRemoteTag', name: ref.short, remote }),
+    })),
+  ];
   openMenu(anchor, [
     title,
+    history,
     ...navigation,
     ...(extra.length ? [{ kind: 'separator' } as const, ...extra] : []),
     { kind: 'separator' },
@@ -1260,32 +1260,12 @@ export function showRefMenu(
             to && void runOperation({ kind: 'moveTag', name: ref.short, to }, { review: true }),
         }),
     },
-    {
-      kind: 'submenu',
-      id: 'delete-tag',
-      label: 'Delete tag',
-      icon: 'trash',
-      entries: [
-        {
-          id: 'delete',
-          label: 'Delete local tag',
-          icon: 'trash',
-          hint: `git tag -d ${ref.short}`,
-          danger: true,
-          onSelect: () => void runOperation({ kind: 'deleteTag', name: ref.short }),
-        },
-        ...remotes.map((remote): MenuEntry => ({
-          id: `delete-remote-${remote}`,
-          label: `Delete from ${remote}…`,
-          icon: 'cloud',
-          hint: `git push ${remote} --delete refs/tags/${ref.short}`,
-          danger: true,
-          disabled: ref.remotes?.[remote] === 'none',
-          reason: `${remote} does not have ${ref.short}`,
-          onSelect: () => void runOperation({ kind: 'deleteRemoteTag', name: ref.short, remote }),
-        })),
-      ],
-    },
+    // Here and on one remote: listed. With more remotes, a group for them.
+    ...(remotes.length > 1
+      ? ([
+          { kind: 'submenu', id: 'delete-tag', label: 'Delete tag', icon: 'trash', entries: deletion },
+        ] satisfies MenuEntry[])
+      : deletion),
   ]);
 }
 

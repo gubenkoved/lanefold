@@ -662,7 +662,7 @@ for (const theme of THEMES) {
       await page.goto(harnessUrl({ repo, theme }));
       const tree = page.getByRole('complementary', { name: 'Branches' }).getByRole('tree');
       await tree.getByRole('treeitem', { name: 'login', exact: true }).click({ button: 'right' });
-      await page.getByRole('menuitem', { name: 'Edit branch' }).click();
+      await page.getByRole('menuitem', { name: 'View', exact: true }).click();
       await page.getByRole('menuitem', { name: 'Reflog of this branch' }).click();
       const panel = page.getByRole('tabpanel', { name: 'Reflog' });
       await expect(panel.getByRole('listbox', { name: 'Reflog' })).toContainText('feature/login@{0}');

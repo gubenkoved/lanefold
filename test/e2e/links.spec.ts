@@ -117,7 +117,6 @@ test('mixed selections copy and export only the selected commits', async ({ page
   await page.getByRole('menuitem', { name: /Copy 2 commit hashes/ }).click();
   await expect.poll(() => clipboard(page)).toBe([head, previous].join('\n'));
   await tree.click({ button: 'right' });
-  await page.getByRole('menuitem', { name: 'Export patch' }).hover();
   await page.getByRole('menuitem', { name: 'Copy 2 commits as a patch' }).click();
   await expect.poll(() => clipboard(page)).toContain('From ' + head);
   const patch = await clipboard(page);

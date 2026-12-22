@@ -44,6 +44,10 @@ gives webviews, captured by the integration tests with `LANEFOLD_CAPTURE_THEMES=
 | `npm run test:perf`   | Performance budgets: a long history, very many refs, huge commits and working trees           |
 | `npm run test:vscode` | The extension in a real VS Code (on Linux, run it with `xvfb-run -a`)                         |
 
+`npm run menus` prints how many actions each submenu holds in every state of a repository that
+changes its menu. A unit test fails when one can hold fewer than three: list those in the menu
+itself, where they cost a row instead of a step.
+
 `npm run package` builds the VSIX into `vsix/`, and `npm run logo` renders the PNG sizes of the
 logo from `media/logo/lanefold.svg` and the editor tab's icons (a dark and a light one) from the
 panel glyph, `media/lanefold.svg`.

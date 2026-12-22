@@ -190,35 +190,25 @@ export function showReposRowMenu(context: ReposMenuContext, row: number, x: numb
           .catch((error: unknown) => toast('Could not compare', { kind: 'error', detail: errorText(error) })),
     },
     {
-      kind: 'submenu',
-      id: 'go',
-      label: 'Go to',
+      id: 'parent',
+      label: 'Go to parent',
       icon: 'arrow-down',
-      disabled: parentRow < 0 && children.length === 0,
-      reason: 'Neither its parent nor a child is in this view',
-      entries: [
-        {
-          id: 'parent',
-          label: 'Parent',
-          icon: 'arrow-down',
-          shortcut: { arrow: 'right' },
-          disabled: parentRow < 0,
-          reason:
-            model.topology.parentCount(row) === 0
-              ? 'The first commit has no parent'
-              : 'Its parent is not in this view',
-          onSelect: () => graph.selectRow(parentRow),
-        },
-        {
-          id: 'child',
-          label: 'Child',
-          icon: 'arrow-up',
-          shortcut: { arrow: 'left' },
-          disabled: children.length === 0,
-          reason: 'No newer commit in this view',
-          onSelect: () => graph.selectRow(children[children.length - 1]!),
-        },
-      ],
+      shortcut: { arrow: 'right' },
+      disabled: parentRow < 0,
+      reason:
+        model.topology.parentCount(row) === 0
+          ? 'The first commit has no parent'
+          : 'Its parent is not in this view',
+      onSelect: () => graph.selectRow(parentRow),
+    },
+    {
+      id: 'child',
+      label: 'Go to child',
+      icon: 'arrow-up',
+      shortcut: { arrow: 'left' },
+      disabled: children.length === 0,
+      reason: 'No newer commit in this view',
+      onSelect: () => graph.selectRow(children[children.length - 1]!),
     },
     { kind: 'separator' },
     {

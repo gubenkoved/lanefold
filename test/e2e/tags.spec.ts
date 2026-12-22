@@ -330,13 +330,11 @@ test('a tag not pushed, or one its remote has another of, is marked; its menu of
   await released.click({ button: 'right' });
   let menu = page.getByRole('menu', { name: 'Tag v1.0.0' });
   await expect(menu.getByRole('menuitem', { name: 'Push to origin' })).toBeDisabled();
-  await menu.getByRole('menuitem', { name: 'Delete tag' }).click();
   const deleteThere = page.getByRole('menuitem', { name: 'Delete from origin…' });
   await expect(deleteThere).toBeEnabled();
   await page.keyboard.press('Escape');
   await nightly.click({ button: 'right' });
   menu = page.getByRole('menu', { name: 'Tag nightly' });
-  await menu.getByRole('menuitem', { name: 'Delete tag' }).click();
   await expect(deleteThere).toBeDisabled();
   await deleteThere.hover();
   await expect(page.getByText('origin does not have nightly')).toBeVisible();

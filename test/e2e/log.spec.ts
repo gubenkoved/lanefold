@@ -221,7 +221,8 @@ test('a gapped commit menu separates selected edits from the endpoint snapshots'
     'Cherry-pick 3 commits onto main',
     'Revert 3 commits',
     'Edit history',
-    'Export patch',
+    'Copy 3 commits as a patch',
+    'Save as patch file…',
   ]);
   await menu.getByRole('menuitem', { name: 'Review selected changes' }).click();
   const details = page.getByRole('complementary', { name: 'Commit details' });
@@ -229,8 +230,6 @@ test('a gapped commit menu separates selected edits from the endpoint snapshots'
   await expect(details.getByRole('button', { name: 'Selected changes' })).toBeFocused();
   await expect(graphRow(page, 'Improve README')).toHaveAttribute('aria-selected', 'false');
   await oldest.click({ button: 'right' });
-  await menu.getByRole('menuitem', { name: 'Export patch' }).hover();
-  await expect(page.getByRole('menuitem', { name: 'Copy 3 commits as a patch' })).toBeVisible();
   await menu.getByRole('menuitem', { name: 'Compare endpoints' }).click();
   await expect(page.getByRole('tab', { name: /2514fb5b.*4b533950/ })).toHaveAttribute(
     'aria-selected',
@@ -359,7 +358,8 @@ test('a mixed menu separates working tree comparison from commit-only actions', 
     'Cherry-pick 2 commits onto main',
     'Revert 2 commits',
     'Edit history',
-    'Export patch',
+    'Copy 2 commits as a patch',
+    'Save as patch file…',
   ]);
   await menu.getByRole('menuitem', { name: 'Edit history' }).hover();
   await expect(page.getByRole('menuitem', { name: 'Squash 2 commits…' })).toBeVisible();
