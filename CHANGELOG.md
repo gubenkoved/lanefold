@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.4.0
+
+- **Reset** shows the current branch and destination together. The four modes
+  share one row, and the action buttons stay in place as you switch modes.
+- **Hard reset** names the untracked and ignored files Git would replace.
+  For longer lists, open **Git commands** to see every path. If the set changes
+  before you run the reset, Lanefold asks you to review it again.
+- **Worktree removal** separates folder deletion from the risks to local edits,
+  ignored files, submodules and detached commits. Narrow dialogs keep the title,
+  risk and actions visible while you scroll.
+- Review dialogs distinguish warnings from recovery guidance. Blocked Git
+  commands remain readable and easy to copy. Destructive reviews with no input
+  field start on **Cancel**.
+
 ## 1.3.2
 
 - **Clean** checks folder contents again before deleting files. If new files appeared
