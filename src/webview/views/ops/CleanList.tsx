@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import type { CleanPreview } from '../../../shared/operations';
 import { Icon } from '../../components/Icon';
-import sheet from './OperationSheet.module.css';
+import sheet from './PlanPreview.module.css';
 import { inlinePath, pathLabel } from '../../components/PathText';
 import styles from './CleanList.module.css';
 

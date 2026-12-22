@@ -1,0 +1,177 @@
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.sectionHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.destinations {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px;
+  padding: 10px 12px;
+  border: 1px solid var(--lf-hairline);
+  border-radius: 6px;
+  overflow-wrap: anywhere;
+}
+
+.destinations code {
+  white-space: pre-wrap;
+  font-family: var(--lf-mono);
+}
+
+.destinations span {
+  color: var(--lf-fg-muted);
+}
+
+.sectionTitle {
+  margin: 0;
+  font-size: var(--lf-text-xs);
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--lf-fg-muted);
+}
+
+.changes {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--lf-text-sm);
+}
+
+.changes li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.changes code {
+  font-family: var(--lf-mono);
+  font-size: var(--lf-text-xs);
+  padding: 1px 5px;
+  border-radius: var(--lf-radius-xs);
+  background: var(--lf-bg-muted);
+}
+
+.refName {
+  font-weight: 600;
+}
+
+.arrow {
+  color: var(--lf-fg-muted);
+  font-size: 12px;
+}
+
+.created {
+  color: var(--lf-added-text);
+  font-size: var(--lf-text-xs);
+}
+
+.deleted {
+  color: var(--lf-deleted-text);
+  font-size: var(--lf-text-xs);
+}
+
+.conflicts {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  color: var(--lf-warning);
+  font-size: var(--lf-text-sm);
+}
+
+.conflicts code {
+  margin: 0 3px;
+  font-family: var(--lf-mono);
+  font-size: var(--lf-text-xs);
+  color: var(--lf-fg);
+}
+
+.copy {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 22px;
+  padding: 0 8px;
+  border: none;
+  border-radius: var(--lf-radius-sm);
+  background: transparent;
+  color: var(--lf-fg-muted);
+  font-size: var(--lf-text-xs);
+}
+
+.copy:hover {
+  background: var(--lf-hover);
+  color: var(--lf-fg);
+}
+
+.commands {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.command {
+  padding: 8px 10px;
+  border-radius: var(--lf-radius);
+  background: var(--vscode-textCodeBlock-background, var(--lf-bg-muted));
+}
+
+.commandLine {
+  /* The prompt and separators need more contrast on the code block background. */
+  --lf-fg-faint: var(--lf-fg-muted);
+
+  display: flex;
+  gap: 8px;
+  font-family: var(--lf-mono);
+  font-size: var(--lf-text-sm);
+}
+
+.prompt {
+  color: var(--lf-fg-faint);
+  user-select: none;
+}
+
+.explanation {
+  margin: 6px 0 0;
+  color: var(--lf-fg-muted);
+  font-size: var(--lf-text-sm);
+  line-height: 1.4;
+}
+
+.flags {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin: 6px 0 0;
+}
+
+.flag {
+  display: grid;
+  grid-template-columns: minmax(80px, auto) 1fr;
+  gap: 10px;
+  font-size: var(--lf-text-xs);
+  line-height: 1.4;
+}
+
+.flag dt code {
+  font-family: var(--lf-mono);
+  color: var(--lf-syn-option);
+}
+
+.flag dd {
+  margin: 0;
+  color: var(--lf-fg-muted);
+}

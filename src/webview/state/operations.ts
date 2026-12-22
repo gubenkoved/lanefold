@@ -1,3 +1,4 @@
+import { canRequestConfirmation, type SheetState } from './operationSheet';
 import { create } from 'zustand';
 import { isReadOnlyGitCommand, parseCommandLine } from '../../shared/commandLine';
 import type {
@@ -14,43 +15,6 @@ import { hostRpc, useApp } from './store';
 import { noteCommand, noteRebase, primeRebaseMemory, withRebaseMemory } from './rebaseMemory';
 import { reviewFirstAsked } from './reviewFirst';
 import { compareWithBefore } from './rewriteCompare';
-
-/** An operation being reviewed in the preview sheet. */
-export interface SheetState {
-  readonly repoId: string;
-  readonly operation: Operation;
-  readonly plan?: OperationPlan;
-  /** A stale commit needs an explicit acknowledgement of this replacement plan. */
-  readonly stagingChanges?: NonNullable<OperationResult['revisedCommit']>['changes'];
-  readonly stagingAccepted?: boolean;
-  /** A stopped Clean must never inherit approval or a queued click from the old list. */
-  readonly cleanChanged?: boolean;
-  readonly cleanAccepted?: boolean;
-  /** A push was stopped before the first step. Keep the warning with its refreshed URLs. */
-  readonly destinationsChanged?: boolean;
-  /** Planning or running. */
-  readonly busy: boolean;
-  /** Running: the sheet cannot be cancelled now (git is at work). */
-  readonly running?: boolean;
-  readonly error?: string;
-  /** The operation needs input (branch name, mode…) before it can run. */
-  readonly form: boolean;
-  /** The form was changed since the sheet opened (until then, missing input is no error yet). */
-  readonly edited?: boolean;
-  /**
-   * Run was asked for while the plan was being refreshed (Enter right after typing): it runs as
-   * soon as the plan for the latest input is there — unless that one cannot run, or puts more at
-   * risk than the plan on screen did (then it is shown to be looked at first).
-   */
-  readonly queued?: { readonly risk?: string; readonly conflicts: boolean };
-  /**
-   * How often Run was asked for although the plan could not run: what it lacks reads as an
-   * error from then on, not a hint (and the field it is about gets focus).
-   */
-  readonly attempts?: number;
-  /** A queued run needs another confirmation after the fresh review arrives. */
-  readonly held?: boolean;
-}
 
 interface OperationsStore {
   readonly comparison?: { repoId: string; review: CheckoutReview };
@@ -705,16 +669,8 @@ export function closeSheet(): void {
  */
 export async function confirmSheet(): Promise<void> {
   const sheet = useOperations.getState().sheet;
-  if (!sheet || sheet.running) return;
-  if (sheet.stagingChanges && !sheet.stagingAccepted) return;
-  if (sheet.cleanChanged && !sheet.cleanAccepted) return;
+  if (!sheet || !canRequestConfirmation(sheet)) return;
   if (sheet.busy) {
-    if (
-      sheet.operation.kind === 'removeWorktree' ||
-      sheet.operation.kind === 'clean' ||
-      sheet.destinationsChanged
-    )
-      return;
     if (!sheet.queued)
       useOperations.setState({
         sheet: {

@@ -4,7 +4,7 @@ import { displayRev } from '../../../shared/oid';
 import type { RebaseStart, StartChoice } from '../../../shared/rewrite';
 import { Segmented } from '../../components/Segmented';
 import { shortSha } from '../../graph/format';
-import sheet from './OperationSheet.module.css';
+import sheet from './fields/controls.module.css';
 import styles from './RebaseStart.module.css';
 
 /** How many branches to start after are offered by name; any commit can be chosen in the list. */

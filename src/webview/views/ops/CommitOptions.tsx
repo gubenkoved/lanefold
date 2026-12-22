@@ -4,7 +4,7 @@ import { Icon } from '../../components/Icon';
 import { Segmented } from '../../components/Segmented';
 import { editSheet } from '../../state/operations';
 import styles from './CommitOptions.module.css';
-import sheet from './OperationSheet.module.css';
+import sheet from './fields/controls.module.css';
 
 type MergeOperation = Extract<Operation, { kind: 'merge' }>;
 type PickOperation = Extract<Operation, { kind: 'cherryPick' | 'revert' }>;
