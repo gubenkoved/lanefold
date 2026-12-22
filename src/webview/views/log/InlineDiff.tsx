@@ -21,12 +21,13 @@ import {
 } from '../../../shared/hunks';
 import type { ChangedFile } from '../../../shared/models';
 import { errorText } from '../../bridge/errorText';
-import { DirectionArrow, Icon } from '../../components/Icon';
+import { DiffSign, DirectionArrow, Icon, SpaceDots } from '../../components/Icon';
 import { toast } from '../../components/Toast';
 import { useHost } from '../../hostContext';
 import { changeIndex } from '../../state/indexChanges';
 import { runOperation, useOperations } from '../../state/operations';
 import { copyText, useQuery, useRepoVersion } from '../../state/queries';
+import { whitespaceChanges, type WhitespaceChange } from './diffWhitespace';
 import type { FileExpansion } from './FileList';
 import { ErrorLine, LoadingLine } from './parts';
 import { scrollParent, useViewWindow } from './viewWindow';
@@ -547,8 +548,6 @@ function ModeNote({ diff }: { diff: FileHunks }) {
   );
 }
 
-const SIGNS: Record<DiffLine['kind'], string> = { context: ' ', added: '+', removed: '-' };
-
 /** Every line is this tall (`.lines`), and the hunk's list has this padding above its first one. */
 const LINE_HEIGHT = 18;
 const LINES_PADDING = 2;
@@ -566,7 +565,7 @@ function linesOf(hunk: DiffHunk): string {
 /** Screen readers get this much of a line (a minified file's line can be a megabyte). */
 const LABEL_TEXT = 300;
 
-function lineLabel(line: DiffLine): string {
+function lineLabel(line: DiffLine, change?: WhitespaceChange): string {
   const where =
     line.kind === 'added'
       ? `Added line ${line.newLine}`
@@ -574,72 +573,50 @@ function lineLabel(line: DiffLine): string {
         ? `Removed line ${line.oldLine}`
         : `Line ${line.newLine}`;
   const text = line.text.length > LABEL_TEXT ? `${line.text.slice(0, LABEL_TEXT)}…` : line.text;
-  return `${where}${line.noEol ? ', no newline at end of file' : ''}: ${text || '(empty)'}`;
-}
-
-/** Leading and trailing whitespace: a change in it alone is otherwise invisible. */
-const EDGES = /^([ \t]*)(.*?)([ \t]*)$/s;
-
-/** A line's text with its whitespace evened out (runs as one space, none at the ends). */
-const squeeze = (text: string) => text.replace(/[ \t]+/g, ' ').trim();
-
-/**
- * The changed lines of a hunk that differ from a line on the other side in whitespace (or a CRLF
- * line break) only: those show their whitespace, which is the whole change.
- */
-function whitespaceChanges(hunk: DiffHunk): boolean[] {
-  const removed = new Set<string>();
-  const added = new Set<string>();
-  for (const line of hunk.lines) {
-    if (line.kind === 'removed') removed.add(squeeze(line.text));
-    else if (line.kind === 'added') added.add(squeeze(line.text));
+  const labels = [`${where}${line.noEol ? ', no newline at end of file' : ''}: ${text || '(empty)'}`];
+  if (change) {
+    for (const { start, end } of change.gaps) {
+      if (start >= LABEL_TEXT) break;
+      const spaces = line.text.slice(start, end).replace(/\t/g, '').length;
+      const tabs = end - start - spaces;
+      const parts = [];
+      if (spaces) parts.push(`${spaces} space${spaces === 1 ? '' : 's'}`);
+      if (tabs) parts.push(`${tabs} tab${tabs === 1 ? '' : 's'}`);
+      const position = Array.from(line.text.slice(0, start)).length + 1;
+      labels.push(`${parts.join(' and ')} at character ${position}`);
+    }
+    if (change.ending) labels.push(`${change.ending} line ending`);
   }
-  return hunk.lines.map((line) =>
-    line.kind === 'removed'
-      ? added.has(squeeze(line.text))
-      : line.kind === 'added' && removed.has(squeeze(line.text)),
-  );
+  return labels.join(', ');
 }
 
-/**
- * A line's text; with `whitespace`, the whitespace at its ends is shown (as the editor renders
- * whitespace: · for a space, → for a tab, keeping its width) and so is a CRLF's ␍. `widest`
- * (characters) makes it as wide as the widest line, when not all lines are rendered.
- */
-function LineText({ line, whitespace, widest }: { line: DiffLine; whitespace: boolean; widest: number }) {
+/** The browser lays out the original text, including tab stops. Markers sit over it. */
+function LineText({ line, change, widest }: { line: DiffLine; change?: WhitespaceChange; widest: number }) {
   const style = widest > 0 ? { minWidth: `${widest + 1}ch` } : undefined;
-  if (!whitespace)
-    return (
-      <span className={styles.text} style={style}>
-        {line.text}
-      </span>
-    );
-  const [, lead = '', body = '', trail = ''] = EDGES.exec(line.text) ?? [];
+  const pieces = [];
+  let start = 0;
+  for (const gap of change?.gaps ?? []) {
+    pieces.push(line.text.slice(start, gap.start));
+    for (const match of line.text.slice(gap.start, gap.end).matchAll(/ +|\t/g)) {
+      const text = match[0];
+      const tab = text === '\t';
+      pieces.push(
+        <span key={gap.start + match.index} className={styles.marker} data-whitespace={tab ? 'tab' : 'space'}>
+          {text}
+          {tab ? <DirectionArrow /> : <SpaceDots count={text.length} />}
+        </span>,
+      );
+    }
+    start = gap.end;
+  }
   return (
     <span className={styles.text} style={style}>
-      {lead ? <Whitespace text={lead} /> : null}
-      {body}
-      {trail ? <Whitespace text={trail} /> : null}
-      {line.cr ? (
-        <span className={styles.whitespace} title="Carriage return (CRLF line break)">
-          ␍
+      {pieces}
+      {line.text.slice(start)}
+      {change?.ending === 'CRLF' && (
+        <span className={styles.crlf} aria-hidden="true">
+          CRLF
         </span>
-      ) : null}
-    </span>
-  );
-}
-
-function Whitespace({ text }: { text: string }) {
-  return (
-    <span className={styles.whitespace}>
-      {text.split(/(\t)/).map((part, index) =>
-        part === '\t' ? (
-          <span key={index} className={styles.tab}>
-            {'\t'}
-          </span>
-        ) : (
-          '·'.repeat(part.length)
-        ),
       )}
     </span>
   );
@@ -687,7 +664,7 @@ function Hunk({
   const picked = selected.size > 0 && ordinals.some((ordinal) => ordinal >= 0 && selected.has(ordinal));
   const what = picked ? linesLabel(selected.size) : 'hunk';
   const cursorLine = cursor === undefined ? -1 : ordinals.indexOf(cursor);
-  const whitespace = useMemo(() => whitespaceChanges(hunk), [hunk]);
+  const whitespace = useMemo(() => whitespaceChanges(hunk.lines), [hunk]);
 
   // A long hunk renders the lines near the view of the pane (and the keyboard's line); the lines
   // it skips keep their room, and every line is as wide as the widest, so scrolling sideways
@@ -698,12 +675,12 @@ function Hunk({
   const widest = useMemo(
     () =>
       windowed
-        ? hunk.lines.reduce(
-            (max, line) => Math.max(max, line.text.length + 3 * (line.text.split('\t').length - 1)),
-            0,
-          )
+        ? hunk.lines.reduce((max, line, i) => {
+            const columns = line.text.length + 3 * (line.text.split('\t').length - 1);
+            return Math.max(max, columns + (whitespace.get(i)?.ending === 'CRLF' ? 5 : 0));
+          }, 0)
         : 0,
-    [hunk, windowed],
+    [hunk, whitespace, windowed],
   );
   const shown: number[] = [];
   const first = windowed ? Math.max(0, Math.floor((view.top - LINES_OVERSCAN) / LINE_HEIGHT)) : 0;
@@ -767,6 +744,7 @@ function Hunk({
           const line = hunk.lines[l]!;
           const ordinal = ordinals[l]!;
           const changed = ordinal >= 0;
+          const change = whitespace.get(l);
           const skipped = l - (at === 0 ? 0 : shown[at - 1]! + 1);
           return (
             <div
@@ -775,7 +753,7 @@ function Hunk({
               role="option"
               aria-selected={changed && !readOnly ? selected.has(ordinal) : undefined}
               aria-disabled={changed && !readOnly ? undefined : true}
-              aria-label={lineLabel(line)}
+              aria-label={lineLabel(line, change)}
               className={styles.line}
               data-kind={line.kind}
               data-cursor={(changed && ordinal === cursor) || undefined}
@@ -786,9 +764,11 @@ function Hunk({
               <span className={styles.gutter} aria-hidden="true">
                 <span className={styles.number}>{line.oldLine ?? ''}</span>
                 <span className={styles.number}>{line.newLine ?? ''}</span>
-                <span className={styles.sign}>{SIGNS[line.kind]}</span>
+                <span className={styles.sign}>
+                  {line.kind !== 'context' && <DiffSign kind={line.kind} />}
+                </span>
               </span>
-              <LineText line={line} whitespace={whitespace[l]!} widest={widest} />
+              <LineText line={line} change={change} widest={widest} />
               {line.noEol ? (
                 <span className={styles.noEol} title="No newline at end of file" aria-hidden="true">
                   <Icon name="no-newline" />

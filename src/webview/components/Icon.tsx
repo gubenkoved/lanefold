@@ -34,3 +34,36 @@ export function DirectionArrow({ both = false }: { both?: boolean } = {}) {
     </svg>
   );
 }
+
+/** One round dash per space, centred in its cell without a DOM node per character. */
+export function SpaceDots({ count }: { count: number }) {
+  return (
+    <svg aria-hidden="true" width="100%" height="12">
+      <line
+        x1="0"
+        x2="100%"
+        y1="6"
+        y2="6"
+        pathLength={count}
+        stroke="currentColor"
+        strokeWidth="2.5"
+        strokeLinecap="round"
+        strokeDasharray="0 1"
+        strokeDashoffset="0.5"
+      />
+    </svg>
+  );
+}
+
+export function DiffSign({ kind }: { kind: 'added' | 'removed' }) {
+  return (
+    <svg aria-hidden="true" width="12" height="12" viewBox="0 0 12 12" fill="none">
+      <path
+        d={kind === 'added' ? 'M2 6H10 M6 2V10' : 'M2 6H10'}
+        stroke="currentColor"
+        strokeWidth="1.5"
+        strokeLinecap="round"
+      />
+    </svg>
+  );
+}

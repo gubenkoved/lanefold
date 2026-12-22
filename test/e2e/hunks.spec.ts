@@ -266,15 +266,43 @@ test('shows the whitespace of lines that differ in whitespace only', async ({ pa
   const details = await openChanges(page, repo);
   const changes = group(details, 'Changes');
   await changes.getByRole('button', { name: 'Show changes in forecast.ts' }).click();
-  // Trailing spaces added: shown on both sides of the change, as the editor shows whitespace.
-  await expect(changes.getByRole('option', { name: /^Added line 23:/ })).toContainText(
-    '··if (cached) return cached;··',
-  );
-  await expect(changes.getByRole('option', { name: /^Removed line 23:/ })).toContainText(
-    '··if (cached) return cached;',
-  );
-  // A change of the text itself shows the text alone.
-  await expect(changes.getByRole('option', { name: /^Added line 34:/ })).not.toContainText('·');
+  const added = changes.getByRole('option', { name: /^Added line 23:/ });
+  const removed = changes.getByRole('option', { name: /^Removed line 23:/ });
+  // Only the two new trailing spaces get dots. Both copies keep the original indentation.
+  await expect(added.locator('[data-whitespace]')).toHaveCount(1);
+  expect(await added.locator('[data-whitespace]').textContent()).toBe('  ');
+  await expect(removed.locator('[data-whitespace]')).toHaveCount(0);
+  await expect(
+    changes.getByRole('option', { name: /^Added line 34:/ }).locator('[data-whitespace]'),
+  ).toHaveCount(0);
+});
+
+test('inline markers preserve internal spaces, tabs and CRLF when staging', async ({ page }) => {
+  const repo = copyDemo({ stash: true });
+  git(repo, 'config', 'core.autocrlf', 'false');
+  const file = join(repo, FORECAST);
+  writeFileSync(file, '  const sum = a + b;\n    save(sum);\n  log(sum);\n');
+  git(repo, 'add', FORECAST);
+  const updated = '  const sum  = a + b;\n\tsave(sum);\n  log(sum);\r\n';
+  writeFileSync(file, updated);
+  const details = await openChanges(page, repo);
+  const changes = group(details, 'Changes');
+  await changes.getByRole('button', { name: 'Show changes in forecast.ts' }).click();
+  const added = changes.getByRole('option', { name: /^Added line 1:/ });
+  const old = changes.getByRole('option', { name: /^Removed line 1:/ });
+  await expect(added.locator('[data-whitespace] svg')).toBeVisible();
+  expect(await added.locator('[data-whitespace]').textContent()).toBe('  ');
+  expect(await old.locator('[data-whitespace]').textContent()).toBe(' ');
+  await expect(added).toHaveAccessibleName(/2 spaces/);
+  const tab = changes.getByRole('option', { name: /^Added line 2:/ });
+  await expect(tab.locator('[data-whitespace="tab"] svg')).toBeVisible();
+  expect(await tab.locator('[data-whitespace]').textContent()).toBe('\t');
+  const crlf = changes.getByRole('option', { name: /^Added line 3:/ });
+  await expect(crlf.getByText('CRLF', { exact: true })).toBeVisible();
+  await expect(crlf).toHaveAccessibleName(/CRLF/);
+  await expect(crlf.locator('[data-whitespace]')).toHaveCount(0);
+  await changes.getByRole('button', { name: 'Stage hunk' }).click();
+  await expect.poll(() => gitRaw(repo, 'show', ':' + FORECAST)).toBe(updated);
 });
 
 test('a compact inline diff reveals its actions and preserves the draft and selection', async ({ page }) => {
