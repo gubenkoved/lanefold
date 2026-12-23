@@ -7,7 +7,7 @@ import { create } from 'zustand';
 export type DetailsPlacement = 'auto' | 'beside' | 'below';
 
 /** Width below which the details pane moves under the graph (or list, in other views), on auto. */
-export const STACK_BELOW = 700;
+const STACK_BELOW = 700;
 
 const KEY = 'lanefold.detailsPlacement';
 

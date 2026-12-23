@@ -49,7 +49,6 @@ import { favoriteEntry, shownEntry } from './refDisplay';
 import { refShown, withRef } from './viewRefs';
 import styles from './LogView.module.css';
 
-export { STACK_BELOW } from './LogDetails';
 /** Width below which the branches pane is left out. */
 const BRANCHES_BELOW = 900;
 /**

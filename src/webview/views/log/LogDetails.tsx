@@ -3,13 +3,12 @@ import { Splitter, usePersistentSize } from '../../components/Splitter';
 import { isWorkingTreeSha, shortSha, workingTreeCounts } from '../../graph/format';
 import type { LogModel, RowSource } from '../../graph/logModel';
 import { useHost } from '../../hostContext';
-import { STACK_BELOW, useDetailsPlacement, isStacked } from '../../state/detailsPlacement';
+import { isStacked, useDetailsPlacement } from '../../state/detailsPlacement';
 import { fetchCommitDetails, useQuery } from '../../state/queries';
 import { ActionButton, useModelVersion } from './parts';
 import { selectionLabel } from './selectionRange';
 import styles from './LogView.module.css';
 
-export { STACK_BELOW };
 const DEFAULT_HEIGHT = 240;
 const DEFAULT_WIDTH = 380;
 const MIN_WIDTH = 260;
