@@ -38,8 +38,12 @@ export function bisectRunEnded(
 ): OperationResult {
   const where = stillInProgress(bisect);
   const error = failure instanceof GitError ? failure : undefined;
-  if (error?.kind === 'cancelled')
-    return { status: 'stopped', title, message: `Stopped “${command}”. ${where}` };
+  if (error?.kind === 'cancelled') {
+    const left = error.survived
+      ? ' Windows did not end every program it started: one may still be running (see the Task Manager).'
+      : '';
+    return { status: 'stopped', title, message: `Stopped “${command}”.${left} ${where}` };
+  }
   const output = error ? `${error.stderr}\n${error.stdout}` : '';
   // 128 and above: the command crashed or was killed, which says nothing about the commit.
   const crashed = /bisect run failed: exit code (-?\d+) from .* is < 0 or >= 128/.exec(output);

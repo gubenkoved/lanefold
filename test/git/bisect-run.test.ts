@@ -180,14 +180,16 @@ describe('bisect by running a command (real git)', () => {
     const plan = await ops.plan({ kind: 'bisectRun', command });
     const running = ops.execute(plan.id);
     let state: OpState = await ops.opState();
-    for (let waited = 0; !(state.bisect?.running && existsSync(pidFile)); waited += 50) {
+    // (The shell makes the file before the number is in it.)
+    const pid = async () => (existsSync(pidFile) ? Number(await readFile(pidFile, 'utf8')) : 0);
+    for (let waited = 0; !(state.bisect?.running && (await pid())); waited += 50) {
       expect(waited, 'the command should be running by now').toBeLessThan(20_000);
       await new Promise((resolve) => setTimeout(resolve, 50));
       state = await ops.opState();
     }
-    const pid = Number((await readFile(pidFile, 'utf8')).trim());
-    expect(() => process.kill(pid, 0)).not.toThrow();
-    return { running, state, pid };
+    const number = await pid();
+    expect(() => process.kill(number, 0)).not.toThrow();
+    return { running, state, pid: number };
   }
 
   /** Waits until a process is gone. */

@@ -29,6 +29,8 @@ export interface GitErrorInfo {
   readonly kind: GitErrorKind;
   /** Files named by git in the error (e.g. the ones that would be overwritten). */
   readonly files: readonly string[];
+  /** Cancelled, but a program git had started could not be ended, as far as it is known. */
+  readonly survived?: boolean;
 }
 
 /**
@@ -198,6 +200,7 @@ export function classifyGitError(stderr: string, stdout = ''): GitErrorInfo {
 export class GitError extends Error {
   readonly kind: GitErrorKind;
   readonly files: readonly string[];
+  readonly survived: boolean;
 
   constructor(
     readonly args: readonly string[],
@@ -213,5 +216,6 @@ export class GitError extends Error {
     this.name = 'GitError';
     this.kind = info.kind;
     this.files = info.files;
+    this.survived = info.survived ?? false;
   }
 }

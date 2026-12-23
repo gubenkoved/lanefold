@@ -48,6 +48,15 @@ describe('a command that decides a bisect', () => {
     expect(bisectRunEnded('t', 'npm test', stopped, { ...bisect, remaining: 1 }).message).toBe(
       'Stopped “npm test”. The bisect is still in progress at aaaaaaaa, with 1 suspect left.',
     );
+    // A program Windows would not end: said, rather than a plain "Stopped".
+    const survived = new GitError(['bisect', 'run'], null, 'Cancelled', '', {
+      kind: 'cancelled',
+      files: [],
+      survived: true,
+    });
+    expect(bisectRunEnded('t', 'npm test', survived, bisect).message).toBe(
+      `Stopped “npm test”. Windows did not end every program it started: one may still be running (see the Task Manager). ${WHERE}`,
+    );
   });
 
   it('says plainly why git could not go on with the command', () => {
