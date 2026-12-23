@@ -3,6 +3,7 @@
  * anything runs, and what the journal records so every operation can be undone.
  */
 
+import type { FetchChoice, FetchChoicePreview } from './fetchChoice';
 import type { LineSelection } from './hunks';
 import type { FileList, MergeChange, RebaseSetup, RebaseStart, ReplayOptions, RewriteEntry } from './rewrite';
 
@@ -285,7 +286,16 @@ export type Operation =
    * Download from a remote (or all remotes); local branches do not move. `tags`: every tag there
    * too (`--tags`), not only those on the commits it downloads.
    */
-  | { readonly kind: 'fetch'; readonly remote?: string; readonly prune?: boolean; readonly tags?: boolean }
+  | {
+      readonly kind: 'fetch';
+      readonly remote?: string;
+      readonly prune?: boolean;
+      readonly tags?: boolean;
+      /** One branch of `remote`, by its name there: also one that its fetches leave out. */
+      readonly branch?: string;
+      /** With `branch`: fetches bring it from now on, where the choice of what they bring allows. */
+      readonly keep?: boolean;
+    }
   /**
    * Bring the current branch up to date with its upstream. Without `mode`, as git is set to
    * (`pull.ff`, `branch.<name>.rebase`, `pull.rebase`); with none of them set, forward only, or
@@ -413,6 +423,11 @@ export type Operation =
   /** Point a remote at another URL; with `push`, only where its pushes go. */
   | { readonly kind: 'setRemoteUrl'; readonly name: string; readonly url: string; readonly push?: boolean }
   /**
+   * Which of a remote's branches this repository fetches and keeps a copy of (see FetchChoice);
+   * the copies of the others leave it. Nothing changes on the remote.
+   */
+  | ({ readonly kind: 'chooseFetched'; readonly remote: string } & FetchChoice)
+  /**
    * At a history edit's stop on a commit to split, when it is still whole (git got there outside
    * Lanefold, or stopped on a conflict first): put its changes back in the working tree,
    * uncommitted, to be committed in parts.
@@ -500,6 +515,8 @@ export interface OperationPlan {
   readonly fetchRemotes?: readonly string[];
   /** A pull: how it brings the incoming commits in, and what decided that. */
   readonly pull?: PullPreview;
+  /** Choosing what a remote's fetches bring: what stays here and what leaves. */
+  readonly fetched?: FetchChoicePreview;
   /** The branch on the server and, when mapped, its full local tracking ref. */
   readonly syncTarget?: { readonly remote: string; readonly branch: string; readonly tracking?: string };
   /** A push to another branch: where it goes, to show and change. */

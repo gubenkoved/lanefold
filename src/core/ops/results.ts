@@ -202,6 +202,10 @@ export function describeGitFailure(error: GitError): string {
   if (error.kind === 'identityUnknown')
     return 'Git does not know your name and email yet, so it cannot record commits.';
   if (error.kind === 'fileInUse') return describeFileInUse(error);
+  // A branch fetched by its name was deleted there: git then fetches nothing at all.
+  const missing = /couldn't find remote ref refs\/heads\/(\S+)/.exec(error.stderr)?.[1];
+  if (missing && error.args[0] === 'fetch' && !error.args.some((arg) => arg.includes(missing)))
+    return `The remote no longer has the branch ${missing}, which this repository is set to fetch by its name: nothing was fetched. Take it out with “Choose what to fetch…” in the Branches view.`;
   // Talking to a remote: what stood in the way, plainly.
   const remote = describeRemoteFailure(error);
   if (remote) return remote;

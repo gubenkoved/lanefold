@@ -1,6 +1,7 @@
 import type { HeadInfo, RefInfo, ViewConfig } from '../../../shared/models';
 import { openMenu, type MenuAnchor, type MenuEntry } from '../../components/Menu';
 import { setFavorites } from '../../state/favorites';
+import { fetchOnly, stopFetching } from '../../state/fetchChoice';
 import { runOperation } from '../../state/operations';
 import { openCompareTab, openRefsTab } from './logMenus';
 import { copyWithToast } from './parts';
@@ -14,13 +15,15 @@ import { refNames, refsShown, withRefs } from './viewRefs';
 
 export interface RefsContext {
   readonly repoId: string;
-  readonly view: ViewConfig;
-  readonly setView: (next: ViewConfig) => void;
+  /** The view that shows them or not; none where the menu is of no view's branches. */
+  readonly shown?: { readonly view: ViewConfig; readonly setView: (next: ViewConfig) => void };
   /** Every ref of the repository. */
   readonly all: readonly RefInfo[];
   readonly head: HeadInfo | undefined;
   readonly favorites: readonly string[];
   readonly remotes: readonly string[];
+  /** Offers to fetch only them from their remote as well. */
+  readonly fetchOnly?: boolean;
 }
 
 /** A folder of the branches pane, by what its branches' names start with ("feature/"). */
@@ -56,10 +59,12 @@ type Item = Extract<MenuEntry, { onSelect: () => void }>;
 
 /** Shows them all in the view, or hides them: whichever does something, or both. */
 function shownEntries(
-  { view, setView, all }: RefsContext,
+  { shown: of, all }: RefsContext,
   refs: readonly RefInfo[],
   keys: RefsKeys = {},
 ): Item[] {
+  if (!of) return [];
+  const { view, setView } = of;
   const { shown, left, fixed } = refsShown(view, refs);
   const both = shown.length > 0 && left.length > 0;
   const set = (some: readonly RefInfo[], show: boolean) => () => setView(withRefs(view, some, show, all));
@@ -137,12 +142,53 @@ export function deleteRefsEntries(refs: readonly RefInfo[], remotes: readonly st
   return entries;
 }
 
-/** What several refs, or a folder of them, can do. */
+/** No longer fetching the remote branches among them, or (where asked for) no others. */
+export function fetchEntries(
+  { repoId, remotes, fetchOnly: only }: RefsContext,
+  refs: readonly RefInfo[],
+  folder?: RefFolder,
+): Item[] {
+  return remotes.flatMap((remote): Item[] => {
+    const names = refs
+      .filter((ref) => ref.kind === 'remote' && remoteOfName(ref.short, remotes) === remote)
+      .map((ref) => ref.short.slice(remote.length + 1));
+    if (names.length === 0) return [];
+    // A folder goes by its pattern: branches made in it later are left out too.
+    const pattern = folder?.remote === remote ? `${folder.path}*` : undefined;
+    const many = names.length === 1 ? '' : ` ${names.length.toLocaleString()}`;
+    return [
+      {
+        id: `stop-fetching-${remote}`,
+        label: pattern ? `Stop fetching ${pattern}…` : `Stop fetching${many} from ${remote}…`,
+        icon: 'circle-slash',
+        hint: `This repository no longer keeps a copy. Nothing changes on ${remote}.`,
+        onSelect: () => stopFetching(repoId, remote, pattern ? [pattern] : names),
+      },
+      ...(only
+        ? [
+            {
+              id: `fetch-only-${remote}`,
+              label: many ? `Fetch only these${many} from ${remote}…` : `Fetch only this one from ${remote}…`,
+              icon: 'repo-fetch',
+              hint: `The other branches of ${remote} leave this repository.`,
+              onSelect: () => fetchOnly(repoId, remote, names),
+            },
+          ]
+        : []),
+    ];
+  });
+}
+
+/**
+ * What several refs, or a folder of them, can do. `deletable`: the refs deleting them is about,
+ * when that is more (the remote branches the local ones stand for as well).
+ */
 export function refsEntries(
   context: RefsContext,
   refs: readonly RefInfo[],
   folder?: RefFolder,
   keys?: RefsKeys,
+  deletable: readonly RefInfo[] = refs,
 ): MenuEntry[] {
   const { repoId, all, favorites, head } = context;
   const names = refNames(refs, all);
@@ -152,7 +198,7 @@ export function refsEntries(
   // A folder is shown by its pattern: branches made in it later are in the view too.
   const pattern =
     folder && (folder.remote ? `refs/remotes/${folder.remote}/${folder.path}*` : `${folder.path}*`);
-  const deletion = deleteRefsEntries(refs, context.remotes);
+  const deletion = deleteRefsEntries(deletable, context.remotes);
   const entries: MenuEntry[] = [
     { kind: 'title', label: path ? `Folder ${path}, ${countOf(refs)}` : countOf(refs) },
     ...shownEntries(context, refs, keys),
@@ -221,6 +267,8 @@ export function refsEntries(
           void runOperation({ kind: 'createBranch', name: folder.path, at: 'HEAD', checkout: true }),
       },
     );
+  const fetching = fetchEntries(context, deletable, folder);
+  if (fetching.length > 0) entries.push({ kind: 'separator' }, ...fetching);
   if (deletion.length > 0)
     entries.push(
       { kind: 'separator' },

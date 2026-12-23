@@ -116,6 +116,8 @@ export function actionLabel(operation: Operation): string {
       return 'Add remote';
     case 'removeRemote':
       return 'Remove remote';
+    case 'chooseFetched':
+      return 'Save';
     case 'setRemoteUrl':
       return 'Change URL';
     case 'startSplit':

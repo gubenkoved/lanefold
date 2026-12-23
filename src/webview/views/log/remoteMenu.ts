@@ -1,6 +1,7 @@
 import type { RefInfo, RemoteInfo } from '../../../shared/models';
 import { openMenu, type MenuAnchor, type MenuEntry } from '../../components/Menu';
 import { runOperation } from '../../state/operations';
+import { chooseFetched } from '../../state/fetchChoice';
 import { addRemote } from '../../state/remotes';
 import { copyWithToast } from './parts';
 import { goneBranches } from './upstreams';
@@ -79,8 +80,9 @@ export function remoteMenuEntries(
   remote: RemoteInfo | undefined,
   remotes: readonly RemoteInfo[],
   refs: readonly RefInfo[],
-  options: { readonly add?: boolean } = {},
+  options: { readonly add?: boolean; readonly repoId?: string } = {},
 ): MenuEntry[] {
+  const { repoId } = options;
   const gone = remote === undefined;
   const goneReason = `${name} is no longer a remote: only its branches are left`;
   const entries: MenuEntry[] = [
@@ -114,6 +116,17 @@ export function remoteMenuEntries(
       // Every tag there, not only those on the commits a fetch downloads.
       onSelect: () => fetchTags(name),
     },
+    ...(gone || repoId === undefined
+      ? []
+      : [
+          {
+            id: 'choose-fetched',
+            label: 'Choose what to fetch…',
+            icon: 'repo-fetch',
+            hint: `git remote set-branches ${name} <branch>…`,
+            onSelect: () => chooseFetched(repoId, name),
+          },
+        ]),
     // What is left of the branches deleted there: the local ones that tracked them.
     ...deleteGoneEntries(
       refs,
@@ -198,14 +211,18 @@ function addRemoteEntry(remotes: readonly RemoteInfo[]): MenuEntry {
  * Every remote (a submenu of its actions), then adding one: for menus away from the branches pane,
  * which steps aside in a narrow view. One level deep, so it fits there too.
  */
-export function remotesMenuEntries(remotes: readonly RemoteInfo[], refs: readonly RefInfo[]): MenuEntry[] {
+export function remotesMenuEntries(
+  repoId: string,
+  remotes: readonly RemoteInfo[],
+  refs: readonly RefInfo[],
+): MenuEntry[] {
   return [
     ...remotes.map((remote): MenuEntry => ({
       kind: 'submenu',
       id: `remote:${remote.name}`,
       label: remote.name,
       icon: 'cloud',
-      entries: remoteMenuEntries(remote.name, remote, remotes, refs, { add: false }),
+      entries: remoteMenuEntries(remote.name, remote, remotes, refs, { add: false, repoId }),
     })),
     addRemoteEntry(remotes),
   ];
@@ -213,6 +230,7 @@ export function remotesMenuEntries(remotes: readonly RemoteInfo[], refs: readonl
 
 export function showRemoteMenu(
   anchor: MenuAnchor,
+  repoId: string,
   name: string,
   remotes: readonly RemoteInfo[],
   refs: readonly RefInfo[],
@@ -224,6 +242,7 @@ export function showRemoteMenu(
       remotes.find((remote) => remote.name === name),
       remotes,
       refs,
+      { repoId },
     ),
   );
 }

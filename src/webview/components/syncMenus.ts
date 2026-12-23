@@ -1,5 +1,6 @@
 import type { RefInfo, RemoteInfo } from '../../shared/models';
 import type { Operation, PullMode } from '../../shared/operations';
+import { goneText } from '../graph/format';
 import { runOperation } from '../state/operations';
 import { hostRpc, useApp } from '../state/store';
 import { upstreamLabel } from '../views/log/upstreams';
@@ -90,9 +91,13 @@ export async function pullMenu(
   refs: readonly RefInfo[],
 ): Promise<void> {
   const upstream = branch.gone ? undefined : branch.upstream;
-  const source = branch.gone ? `${upstreamLabel(branch)} (gone)` : (upstreamLabel(branch) ?? 'No upstream');
+  const source = branch.gone
+    ? `${upstreamLabel(branch)} (${branch.unfetched ? 'not fetched here' : 'gone'})`
+    : (upstreamLabel(branch) ?? 'No upstream');
   const unavailable = branch.gone
-    ? `${upstreamLabel(branch)} no longer exists. Choose another branch.`
+    ? branch.unfetched
+      ? `${upstreamLabel(branch)} is left out of what is fetched. Choose another branch, or change what to fetch.`
+      : `${upstreamLabel(branch)} no longer exists. Choose another branch.`
     : 'No upstream yet. Choose a remote branch to pull from.';
   const others = refs.filter(
     (r) => r.kind === 'remote' && r.remote && !r.short.endsWith('/HEAD') && r.short !== upstream,
@@ -163,7 +168,7 @@ export function pushMenu(anchor: HTMLElement, branch: RefInfo, remotes: readonly
       label: branch.upstream ? 'Review push…' : 'Review publish…',
       icon: 'checklist',
       hint: branch.gone
-        ? `The upstream ${upstreamLabel(branch)} is gone. Check the destination before pushing.`
+        ? `The upstream ${upstreamLabel(branch)} ${goneText(branch)}. Check the destination before pushing.`
         : upstream
           ? 'Check the destination, options and command before pushing.'
           : `Publish ${name} and set ${target} as its upstream.`,

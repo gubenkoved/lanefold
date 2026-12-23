@@ -44,10 +44,14 @@ export function stringHash(text: string): number {
   return h;
 }
 
+/** Why the upstream of a branch is not here (`gone`): “is gone”, or left out by the choice of what to fetch. */
+export const goneText = (branch: Pick<RefInfo, 'unfetched'>) =>
+  branch.unfetched ? 'is not fetched here' : 'is gone';
+
 /** How a local branch stands with its upstream, in words: "tracks origin/main (2 ahead)", "origin/main is gone". */
 export function upstreamText(ref: RefInfo): string | undefined {
   if (!ref.upstream) return undefined;
-  if (ref.gone) return `${ref.upstream} is gone`;
+  if (ref.gone) return `${ref.upstream} ${goneText(ref)}`;
   const sync = [ref.ahead ? `${ref.ahead} ahead` : '', ref.behind ? `${ref.behind} behind` : '']
     .filter(Boolean)
     .join(', ');

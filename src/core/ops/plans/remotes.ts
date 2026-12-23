@@ -21,7 +21,7 @@ import type { PlanBuilder, PlanContext } from '../planner';
 
 export type RemoteOperation = Extract<
   Operation,
-  { kind: 'addRemote' | 'renameRemote' | 'removeRemote' | 'setRemoteUrl' }
+  { kind: 'addRemote' | 'renameRemote' | 'removeRemote' | 'setRemoteUrl' | 'chooseFetched' }
 >;
 
 const REMOTE_KINDS: ReadonlySet<Operation['kind']> = new Set([
@@ -29,6 +29,7 @@ const REMOTE_KINDS: ReadonlySet<Operation['kind']> = new Set([
   'renameRemote',
   'removeRemote',
   'setRemoteUrl',
+  'chooseFetched',
 ]);
 
 export function isRemoteOperation(operation: Operation): operation is RemoteOperation {
@@ -397,6 +398,10 @@ export async function remoteResult(
       break;
     case 'setRemoteUrl':
       message = `${operation.push === true ? 'Pushes go to' : 'It fetches from'} ${redactCredentials(text(operation.url).trim())} now.`;
+      break;
+    case 'chooseFetched':
+      // (The plan says how many branches stayed and left.)
+      message = `Fetches from ${text(operation.remote)} bring what you chose from now on.`;
       break;
   }
   return { status: 'done', title, message };

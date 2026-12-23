@@ -39,8 +39,9 @@ import {
   type RefObject,
 } from '../parsers/refs';
 import { parseStatus, summarizeStatus, type StatusResult } from '../parsers/status';
+import { markUnfetched } from './fetchChoice';
 import { RemoteTags } from './remoteTags';
-import { readRemotes } from './remotes';
+import { readConfiguredRemotes, readRemotes } from './remotes';
 import type { Repository } from './repository';
 import { readStashList } from './stash';
 import { completeSubmoduleChanges, withCheckedOutCommits } from './submodules';
@@ -133,7 +134,9 @@ export class RepoData {
 
   private async readRefs(): Promise<RefsSnapshot> {
     const [records, head] = await Promise.all([this.readRefRecords(), this.repo.head()]);
-    const refs = this.withRemoteTags(parseRefRecords(records), records);
+    let refs = this.withRemoteTags(parseRefRecords(records), records);
+    if (refs.some((ref) => ref.gone))
+      refs = markUnfetched(refs, await readConfiguredRemotes(this.repo).catch(() => []));
     // The remote's default branch, from refs/remotes/<remote>/HEAD (prefer "origin").
     let remoteHead: string | undefined;
     for (const [name, , , , , , , symref] of records) {

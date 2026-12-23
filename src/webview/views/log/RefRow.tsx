@@ -2,6 +2,7 @@ import type { MouseEvent } from 'react';
 import { tagMark } from '../../../shared/tagMarks';
 import { Icon } from '../../components/Icon';
 import { SyncCount } from '../../components/SyncCount';
+import { goneText } from '../../graph/format';
 import type { LogModel } from '../../graph/logModel';
 import { runOperation } from '../../state/operations';
 import type { Row } from './branchRows';
@@ -170,7 +171,13 @@ export function RefRow({
       {elsewhere ? (
         <Icon name="multiple-windows" className={styles.elsewhere} title={`Checked out in ${elsewhere}`} />
       ) : null}
-      {ref.gone ? <Icon name="warning" className={styles.gone} title={`${ref.upstream} is gone`} /> : null}
+      {ref.gone ? (
+        <Icon
+          name={ref.unfetched ? 'debug-disconnect' : 'warning'}
+          className={ref.unfetched ? styles.elsewhere : styles.gone}
+          title={`${ref.upstream} ${goneText(ref)}`}
+        />
+      ) : null}
       {mark?.kind === 'differs' ? <Icon name="warning" className={styles.gone} title={mark.title} /> : null}
       {mark?.kind === 'onlyHere' ? <SyncCount direction="up" title={mark.title} /> : null}
       {ref.ahead ? (

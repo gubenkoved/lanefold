@@ -53,6 +53,7 @@ const FORM_KINDS = new Set<Operation['kind']>([
   'addRemote',
   'renameRemote',
   'setRemoteUrl',
+  'chooseFetched',
   'addSubmodule',
 ]);
 

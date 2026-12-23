@@ -56,8 +56,29 @@ export function PlanEffects({ plan }: { plan: OperationPlan }) {
   );
 }
 
+/** The most commands of one kind in a row, and names in one command, listed at first sight. */
+const ALIKE_SHOWN = 3;
+const ARGS_SHOWN = 24;
+
+/** Whether a command only repeats the one before it for something else (a setting added again). */
+function repeats(plan: OperationPlan, index: number): boolean {
+  const [before, command] = [plan.commands[index - 1], plan.commands[index]!];
+  return (
+    !!before &&
+    command.args.length > 3 &&
+    before.args.length === command.args.length &&
+    command.args.slice(0, 3).every((arg, at) => arg === before.args[at])
+  );
+}
+
+/** Whether a command comes after ALIKE_SHOWN others that only differ in their last words. */
+const oneOfMany = (plan: OperationPlan, index: number) =>
+  index >= ALIKE_SHOWN &&
+  Array.from({ length: ALIKE_SHOWN }, (_, back) => index - back).every((at) => repeats(plan, at));
+
 export function PlanCommands({ plan, blocked }: { plan: OperationPlan; blocked: boolean }) {
   const [copied, setCopied] = useState(false);
+  const [all, setAll] = useState(false);
   if (plan.commands.length === 0) return null;
   // One line per command; a piped command continues the line before it.
   const text = plan.commands
@@ -68,6 +89,13 @@ export function PlanCommands({ plan, blocked }: { plan: OperationPlan; blocked: 
       return lines;
     }, [])
     .join('\n');
+  const listed = plan.commands
+    .map((command, index) => ({ command, index }))
+    .filter(({ index }) => all || !oneOfMany(plan, index));
+  const left =
+    plan.commands.length -
+    listed.length +
+    listed.reduce((sum, { command }) => sum + (all ? 0 : Math.max(0, command.args.length - ARGS_SHOWN)), 0);
   return (
     <section className={styles.section}>
       <div className={styles.sectionHead}>
@@ -87,7 +115,7 @@ export function PlanCommands({ plan, blocked }: { plan: OperationPlan; blocked: 
         </button>
       </div>
       <ol className={styles.commands}>
-        {plan.commands.map((command, index) => (
+        {listed.map(({ command, index }) => (
           <li key={index} className={styles.command}>
             <div className={styles.commandLine}>
               <span
@@ -96,7 +124,7 @@ export function PlanCommands({ plan, blocked }: { plan: OperationPlan; blocked: 
               >
                 {command.pipe ? '|' : '$'}
               </span>
-              <CommandLine args={command.args} wrap placeholders />
+              <CommandLine args={all ? command.args : command.args.slice(0, ARGS_SHOWN)} wrap placeholders />
             </div>
             <p className={styles.explanation}>{inlinePath(command.explanation)}</p>
             {command.flags.length > 0 ? (
@@ -113,6 +141,14 @@ export function PlanCommands({ plan, blocked }: { plan: OperationPlan; blocked: 
             ) : null}
           </li>
         ))}
+        {left > 0 ? (
+          <li className={styles.command}>
+            <button type="button" className={styles.copy} onClick={() => setAll(true)}>
+              <Icon name="unfold" /> {plan.commands.length > listed.length ? 'The same for' : 'And'}{' '}
+              {left.toLocaleString()} more: show them all
+            </button>
+          </li>
+        ) : null}
       </ol>
     </section>
   );

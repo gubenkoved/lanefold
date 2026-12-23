@@ -14,6 +14,11 @@ vi.mock('../../src/webview/state/operations', async (original) => ({
     return Promise.resolve();
   },
 }));
+const fetching: [what: string, remote: string, branches: readonly string[]][] = [];
+vi.mock('../../src/webview/state/fetchChoice', () => ({
+  stopFetching: (_: string, remote: string, branches: string[]) => fetching.push(['stop', remote, branches]),
+  fetchOnly: (_: string, remote: string, branches: string[]) => fetching.push(['only', remote, branches]),
+}));
 const { refsEntries } = await import('../../src/webview/views/log/refsMenu');
 
 const ref = (name: string, more: Partial<RefInfo> = {}): RefInfo => {
@@ -34,8 +39,7 @@ const context = (next: ViewConfig = { scope: { type: 'all' } }): RefsContext => 
   view = next;
   return {
     repoId: 'repo',
-    view,
-    setView: (changed) => (view = changed),
+    shown: { view, setView: (changed) => (view = changed) },
     all,
     head: { branch: 'main', sha: 'a'.repeat(40) } as RefsContext['head'],
     favorites: [],
@@ -60,6 +64,32 @@ describe('the menu of several branches', () => {
     expect(labels(mixed).slice(0, 2)).toEqual(['Hide the 2 shown here', 'Show the 1 hidden here']);
     choose(mixed, 'show');
     expect(view.hidden).toBeUndefined();
+  });
+
+  it('leaves remote branches out of what is fetched, each remote’s apart, a folder by its pattern', () => {
+    fetching.length = 0;
+    const more = ref('refs/remotes/origin/bot/b', { remote: 'origin' });
+    const some = refsEntries(context(), [one, theirs, more, forked]);
+    expect(labels(some).filter((label) => label.includes('etch'))).toEqual([
+      'Stop fetching 2 from origin…',
+      'Stop fetching from fork…',
+    ]);
+    choose(some, 'stop-fetching-origin');
+    choose(some, 'stop-fetching-fork');
+    const folder = refsEntries(context(), [theirs, more], { path: 'bot/', remote: 'origin' });
+    expect(labels(folder)).toContain('Stop fetching bot/*…');
+    choose(folder, 'stop-fetching-origin');
+    const listed = refsEntries({ ...context(), shown: undefined, fetchOnly: true }, [theirs, more]);
+    // The list of all branches is no view that shows some and hides others.
+    expect(labels(listed)[0]).not.toContain('this view');
+    choose(listed, 'fetch-only-origin');
+    expect(fetching).toEqual([
+      ['stop', 'origin', ['bot/a', 'bot/b']],
+      ['stop', 'fork', ['bot/a']],
+      ['stop', 'origin', ['bot/*']],
+      ['only', 'origin', ['bot/a', 'bot/b']],
+    ]);
+    expect(labels(refsEntries(context(), [one, two])).some((label) => label.includes('etch'))).toBe(false);
   });
 
   it('deletes what is here, on each remote, and tags apart, always after a review', () => {

@@ -126,8 +126,10 @@ export interface RefInfo {
   readonly upstreamTarget?: { readonly remote: string; readonly branch: string };
   readonly ahead?: number;
   readonly behind?: number;
-  /** The upstream branch no longer exists. */
+  /** The upstream branch is not here any more: it was deleted there, unless it is `unfetched`. */
   readonly gone?: boolean;
+  /** The upstream is `gone` only because the remote's fetches leave it out (see FetchChoice). */
+  readonly unfetched?: boolean;
   /** Checked out in this worktree. */
   readonly isHead?: boolean;
   /** Annotated tag. */

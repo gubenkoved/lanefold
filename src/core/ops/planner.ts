@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { plural, summarizePaths } from '../util/wording';
+import type { FetchChoicePreview } from '../../shared/fetchChoice';
 import type { HeadInfo, RefsSnapshot, WorkingTreeSummary, WorktreeChanges } from '../../shared/models';
 import type {
   CleanPreview,
@@ -52,6 +53,7 @@ import {
   planStashPush,
 } from './plans/changes';
 import { planControl } from './plans/control';
+import { planChooseFetched } from './plans/fetchChoice';
 import { planCherryPick, planMerge, planRebase, planRevert } from './plans/history';
 import {
   planAddRemote,
@@ -248,6 +250,8 @@ export class PlanBuilder {
   fetchRemotes: readonly string[] | undefined;
   /** A pull: how it brings the incoming commits in, for the review. */
   pullPreview: PullPreview | undefined;
+  /** Choosing what is fetched: what stays here and what leaves, for the review. */
+  fetchPreview: FetchChoicePreview | undefined;
   /** A push to another branch: where it goes, for the review. */
   syncTarget: OperationPlan['syncTarget'];
   pushRemote: string | undefined;
@@ -546,6 +550,9 @@ export async function planOperation(ctx: PlanContext, operation: Operation): Pro
     case 'setRemoteUrl':
       title = await planSetRemoteUrl(ctx, operation, b);
       break;
+    case 'chooseFetched':
+      title = await planChooseFetched(ctx, operation, b);
+      break;
     case 'runGit':
       title = planRunGit(operation, b);
       break;
@@ -610,6 +617,7 @@ export async function planOperation(ctx: PlanContext, operation: Operation): Pro
     rebase: b.rebasePreview,
     fetchRemotes: b.fetchRemotes,
     pull: b.pullPreview,
+    fetched: b.fetchPreview,
     syncTarget: b.syncTarget,
     push: b.pushPreview,
     pushDestinations: destinations,

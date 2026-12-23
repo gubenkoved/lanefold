@@ -125,7 +125,8 @@ function BranchSummary({
         <div className={styles.line}>
           <Icon name="warning" className={styles.warning} />
           <span>
-            Tracks <strong>{branch.upstream}</strong>, which is gone from its remote
+            Tracks <strong>{branch.upstream}</strong>,{' '}
+            {branch.unfetched ? 'which is not fetched here' : 'which is gone from its remote'}
           </span>
         </div>
       ) : (

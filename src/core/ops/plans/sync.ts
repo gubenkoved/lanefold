@@ -31,6 +31,7 @@ import {
   short,
   warnIfPublished,
 } from './common';
+import { planFetchBranch } from './fetchChoice';
 import { commitsOnlyOn, listOf } from './remotes';
 
 /** A tracking ref must resolve to just one server branch before it can guide a pull or a lease. */
@@ -87,6 +88,7 @@ async function syncSettings(repo: Repository, branch: RefInfo, b: PlanBuilder, u
 }
 
 export async function planFetch(ctx: PlanContext, op: Extract<Operation, { kind: 'fetch' }>, b: PlanBuilder) {
+  if (op.branch !== undefined) return planFetchBranch(ctx, op, b);
   const remotes = await remoteNames(ctx.repo);
   if (remotes.length > 1) b.fetchRemotes = remotes;
   if (remotes.length === 0) {
@@ -152,7 +154,12 @@ export async function planPull(ctx: PlanContext, op: Extract<Operation, { kind: 
     }
     source = findRef(ctx, branch.upstream, 'remote');
     if (!source || branch.gone) {
-      b.block(`${branch.upstream} no longer exists on the remote.`, { final: true });
+      b.block(
+        branch.unfetched
+          ? `${branch.upstream} is left out of what is fetched from ${branch.upstreamTarget!.remote}: choose what to fetch to bring it back.`
+          : `${branch.upstream} no longer exists on the remote.`,
+        { final: true },
+      );
       return title;
     }
   }
@@ -391,6 +398,8 @@ export async function planPush(ctx: PlanContext, op: Extract<Operation, { kind: 
     if (named) title = `Push ${name} to ${remote}/${target}`;
   }
   const tracking = named ? trackingRefFor(selected, `refs/heads/${target}`) : undefined;
+  /** Its upstream is left out of what is fetched: only the remote knows what it has. */
+  const unfetched = toUpstream && !!branch.unfetched && target === upstream.branch;
   const mapped = tracking && mappedBranch(tracking, configured);
   if (
     (tracking &&
@@ -398,7 +407,7 @@ export async function planPush(ctx: PlanContext, op: Extract<Operation, { kind: 
         !mapped ||
         mapped.remote !== remote ||
         mapped.branch !== target)) ||
-    (toUpstream && tracking !== `refs/remotes/${branch.upstream}`)
+    (toUpstream && !unfetched && tracking !== `refs/remotes/${branch.upstream}`)
   ) {
     b.block(
       `Cannot verify which local ref tracks ${remote}/${target}. Check the fetch settings before pushing.`,
@@ -481,7 +490,9 @@ export async function planPush(ctx: PlanContext, op: Extract<Operation, { kind: 
           : `Create the branch ${target} on ${remote} from ${name}${outgoing > 0 ? ` (${plural(outgoing, 'new commit')})` : ''}.`
         : (remoteRef
             ? `Send ${plural(outgoing, 'commit')} of ${name}${upTo} to ${remote}/${target}.`
-            : `Publish ${name}${upTo} as ${remote}/${target}${outgoing > 0 ? ` (${plural(outgoing, 'new commit')})` : ''}.`) +
+            : unfetched
+              ? `Send ${name}${upTo} to ${remote}/${target}.`
+              : `Publish ${name}${upTo} as ${remote}/${target}${outgoing > 0 ? ` (${plural(outgoing, 'new commit')})` : ''}.`) +
           left,
     flags,
   );
@@ -505,6 +516,18 @@ export async function planPush(ctx: PlanContext, op: Extract<Operation, { kind: 
         ? `${remote}/${target} already has ${short(tip)} and the commits before it.`
         : `${remote}/${target} already has everything in ${name}.`,
     );
+  }
+  if (unfetched) {
+    if (op.force)
+      b.block(
+        `${remote}/${target} is left out of what is fetched from ${remote}, so there is no telling what a force push would replace. Choose what to fetch, and bring it back first.`,
+        { final: true },
+      );
+    else
+      b.notice(
+        'info',
+        `${remote}/${target} is left out of what is fetched from ${remote}: ${remote} refuses the push if it has commits that ${name} lacks.`,
+      );
   }
   if (creating)
     b.notice(
@@ -541,7 +564,7 @@ export async function planPush(ctx: PlanContext, op: Extract<Operation, { kind: 
   }
   b.notice('info', 'A push changes the remote, which Undo cannot take back.');
   // Until the branch it goes to is named, there is no saying what moves.
-  if (named)
+  if (named && !unfetched)
     b.changes.push({
       ref: `refs/remotes/${remote}/${target}`,
       from: remoteRef?.target,

@@ -1,5 +1,6 @@
 import type { CodeHost } from './codeHosts';
 import type { TopologyChunk } from './graph/topology';
+import type { FetchedBranches } from './fetchChoice';
 import type { DiffArea, FileHunks, LineSelection } from './hunks';
 import type { IgnoreScope, IgnoreWhat } from './ignore';
 import type {
@@ -293,6 +294,10 @@ export interface HostApi {
   'worktree.list'(params: { repoId: string }): readonly WorktreeInfo[];
   /** The repository's remotes, fetched or not (URLs with credentials hidden). */
   'repo.remotes'(params: { repoId: string }): readonly RemoteInfo[];
+  /** Which of a remote's branches are fetched, as its settings say. */
+  'remote.fetched'(params: { repoId: string; remote: string }): FetchedBranches;
+  /** The names of the branches a remote has now, asked of the remote itself. */
+  'remote.branches'(params: { repoId: string; remote: string }): readonly string[];
   /** The Pull menu names the configured strategy. The planner reads it again on review. */
   'repo.pullSetting'(params: {
     repoId: string;

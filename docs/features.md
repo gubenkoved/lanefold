@@ -169,6 +169,11 @@ Everything Lanefold does, by area, followed by its keyboard shortcuts and settin
   every branch in it, and starts a new one there.
 - The eye beside a branch or folder shows or hides it in the view, or adds it to a view of the
   current branch or of chosen ones. The toolbar says how many are hidden and brings them back.
+- Choose what to fetch from a remote: all its branches, only these, or all but these, by name or by
+  a pattern such as `release/*`. The copies left out are removed here, and nothing changes on the
+  remote. The main branch and those your local branches pull from are kept by **Only these**. The
+  setting is git's own (`remote.<name>.fetch`), so every tool that fetches follows it.
+  - **Stop fetching…** in the menu of a remote branch, several or a folder leaves out just those.
 - Stashes show where they were made: the branches pane lists them with message, branch and age,
   and the commit a stash was made on carries a stash pill in the graph. Both have the stash's menu.
 - Fetch, pull and push, with results in plain words. Force pushes, and deleting or renaming

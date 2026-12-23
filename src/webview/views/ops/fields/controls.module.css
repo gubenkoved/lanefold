@@ -168,8 +168,10 @@
 
 /* A list of choices: a row each, with a radio button, its name and what it means. */
 .list {
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  /* The names share a column, so that what they mean lines up. */
+  grid-template-columns: auto auto minmax(0, 1fr);
+  column-gap: 12px;
   overflow: hidden;
   border: 1px solid var(--lf-hairline);
   border-radius: var(--lf-radius);
@@ -177,9 +179,9 @@
 
 .list > button {
   display: grid;
-  grid-template-columns: 12px minmax(44px, auto) minmax(0, 1fr);
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
   align-items: center;
-  column-gap: 12px;
   min-height: 32px;
   padding: 4px 10px;
   border: none;

@@ -195,6 +195,7 @@ const NOT_JOURNALED = new Set<OperationKind>([
   'renameRemote',
   'removeRemote',
   'setRemoteUrl',
+  'chooseFetched',
 ]);
 
 export const short = (sha: string | undefined) => (sha ? sha.slice(0, 8) : '∅');
@@ -926,7 +927,13 @@ export class RepoOperations {
           ? undefined
           : { message: error ? describeGitFailure(error) : String(failure), kind: error?.kind },
       );
-      return result.status === 'done' ? { ...result, outcome: pastTense(plan.title) } : result;
+      return result.status === 'done'
+        ? {
+            ...result,
+            outcome: record.outcome ?? pastTense(plan.title),
+            message: record.doneMessage ?? result.message,
+          }
+        : result;
     }
     const [after, stateAfter] = await Promise.all([readRefState(this.repo), readOpState(this.repo)]);
     // A command that stopped deciding a bisect (stopped, or one git could not go on with): the

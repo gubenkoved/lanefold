@@ -1,3 +1,4 @@
+import { goneText } from '../graph/format';
 import { useHost } from '../hostContext';
 import { useFetching, useFetchProgress } from '../state/fetching';
 import { fetchDescription, fetchTitle } from '../state/fetchText';
@@ -82,7 +83,7 @@ function RepoChip() {
       // Here too, for narrow views (where the branches pane steps aside).
       { kind: 'separator' },
       { kind: 'header', label: 'Remotes' },
-      ...remotesMenuEntries(known, refs),
+      ...remotesMenuEntries(repo.id, known, refs),
     );
     if (host.kind !== 'harness') {
       entries.push(
@@ -271,7 +272,7 @@ function SyncButtons() {
           !branch
             ? 'Pull: check out a branch first'
             : branch.gone
-              ? `Pull: ${upstream} is gone`
+              ? `Pull: ${upstream} ${goneText(branch)}`
               : !upstream
                 ? 'Pull: this branch has no upstream yet'
                 : behind > 0
@@ -294,7 +295,7 @@ function SyncButtons() {
           !name
             ? 'Push: check out a branch first'
             : branch?.gone
-              ? `Push: ${upstream} is gone`
+              ? `Push: ${upstream} ${goneText(branch)}`
               : !upstream
                 ? `Publish ${name} to the remote`
                 : ahead > 0

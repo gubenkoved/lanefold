@@ -178,7 +178,9 @@ function mapPattern(destination: string, source: string, ref: string) {
   const sourceStar = source.indexOf('*');
   if (
     sourceStar < 0 ||
-    ref.length <= prefix.length + suffix.length ||
+    // (The * stands for nothing as well: `v1*` takes “v1”. No ref ends in a "/", though.)
+    ref.endsWith('/') ||
+    ref.length < prefix.length + suffix.length ||
     !ref.startsWith(prefix) ||
     !ref.endsWith(suffix)
   )

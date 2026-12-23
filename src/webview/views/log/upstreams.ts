@@ -15,8 +15,9 @@ export function remoteOfName(name: string, remotes: readonly string[]): string |
 
 /**
  * Local branches whose upstream is gone: deleted on its remote (a merged pull request's branch,
- * say), and pruned here. With `remote`, only those whose upstream was on it (with the remotes
- * not known, an upstream's remote is what precedes its first “/”).
+ * say), and pruned here. One that is only left out of what is fetched is not gone. With `remote`,
+ * only those whose upstream was on it (with the remotes not known, an upstream's remote is what
+ * precedes its first “/”).
  */
 export function goneBranches(
   refs: readonly RefInfo[],
@@ -29,6 +30,7 @@ export function goneBranches(
     (ref) =>
       ref.kind === 'branch' &&
       ref.gone &&
+      !ref.unfetched &&
       !!ref.upstream &&
       (remote === undefined || on(ref.upstream) === remote),
   );

@@ -4,6 +4,7 @@ import { errorText } from '../../bridge/errorText';
 import type { HostRpc } from '../../bridge/host';
 import type { MenuEntry } from '../../components/Menu';
 import { toast } from '../../components/Toast';
+import { goneText } from '../../graph/format';
 import type { LogModel } from '../../graph/logModel';
 import { codeHostsNow, openLink } from '../../state/codeHosts';
 import { knownContainment } from './ContainedIn';
@@ -181,7 +182,7 @@ export function refLinkEntries(context: LinkContext, ref: RefInfo): LinkEntries 
     : ref.kind === 'branch' && !ref.upstream
       ? `${ref.short} has no upstream branch: push it first.`
       : ref.kind === 'branch' && (ref.gone || !remoteRef)
-        ? `${ref.upstream} is gone.`
+        ? `${ref.upstream} ${goneText(ref)}.`
         : `${remote ?? ref.short} is not on a code host Lanefold knows.`;
   const shown = host ?? hosts[0]!;
   return {

@@ -123,6 +123,12 @@ async function fetchMessage(
   before: SyncRefs,
   after: SyncRefs,
 ): Promise<string> {
+  const { operation } = plan;
+  if (operation.kind === 'fetch' && operation.branch !== undefined) {
+    const name = `${operation.remote}/${operation.branch}`;
+    const [was, now] = [before, after].map((refs) => refs.get(`refs/remotes/${name}`));
+    return now !== undefined && now === was ? `${name} is up to date.` : `Fetched ${name}.`;
+  }
   // The plan fetches one remote (named last) or every one (--all).
   const target = plan.commands[0]?.args.at(-1);
   const one = target && target !== '--all' ? target : undefined;

@@ -8,6 +8,7 @@ import { isWorkingTreeSha, shortSha } from '../../graph/format';
 import type { DragItem, GraphView } from '../../graph/GraphView';
 import type { LogModel } from '../../graph/logModel';
 import { changeIndex } from '../../state/indexChanges';
+import { stopFetching } from '../../state/fetchChoice';
 import { runOperation, useOperations } from '../../state/operations';
 import { rebaseInteractively } from '../../state/rewrite';
 import { fetchCommitDetails } from '../../state/queries';
@@ -1174,6 +1175,17 @@ export function showRefMenu(
       { kind: 'separator' },
       viewing,
       { kind: 'separator' },
+      ...(owner && remotes.includes(owner)
+        ? [
+            {
+              id: 'stop-fetching',
+              label: 'Stop fetching…',
+              icon: 'circle-slash',
+              hint: `This repository no longer keeps a copy. Nothing changes on ${owner}.`,
+              onSelect: () => stopFetching(context.repoId, owner, [ref.short.slice(owner.length + 1)]),
+            },
+          ]
+        : []),
       {
         id: 'delete-remote',
         label: `Delete from ${owner ?? 'the remote'}…`,

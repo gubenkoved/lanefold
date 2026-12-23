@@ -51,11 +51,13 @@ test('remote branches put navigation first and deletion last at panel height', a
     'Rebase main onto origin/review/maps',
     'Rebase interactively…',
     'View',
+    'Stop fetching…',
     'Delete from origin…',
   ]);
   await expect(items.first()).toBeInViewport({ ratio: 1 });
   await expect(items.last()).toBeInViewport({ ratio: 1 });
   await page.keyboard.press('End');
+  await page.keyboard.press('ArrowUp');
   await page.keyboard.press('ArrowUp');
   await page.keyboard.press('ArrowRight');
   const submenu = page.getByRole('menu').nth(1);

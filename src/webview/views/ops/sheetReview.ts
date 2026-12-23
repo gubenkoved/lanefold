@@ -39,6 +39,8 @@ function fieldNames(operation: Operation): readonly string[] {
       return ['name', 'url'];
     case 'setRemoteUrl':
       return ['url'];
+    case 'chooseFetched':
+      return ['patterns'];
     case 'rebase':
       return operation.exec !== undefined ? ['exec'] : [];
     case 'push':

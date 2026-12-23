@@ -336,7 +336,7 @@ export function BranchesPane({
     return [remote, info.url ?? 'no URL', push ? `pushes to ${push}` : ''].filter(Boolean).join(' · ');
   };
   const remoteMenu = (remote: string, anchor: Element | { x: number; y: number }) =>
-    showRemoteMenu(anchor, remote, configuredRemotes ?? [], refs);
+    showRemoteMenu(anchor, repoId, remote, configuredRemotes ?? [], refs);
   /** The Branches section's: a new branch, and deleting the branches whose upstream is gone. */
   const branchesMenu = (anchor: Element | { x: number; y: number }) =>
     openMenu(anchor, [
@@ -491,8 +491,7 @@ export function BranchesPane({
 
   const refsContext = {
     repoId,
-    view,
-    setView,
+    shown: { view, setView },
     all: refs,
     head,
     favorites,

@@ -1,3 +1,4 @@
+import { FetchChoiceFields } from './FetchChoiceFields';
 import { type Operation } from '../../../../shared/operations';
 import { type FieldContext, type FieldProps } from './controls';
 import { RebaseFields } from './RebaseFields';
@@ -65,6 +66,8 @@ function renderFields(operation: Operation, props: FieldContext) {
       return <RenameRemoteFields operation={operation} {...props} />;
     case 'setRemoteUrl':
       return <SetRemoteUrlFields operation={operation} {...props} />;
+    case 'chooseFetched':
+      return <FetchChoiceFields operation={operation} {...props} />;
     case 'addWorktree':
       return <AddWorktreeFields operation={operation} {...props} />;
     case 'removeWorktree':

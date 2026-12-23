@@ -256,7 +256,7 @@ beforeAll(async () => {
   // The remotes, from the Fetch menu.
   for (const remotes of REMOTES)
     count('remotes', remotesText(remotes), () =>
-      remotesMenuEntries(context(remotes, refs).remotes ?? [], refs),
+      remotesMenuEntries('repo', context(remotes, refs).remotes ?? [], refs),
     );
 
   // Several stashes on one commit.

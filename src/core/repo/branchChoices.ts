@@ -1,5 +1,6 @@
 import { revisions } from '../git/args';
 import { parseStatus } from '../parsers/status';
+import { readConfiguredRemotes, trackingRefFor } from './remotes';
 import type { Repository } from './repository';
 
 /** A branch to offer in a picker (switch to, compare with). */
@@ -36,6 +37,8 @@ const FORMAT = [
   '%(upstream:track)',
   '%(HEAD)',
   '%(symref)',
+  '%(upstream:remotename)',
+  '%(upstream:remoteref)',
   '%(subject)',
 ].join('%00');
 
@@ -45,9 +48,15 @@ export async function branchChoices(repo: Repository): Promise<BranchChoice[]> {
     ['for-each-ref', '--sort=-committerdate', `--format=${FORMAT}`, 'refs/heads/', 'refs/remotes/'],
     { readOnly: true, background: true, label: 'List branches' },
   );
+  // One whose upstream is only left out of what is fetched looks the same to git.
+  const remotes = stdout.includes('[gone]') ? await readConfiguredRemotes(repo).catch(() => []) : [];
+  const leftOut = (remote: string, ref: string) => {
+    const configured = remotes.find(({ name }) => name === remote);
+    return !!configured && trackingRefFor(configured, ref) === undefined;
+  };
   const choices: BranchChoice[] = [];
   for (const line of stdout.split('\n')) {
-    const [ref, sha, time, upstream, track, head, symref, ...subject] = line.split('\0');
+    const [ref, sha, time, upstream, track, head, symref, remote, remoteRef, ...subject] = line.split('\0');
     if (!ref || !sha || symref) continue; // refs/remotes/origin/HEAD and the like
     const local = ref.startsWith('refs/heads/');
     const ahead = /ahead (\d+)/.exec(track ?? '')?.[1];
@@ -61,7 +70,7 @@ export async function branchChoices(repo: Repository): Promise<BranchChoice[]> {
       upstream: upstream ? shortBranch(upstream) : undefined,
       ahead: ahead ? Number(ahead) : undefined,
       behind: behind ? Number(behind) : undefined,
-      gone: track === '[gone]' || undefined,
+      gone: (track === '[gone]' && !leftOut(remote!, remoteRef!)) || undefined,
       current: head === '*',
     });
   }

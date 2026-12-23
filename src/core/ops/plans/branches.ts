@@ -292,17 +292,26 @@ export async function planCheckout(
           : `${name} already exists (at ${short(existing.target)}); ${remote.short} is at ${short(remote.target)}. Pull to update it.`,
       );
     } else {
+      // git takes no upstream that the fetch settings leave out: it would refuse the switch.
+      const tracks = !!remoteBranchFor(remote.name, await readConfiguredRemotes(ctx.repo));
       await planSwitch(
         ctx,
         b,
         remote.target,
-        ['-c', name, '--track', remote.name],
+        ['-c', name, tracks ? '--track' : '--no-track', remote.name],
         `Create the branch ${name} from ${remote.short} and switch to it.`,
         [
           ['-c', 'create a new branch'],
-          ['--track', `set ${remote.short} as its upstream, so pull and push know where to go`],
+          tracks
+            ? ['--track', `set ${remote.short} as its upstream, so pull and push know where to go`]
+            : ['--no-track', 'set no upstream: git takes none that is not fetched'],
         ],
       );
+      if (!tracks)
+        b.notice(
+          'info',
+          `Fetches leave ${remote.short} out, so ${name} gets no upstream to pull from. Choose what to fetch to change that.`,
+        );
       b.changes.push({ ref: `refs/heads/${name}`, to: remote.target });
       await carryChanges(ctx, op, b, remote.target, name);
     }
@@ -388,7 +397,9 @@ export async function planDeleteBranch(
   if (op.remote && !upstream)
     b.block(
       branchInfo?.gone
-        ? `${branchInfo.upstream} is gone from the remote already.`
+        ? branchInfo.unfetched
+          ? `${branchInfo.upstream} is not fetched here, so Lanefold cannot tell what deleting it would lose.`
+          : `${branchInfo.upstream} is gone from the remote already.`
         : live
           ? `${live.short} is not a branch Lanefold can delete from its remote.`
           : `${op.name} has no upstream on a remote to delete.`,
@@ -763,7 +774,9 @@ export async function planRenameBranch(
   if (op.remote && !upstream)
     b.block(
       branch?.gone
-        ? `${branch.upstream} is gone from the remote already.`
+        ? branch.unfetched
+          ? `${branch.upstream} is not fetched here: rename it on its remote.`
+          : `${branch.upstream} is gone from the remote already.`
         : `${op.from} has no upstream branch on a remote to rename.`,
     );
   const target = op.remote ? upstream : undefined;

@@ -236,7 +236,9 @@ export async function rebaseStarts(
       if (mergeBase && index < MAX_CHECKED && (await changesLanded(repo, mergeBase, onto.sha, choice.sha)))
         return { ...choice, why: `${choice.rev}’s changes are in ${target} already.`, verified: true };
       const ref = tips.get(choice.sha);
-      return ref?.gone ? { ...choice, why: `${choice.rev} was deleted on its remote.` } : choice;
+      return ref?.gone && !ref.unfetched
+        ? { ...choice, why: `${choice.rev} was deleted on its remote.` }
+        : choice;
     }),
   );
   const taken = new Set(choices.map((choice) => choice.sha));
