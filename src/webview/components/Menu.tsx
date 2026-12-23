@@ -5,6 +5,7 @@ import { chooseAction } from '../state/reviewFirst';
 import { ArrowKey, type ArrowShortcut } from './ArrowKey';
 import { DirectionArrow, Icon } from './Icon';
 import { hintKind } from './menuHint';
+import { closeByPress, useOpener } from './opener';
 import { inlinePath, pathLabel } from './PathText';
 import styles from './Menu.module.css';
 
@@ -458,12 +459,13 @@ export function MenuHost() {
   const { open, anchor, entries, version } = useMenuStore();
   const rootRef = useRef<HTMLDivElement>(null);
   const reference = useMemo(() => (anchor ? toReference(anchor) : undefined), [anchor]);
+  useOpener(anchor);
 
   useEffect(() => {
     if (!open) return;
     const outside = (event: Event) => !rootRef.current?.contains(event.target as Node);
     const onPointerDown = (event: PointerEvent) => {
-      if (outside(event)) closeMenu();
+      if (outside(event)) closeByPress(event, useMenuStore.getState().anchor, closeMenu);
     };
     // Escape closes the menu even while focus is elsewhere, before the focused view sees the key
     // (the graph would clear its selection).

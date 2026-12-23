@@ -375,6 +375,7 @@ function ActionChip({ entry }: { entry: RewriteEntry }) {
     <span
       className={styles.chip}
       data-chip
+      data-lf-opener
       data-action={entry.action}
       title={`${info.hint} — click to change`}
       onClick={(event) => openActionMenu(event.currentTarget, entry.sha)}

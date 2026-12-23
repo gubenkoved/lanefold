@@ -2083,6 +2083,7 @@ export class GraphView {
   }
 
   private wirePill(pill: HTMLElement, ref: RefInfo): void {
+    pill.dataset.lfOpener = '';
     pill.addEventListener('click', (event) => {
       if (this.suppressClick) {
         this.suppressClick = false;

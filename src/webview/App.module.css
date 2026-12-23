@@ -20,7 +20,10 @@
   flex-direction: column;
 }
 
-/* One layer below the menu tree or picker. Outside clicks still reach their original targets. */
+/*
+ * One layer below the menu tree or picker, but for what opened it (see useOpener). Outside clicks
+ * still reach their original targets.
+ */
 .app:has(> [data-lf-menu], > [data-lf-picker])::before {
   content: '';
   position: fixed;
@@ -28,6 +31,7 @@
   z-index: 999;
   pointer-events: none;
   background: var(--lf-popup-tint);
+  clip-path: var(--lf-popup-clip, none);
 }
 
 /* A picker can open over a sheet or the commit options. Only the top popup tints the view. */

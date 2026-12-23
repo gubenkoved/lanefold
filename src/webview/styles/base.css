@@ -45,6 +45,19 @@ button {
   cursor: pointer;
 }
 
+/* The button whose menu or picker is open looks pressed (see useOpener). */
+button[data-lf-open] {
+  background: var(--vscode-toolbar-hoverBackground, var(--lf-hover));
+  color: var(--lf-fg);
+}
+
+/* High contrast themes have neither a tint to keep it clear of nor a fill to show: an edge does. */
+body.vscode-high-contrast [data-lf-open],
+body.vscode-high-contrast-light [data-lf-open] {
+  outline: 1px solid var(--lf-focus);
+  outline-offset: -1px;
+}
+
 /* Native checkboxes follow the editor theme, which can differ from the OS theme. */
 input[type='checkbox'] {
   color-scheme: dark;

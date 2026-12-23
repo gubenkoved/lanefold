@@ -3,6 +3,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { create } from 'zustand';
 import { Icon } from './Icon';
 import { closeMenu, type MenuAnchor } from './Menu';
+import { closeByPress, useOpener } from './opener';
 import styles from './Picker.module.css';
 
 export interface PickerItem {
@@ -98,6 +99,7 @@ function PickerPanel({ anchor, options }: { anchor: MenuAnchor; options: PickerO
   const [active, setActive] = useState(0);
   const [checked, setChecked] = useState<ReadonlySet<string>>(() => new Set(options.selected ?? []));
   const [position, setPosition] = useState<{ x: number; y: number } | undefined>();
+  useOpener(anchor);
 
   const visible = useMemo(() => {
     const words = query.toLowerCase().split(/\s+/).filter(Boolean);
@@ -192,7 +194,8 @@ function PickerPanel({ anchor, options }: { anchor: MenuAnchor; options: PickerO
 
   useEffect(() => {
     const onPointerDown = (event: PointerEvent) => {
-      if (panelRef.current && !panelRef.current.contains(event.target as Node)) closePicker();
+      if (panelRef.current && !panelRef.current.contains(event.target as Node))
+        closeByPress(event, anchor, closePicker);
     };
     // Escape closes the picker wherever focus is, before the focused view sees the key (the
     // graph would clear its selection).
@@ -211,7 +214,7 @@ function PickerPanel({ anchor, options }: { anchor: MenuAnchor; options: PickerO
       window.removeEventListener('keydown', onKeyDown, true);
       window.removeEventListener('blur', onBlur);
     };
-  }, []);
+  }, [anchor]);
 
   useLayoutEffect(() => {
     listRef.current?.querySelector('[data-active="true"]')?.scrollIntoView({ block: 'nearest' });
