@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.5.1
+
+- The commit count moved into the search box, which now reads "Search 248 commits". It
+  no longer stands between the toolbar's buttons, where it also kept an empty gap, and
+  narrow views show it too. While you search, hover the number of matches to see the
+  total.
+
 ## 1.5.0
 
 - **Edit history** now reaches past merges. The commits a merge brought in follow one
