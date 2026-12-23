@@ -874,6 +874,50 @@ export async function planDeleteTag(
   return `Delete tag ${op.name}`;
 }
 
+export function planDeleteTags(
+  ctx: PlanContext,
+  op: Extract<Operation, { kind: 'deleteTags' }>,
+  b: PlanBuilder,
+) {
+  const all = [...new Set(op.names)];
+  const names = all.filter((name) => ctx.state.refs[`refs/tags/${name}`]);
+  const missing = all.filter((name) => !names.includes(name));
+  if (missing.length > 0) {
+    const text =
+      missing.length === 1
+        ? `There is no tag named ${missing[0]}.`
+        : `There are no tags named ${listOf(missing)}.`;
+    if (names.length === 0) b.block(text, { final: true });
+    else b.notice('info', text);
+  } else if (names.length === 0) b.block('There are no tags to delete.', { final: true });
+  if (names.length === 0) return 'Delete tags';
+  b.command(['tag', '-d', '--end-of-options', ...names], `Delete ${listOf(names)} locally.`, [
+    ['-d', 'delete'],
+  ]);
+  const mine = new Set(names.map((name) => `refs/tags/${name}`));
+  const tags = ctx.refs.refs.filter((ref) => mine.has(ref.name));
+  // What the remotes have of them, as their tags were last read (absent: none's are known).
+  const holders = [
+    ...new Set(
+      tags.flatMap((tag) =>
+        Object.entries(tag.remotes ?? {}).flatMap(([remote, has]) => (has === 'none' ? [] : [remote])),
+      ),
+    ),
+  ];
+  if (holders.length > 0)
+    b.notice(
+      'info',
+      `${listOf(holders)} ${holders.length === 1 ? 'keeps its' : 'keep their'} copies: deleting tags here does not delete them there.`,
+    );
+  else if (tags.some((tag) => !tag.remotes) && ctx.refs.refs.some((ref) => ref.kind === 'remote'))
+    b.notice('info', 'Tags that were pushed stay on the remote.');
+  for (const name of names)
+    b.changes.push({ ref: `refs/tags/${name}`, from: ctx.state.refs[`refs/tags/${name}`] });
+  if (names.length === 1) b.action = 'Delete tag';
+  if (names.length > 3) b.doneMessage = `${listOf(names, 3)}.`;
+  return names.length === 1 ? `Delete tag ${names[0]}` : `Delete ${plural(names.length, 'tag')}`;
+}
+
 const RESET_EXPLANATION: Record<string, [string, string]> = {
   soft: ['--soft', 'keep the index and working tree: the changes of the commits left behind become staged'],
   mixed: ['--mixed', 'reset the index but not the working tree: those changes become unstaged'],

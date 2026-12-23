@@ -33,6 +33,7 @@ import {
   planDeleteBranch,
   planDeleteBranches,
   planDeleteTag,
+  planDeleteTags,
   planMoveBranch,
   planRenameBranch,
   planReset,
@@ -72,6 +73,7 @@ import {
 import {
   commitPushDestination,
   planDeleteRemoteBranch,
+  planDeleteRemoteBranches,
   planDeleteRemoteTag,
   planFetch,
   planPull,
@@ -395,6 +397,9 @@ export async function planOperation(ctx: PlanContext, operation: Operation): Pro
     case 'deleteRemoteBranch':
       title = await planDeleteRemoteBranch(ctx, operation, b);
       break;
+    case 'deleteRemoteBranches':
+      title = await planDeleteRemoteBranches(ctx, operation, b);
+      break;
     case 'setUpstream':
       title = await planSetUpstream(ctx, operation, b);
       break;
@@ -406,6 +411,9 @@ export async function planOperation(ctx: PlanContext, operation: Operation): Pro
       break;
     case 'createTag':
       title = await planCreateTag(ctx, operation, b);
+      break;
+    case 'deleteTags':
+      title = planDeleteTags(ctx, operation, b);
       break;
     case 'deleteTag':
       title = await planDeleteTag(ctx, operation, b);

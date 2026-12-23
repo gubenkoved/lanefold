@@ -114,11 +114,14 @@ import {
 } from './snapshot';
 import {
   deletedAlready,
+  deletedSome,
   fetchedDespiteFailure,
   isSyncOperation,
   readSyncRefs,
+  refusedDeletions,
   syncMessage,
   tagsKept,
+  type RefusedDeletion,
 } from './syncResults';
 import {
   leavesStaged,
@@ -171,6 +174,7 @@ const NOT_JOURNALED = new Set<OperationKind>([
   'pushTag',
   'deleteRemoteTag',
   'deleteRemoteBranch',
+  'deleteRemoteBranches',
   // Bisect walks HEAD over commits to test; stopping it returns to where it started.
   'bisectStart',
   'bisectMark',
@@ -729,6 +733,9 @@ export class RepoOperations {
     let committed: string | undefined;
     /** The planned command that failed, by index (none ran when it is undefined). */
     let failedAt: number | undefined;
+    /** Branches a remote did not delete with the others asked for, and the last push that said so. */
+    const refusedBranches: RefusedDeletion[] = [];
+    let refusal: GitError | undefined;
     try {
       if (record.rewrite) await this.runRewrite(record, env);
       else if (record.split) await runSplitStep(this.repo, record.split, { env, label: plan.title });
@@ -827,6 +834,15 @@ export class RepoOperations {
               } else trackedStash = sha;
             }
           } catch (error) {
+            // Of several branches deleted from a remote, some may stay: the others go all the same.
+            if (plan.operation.kind === 'deleteRemoteBranches' && error instanceof GitError) {
+              const refused = refusedDeletions(error);
+              if (refused.length > 0) {
+                refusedBranches.push(...refused);
+                refusal = error;
+                continue;
+              }
+            }
             // A plan that commits nothing leaves nothing in progress, conflicts or not.
             if (record.afterStop)
               await this.repo.git([...record.afterStop], { env, label: plan.title }).catch(() => undefined);
@@ -854,12 +870,20 @@ export class RepoOperations {
       // A history edit that could not start: it checks out where it starts first.
       if (!halfDoneTried && !(await readOpState(this.repo)).kind) await putBack(error);
     }
+    // Several branches to delete from a remote, some of which it left alone: which, and why.
+    const someDeleted =
+      refusedBranches.length > 0
+        ? await deletedSome(this.repo, plan, refusedBranches, plan.title)
+        : undefined;
+    if (someDeleted && !someDeleted.done) failure ??= refusal;
     // A branch to delete from a remote that the remote had deleted already (the lease expected
     // it where it was last fetched): what was asked for is done.
     const goneAlready =
-      failure instanceof GitError
-        ? await deletedAlready(this.repo, plan, failure, plan.title).catch(() => undefined)
-        : undefined;
+      someDeleted && !failure
+        ? someDeleted.message
+        : failure instanceof GitError && !someDeleted
+          ? await deletedAlready(this.repo, plan, failure, plan.title).catch(() => undefined)
+          : undefined;
     if (goneAlready) failure = undefined;
     // A fetch of tags that only could not replace tags that differ here: the rest was fetched.
     const keptTags = failure instanceof GitError ? tagsKept(failure) : undefined;
@@ -1264,7 +1288,13 @@ export class RepoOperations {
         : '';
     // A hook that refused the commit: git says nothing of its own then.
     const hook = inSubmodule ? undefined : await this.hookRejection(plan.operation, failure);
-    const reason = inSubmodule || hook?.message || (error ? describeGitFailure(error) : String(failure));
+    const failed = inSubmodule || hook?.message || (error ? describeGitFailure(error) : String(failure));
+    // The branches a remote kept say why themselves; a push that failed as a whole, besides.
+    const reason = !someDeleted
+      ? failed
+      : failure === refusal
+        ? someDeleted.message
+        : sentences(someDeleted.message, failed);
     const partialPush =
       error?.args[0] === 'push' && (plan.pushDestinations?.urls.length ?? 0) > 1
         ? ' Some destinations may already have updated. Check each before retrying.'
@@ -1274,7 +1304,7 @@ export class RepoOperations {
     const doneFirst =
       plan.operation.kind === 'stashBranch' && after.branch === plan.operation.name && entry
         ? `${plan.operation.name} was created and checked out, but the stash’s changes are not back (it stays on the list)`
-        : failedAt === undefined
+        : failedAt === undefined || someDeleted
           ? undefined
           : record.doneFirst?.[failedAt];
     return {

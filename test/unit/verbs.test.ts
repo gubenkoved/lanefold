@@ -30,6 +30,8 @@ describe('the verbs of operations', () => {
     expect(actionLabel({ kind: 'deleteBranch', name: 'x' })).toBe('Delete branch');
     expect(actionLabel({ kind: 'deleteBranch', name: 'x', remote: true })).toBe('Delete both');
     expect(actionLabel({ kind: 'deleteRemoteBranch', name: 'origin/x' })).toBe('Delete from remote');
+    expect(actionLabel({ kind: 'deleteRemoteBranches', names: ['origin/x'] })).toBe('Delete from remote');
+    expect(actionLabel({ kind: 'deleteTags', names: ['v1'] })).toBe('Delete tags');
     expect(actionLabel({ kind: 'deleteBranches', names: ['x', 'y'] })).toBe('Delete branches');
     expect(actionLabel({ kind: 'setUpstream', branch: 'x', upstream: 'origin/x' })).toBe('Set upstream');
     expect(actionLabel({ kind: 'setUpstream', branch: 'x' })).toBe('Stop tracking');

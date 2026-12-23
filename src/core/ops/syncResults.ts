@@ -20,6 +20,7 @@ const SYNC_KINDS: ReadonlySet<Operation['kind']> = new Set([
   'pushTag',
   'deleteRemoteTag',
   'deleteRemoteBranch',
+  'deleteRemoteBranches',
 ]);
 
 /** Operations that talk to a remote (their results are worded here). */
@@ -246,29 +247,130 @@ function tagMessage(plan: OperationPlan, printed: string): string | undefined {
   return undefined;
 }
 
-/** The branch a plan deletes from a remote, from its `git push … <remote> --delete <ref>`. */
-function remoteDeletion(
-  plan: OperationPlan,
-): { readonly remote: string; readonly ref: string; readonly tracking?: string } | undefined {
-  const args = plan.commands.find(
-    (command) => command.args[0] === 'push' && command.args.includes('--delete'),
-  )?.args;
-  const at = args?.indexOf('--delete') ?? -1;
-  const remote = args?.[at - 1];
-  const ref = args?.[at + 1];
-  if (!remote || !ref?.startsWith('refs/heads/')) return undefined;
-  // The remote branch here it deletes too (the plan says so in its changes).
-  const tracking = plan.changes.find((change) => change.ref.startsWith('refs/remotes/') && !change.to)?.ref;
-  return { remote, ref, tracking };
+interface RemoteDeletion {
+  readonly remote: string;
+  readonly ref: string;
+  readonly branch: string;
+  /** The remote branch here that goes with it. */
+  readonly tracking?: string;
 }
 
-/** A branch deleted from a remote, and where it was (its remote branch here was read before). */
+/** The branches a plan deletes from a remote, from its `git push … <remote> --delete <ref>…`. */
+function remoteDeletions(plan: OperationPlan): RemoteDeletion[] {
+  // The remote branches here it deletes too (the plan says so in its changes, in the same order).
+  const tracking = plan.changes.filter((change) => change.ref.startsWith('refs/remotes/') && !change.to);
+  return plan.commands
+    .flatMap(({ args }) => {
+      const at = args[0] === 'push' ? args.indexOf('--delete') : -1;
+      const remote = args[at - 1];
+      return at < 1 || !remote ? [] : args.slice(at + 1).map((ref) => ({ remote, ref }));
+    })
+    .filter(({ ref }) => ref.startsWith('refs/heads/'))
+    .map((deletion, index) => ({
+      ...deletion,
+      branch: deletion.ref.slice('refs/heads/'.length),
+      tracking: tracking[index]?.ref,
+    }));
+}
+
+/** Branches deleted from a remote, and where one was (its remote branch here was read before). */
 function deletedMessage(plan: OperationPlan, before: SyncRefs): string | undefined {
-  const deletion = remoteDeletion(plan);
-  if (!deletion) return undefined;
-  const was = deletion.tracking ? before.get(deletion.tracking) : undefined;
-  const branch = deletion.ref.slice('refs/heads/'.length);
-  return `Deleted ${branch} from ${deletion.remote}.${was ? ` It was at ${short(was)}.` : ''}`;
+  const deletions = remoteDeletions(plan);
+  const [first] = deletions;
+  if (!first) return undefined;
+  if (deletions.length > 1)
+    return `Deleted ${deletions.length <= 3 ? listOf(deletions.map(({ branch }) => branch)) : `${deletions.length} branches`} from ${first.remote}.`;
+  const was = first.tracking ? before.get(first.tracking) : undefined;
+  return `Deleted ${first.branch} from ${first.remote}.${was ? ` It was at ${short(was)}.` : ''}`;
+}
+
+/** A branch a remote did not delete, by name, and git's reason ("stale info"). */
+export interface RefusedDeletion {
+  readonly branch: string;
+  readonly reason: string;
+}
+
+/**
+ * The branches a push that was to delete several left alone: git goes on to the others, and fails
+ * in the end. Empty when it failed for another reason (then it deleted none).
+ */
+export function refusedDeletions(error: GitError): RefusedDeletion[] {
+  if (error.args[0] !== 'push' || !error.args.includes('--delete')) return [];
+  return outputLines(error.stderr).flatMap((line) => {
+    const [, branch, reason] =
+      /^ ! \[(?:remote )?rejected\]\s+(?:\(delete\) -> )?(\S+) \((.+)\)\s*$/.exec(line) ?? [];
+    return branch && reason ? [{ branch, reason }] : [];
+  });
+}
+
+/**
+ * What became of several branches to delete from a remote that left some alone. Those the remote
+ * had deleted already (see {@link deletedAlready}) go here too: they were not in the way.
+ */
+export async function deletedSome(
+  repo: Repository,
+  plan: OperationPlan,
+  refused: readonly RefusedDeletion[],
+  label: string,
+): Promise<{ readonly done: boolean; readonly message: string }> {
+  const deletions = remoteDeletions(plan);
+  const remote = deletions[0]!.remote;
+  const stale = new Set(refused.filter(({ reason }) => reason === 'stale info').map(({ branch }) => branch));
+  const gone: string[] = [];
+  if (stale.size > 0 && provesDeletion(plan)) {
+    const listed = await repo
+      .git(['ls-remote', '--heads', remote], { readOnly: true, label })
+      .then(({ stdout }) => new Set(stdout.split('\n').map((line) => line.split('\t')[1])))
+      .catch(() => undefined);
+    for (const { ref, branch, tracking } of deletions) {
+      if (!listed || !stale.has(branch) || listed.has(ref)) continue;
+      const expected = plan.changes.find((change) => change.ref === tracking)?.from;
+      if (tracking && expected)
+        await repo.git(['update-ref', '-d', tracking, expected], { label, okExitCodes: [0, 1, 128] });
+      gone.push(branch);
+    }
+  }
+  // Each once: a remote that pushes to two addresses may have refused at both.
+  const left = [...new Map(refused.map((one) => [one.branch, one])).values()].filter(
+    ({ branch }) => !gone.includes(branch),
+  );
+  // Git takes the remote branch here away with the one it deletes there.
+  const here = await readSyncRefs(repo);
+  const deleted = deletions.filter(
+    ({ branch, tracking }) => tracking && !here.has(tracking) && !gone.includes(branch),
+  ).length;
+  const parts: string[] = [];
+  if (deleted > 0)
+    parts.push(
+      `Deleted ${plural(deleted, 'branch', 'branches')}${left.length > 0 ? ` of ${deletions.length}` : ''} from ${remote}.`,
+    );
+  if (gone.length > 0) parts.push(`${remote} had deleted ${listOf(gone, 3)} already.`);
+  const kept = (test: (reason: string) => boolean) =>
+    left.filter(({ reason }) => test(reason)).map(({ branch }) => branch);
+  const moved = kept((reason) => reason === 'stale info');
+  if (moved.length > 0)
+    parts.push(
+      `${listOf(moved, 3)} changed on ${remote} since your last fetch, so the lease kept ${moved.length === 1 ? 'it' : 'them'}: fetch to see what is new.`,
+    );
+  const [current] = kept((reason) => reason === CURRENT_BRANCH);
+  if (current) parts.push(`${current} is ${remote}’s current branch, which it does not let anyone delete.`);
+  const others = left.filter(({ reason }) => reason !== 'stale info' && reason !== CURRENT_BRANCH);
+  if (others.length > 0)
+    parts.push(
+      `${remote} refused to delete ${listOf(
+        others.map(({ branch }) => branch),
+        3,
+      )} (${others[0]!.reason}).`,
+    );
+  return { done: left.length === 0, message: parts.join(' ') };
+}
+
+/** How a bare repository refuses to lose the branch its HEAD names. */
+const CURRENT_BRANCH = 'deletion of the current branch prohibited';
+
+/** Whether asking the remote can prove a branch deleted: ls-remote only checks the fetch URL. */
+function provesDeletion({ pushDestinations }: OperationPlan): boolean {
+  return !pushDestinations?.separate && (pushDestinations?.urls.length ?? 0) <= 1;
 }
 
 /**
@@ -283,12 +385,10 @@ export async function deletedAlready(
   error: GitError,
   label: string,
 ): Promise<string | undefined> {
-  const deletion = remoteDeletion(plan);
+  const [deletion] = remoteDeletions(plan);
   if (
     !deletion ||
-    // ls-remote only checks the fetch URL. It cannot prove a deletion on other servers.
-    plan.pushDestinations?.separate ||
-    (plan.pushDestinations?.urls.length ?? 0) > 1 ||
+    !provesDeletion(plan) ||
     error.args[0] !== 'push' ||
     !error.args.includes('--delete') ||
     !/\(stale info\)/.test(error.stderr)
@@ -296,7 +396,7 @@ export async function deletedAlready(
     return undefined;
   const listed = await repo.git(['ls-remote', deletion.remote, deletion.ref], { readOnly: true, label });
   if (listed.stdout.split('\n').some((line) => line.split('\t')[1] === deletion.ref)) return undefined;
-  const branch = deletion.ref.slice('refs/heads/'.length);
+  const { branch } = deletion;
   const lease = error.args.find((arg) => arg.startsWith(`--force-with-lease=${deletion.ref}:`));
   const expected = lease?.slice(`--force-with-lease=${deletion.ref}:`.length);
   // Only if it is still where it was (a fetch meanwhile may have moved it, or taken it away).
@@ -362,6 +462,7 @@ export async function syncMessage(
     case 'deleteRemoteTag':
       return tagMessage(plan, printed);
     case 'deleteRemoteBranch':
+    case 'deleteRemoteBranches':
       return deletedMessage(plan, before);
     default:
       return undefined;
@@ -439,7 +540,8 @@ function causeOf(text: string): Cause | undefined {
 }
 
 /** "a", "a and b", "a, b and c". */
-function listOf(items: readonly string[]): string {
+function listOf(items: readonly string[], max = Infinity): string {
+  if (items.length > max) return `${items.slice(0, max).join(', ')} and ${items.length - max} more`;
   return items.length <= 1 ? items.join('') : `${items.slice(0, -1).join(', ')} and ${items.at(-1)}`;
 }
 

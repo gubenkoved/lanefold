@@ -19,6 +19,7 @@ export function actionLabel(operation: Operation): string {
     case 'deleteBranches':
       return 'Delete branches';
     case 'deleteRemoteBranch':
+    case 'deleteRemoteBranches':
       return 'Delete from remote';
     case 'setUpstream':
       return operation.upstream === undefined ? 'Stop tracking' : 'Set upstream';
@@ -32,6 +33,8 @@ export function actionLabel(operation: Operation): string {
       return 'Create tag';
     case 'deleteTag':
       return 'Delete tag';
+    case 'deleteTags':
+      return 'Delete tags';
     case 'moveTag':
       return 'Move tag';
     case 'reset':

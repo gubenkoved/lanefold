@@ -180,6 +180,147 @@ describe('branches on remotes, and upstreams (real git)', () => {
     });
   });
 
+  describe('deleting several from the remote', () => {
+    beforeEach(async () => {
+      for (const name of ['bot/a', 'bot/b', 'bot/c']) {
+        await local.git('push', '-q', 'origin', `main:refs/heads/${name}`);
+      }
+      await local.git('fetch', '-q');
+    });
+    const bots = ['origin/bot/a', 'origin/bot/b', 'origin/bot/c'];
+    /** The remote's branches here, but for its HEAD (newer versions of git make one). */
+    const listed = async () =>
+      (await local.git('for-each-ref', '--format=%(refname:lstrip=3)', 'refs/remotes/origin'))
+        .split('\n')
+        .filter((name) => name !== 'HEAD');
+
+    it('deletes them in one push, each only if it is where it was last fetched', async () => {
+      const at = await local.rev('main');
+      const plan = await ops.plan({
+        kind: 'deleteRemoteBranches',
+        names: [...bots, 'origin/feature', 'origin/bot/a', 'origin/nope'],
+      });
+      expect(plan).toMatchObject({
+        title: 'Delete 4 branches from origin',
+        risk: 'Deletes them from the remote',
+      });
+      expect(plan.commands.map((command) => command.args)).toEqual([
+        [
+          'push',
+          `--force-with-lease=refs/heads/bot/a:${at}`,
+          `--force-with-lease=refs/heads/bot/b:${at}`,
+          `--force-with-lease=refs/heads/bot/c:${at}`,
+          `--force-with-lease=refs/heads/feature:${feature}`,
+          'origin',
+          '--delete',
+          'refs/heads/bot/a',
+          'refs/heads/bot/b',
+          'refs/heads/bot/c',
+          'refs/heads/feature',
+        ],
+      ]);
+      expect(said(plan, 'danger')).toBe(
+        'Everyone who fetches from origin loses these 4 branches; Undo cannot bring them back there.',
+      );
+      expect(said(plan, 'info')).toMatch(
+        /^There is no remote branch named origin\/nope\.\nfeature tracks one of them: afterwards/,
+      );
+      expect(await ops.execute(plan.id)).toMatchObject({
+        status: 'done',
+        outcome: 'Deleted 4 branches from origin',
+      });
+      expect(await remote.git('branch', '--format=%(refname:short)')).toBe('main');
+      expect(await listed()).toEqual(['main']);
+      expect(ops.undoInfo.undo).toBeUndefined();
+    });
+
+    it('deletes the others when some have to stay, and says which and why', async () => {
+      other('fetch', '-q');
+      other('switch', '-q', 'bot/a');
+      other('commit', '-q', '--allow-empty', '-m', 'more work');
+      other('push', '-q', 'origin', 'bot/a');
+      other('push', '-q', 'origin', '--delete', 'bot/b');
+      const plan = await ops.plan({
+        kind: 'deleteRemoteBranches',
+        names: [...bots, 'origin/feature', 'origin/main'],
+      });
+      // Newer versions of git learn the remote's default branch as they fetch.
+      expect(said(plan, 'warning')).toMatch(/^main (is origin’s default branch|looks like a shared branch):/);
+      expect(await ops.execute(plan.id)).toMatchObject({
+        status: 'failed',
+        message:
+          'Deleted 2 branches of 5 from origin. origin had deleted bot/b already. ' +
+          'bot/a changed on origin since your last fetch, so the lease kept it: fetch to see what is new. ' +
+          'main is origin’s current branch, which it does not let anyone delete.',
+      });
+      expect(await remote.git('branch', '--format=%(refname:short)')).toBe('bot/a\nmain');
+      expect(await listed()).toEqual(['bot/a', 'main']);
+    });
+
+    it('is done when the remote had deleted the missing ones already', async () => {
+      other('push', '-q', 'origin', '--delete', 'bot/a', 'bot/b');
+      expect(await run({ kind: 'deleteRemoteBranches', names: bots })).toMatchObject({
+        status: 'done',
+        message: 'Deleted 1 branch from origin. origin had deleted bot/a and bot/b already.',
+      });
+      expect(await local.git('branch', '-r', '--list', '--format=%(refname:short)', 'origin/bot/*')).toBe('');
+    });
+
+    it('names a branch once that both addresses of the remote refuse', async () => {
+      // Both pushes go to the same place: the second finds the first one's work done.
+      await local.git('config', '--add', 'remote.origin.pushurl', remote.path);
+      await local.git('config', '--add', 'remote.origin.pushurl', `${remote.path}/.`);
+      other('fetch', '-q');
+      other('switch', '-q', 'bot/a');
+      other('commit', '-q', '--allow-empty', '-m', 'more work');
+      other('push', '-q', 'origin', 'bot/a');
+      const result = await run({ kind: 'deleteRemoteBranches', names: ['origin/bot/a'] });
+      expect(result.status).toBe('failed');
+      expect(result.message).toMatch(
+        /^bot\/a changed on origin since your last fetch, so the lease kept it:/,
+      );
+      expect(await remote.git('branch', '--list', 'bot/a')).toContain('bot/a');
+    });
+
+    it('takes several pushes for more than fit on a command line', async () => {
+      const at = await local.rev('main');
+      const names = Array.from({ length: 300 }, (_, i) => `many/branch-number-${i}`);
+      const create = (repo: TestRepo, under: string) =>
+        repo.runner.run({
+          cwd: repo.path,
+          env: repo.env,
+          args: ['update-ref', '--stdin'],
+          stdin: names.map((name) => `create ${under}/${name} ${at}\n`).join(''),
+        });
+      await Promise.all([create(local, 'refs/remotes/origin'), create(remote, 'refs/heads')]);
+      const plan = await ops.plan({
+        kind: 'deleteRemoteBranches',
+        names: names.map((name) => `origin/${name}`),
+      });
+      expect(plan.commands.length).toBeGreaterThan(1);
+      expect(plan.summary).toBe(
+        `Delete many/branch-number-0, many/branch-number-1, many/branch-number-2 and 297 more from origin, and their remote branches here, in ${plan.commands.length} pushes.`,
+      );
+      for (const { args } of plan.commands) expect(args.join(' ').length).toBeLessThan(32_000);
+      expect(await ops.execute(plan.id)).toMatchObject({
+        status: 'done',
+        outcome: 'Deleted 300 branches from origin',
+      });
+      expect(await remote.git('branch', '--list', 'many/*')).toBe('');
+    });
+
+    it('refuses branches of several remotes, and names of none', async () => {
+      await local.git('remote', 'add', 'fork', remote.path);
+      await local.git('fetch', '-q', 'fork');
+      await blocked(
+        { kind: 'deleteRemoteBranches', names: ['origin/bot/a', 'fork/bot/b'] },
+        /are on several remotes/,
+      );
+      await blocked({ kind: 'deleteRemoteBranches', names: ['origin/nope'] }, /no remote branch named/);
+      await blocked({ kind: 'deleteRemoteBranches', names: [] }, /There are no branches to delete/);
+    });
+  });
+
   describe('deleting a branch with its remote branch', () => {
     it('deletes both; Undo brings the branch back, tracking as it did', async () => {
       const plan = await ops.plan({ kind: 'deleteBranch', name: 'feature', remote: true });

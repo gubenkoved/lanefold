@@ -526,6 +526,24 @@ describe('RepoOperations (real git)', () => {
     expect(await test.git('cat-file', '-t', 'v1')).toBe('tag');
   });
 
+  it('deletes several tags at once, and brings them all back on undo', async () => {
+    await run({ kind: 'createTag', name: 'v1', at: 'HEAD', message: 'First' });
+    await run({ kind: 'createTag', name: 'v2', at: 'HEAD~1' });
+    const plan = await ops.plan({ kind: 'deleteTags', names: ['v1', 'v2', 'v1', 'nope'] });
+    expect(plan).toMatchObject({ title: 'Delete 2 tags', action: 'Delete tags' });
+    expect(plan.commands.map((command) => command.args)).toEqual([
+      ['tag', '-d', '--end-of-options', 'v1', 'v2'],
+    ]);
+    expect(plan.notices.map((notice) => notice.text)).toContain('There is no tag named nope.');
+    expect(await ops.execute(plan.id)).toMatchObject({ status: 'done' });
+    expect(await test.git('tag')).toBe('');
+    await ops.undo();
+    expect(await test.git('tag')).toBe('v1\nv2');
+    expect(await test.git('cat-file', '-t', 'v1')).toBe('tag');
+    expect((await ops.plan({ kind: 'deleteTags', names: ['nope'] })).blocked).toBe(true);
+    expect((await ops.plan({ kind: 'deleteTags', names: [] })).blocked).toBe(true);
+  });
+
   it('checks out a commit (detached) and comes back on undo', async () => {
     const plan = await ops.plan({ kind: 'checkout', target: 'HEAD~1', detach: true });
     expect(plan.commands[0]!.args.slice(0, 3)).toEqual(['switch', '--no-overwrite-ignore', '--detach']);

@@ -49,6 +49,11 @@ export type Operation =
    */
   | { readonly kind: 'deleteRemoteBranch'; readonly name: string }
   /**
+   * Delete several branches from their remote (one remote for all), named as `deleteRemoteBranch`
+   * names them: each only if it is still where it was last fetched. The others go all the same.
+   */
+  | { readonly kind: 'deleteRemoteBranches'; readonly names: readonly string[] }
+  /**
    * Make a local branch track a remote branch (“origin/feature”): pull and push go there. Without
    * `upstream`, it stops tracking the one it has.
    */
@@ -67,6 +72,8 @@ export type Operation =
   | { readonly kind: 'moveBranch'; readonly name: string; readonly to: string }
   | { readonly kind: 'createTag'; readonly name: string; readonly at: string; readonly message?: string }
   | { readonly kind: 'deleteTag'; readonly name: string }
+  /** Delete several tags at once, here only. Undo brings them all back. */
+  | { readonly kind: 'deleteTags'; readonly names: readonly string[] }
   /**
    * Point a tag at another commit (`git tag -f`). An annotated tag is made again there, with its
    * message and with you as the tagger; Undo puts the old tag object back.

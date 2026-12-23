@@ -220,6 +220,11 @@ describe('what the remotes have of tags (real git)', () => {
     );
     expect((await deleteNotices('v2')).join('\n')).not.toMatch(/remote|origin/);
 
+    const several = await h.ops.plan({ kind: 'deleteTags', names: ['v1', 'v2'] });
+    expect(several.notices.map((notice) => notice.text)).toEqual([
+      'origin keeps its copies: deleting tags here does not delete them there.',
+    ]);
+
     const moveNotices = async (name: string) =>
       (await h.ops.plan({ kind: 'moveTag', name, to: 'HEAD~1' })).notices
         .map((notice) => notice.text)

@@ -732,33 +732,30 @@ export async function remoteBranchTarget(
   name: string,
   b?: PlanBuilder,
 ): Promise<RemoteBranchTarget | undefined> {
+  const target = targetAmong(ctx, name, await readConfiguredRemotes(ctx.repo));
+  if (typeof target !== 'string') return target;
+  b?.block(target, { final: true });
+  return undefined;
+}
+
+/** What {@link remoteBranchTarget} finds, given the remotes: the branch, or why there is none. */
+function targetAmong(
+  ctx: PlanContext,
+  name: string,
+  remotes: readonly ConfiguredRemote[],
+): RemoteBranchTarget | string {
   const tracking = findRef(ctx, name, 'remote');
-  if (!tracking) {
-    b?.block(`There is no remote branch named ${name}.`, { final: true });
-    return undefined;
-  }
-  const remotes = await readConfiguredRemotes(ctx.repo);
+  if (!tracking) return `There is no remote branch named ${name}.`;
   const found = remoteBranchFor(tracking.name, remotes);
-  if (!found) {
-    b?.block(
-      remotes.some((remote) => name.startsWith(`${remote.name}/`))
-        ? `Lanefold cannot tell which branch of the remote ${name} stands for: the remote’s fetch settings do not name it. Delete it in a terminal.`
-        : `${name} belongs to no remote of this repository any more: there is nowhere to delete it from.`,
-      { final: true },
-    );
-    return undefined;
-  }
-  if (!found.ref.startsWith('refs/heads/')) {
-    b?.block(`${name} stands for ${found.ref} on ${found.remote}, which is not a branch.`, { final: true });
-    return undefined;
-  }
+  if (!found)
+    return remotes.some((remote) => name.startsWith(`${remote.name}/`))
+      ? `Lanefold cannot tell which branch of the remote ${name} stands for: the remote’s fetch settings do not name it. Delete it in a terminal.`
+      : `${name} belongs to no remote of this repository any more: there is nowhere to delete it from.`;
+  if (!found.ref.startsWith('refs/heads/'))
+    return `${name} stands for ${found.ref} on ${found.remote}, which is not a branch.`;
   // A name configured by hand may start with "-": git would read it as an option.
-  if (found.remote.startsWith('-')) {
-    b?.block(`git would read the remote name ${found.remote} as an option: delete it in a terminal.`, {
-      final: true,
-    });
-    return undefined;
-  }
+  if (found.remote.startsWith('-'))
+    return `git would read the remote name ${found.remote} as an option: delete it in a terminal.`;
   return { ...found, branch: found.ref.slice('refs/heads/'.length), tracking };
 }
 
@@ -791,6 +788,17 @@ export function deleteOnRemote(
   b.changes.push({ ref: tracking.name, from: tracking.target });
 }
 
+/** The remote's default branch, as last fetched (git refuses to delete a bare repository's own). */
+async function defaultBranchOf(ctx: PlanContext, remote: string): Promise<string> {
+  const { stdout } = await ctx.repo.git(['symbolic-ref', '-q', `refs/remotes/${remote}/HEAD`], {
+    readOnly: true,
+    background: true,
+    label: 'Default branch',
+    okExitCodes: [0, 1, 128],
+  });
+  return stdout.trim();
+}
+
 /**
  * What deleting a branch from its remote means: for everyone, for commits only it has
  * (`orphaned`, 0 when the plan says so itself), for the remote's default branch, and for local
@@ -820,14 +828,7 @@ export async function remoteDeleteNotices(
         ? ` ${plural(orphaned, 'commit')} ${orphaned === 1 ? 'is' : 'are'} only on it: no branch keeps ${them} after that. To keep ${them}, create a branch at ${tracking.short} first.`
         : ''),
   );
-  // The remote's default branch, as last fetched (git refuses to delete a bare repository's own).
-  const defaultBranch = await ctx.repo.git(['symbolic-ref', '-q', `refs/remotes/${remote}/HEAD`], {
-    readOnly: true,
-    background: true,
-    label: 'Default branch',
-    okExitCodes: [0, 1, 128],
-  });
-  if (defaultBranch.stdout.trim() === tracking.name)
+  if ((await defaultBranchOf(ctx, remote)) === tracking.name)
     b.notice(
       'warning',
       `${branch} is ${remote}’s default branch: the remote will most likely refuse to delete it` +
@@ -860,4 +861,141 @@ export async function planDeleteRemoteBranch(
   deleteOnRemote(b, target);
   await remoteDeleteNotices(ctx, b, target, await commitsOnlyOn(ctx, [target.tracking.name]));
   return `Delete branch ${target.branch} from ${target.remote}`;
+}
+
+/** Arguments of one push at most: Windows limits a command line to 32K characters. */
+const MAX_PUSH = 24_000;
+
+/** The branches in as few pushes as their names allow. */
+function inPushes(targets: readonly RemoteBranchTarget[]): RemoteBranchTarget[][] {
+  const pushes: RemoteBranchTarget[][] = [];
+  let length = 0;
+  for (const target of targets) {
+    // Its lease ("--force-with-lease=<ref>:<commit>") and itself.
+    const own = 2 * target.ref.length + target.tracking.target.length + 24;
+    if (pushes.length === 0 || length + own > MAX_PUSH) {
+      pushes.push([]);
+      length = 0;
+    }
+    pushes.at(-1)!.push(target);
+    length += own;
+  }
+  return pushes;
+}
+
+export async function planDeleteRemoteBranches(
+  ctx: PlanContext,
+  op: Extract<Operation, { kind: 'deleteRemoteBranches' }>,
+  b: PlanBuilder,
+) {
+  const remotes = await readConfiguredRemotes(ctx.repo);
+  const targets: RemoteBranchTarget[] = [];
+  const staying: string[] = [];
+  for (const name of new Set(op.names)) {
+    const target = targetAmong(ctx, name, remotes);
+    if (typeof target === 'string') staying.push(target);
+    else targets.push(target);
+  }
+  const remote = targets[0]?.remote;
+  if (remote === undefined) {
+    if (staying.length === 0) b.block('There are no branches to delete.', { final: true });
+    for (const reason of staying) b.block(reason, { final: true });
+    return 'Delete remote branches';
+  }
+  if (targets.some((target) => target.remote !== remote)) {
+    b.block('These branches are on several remotes: delete those of one remote at a time.', { final: true });
+    return 'Delete remote branches';
+  }
+  for (const reason of staying) b.notice('info', reason);
+  b.pushRemote = remote;
+  const pushes = inPushes(targets);
+  const deletes = (some: readonly RemoteBranchTarget[], how = '') =>
+    `Delete ${listOf(
+      some.map(({ branch }) => branch),
+      3,
+    )} from ${remote}, and ${some.length === 1 ? 'its remote branch' : 'their remote branches'} here${how}.`;
+  // Each push says which are its own; above them, all are named once.
+  if (pushes.length > 1) b.summary = deletes(targets, `, in ${pushes.length} pushes`);
+  let done = 0;
+  for (const some of pushes) {
+    if (done > 0)
+      b.doneFirst[b.commands.length] =
+        `${done} of the ${targets.length} branches are deleted from ${remote}, the others are not`;
+    done += some.length;
+    b.command(
+      [
+        'push',
+        ...some.map(({ ref, tracking }) => `--force-with-lease=${ref}:${tracking.target}`),
+        remote,
+        '--delete',
+        ...some.map(({ ref }) => ref),
+      ],
+      deletes(some),
+      [
+        [
+          '--force-with-lease',
+          'only those still at the commit they were last fetched at: git leaves out any that someone pushed to since',
+        ],
+        ['--delete', 'remove the branches from the remote'],
+      ],
+    );
+  }
+  for (const { tracking } of targets) b.changes.push({ ref: tracking.name, from: tracking.target });
+  b.risk('Deletes them from the remote');
+  await remoteDeletesNotices(ctx, b, remote, targets);
+  return targets.length === 1
+    ? `Delete branch ${targets[0]!.branch} from ${remote}`
+    : `Delete ${plural(targets.length, 'branch', 'branches')} from ${remote}`;
+}
+
+/** What deleting several branches from a remote means (see {@link remoteDeleteNotices}, for one). */
+async function remoteDeletesNotices(
+  ctx: PlanContext,
+  b: PlanBuilder,
+  remote: string,
+  targets: readonly RemoteBranchTarget[],
+): Promise<void> {
+  const one = targets.length === 1;
+  const orphaned = await commitsOnlyOn(
+    ctx,
+    targets.map(({ tracking }) => tracking.name),
+  );
+  if (orphaned > 0) {
+    b.risk('Leaves commits behind');
+    b.orphaned = orphaned;
+  }
+  b.notice(
+    'danger',
+    `Everyone who fetches from ${remote} loses ${one ? targets[0]!.branch : `these ${targets.length} branches`}; Undo cannot bring ${one ? 'it' : 'them'} back there.` +
+      (orphaned > 0
+        ? ` ${plural(orphaned, 'commit')} ${orphaned === 1 ? 'is' : 'are'} only on ${one ? 'it' : 'them'}: no branch keeps ${orphaned === 1 ? 'it' : 'them'} after that.`
+        : ''),
+  );
+  const defaultBranch = await defaultBranchOf(ctx, remote);
+  const main = targets.find(({ tracking }) => tracking.name === defaultBranch);
+  if (main)
+    b.notice(
+      'warning',
+      `${main.branch} is ${remote}’s default branch: the remote will most likely refuse to delete it.`,
+    );
+  const shared = targets.filter((target) => target !== main && PROTECTED.test(target.branch));
+  if (shared.length > 0)
+    b.notice(
+      'warning',
+      `${listOf(
+        shared.map(({ branch }) => branch),
+        3,
+      )} ${shared.length === 1 ? 'looks like a shared branch: deleting it' : 'look like shared branches: deleting them'} affects everyone who uses ${remote}.`,
+    );
+  const names = new Set(targets.map(({ tracking }) => tracking.short));
+  const tracked = (await branchesTracking(ctx.repo, remote))
+    .filter((local) => names.has(local.upstream))
+    .map((local) => local.branch);
+  if (tracked.length > 0)
+    b.notice(
+      'info',
+      tracked.length === 1
+        ? `${tracked[0]} tracks ${one ? 'it' : 'one of them'}: afterwards, its upstream shows as gone, and a push publishes it again.`
+        : `${listOf(tracked, 3)} track ${one ? 'it' : 'some of them'}: afterwards, their upstreams show as gone, and a push publishes them again.`,
+    );
 }
