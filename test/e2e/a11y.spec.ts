@@ -692,6 +692,31 @@ test.describe('accessibility', () => {
     await audit(page, 'branch from a stash sheet');
   });
 
+  test('several branches chosen in the branches pane, some hidden, and their menus', async ({ page }) => {
+    await page.goto(harnessUrl({ theme }));
+    const tree = page.getByRole('complementary', { name: 'Branches' }).getByRole('tree');
+    const row = (id: string) => tree.locator(`[id="branch-row-${id}"]`);
+    const local = (name: string) => row(`local:refs/heads/${name}`);
+    for (const hidden of [local('hotfix/timezone'), row('local/feature')]) {
+      await hidden.hover();
+      await hidden.getByRole('button', { name: /^Hide/ }).click();
+    }
+    await local('experiment/maps').click();
+    for (const more of ['hotfix/timezone', 'main']) await local(more).click({ modifiers: ['ControlOrMeta'] });
+    await expect(local('hotfix/timezone')).toHaveAttribute('aria-selected', 'true');
+    await audit(page, 'branches chosen and hidden');
+    await auditContrast(tree, 'branches chosen and hidden');
+    await local('main').click({ button: 'right' });
+    await expect(page.getByRole('menu', { name: '3 branches' })).toBeVisible();
+    await audit(page, 'the menu of several branches');
+    await page.keyboard.press('Escape');
+    await row('local/feature').click({ button: 'right' });
+    await expect(page.getByRole('menu', { name: 'Folder feature/, 2 branches' })).toBeVisible();
+    await audit(page, 'the menu of a folder');
+    await page.keyboard.press('Escape');
+    await auditContrast(tree, 'a folder chosen and hidden');
+  });
+
   test('a branch compared with what it was before a rewrite', async ({ page }) => {
     const repo = copyDemo({ stash: true });
     rewriteSearchBranch(repo);

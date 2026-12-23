@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react';
 import type { RefInfo, StashEntry, ViewConfig, WorktreeInfo } from '../../../shared/models';
-import { tagMark, tagOnlyHere } from '../../../shared/tagMarks';
+import { tagOnlyHere } from '../../../shared/tagMarks';
 import { absoluteTime, relativeTime } from '../../../shared/time';
 import { Icon } from '../../components/Icon';
 import { openMenu, type MenuEntry } from '../../components/Menu';
@@ -16,10 +16,11 @@ import { showStash } from '../../state/stashes';
 import { showStashes } from '../../state/store';
 import type { TabModel } from '../../state/tabs';
 import { dropStash, openStashMenu } from '../stash/stashMenus';
-import { restoresIndex, stashRef, stashSummary, stashTitle } from '../stash/stashText';
+import { restoresIndex, stashSummary, stashTitle } from '../stash/stashText';
+import { namesBetween, refsOf, STASHES, visibleRows, type Row, type Section } from './branchRows';
 import { FetchStatus, useFetchUntilListed } from './FetchRow';
 import { updateView } from './LogToolbar';
-import { copyWithToast, useCommitColor, useModelVersion } from './parts';
+import { copyWithToast, useModelVersion } from './parts';
 import {
   deleteGoneEntries,
   fetchRemote,
@@ -31,73 +32,17 @@ import {
 import { openLinkedRepository } from './submodules';
 import { SubmodulesSection } from './SubmodulesSection';
 import { favoriteEntry, shownEntry } from './refDisplay';
+import { FolderRow, RefRow, type EyeState, type FolderEye } from './RefRow';
+import { deleteRefsEntries, showRefsMenu } from './refsMenu';
 import { TagCard, useTagHover } from './TagCard';
-import { matchingRefs } from './refFilter';
-import { refTitle, remoteOfName } from './upstreams';
-import { refShown, withRef, type RefShown } from './viewRefs';
+import { remoteOfName } from './upstreams';
+import { refsShown, shownByScope, shownIn, withRefs } from './viewRefs';
 import styles from './BranchesPane.module.css';
 
-/** Refs listed per section before "N more" (a filter finds the rest). */
-const SECTION_LIMIT = 300;
 const COLLAPSED_KEY = 'lanefold.branches.collapsed';
-/** The section of the stash list, after the refs' sections. */
-const STASHES = 'stashes';
 /** Kept with what is folded once the Stashes section is known: until then, it starts folded. */
 const STASHES_KNOWN = 'known:stashes';
-
-interface TreeNode {
-  readonly name: string;
-  readonly path: string;
-  readonly children: Map<string, TreeNode>;
-  ref?: RefInfo;
-}
-
-type Row =
-  | {
-      readonly type: 'section';
-      readonly id: string;
-      readonly label: string;
-      readonly icon: string;
-      readonly count: number;
-      readonly expanded: boolean;
-      readonly remote?: string;
-    }
-  | {
-      readonly type: 'folder';
-      readonly id: string;
-      readonly label: string;
-      readonly depth: number;
-      readonly count: number;
-      readonly expanded: boolean;
-    }
-  | {
-      readonly type: 'ref';
-      readonly id: string;
-      readonly ref: RefInfo;
-      readonly label: string;
-      readonly depth: number;
-    }
-  /** A stash: on the stash list, not a ref (no view shows or hides it). */
-  | { readonly type: 'stash'; readonly id: string; readonly stash: StashEntry; readonly depth: number }
-  | { readonly type: 'more'; readonly id: string; readonly count: number; readonly depth: number }
-  /** A remote without remote branches here: never fetched. */
-  | { readonly type: 'unfetched'; readonly id: string; readonly remote: string; readonly depth: number }
-  /** Adds a remote; it follows the remotes' sections. */
-  | { readonly type: 'addRemote'; readonly id: string; readonly depth: number };
-
-const ADD_REMOTE_ROW: Row = { type: 'addRemote', id: 'add-remote', depth: 0 };
-
-interface Section {
-  readonly id: string;
-  readonly label: string;
-  readonly icon: string;
-  readonly refs: readonly RefInfo[];
-  /** Name shown for a ref: without the remote prefix in a remote's section. */
-  readonly labelOf: (ref: RefInfo) => string;
-  /** Folders by "/" (branches); flat lists otherwise. */
-  readonly folders: boolean;
-  readonly remote?: string;
-}
+const NONE: ReadonlySet<string> = new Set();
 
 function loadCollapsed(): Set<string> {
   try {
@@ -122,140 +67,6 @@ function saveCollapsed(collapsed: ReadonlySet<string>): void {
   }
 }
 
-function buildTree(refs: readonly RefInfo[], labelOf: (ref: RefInfo) => string): TreeNode {
-  const root: TreeNode = { name: '', path: '', children: new Map() };
-  for (const ref of refs) {
-    const parts = labelOf(ref).split('/');
-    let node = root;
-    parts.forEach((part, index) => {
-      const path = parts.slice(0, index + 1).join('/');
-      let child = node.children.get(part);
-      if (!child) node.children.set(part, (child = { name: part, path, children: new Map() }));
-      node = child;
-    });
-    node.ref = ref;
-  }
-  return root;
-}
-
-function countRefs(node: TreeNode): number {
-  let count = node.ref ? 1 : 0;
-  for (const child of node.children.values()) count += countRefs(child);
-  return count;
-}
-
-/** Whether a stash matches the filter: by its message, the branch it was made on, or its name. */
-function stashMatches(stash: StashEntry, needle: string): boolean {
-  return [stashTitle(stash), stash.message, stash.branch ?? '', stashRef(stash)].some((text) =>
-    text.toLowerCase().includes(needle),
-  );
-}
-
-/** The rows on screen: expanded sections and folders, or flat matches while filtering. */
-function visibleRows(
-  sections: readonly Section[],
-  collapsed: ReadonlySet<string>,
-  filter: string,
-  stashes: readonly StashEntry[],
-): Row[] {
-  const rows: Row[] = [];
-  const needle = filter.trim().toLowerCase();
-  // "Add remote…" comes after the remotes, before the tags (not while filtering).
-  let addRemotePlaced = needle !== '';
-  for (const section of sections) {
-    if (!addRemotePlaced && section.id === 'tags') {
-      rows.push(ADD_REMOTE_ROW);
-      addRemotePlaced = true;
-    }
-    const refs = needle ? matchingRefs(section.refs, needle, section.labelOf) : section.refs;
-    if (needle && refs.length === 0) continue;
-    const expanded = needle !== '' || !collapsed.has(section.id);
-    rows.push({
-      type: 'section',
-      id: section.id,
-      label: section.label,
-      icon: section.icon,
-      count: refs.length,
-      expanded,
-      remote: section.remote,
-    });
-    if (!expanded) continue;
-    if (section.remote !== undefined && refs.length === 0) {
-      rows.push({ type: 'unfetched', id: `${section.id}:unfetched`, remote: section.remote, depth: 1 });
-      continue;
-    }
-    let shown = 0;
-    const push = (row: Row) => {
-      if (row.type === 'ref') shown++;
-      rows.push(row);
-    };
-    if (!section.folders || needle) {
-      for (const ref of refs.slice(0, SECTION_LIMIT))
-        push({ type: 'ref', id: `${section.id}:${ref.name}`, ref, label: section.labelOf(ref), depth: 1 });
-    } else {
-      const walk = (node: TreeNode, depth: number) => {
-        // Folders first, then refs; each alphabetically.
-        const children = [...node.children.values()].sort(
-          (a, b) => Number(!a.children.size) - Number(!b.children.size) || a.name.localeCompare(b.name),
-        );
-        for (const child of children) {
-          if (shown >= SECTION_LIMIT) return;
-          if (child.ref)
-            push({
-              type: 'ref',
-              id: `${section.id}:${child.ref.name}`,
-              ref: child.ref,
-              label: child.name,
-              depth,
-            });
-          if (child.children.size > 0) {
-            const id = `${section.id}/${child.path}`;
-            const open = !collapsed.has(id);
-            push({
-              type: 'folder',
-              id,
-              label: child.name,
-              depth,
-              count: countRefs(child) - (child.ref ? 1 : 0),
-              expanded: open,
-            });
-            if (open) walk(child, depth + 1);
-          }
-        }
-      };
-      walk(buildTree(refs, section.labelOf), 1);
-    }
-    if (refs.length > shown && shown >= SECTION_LIMIT)
-      rows.push({ type: 'more', id: `${section.id}:more`, count: refs.length - shown, depth: 1 });
-  }
-  if (!addRemotePlaced) rows.push(ADD_REMOTE_ROW);
-  // The stash list comes last, and only when it holds something.
-  const listed = needle ? stashes.filter((stash) => stashMatches(stash, needle)) : stashes;
-  if (listed.length > 0) {
-    const expanded = needle !== '' || !collapsed.has(STASHES);
-    rows.push({
-      type: 'section',
-      id: STASHES,
-      label: 'Stashes',
-      icon: 'git-stash',
-      count: listed.length,
-      expanded,
-    });
-    if (expanded) {
-      for (const stash of listed.slice(0, SECTION_LIMIT))
-        rows.push({ type: 'stash', id: `${STASHES}:${stash.sha}`, stash, depth: 1 });
-      if (listed.length > SECTION_LIMIT)
-        rows.push({
-          type: 'more',
-          id: `${STASHES}:more`,
-          count: listed.length - SECTION_LIMIT,
-          depth: 1,
-        });
-    }
-  }
-  return rows;
-}
-
 /**
  * The remote a remote branch belongs to: the longest remote name it starts with (a name may hold
  * "/"), else what precedes its first "/".
@@ -264,155 +75,21 @@ function remoteOf(ref: RefInfo, remotes: readonly string[]): string {
   return remoteOfName(ref.short, remotes) ?? ref.remote ?? '';
 }
 
-function RefRow({
-  row,
-  model,
-  focused,
-  current,
-  selected,
-  shown,
-  hidden,
-  favorite,
-  elsewhere,
-  describedBy,
-  onClick,
-  onMenu,
-  onRest,
-  onToggleShown,
-  onToggleFavorite,
-}: {
-  row: Extract<Row, { type: 'ref' }>;
-  model: LogModel | undefined;
-  focused: boolean;
-  current: boolean;
-  selected: boolean;
-  /** Whether the view shows the ref (its checkbox). */
-  shown: RefShown;
-  /** Left out of an all-branches or local view. */
-  hidden: boolean;
-  favorite: boolean;
-  /** Checked out in another worktree (its folder). */
-  elsewhere?: string;
-  /** The card that tells of the row while it shows (a tag's details). */
-  describedBy?: string;
-  onClick: () => void;
-  onMenu: (event: MouseEvent<HTMLElement>) => void;
-  /** A tag's row: the pointer came to rest on it (its element), or left (null). */
-  onRest?: (element: Element | null) => void;
-  onToggleShown: () => void;
-  onToggleFavorite: () => void;
-}) {
-  const { ref } = row;
-  const color = useCommitColor(model, ref.target);
-  const icon =
-    ref.kind === 'tag' ? 'tag' : ref.kind === 'remote' ? 'cloud' : current ? 'check' : 'git-branch';
-  // A tag not pushed, or one a remote has another of: the others need no mark.
-  const mark = ref.kind === 'tag' ? tagMark(ref) : undefined;
-  return (
-    <div
-      id={`branch-row-${row.id}`}
-      role="treeitem"
-      aria-level={row.depth + 1}
-      aria-selected={selected}
-      aria-checked={shown.shown}
-      aria-current={current || undefined}
-      aria-describedby={describedBy}
-      className={styles.row}
-      data-focused={focused}
-      data-hidden={hidden}
-      data-current={current}
-      style={{ paddingLeft: 6 + row.depth * 12 }}
-      // A tag's card says more than a tooltip would.
-      title={onRest ? undefined : refTitle(ref)}
-      onPointerEnter={onRest && ((event) => onRest(event.currentTarget))}
-      onPointerLeave={onRest && (() => onRest(null))}
-      onClick={onClick}
-      onDoubleClick={() => {
-        if (ref.isHead) return;
-        void runOperation(
-          ref.kind === 'tag'
-            ? { kind: 'checkout', target: ref.name, detach: true }
-            : { kind: 'checkout', target: ref.short },
-        );
-      }}
-      onContextMenu={(event) => {
-        event.preventDefault();
-        onMenu(event);
-      }}
-    >
-      {/* A pointer shortcut: Space toggles it from the keyboard, and the row says checked or not. */}
-      <span
-        className={styles.check}
-        aria-hidden="true"
-        data-checked={shown.shown}
-        data-fixed={!!shown.fixed}
-        title={
-          shown.fixed ??
-          (shown.shown ? 'Shown in this view: click to hide it' : 'Click to show it in this view')
-        }
-        onClick={(event) => {
-          event.stopPropagation();
-          if (!shown.fixed) onToggleShown();
-        }}
-        onDoubleClick={(event) => event.stopPropagation()}
-      >
-        {shown.shown ? <Icon name="check" /> : null}
-      </span>
-      <Icon name={icon} className={styles.refIcon} style={color && !hidden ? { color } : undefined} />
-      <span className={styles.name}>{row.label}</span>
-      {elsewhere ? (
-        <Icon name="multiple-windows" className={styles.elsewhere} title={`Checked out in ${elsewhere}`} />
-      ) : null}
-      {ref.gone ? <Icon name="warning" className={styles.gone} title={`${ref.upstream} is gone`} /> : null}
-      {mark?.kind === 'differs' ? <Icon name="warning" className={styles.gone} title={mark.title} /> : null}
-      {mark?.kind === 'onlyHere' ? <SyncCount direction="up" title={mark.title} /> : null}
-      {ref.ahead ? (
-        <SyncCount
-          direction="up"
-          count={ref.ahead}
-          title={`${ref.ahead} commit${ref.ahead === 1 ? '' : 's'} to push`}
-        />
-      ) : null}
-      {ref.behind ? (
-        <SyncCount
-          direction="down"
-          count={ref.behind}
-          title={`${ref.behind} commit${ref.behind === 1 ? '' : 's'} to pull`}
-        />
-      ) : null}
-      <span className={styles.rowActions}>
-        <button
-          type="button"
-          className={styles.rowAction}
-          data-on={favorite}
-          tabIndex={-1}
-          aria-label={favorite ? 'Remove from favorites' : 'Add to favorites'}
-          title={favorite ? 'Remove from favorites' : 'Add to favorites'}
-          onClick={(event) => {
-            event.stopPropagation();
-            onToggleFavorite();
-          }}
-        >
-          <Icon name={favorite ? 'star-full' : 'star-empty'} />
-        </button>
-      </span>
-    </div>
-  );
-}
-
 /** A stash's row: its message, the branch it was made on and its age. */
 function StashRow({
   row,
   focused,
-  selected,
+  chosen,
+  atSelection,
   onClick,
   onOpen,
   onMenu,
 }: {
   row: Extract<Row, { type: 'stash' }>;
   focused: boolean;
+  chosen: boolean;
   /** The commit it was made on is selected in the graph. */
-  selected: boolean;
+  atSelection: boolean;
   onClick: () => void;
   onOpen: () => void;
   onMenu: (event: MouseEvent<HTMLElement>) => void;
@@ -423,9 +100,10 @@ function StashRow({
       id={`branch-row-${row.id}`}
       role="treeitem"
       aria-level={row.depth + 1}
-      aria-selected={selected}
+      aria-selected={chosen}
       className={styles.row}
       data-focused={focused}
+      data-at-selection={atSelection || undefined}
       style={{ paddingLeft: 6 + row.depth * 12 }}
       title={stashSummary(stash)}
       onClick={onClick}
@@ -541,6 +219,13 @@ export function BranchesPane({
   const [collapsed, setCollapsed] = useState(loadCollapsed);
   const [filter, setFilter] = useState('');
   const [focus, setFocus] = useState<string>();
+  /**
+   * What menus and keys act on: refs by their full names (a favorite is listed twice), or one
+   * stash by its commit. Whether the view shows them is another matter: that is the eye's.
+   */
+  const [chosen, setChosen] = useState(NONE);
+  /** The row a range of chosen ones starts from. */
+  const [anchor, setAnchor] = useState<string>();
   const fetching = useFetchUntilListed(repoId, model?.refs);
   /** An operation is running: another would not start. */
   const operating = useOperations((state) => !!state.starting || !!state.running);
@@ -549,7 +234,11 @@ export function BranchesPane({
   const tagHover = useTagHover();
   const [treeFocused, setTreeFocused] = useState(false);
 
-  const hidden = useMemo(() => new Set(view.hidden), [view.hidden]);
+  const shownOf = useMemo(() => shownIn(view), [view]);
+  const chosenRefs = useMemo(
+    () => (chosen.size > 0 ? refs.filter((ref) => chosen.has(ref.name)) : []),
+    [refs, chosen],
+  );
   const selected = useMemo(() => new Set(selection), [selection]);
 
   const sections = useMemo<Section[]>(() => {
@@ -705,7 +394,133 @@ export function BranchesPane({
   const setView = (next: ViewConfig) => {
     if (next !== view) updateView(tab, next);
   };
-  const toggleShown = (ref: RefInfo) => setView(withRef(view, ref, !refShown(view, ref).shown, refs));
+
+  /** The refs a row's menu, eye and keys act on: every one chosen when it is among them, else its own. */
+  const actsOn = (row: Row): readonly RefInfo[] => {
+    const own = refsOf(row);
+    return own.length < chosenRefs.length && own.every((ref) => chosen.has(ref.name)) ? chosenRefs : own;
+  };
+  const isChosen = (row: Row): boolean => {
+    const own = refsOf(row);
+    if (own.length === 0 || !own.every((ref) => chosen.has(ref.name))) return false;
+    // A folder of one branch is not lit for that branch, but when it was chosen itself.
+    return row.type === 'ref' || own.length > 1 || anchor === row.id;
+  };
+  const choose = (row: Row) => {
+    setChosen(new Set(row.type === 'stash' ? [row.stash.sha] : refsOf(row).map((ref) => ref.name)));
+    setAnchor(row.id);
+  };
+  /** Chooses from the range's first row (else the one in focus) to `row`; `add`: besides those chosen. */
+  const chooseTo = (row: Row, add = false) => {
+    const from = anchor ?? focus;
+    const names = namesBetween(rows, from, row.id);
+    setChosen(new Set(add ? [...chosen, ...names] : names));
+    if (anchor === undefined) setAnchor(from ?? row.id);
+  };
+  const chooseToo = (row: Row) => {
+    const next = new Set(chosenRefs.map((ref) => ref.name));
+    const names = refsOf(row).map((ref) => ref.name);
+    const out = names.every((name) => next.has(name));
+    for (const name of names) {
+      if (out) next.delete(name);
+      else next.add(name);
+    }
+    setChosen(next);
+    setAnchor(row.id);
+  };
+  /** A click on a branch or folder: with Shift or Ctrl (Cmd) it chooses several, and goes nowhere. */
+  const press = (row: Extract<Row, { type: 'ref' | 'folder' }>, event: MouseEvent) => {
+    setFocus(row.id);
+    const mod = event.ctrlKey || event.metaKey;
+    if (event.shiftKey) chooseTo(row, mod);
+    else if (mod) chooseToo(row);
+    else if (row.type === 'folder') toggle(row.id);
+    else {
+      choose(row);
+      onReveal(row.ref);
+    }
+  };
+
+  /** Hides what the row acts on in the view, or shows it: as the row's own eye says. */
+  const toggleShown = (row: Extract<Row, { type: 'ref' | 'folder' }>) => {
+    const eye = row.type === 'ref' ? eyeOf(row) : folderEyeOf(row);
+    if (!eye.fixed) setView(withRefs(view, actsOn(row), !eye.shown, refs));
+  };
+  const chosenShown = useMemo(() => refsShown(view, chosenRefs), [view, chosenRefs]);
+  /** How many a row's eye shows or hides, and why it cannot, when it acts on every one chosen. */
+  const eyeOfChosen = (shown: boolean) => ({
+    count: chosenShown.shown.length + chosenShown.left.length,
+    fixed: (shown ? chosenShown.shown : chosenShown.left).length > 0 ? undefined : chosenShown.fixed,
+  });
+  const eyeOf = (row: Extract<Row, { type: 'ref' }>): EyeState => {
+    const state = shownOf(row.ref);
+    return {
+      count: 1,
+      ...state,
+      stays: !state.fixed && state.shown !== shownByScope(view, row.ref),
+      ...(actsOn(row) === chosenRefs ? eyeOfChosen(state.shown) : {}),
+    };
+  };
+  const folderEyeOf = (row: Extract<Row, { type: 'folder' }>): FolderEye => {
+    let showing = 0;
+    let free = 0;
+    let freeShowing = 0;
+    let apart = 0;
+    let fixed: string | undefined;
+    for (const ref of row.refs) {
+      const state = shownOf(ref);
+      if (state.shown) showing++;
+      if (state.fixed) fixed ??= state.fixed;
+      else {
+        free++;
+        if (state.shown) freeShowing++;
+        if (state.shown !== shownByScope(view, ref)) apart++;
+      }
+    }
+    const shown = free > 0 ? freeShowing > 0 : showing > 0;
+    return {
+      shown,
+      count: free,
+      fixed: free > 0 ? undefined : fixed,
+      stays: free > 0 && apart === free,
+      ...(actsOn(row) === chosenRefs ? eyeOfChosen(shown) : {}),
+      showing,
+      apart,
+    };
+  };
+
+  const refsContext = {
+    repoId,
+    view,
+    setView,
+    all: refs,
+    head,
+    favorites,
+    remotes: (configuredRemotes ?? []).map((remote) => remote.name),
+  };
+  /**
+   * A row's menu: of every branch chosen when it is one of them, else of the row alone, which is
+   * then the one chosen.
+   */
+  const rowMenu = (
+    row: Extract<Row, { type: 'ref' | 'folder' }>,
+    at: { currentTarget: EventTarget | null; clientX: number; clientY: number },
+    fromKeyboard = false,
+  ) => {
+    const place = fromKeyboard ? rowElement(row) : null;
+    const where = place ?? { x: at.clientX, y: at.clientY };
+    const targets = actsOn(row);
+    setFocus(row.id);
+    tagHover.leave();
+    if (targets === chosenRefs)
+      return showRefsMenu(where, refsContext, targets, undefined, {
+        [(row.type === 'ref' ? eyeOf(row) : folderEyeOf(row)).shown ? 'hide' : 'show']: 'Space',
+        remove: 'Delete',
+      });
+    choose(row);
+    if (row.type === 'folder') showRefsMenu(where, refsContext, targets, row);
+    else onMenu(row.ref, at, extraEntries(row.ref));
+  };
 
   const extraEntries = (ref: RefInfo): MenuEntry[] => [
     favoriteEntry(repoId, ref, favorites),
@@ -718,10 +533,12 @@ export function BranchesPane({
   const stashMenu = (stash: StashEntry, anchor: Element | { x: number; y: number }) =>
     openStashMenu(anchor, stash, { index: restoresIndex(stash, head?.sha), where: 'branches' });
 
-  const moveFocus = (index: number) => {
+  const moveFocus = (index: number, choosing = false) => {
     const row = rows[Math.max(0, Math.min(rows.length - 1, index))];
     if (!row) return;
     setFocus(row.id);
+    if (choosing) chooseTo(row);
+    else setAnchor(row.id);
     rowElement(row)?.scrollIntoView({ block: 'nearest' });
   };
 
@@ -729,14 +546,19 @@ export function BranchesPane({
     const row = rows[focusIndex];
     if (!row) return;
     const expandable = row.type === 'section' || row.type === 'folder';
+    const menuKey = event.key === 'ContextMenu' || (event.key === 'F10' && event.shiftKey);
+    const choosing = event.shiftKey;
     // A tag's card goes on Escape (it comes back when focus next rests on a tag).
     if (event.key === 'Escape' && tagHover.target) tagHover.leave();
-    else if (event.key === 'ArrowDown') moveFocus(focusIndex + 1);
-    else if (event.key === 'ArrowUp') moveFocus(focusIndex - 1);
-    else if (event.key === 'Home') moveFocus(0);
-    else if (event.key === 'End') moveFocus(rows.length - 1);
-    else if (event.key === 'PageDown') moveFocus(focusIndex + 10);
-    else if (event.key === 'PageUp') moveFocus(focusIndex - 10);
+    else if (event.key === 'Escape' && chosen.size > 0) setChosen(NONE);
+    else if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'a')
+      setChosen(new Set(rows.flatMap((other) => (other.type === 'ref' ? [other.ref.name] : []))));
+    else if (event.key === 'ArrowDown') moveFocus(focusIndex + 1, choosing);
+    else if (event.key === 'ArrowUp') moveFocus(focusIndex - 1, choosing);
+    else if (event.key === 'Home') moveFocus(0, choosing);
+    else if (event.key === 'End') moveFocus(rows.length - 1, choosing);
+    else if (event.key === 'PageDown') moveFocus(focusIndex + 10, choosing);
+    else if (event.key === 'PageUp') moveFocus(focusIndex - 10, choosing);
     else if (event.key === 'ArrowRight') {
       if (expandable && !row.expanded) toggle(row.id);
       else moveFocus(focusIndex + 1);
@@ -754,36 +576,34 @@ export function BranchesPane({
           }
         }
       }
-    } else if (event.key === ' ' && row.type === 'ref') {
-      if (!refShown(view, row.ref).fixed) toggleShown(row.ref);
-    } else if (event.key === 'Enter' || event.key === ' ') {
-      if (row.type === 'ref') onReveal(row.ref);
-      else if (row.type === 'stash') onRevealCommit(row.stash.base);
-      else if (row.type === 'unfetched') {
+    } else if (event.key === ' ' && row.type === 'ref') toggleShown(row);
+    else if (event.key === 'Enter' || event.key === ' ') {
+      if (row.type === 'ref') {
+        choose(row);
+        onReveal(row.ref);
+      } else if (row.type === 'stash') {
+        choose(row);
+        onRevealCommit(row.stash.base);
+      } else if (row.type === 'unfetched') {
         if (!busy && !isFetched(row.remote)) fetchRemote(row.remote);
       } else if (row.type === 'addRemote') addRemote(configuredRemotes);
       else if (expandable) toggle(row.id);
-    } else if (
-      row.type === 'ref' &&
-      (event.key === 'ContextMenu' || (event.key === 'F10' && event.shiftKey))
-    ) {
+    } else if ((row.type === 'ref' || row.type === 'folder') && menuKey) {
       const element = rowElement(row);
       const rect = element?.getBoundingClientRect();
-      onMenu(
-        row.ref,
-        { currentTarget: element, clientX: rect?.left ?? 0, clientY: rect?.bottom ?? 0 },
-        extraEntries(row.ref),
-      );
-    } else if (
-      row.type === 'stash' &&
-      (event.key === 'ContextMenu' || (event.key === 'F10' && event.shiftKey))
-    ) {
+      rowMenu(row, { currentTarget: element, clientX: rect?.left ?? 0, clientY: rect?.bottom ?? 0 }, true);
+    } else if (row.type === 'stash' && menuKey) {
       // From the keyboard, at the row (its first entry active).
       stashMenu(row.stash, rowElement(row) ?? { x: 0, y: 0 });
     } else if (row.type === 'stash' && event.key === 'Delete') {
       dropStash(row.stash);
     } else if (row.type === 'ref' && event.key === 'F2' && row.ref.kind === 'branch') {
       void runOperation({ kind: 'renameBranch', from: row.ref.short, to: row.ref.short });
+    } else if (row.type === 'ref' && event.key === 'Delete' && actsOn(row) === chosenRefs) {
+      // Of one kind, they are reviewed at once; of several, the menu says which would go.
+      const entries = deleteRefsEntries(chosenRefs, refsContext.remotes);
+      if (entries.length === 1 && !entries[0]!.disabled) entries[0]!.onSelect();
+      else rowMenu(row, { currentTarget: null, clientX: 0, clientY: 0 }, true);
     } else if (row.type === 'ref' && event.key === 'Delete' && !row.ref.isHead) {
       void runOperation(
         row.ref.kind === 'tag'
@@ -797,7 +617,7 @@ export function BranchesPane({
     } else if (
       row.type === 'section' &&
       (row.remote !== undefined || row.id === 'local' || row.id === 'tags') &&
-      (event.key === 'ContextMenu' || (event.key === 'F10' && event.shiftKey))
+      menuKey
     ) {
       // From the keyboard, at the row (its first entry active).
       const anchor = rowElement(row) ?? { x: 0, y: 0 };
@@ -850,9 +670,13 @@ export function BranchesPane({
               event.preventDefault();
               treeRef.current?.focus();
               const first = rows.find((row) => row.type === 'ref' || row.type === 'stash');
-              if (first) setFocus(first.id);
+              if (first) {
+                setFocus(first.id);
+                setAnchor(first.id);
+              }
             } else if (event.key === 'Enter') {
               const first = rows.find((row) => row.type === 'ref' || row.type === 'stash');
+              if (first) choose(first);
               if (first?.type === 'ref') onReveal(first.ref);
               else if (first?.type === 'stash') onRevealCommit(first.stash.base);
             }
@@ -864,6 +688,7 @@ export function BranchesPane({
         className={styles.tree}
         role="tree"
         aria-label="Branches, remotes and tags"
+        aria-multiselectable
         tabIndex={0}
         aria-activedescendant={focused ? `branch-row-${focused.id}` : undefined}
         onKeyDown={onTreeKey}
@@ -880,30 +705,40 @@ export function BranchesPane({
                 row={row}
                 model={model}
                 focused={index === focusIndex && focus !== undefined}
+                chosen={isChosen(row)}
                 current={!!row.ref.isHead && row.ref.short === head?.branch}
-                selected={selected.has(row.ref.target)}
-                shown={refShown(view, row.ref)}
-                hidden={hidden.has(row.ref.name)}
+                atSelection={selected.has(row.ref.target)}
+                eye={eyeOf(row)}
                 favorite={favorites.includes(row.ref.name)}
                 elsewhere={row.ref.kind === 'branch' ? checkedOutElsewhere.get(row.ref.short) : undefined}
                 describedBy={tagHover.target?.tag === row.ref ? tagHover.id : undefined}
-                onClick={() => {
-                  setFocus(row.id);
-                  onReveal(row.ref);
-                }}
-                onMenu={(event) => {
-                  setFocus(row.id);
-                  tagHover.leave();
-                  onMenu(row.ref, event, extraEntries(row.ref));
-                }}
+                onClick={(event) => press(row, event)}
+                onMenu={(event) => rowMenu(row, event)}
                 onRest={
                   row.ref.kind === 'tag' ? (element) => tagHover.rest(row.ref, element, true) : undefined
                 }
                 onToggleShown={() => {
                   setFocus(row.id);
-                  toggleShown(row.ref);
+                  toggleShown(row);
                 }}
                 onToggleFavorite={() => toggleFavorite(repoId, row.ref.name)}
+              />
+            );
+          }
+          if (row.type === 'folder') {
+            return (
+              <FolderRow
+                key={row.id}
+                row={row}
+                focused={index === focusIndex && focus !== undefined}
+                chosen={isChosen(row)}
+                eye={folderEyeOf(row)}
+                onClick={(event) => press(row, event)}
+                onMenu={(event) => rowMenu(row, event)}
+                onToggleShown={() => {
+                  setFocus(row.id);
+                  toggleShown(row);
+                }}
               />
             );
           }
@@ -913,14 +748,17 @@ export function BranchesPane({
                 key={row.id}
                 row={row}
                 focused={index === focusIndex && focus !== undefined}
-                selected={selected.has(row.stash.base)}
+                chosen={chosen.has(row.stash.sha)}
+                atSelection={selected.has(row.stash.base)}
                 onClick={() => {
                   setFocus(row.id);
+                  choose(row);
                   onRevealCommit(row.stash.base);
                 }}
                 onOpen={() => showStash(row.stash)}
                 onMenu={(event) => {
                   setFocus(row.id);
+                  choose(row);
                   stashMenu(row.stash, { x: event.clientX, y: event.clientY });
                 }}
               />
@@ -990,19 +828,17 @@ export function BranchesPane({
               </div>
             );
           }
-          const isSection = row.type === 'section';
-          const remote = row.type === 'section' ? row.remote : undefined;
+          const { remote } = row;
           const fetched = remote !== undefined && isFetched(remote);
           return (
             <div
               key={row.id}
               id={`branch-row-${row.id}`}
               role="treeitem"
-              aria-level={isSection ? 1 : row.depth + 1}
+              aria-level={1}
               aria-expanded={row.expanded}
-              className={isSection ? styles.section : styles.folder}
+              className={styles.section}
               data-focused={index === focusIndex && focus !== undefined}
-              style={isSection ? undefined : { paddingLeft: 6 + row.depth * 12 }}
               title={remote !== undefined ? remoteTitle(remote) : undefined}
               onClick={() => {
                 setFocus(row.id);
@@ -1022,19 +858,16 @@ export function BranchesPane({
               }
             >
               <Icon name={row.expanded ? 'chevron-down' : 'chevron-right'} className={styles.chevron} />
-              {isSection ? null : (
-                <Icon name={row.expanded ? 'folder-opened' : 'folder'} className={styles.folderIcon} />
-              )}
               <span className={styles.name}>{row.label}</span>
               {fetched && row.count === 0 ? null : <span className={styles.count}>{row.count}</span>}
-              {isSection && row.id === 'tags' && tagsOnlyHere > 0 ? (
+              {row.id === 'tags' && tagsOnlyHere > 0 ? (
                 <SyncCount
                   direction="up"
                   count={tagsOnlyHere}
                   title={`${tagsOnlyHere} ${tagsOnlyHere === 1 ? 'tag is' : 'tags are'} only here: on no remote yet`}
                 />
               ) : null}
-              {isSection && row.id === 'local' && head && !head.unborn ? (
+              {row.id === 'local' && head && !head.unborn ? (
                 <button
                   type="button"
                   className={styles.sectionAction}
@@ -1074,7 +907,7 @@ export function BranchesPane({
                   <Icon name="repo-fetch" />
                 </button>
               ) : null}
-              {isSection && row.id === STASHES ? (
+              {row.id === STASHES ? (
                 <button
                   type="button"
                   className={styles.sectionAction}
@@ -1089,7 +922,7 @@ export function BranchesPane({
                   <Icon name="list-unordered" />
                 </button>
               ) : null}
-              {isSection && row.id === 'tags' && remoteNames.length > 0 ? (
+              {row.id === 'tags' && remoteNames.length > 0 ? (
                 <button
                   type="button"
                   className={styles.sectionAction}

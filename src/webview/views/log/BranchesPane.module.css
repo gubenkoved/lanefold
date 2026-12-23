@@ -58,6 +58,7 @@
 .folder,
 .row,
 .more {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 5px;
@@ -98,8 +99,29 @@
   box-shadow: inset 0 0 0 1px var(--lf-focus);
 }
 
-.row[aria-selected='true'] {
+/* Chosen: what a menu or a key acts on. High contrast themes have no such background. */
+.row[aria-selected='true'],
+.folder[aria-selected='true'] {
   background: var(--lf-selection-inactive);
+}
+
+:global(body.vscode-high-contrast) .row[aria-selected='true'],
+:global(body.vscode-high-contrast) .folder[aria-selected='true'],
+:global(body.vscode-high-contrast-light) .row[aria-selected='true'],
+:global(body.vscode-high-contrast-light) .folder[aria-selected='true'] {
+  outline: 1px dashed var(--vscode-contrastActiveBorder, var(--lf-focus));
+  outline-offset: -1px;
+}
+
+/* On a commit selected in the graph: a line at the pane's edge, apart from being chosen. */
+.row[data-at-selection]::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 2px;
+  background: var(--lf-accent);
 }
 
 .row[data-current='true'] .name {
@@ -107,49 +129,24 @@
   color: var(--lf-fg-strong);
 }
 
-.row[data-hidden='true'] .name,
-.row[data-hidden='true'] .refIcon {
-  opacity: 0.45;
-  text-decoration: line-through;
-  text-decoration-color: color-mix(in srgb, var(--lf-fg-muted) 60%, transparent);
+/* The view leaves it out. */
+.row[data-shown='false'] .name,
+.row[data-shown='false'] .refIcon,
+.folder[data-shown='false'] .name,
+.folder[data-shown='false'] .folderIcon {
+  color: var(--lf-fg-out);
+}
+
+.row[data-shown='false'][aria-selected='true'] .name,
+.row[data-shown='false'][aria-selected='true'] .refIcon,
+.folder[aria-selected='true'] .name,
+.folder[aria-selected='true'] .count {
+  color: var(--lf-fg-muted-selected);
 }
 
 .chevron {
   flex: 0 0 auto;
   font-size: 12px;
-}
-
-/* Whether the view shows the ref: VS Code's checkbox, small, before the ref's icon. */
-.check {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex: 0 0 auto;
-  width: 14px;
-  height: 14px;
-  border: 1px solid var(--vscode-checkbox-border, var(--lf-hairline));
-  border-radius: 3px;
-  background: var(--vscode-checkbox-background, var(--lf-input-bg));
-  color: var(--vscode-checkbox-foreground, var(--lf-fg));
-  cursor: pointer;
-}
-
-.check :global(.codicon) {
-  font-size: 12px;
-}
-
-.check:hover {
-  border-color: var(--vscode-checkbox-selectBorder, var(--lf-focus));
-}
-
-/* It cannot change here (the branch checked out, the last one of a view): its tooltip says why. */
-.check[data-fixed='true'] {
-  opacity: 0.55;
-  cursor: default;
-}
-
-.check[data-fixed='true']:hover {
-  border-color: var(--vscode-checkbox-border, var(--lf-hairline));
 }
 
 .folderIcon,
@@ -192,14 +189,20 @@
   font-size: 12px;
 }
 
+/*
+ * A row's buttons, in sight on the row pointed at or in focus. One that says something (a
+ * favorite, a branch hidden here) is always: in its own place, so that nothing moves.
+ */
 .rowActions {
   display: none;
   flex: 0 0 auto;
-  gap: 1px;
 }
 
 .row:hover .rowActions,
-.row[data-focused='true'] .rowActions {
+.folder:hover .rowActions,
+.row[data-focused='true'] .rowActions,
+.folder[data-focused='true'] .rowActions,
+.rowActions:has([data-stays='true']) {
   display: inline-flex;
 }
 
@@ -228,13 +231,18 @@
   color: var(--lf-accent);
 }
 
-/* A favorite's star stays visible. */
-.row:not(:hover):not([data-focused='true']) .rowActions:has([data-on='true']) {
-  display: inline-flex;
+.row:not(:hover, [data-focused='true']) .rowAction[data-stays='false'],
+.folder:not(:hover, [data-focused='true']) .rowAction[data-stays='false'] {
+  visibility: hidden;
 }
 
-.row:not(:hover):not([data-focused='true']) .rowAction[data-on='false'] {
-  display: none;
+/* It cannot change here (the branch checked out, the last one of a view): its tooltip says why. */
+.rowAction[aria-disabled='true'],
+.rowAction[aria-disabled='true']:hover {
+  background: transparent;
+  color: var(--lf-fg-muted);
+  opacity: 0.45;
+  cursor: default;
 }
 
 .sectionAction {

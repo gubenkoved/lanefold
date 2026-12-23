@@ -1,8 +1,15 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import { harnessUrl } from './paths';
 import { copyDemo, git, graphRow } from './support';
 
 test.use({ viewport: { width: 1440, height: 520 } });
+
+/** The eye of a row in the branches pane: in sight, as its star is, on the row pointed at. */
+const eye = (row: Locator) => row.getByRole('button', { name: /in this view$/ });
+async function toggleEye(row: Locator): Promise<void> {
+  await row.hover();
+  await eye(row).click();
+}
 
 test('the branches pane reveals, filters and hides branches in the view', async ({ page }) => {
   await page.goto(harnessUrl());
@@ -20,13 +27,12 @@ test('the branches pane reveals, filters and hides branches in the view', async 
   await expect(tree.getByRole('treeitem', { name: 'review/maps' })).toBeVisible();
   await expect(tree.getByRole('treeitem', { name: /timezone/ })).toHaveCount(0);
 
-  // Unchecking both maps branches (a click on the checkbox, Space) takes their own commits out
-  // of this view.
+  // Hiding both maps branches (a click on the eye, Space) takes their own commits out of this view.
   const experiment = tree.getByRole('treeitem', { name: 'experiment/maps' });
   const review = tree.getByRole('treeitem', { name: 'review/maps' });
   await expect(graphRow(page, 'Try vector tiles')).toBeVisible();
   await expect(experiment).toHaveAttribute('aria-checked', 'true');
-  await experiment.locator('[data-checked]').click();
+  await toggleEye(experiment);
   await expect(experiment).toHaveAttribute('aria-checked', 'false');
   // From the keyboard (without revealing the branch in the graph): the last row, Space.
   await tree.focus();
@@ -45,7 +51,7 @@ test('the branches pane reveals, filters and hides branches in the view', async 
   await expect(experiment).toHaveAttribute('aria-checked', 'true');
 });
 
-test('checkboxes add branches to the current branch, and to a view of one branch', async ({ page }) => {
+test('the eye adds branches to the current branch, and to a view of one branch', async ({ page }) => {
   await page.goto(harnessUrl());
   await page.getByRole('tab', { name: 'main' }).click();
   const panel = page.getByRole('tabpanel', { name: 'main' });
@@ -61,10 +67,10 @@ test('checkboxes add branches to the current branch, and to a view of one branch
   // The branch checked out (one commit ahead of origin/main).
   await expect(item('main')).toHaveAttribute('aria-checked', 'true');
 
-  // Checking a branch adds its commits; the view stays the current branch's.
+  // Showing a branch adds its commits; the view stays the current branch's.
   await filter.fill('search');
   await expect(item('feature/search')).toHaveAttribute('aria-checked', 'false');
-  await item('feature/search').locator('[data-checked]').click();
+  await toggleEye(item('feature/search'));
   await expect(item('feature/search')).toHaveAttribute('aria-checked', 'true');
   await expect(graphRow(page, 'Show recent searches')).toBeVisible();
   await expect(graphRow(page, 'Add dark mode toggle')).toBeVisible();
@@ -95,14 +101,157 @@ test('checkboxes add branches to the current branch, and to a view of one branch
   const mapsFilter = mapsPane.getByRole('textbox', { name: 'Filter branches and tags' });
   const mapsScope = maps.locator('button[title^="Branches this view shows"]');
   await mapsFilter.fill('search');
-  await mapsItem('feature/search').locator('[data-checked]').click();
+  await toggleEye(mapsItem('feature/search'));
   await expect(mapsScope).toContainText('experiment/maps, feature/search');
   await expect(graphRow(page, 'Show recent searches')).toBeVisible();
-  await mapsItem('feature/search').locator('[data-checked]').click();
+  await toggleEye(mapsItem('feature/search'));
   await expect(mapsScope).toContainText('experiment/maps');
   await expect(graphRow(page, 'Show recent searches')).toBeHidden();
   await mapsFilter.fill('maps');
-  await expect(mapsItem('experiment/maps').locator('[data-checked]')).toHaveAttribute('data-fixed', 'true');
+  await mapsItem('experiment/maps').hover();
+  await expect(
+    mapsItem('experiment/maps').getByRole('button', { name: 'A view shows one branch at least' }),
+  ).toHaveAttribute('aria-disabled', 'true');
+});
+
+test('several branches are chosen with Ctrl and Shift, hidden together, and brought back at once', async ({
+  page,
+}) => {
+  await page.goto(harnessUrl());
+  const pane = page.getByRole('complementary', { name: 'Branches' });
+  const tree = pane.getByRole('tree');
+  const local = (name: string) => tree.locator(`[id="branch-row-local:refs/heads/${name}"]`);
+  const scope = page.locator('button[title^="Branches this view shows"]');
+  const chosen = tree.locator('[data-ref][aria-selected="true"]');
+  await expect(local('main')).toBeVisible();
+
+  // A click chooses one; Ctrl and a click one more, and takes it back.
+  await local('experiment/maps').click();
+  await expect(chosen).toHaveCount(1);
+  await local('main').click({ modifiers: ['ControlOrMeta'] });
+  await local('hotfix/timezone').click({ modifiers: ['ControlOrMeta'] });
+  await expect(chosen).toHaveCount(3);
+  await local('main').click({ modifiers: ['ControlOrMeta'] });
+  await expect(chosen).toHaveCount(2);
+
+  // The menu acts on both; so does the eye of either.
+  await local('experiment/maps').click({ button: 'right' });
+  const menu = page.getByRole('menu', { name: '2 branches' });
+  await expect(menu.getByRole('menuitem')).toHaveText([
+    /^Hide in this view/,
+    'Show only these 2',
+    'Compare with each other',
+    'Add to favorites',
+    'Copy 2 names',
+    /^Delete 2 branches…/,
+  ]);
+  await menu.getByRole('menuitem', { name: 'Hide in this view' }).click();
+  await expect(local('experiment/maps')).toHaveAttribute('aria-checked', 'false');
+  await expect(local('hotfix/timezone')).toHaveAttribute('aria-checked', 'false');
+  await expect(scope).toContainText('All branches, 2 hidden');
+  await local('hotfix/timezone').hover();
+  await expect(eye(local('hotfix/timezone'))).toHaveAccessibleName('Show these 2 in this view');
+  await eye(local('hotfix/timezone')).click();
+  await expect(scope).toHaveText('All branches');
+
+  // From the keyboard: Shift and the arrows, then Space.
+  await local('experiment/maps').click();
+  await page.keyboard.press('Shift+ArrowDown');
+  await page.keyboard.press('Shift+ArrowDown');
+  await expect(chosen).toHaveCount(2);
+  await page.keyboard.press('Space');
+  await expect(scope).toContainText('All branches, 2 hidden');
+
+  // The toolbar's menu brings back what is hidden.
+  await scope.click();
+  await page.getByRole('menuitem', { name: 'Show the 2 hidden again' }).click();
+  await expect(scope).toHaveText('All branches');
+  await expect(graphRow(page, 'Try vector tiles')).toBeVisible();
+
+  // Escape chooses none; Ctrl+A every branch listed.
+  await tree.focus();
+  await page.keyboard.press('Escape');
+  await expect(chosen).toHaveCount(0);
+  await page.keyboard.press('ControlOrMeta+a');
+  await expect(chosen).toHaveCount(await tree.locator('[data-ref]').count());
+});
+
+test('a folder acts on every branch in it, and starts a new one there', async ({ page }) => {
+  const repo = copyDemo({ stash: true });
+  await page.goto(harnessUrl({ repo }));
+  const pane = page.getByRole('complementary', { name: 'Branches' });
+  const tree = pane.getByRole('tree');
+  const folder = tree.locator('[id="branch-row-local/feature"]');
+  const local = (name: string) => tree.locator(`[id="branch-row-local:refs/heads/${name}"]`);
+  await expect(folder).toBeVisible();
+
+  // Its eye hides them all, folded or not.
+  await toggleEye(folder);
+  await expect(local('feature/login')).toHaveAttribute('aria-checked', 'false');
+  await expect(local('feature/search')).toHaveAttribute('aria-checked', 'false');
+  await toggleEye(local('feature/login'));
+  await expect(folder).toContainText('1 of 2');
+  await toggleEye(local('feature/login'));
+
+  await folder.click({ button: 'right' });
+  const menu = page.getByRole('menu', { name: 'Folder feature/, 2 branches' });
+  await expect(menu.getByRole('menuitem')).toHaveText([
+    'Show in this view',
+    'Show only feature/*',
+    'Add to favorites',
+    'Copy 2 names',
+    'New branch in feature/…',
+    'Delete 2 branches…',
+  ]);
+
+  // A new branch: the folder is typed already, and nothing is wrong yet.
+  await menu.getByRole('menuitem', { name: 'New branch in feature/…' }).click();
+  const sheet = page.getByRole('dialog');
+  const name = sheet.getByRole('textbox', { name: /name/i }).first();
+  await expect(name).toHaveValue('feature/');
+  await expect(name).toBeFocused();
+  await expect(sheet.getByRole('button', { name: 'Create branch' })).toBeDisabled();
+  await page.keyboard.type('wind');
+  await expect(name).toHaveValue('feature/wind');
+  await sheet.getByRole('button', { name: 'Create branch' }).click();
+  await expect(sheet).toBeHidden();
+  await expect(local('feature/wind')).toBeVisible();
+  expect(git(repo, 'branch', '--show-current')).toBe('feature/wind');
+
+  // A view of the folder: by its pattern, so the new branch is in it.
+  await folder.click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'Show only feature/*' }).click();
+  await expect(page.getByRole('tab', { name: 'feature/*' })).toHaveAttribute('aria-selected', 'true');
+  await expect(graphRow(page, 'Show recent searches')).toBeVisible();
+  await expect(graphRow(page, 'Try vector tiles')).toBeHidden();
+});
+
+test('Delete reviews every branch chosen, and Undo brings them back', async ({ page }) => {
+  const repo = copyDemo({ stash: true });
+  await page.goto(harnessUrl({ repo }));
+  const tree = page.getByRole('complementary', { name: 'Branches' }).getByRole('tree');
+  const local = (name: string) => tree.locator(`[id="branch-row-local:refs/heads/${name}"]`);
+  await local('experiment/maps').click();
+  await local('feature/login').click({ modifiers: ['ControlOrMeta'] });
+  await page.keyboard.press('Delete');
+  const sheet = page.getByRole('dialog');
+  await expect(sheet.getByRole('heading', { name: 'Delete 2 branches' })).toBeVisible();
+  await sheet.getByRole('button', { name: 'Delete branches', exact: true }).click();
+  await expect(sheet).toBeHidden();
+  await expect(local('experiment/maps')).toHaveCount(0);
+  expect(git(repo, 'branch', '--format=%(refname:short)')).toBe('feature/search\nhotfix/timezone\nmain');
+  await page.getByRole('status').getByRole('button', { name: 'Undo' }).click();
+  await expect(local('experiment/maps')).toBeVisible();
+
+  // Branches here and on a remote are deleted apart: the menu offers each.
+  await local('feature/login').click();
+  await tree
+    .locator('[id="branch-row-remote:origin::refs/remotes/origin/review/maps"]')
+    .click({ modifiers: ['ControlOrMeta'] });
+  await page.keyboard.press('Delete');
+  const menu = page.getByRole('menu', { name: '2 branches' });
+  await expect(menu.getByRole('menuitem', { name: 'Delete 1 local branch…' })).toBeVisible();
+  await expect(menu.getByRole('menuitem', { name: 'Delete 1 from origin…' })).toBeVisible();
 });
 
 test('a branch and a tag with identical labels can be selected independently', async ({ page }) => {

@@ -1,0 +1,231 @@
+import type { RefInfo, StashEntry } from '../../../shared/models';
+import { stashRef, stashTitle } from '../stash/stashText';
+import { matchingRefs } from './refFilter';
+
+/** The rows of the branches pane, and the branches they stand for. */
+
+/** Refs listed per section before "N more" (a filter finds the rest). */
+const SECTION_LIMIT = 300;
+/** The section of the stash list, after the refs' sections. */
+export const STASHES = 'stashes';
+
+interface TreeNode {
+  readonly name: string;
+  readonly path: string;
+  readonly children: Map<string, TreeNode>;
+  ref?: RefInfo;
+}
+
+export type Row =
+  | {
+      readonly type: 'section';
+      readonly id: string;
+      readonly label: string;
+      readonly icon: string;
+      readonly count: number;
+      readonly expanded: boolean;
+      readonly remote?: string;
+    }
+  | {
+      readonly type: 'folder';
+      readonly id: string;
+      readonly label: string;
+      readonly depth: number;
+      /** What its branches' names start with ("feature/wind/"), without the remote. */
+      readonly path: string;
+      /** The remote whose branches they are. */
+      readonly remote?: string;
+      /** Every ref in it, in folders below it too. */
+      readonly refs: readonly RefInfo[];
+      readonly expanded: boolean;
+    }
+  | {
+      readonly type: 'ref';
+      readonly id: string;
+      readonly ref: RefInfo;
+      readonly label: string;
+      readonly depth: number;
+    }
+  /** A stash: on the stash list, not a ref (no view shows or hides it). */
+  | { readonly type: 'stash'; readonly id: string; readonly stash: StashEntry; readonly depth: number }
+  | { readonly type: 'more'; readonly id: string; readonly count: number; readonly depth: number }
+  /** A remote without remote branches here: never fetched. */
+  | { readonly type: 'unfetched'; readonly id: string; readonly remote: string; readonly depth: number }
+  /** Adds a remote; it follows the remotes' sections. */
+  | { readonly type: 'addRemote'; readonly id: string; readonly depth: number };
+
+const ADD_REMOTE_ROW: Row = { type: 'addRemote', id: 'add-remote', depth: 0 };
+
+export interface Section {
+  readonly id: string;
+  readonly label: string;
+  readonly icon: string;
+  readonly refs: readonly RefInfo[];
+  /** Name shown for a ref: without the remote prefix in a remote's section. */
+  readonly labelOf: (ref: RefInfo) => string;
+  /** Folders by "/" (branches); flat lists otherwise. */
+  readonly folders: boolean;
+  readonly remote?: string;
+}
+
+function buildTree(refs: readonly RefInfo[], labelOf: (ref: RefInfo) => string): TreeNode {
+  const root: TreeNode = { name: '', path: '', children: new Map() };
+  for (const ref of refs) {
+    const parts = labelOf(ref).split('/');
+    let node = root;
+    parts.forEach((part, index) => {
+      const path = parts.slice(0, index + 1).join('/');
+      let child = node.children.get(part);
+      if (!child) node.children.set(part, (child = { name: part, path, children: new Map() }));
+      node = child;
+    });
+    node.ref = ref;
+  }
+  return root;
+}
+
+/** The refs in a folder and in those below it (not one called as the folder itself). */
+function refsIn(node: TreeNode, refs: RefInfo[] = []): RefInfo[] {
+  for (const child of node.children.values()) {
+    if (child.ref) refs.push(child.ref);
+    refsIn(child, refs);
+  }
+  return refs;
+}
+
+/** Whether a stash matches the filter: by its message, the branch it was made on, or its name. */
+function stashMatches(stash: StashEntry, needle: string): boolean {
+  return [stashTitle(stash), stash.message, stash.branch ?? '', stashRef(stash)].some((text) =>
+    text.toLowerCase().includes(needle),
+  );
+}
+
+/** The rows on screen: expanded sections and folders, or flat matches while filtering. */
+export function visibleRows(
+  sections: readonly Section[],
+  collapsed: ReadonlySet<string>,
+  filter: string,
+  stashes: readonly StashEntry[],
+): Row[] {
+  const rows: Row[] = [];
+  const needle = filter.trim().toLowerCase();
+  // "Add remote…" comes after the remotes, before the tags (not while filtering).
+  let addRemotePlaced = needle !== '';
+  for (const section of sections) {
+    if (!addRemotePlaced && section.id === 'tags') {
+      rows.push(ADD_REMOTE_ROW);
+      addRemotePlaced = true;
+    }
+    const refs = needle ? matchingRefs(section.refs, needle, section.labelOf) : section.refs;
+    if (needle && refs.length === 0) continue;
+    const expanded = needle !== '' || !collapsed.has(section.id);
+    rows.push({
+      type: 'section',
+      id: section.id,
+      label: section.label,
+      icon: section.icon,
+      count: refs.length,
+      expanded,
+      remote: section.remote,
+    });
+    if (!expanded) continue;
+    if (section.remote !== undefined && refs.length === 0) {
+      rows.push({ type: 'unfetched', id: `${section.id}:unfetched`, remote: section.remote, depth: 1 });
+      continue;
+    }
+    let shown = 0;
+    const push = (row: Row) => {
+      if (row.type === 'ref') shown++;
+      rows.push(row);
+    };
+    if (!section.folders || needle) {
+      for (const ref of refs.slice(0, SECTION_LIMIT))
+        push({ type: 'ref', id: `${section.id}:${ref.name}`, ref, label: section.labelOf(ref), depth: 1 });
+    } else {
+      const walk = (node: TreeNode, depth: number) => {
+        // Folders first, then refs; each alphabetically.
+        const children = [...node.children.values()].sort(
+          (a, b) => Number(!a.children.size) - Number(!b.children.size) || a.name.localeCompare(b.name),
+        );
+        for (const child of children) {
+          if (shown >= SECTION_LIMIT) return;
+          if (child.ref)
+            push({
+              type: 'ref',
+              id: `${section.id}:${child.ref.name}`,
+              ref: child.ref,
+              label: child.name,
+              depth,
+            });
+          if (child.children.size > 0) {
+            const id = `${section.id}/${child.path}`;
+            const open = !collapsed.has(id);
+            push({
+              type: 'folder',
+              id,
+              label: child.name,
+              depth,
+              path: `${child.path}/`,
+              remote: section.remote,
+              refs: refsIn(child),
+              expanded: open,
+            });
+            if (open) walk(child, depth + 1);
+          }
+        }
+      };
+      walk(buildTree(refs, section.labelOf), 1);
+    }
+    if (refs.length > shown && shown >= SECTION_LIMIT)
+      rows.push({ type: 'more', id: `${section.id}:more`, count: refs.length - shown, depth: 1 });
+  }
+  if (!addRemotePlaced) rows.push(ADD_REMOTE_ROW);
+  // The stash list comes last, and only when it holds something.
+  const listed = needle ? stashes.filter((stash) => stashMatches(stash, needle)) : stashes;
+  if (listed.length > 0) {
+    const expanded = needle !== '' || !collapsed.has(STASHES);
+    rows.push({
+      type: 'section',
+      id: STASHES,
+      label: 'Stashes',
+      icon: 'git-stash',
+      count: listed.length,
+      expanded,
+    });
+    if (expanded) {
+      for (const stash of listed.slice(0, SECTION_LIMIT))
+        rows.push({ type: 'stash', id: `${STASHES}:${stash.sha}`, stash, depth: 1 });
+      if (listed.length > SECTION_LIMIT)
+        rows.push({
+          type: 'more',
+          id: `${STASHES}:more`,
+          count: listed.length - SECTION_LIMIT,
+          depth: 1,
+        });
+    }
+  }
+  return rows;
+}
+
+/** The refs a row stands for: its own, or all in its folder. */
+export function refsOf(row: Row): readonly RefInfo[] {
+  return row.type === 'ref' ? [row.ref] : row.type === 'folder' ? row.refs : [];
+}
+
+/**
+ * The refs (full names) from one row to another, whichever comes first. A folded folder counts
+ * with all that is in it; an open one, with the rows below it. Without the first row any more (it
+ * was folded away, or filtered out), those of the other alone.
+ */
+export function namesBetween(rows: readonly Row[], from: string | undefined, to: string): string[] {
+  const end = rows.findIndex((row) => row.id === to);
+  const start = rows.findIndex((row) => row.id === from);
+  if (end < 0) return [];
+  const between =
+    start < 0 || start === end
+      ? [rows[end]!]
+      : rows
+          .slice(Math.min(start, end), Math.max(start, end) + 1)
+          .filter((row) => row.type === 'ref' || (row.type === 'folder' && !row.expanded));
+  return [...new Set(between.flatMap((row) => refsOf(row).map((ref) => ref.name)))];
+}

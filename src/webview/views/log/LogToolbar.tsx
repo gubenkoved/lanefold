@@ -14,7 +14,7 @@ import { scopeTitle, type TabModel } from '../../state/tabs';
 import { customRefOrPattern, refPickerItems } from '../refItems';
 import { useModelVersion } from './parts';
 import type { SearchMatches } from './useLogSearch';
-import { shortRefName, viewLabel } from './viewRefs';
+import { hiddenRefs, shortRefName, viewLabel, withoutHidden } from './viewRefs';
 import { inlinePath, pathLabel } from '../../components/PathText';
 import styles from './LogToolbar.module.css';
 
@@ -321,6 +321,8 @@ export function LogToolbar({
   onToggleBranches,
 }: LogToolbarProps) {
   const view = tab.view!;
+  const refs = source?.refs.refs;
+  const shownBranches = viewLabel(view, refs);
 
   const scopeMenu = (anchor: Element) => {
     // Refs added to a view belong to its old scope (choosing that again resets it).
@@ -332,6 +334,7 @@ export function LogToolbar({
         : view.scope.type === 'head'
           ? ['HEAD', ...(view.extra ?? []).map(shortRefName)]
           : [];
+    const hidden = hiddenRefs(view, refs ?? []);
     const entries: MenuEntry[] = [
       { kind: 'header', label: 'Show commits from' },
       {
@@ -378,6 +381,21 @@ export function LogToolbar({
           });
         },
       },
+      // What was hidden one by one, or a folder at a time, comes back in one go.
+      ...(hidden.length > 0
+        ? ([
+            { kind: 'separator' },
+            {
+              id: 'show-hidden',
+              label:
+                hidden.length === 1
+                  ? `Show ${hidden[0]!.short} again`
+                  : `Show the ${hidden.length.toLocaleString()} hidden again`,
+              icon: 'eye',
+              onSelect: () => updateView(tab, withoutHidden(view)),
+            },
+          ] satisfies MenuEntry[])
+        : []),
     ];
     openMenu(anchor, entries);
   };
@@ -498,10 +516,10 @@ export function LogToolbar({
         type="button"
         className={styles.chip}
         onClick={(event) => scopeMenu(event.currentTarget)}
-        title={`Branches this view shows: ${viewLabel(view)}`}
+        title={`Branches this view shows: ${shownBranches}`}
       >
         <Icon name={SCOPE_ICONS[view.scope.type]} />
-        <span className={styles.chipLabel}>{viewLabel(view)}</span>
+        <span className={styles.chipLabel}>{shownBranches}</span>
         <Icon name="chevron-down" className={styles.chevron} />
       </button>
       <LimitChip tab={tab} model={source} />

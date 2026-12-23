@@ -1,6 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import type { RefInfo, ViewConfig } from '../../src/shared/models';
-import { orderBranches, refShown, viewLabel, withRef } from '../../src/webview/views/log/viewRefs';
+import {
+  hiddenRefs,
+  orderBranches,
+  refShown,
+  refsShown,
+  viewLabel,
+  withoutHidden,
+  withRef,
+  withRefs,
+} from '../../src/webview/views/log/viewRefs';
 
 const sha = (n: number) => n.toString(16).padStart(40, '0');
 
@@ -107,6 +116,71 @@ describe('withRef', () => {
     const view = chosen('dev');
     expect(withRef(view, dev, false, REFS)).toBe(view);
     expect(withRef(all, dev, true, REFS)).toBe(all);
+  });
+});
+
+describe('several refs at once', () => {
+  it('hides and shows them all in an all-branches view, but the branch checked out', () => {
+    const hidden = withRefs(all, REFS, false, REFS);
+    expect(hidden.hidden).toEqual([dev.name, originDev.name, tag.name]);
+    expect(refsShown(hidden, REFS)).toEqual({ shown: [], left: [dev, originDev, tag] });
+    expect(withRefs(hidden, REFS, true, REFS)).toEqual({ scope: { type: 'all' }, hidden: undefined });
+  });
+
+  it('hides the local ones and takes back the added ones of a local view', () => {
+    const view = { ...local, extra: [originDev.name, tag.name] };
+    expect(withRefs(view, [dev, originDev], false, REFS)).toEqual({
+      scope: { type: 'local' },
+      hidden: [dev.name],
+      extra: [tag.name],
+    });
+  });
+
+  it('lists them in a view of chosen refs, and never leaves such a view empty', () => {
+    const twin = ref('refs/heads/v1.0');
+    const names = [...REFS, twin];
+    const view = withRefs(chosen('main'), [dev, twin, tag], true, names);
+    expect(view.scope).toEqual({ type: 'refs', refs: ['main', 'dev', 'refs/heads/v1.0', 'refs/tags/v1.0'] });
+    expect(withRefs(view, [dev, twin, tag], false, names).scope).toEqual({ type: 'refs', refs: ['main'] });
+    expect(withRefs(view, names, false, names)).toBe(view);
+    const both = chosen('main', 'dev');
+    expect(refsShown(both, [main, dev])).toEqual({
+      shown: [],
+      left: [],
+      fixed: 'A view shows one branch at least',
+    });
+    // Others can still be shown there.
+    expect(refsShown(both, [main, dev, tag])).toEqual({ shown: [], left: [tag] });
+  });
+
+  it('says why none of them can change', () => {
+    expect(refsShown(all, [main])).toMatchObject({ shown: [], left: [], fixed: expect.any(String) });
+    expect(refsShown(all, [main, dev])).toEqual({ shown: [dev], left: [] });
+  });
+});
+
+describe('what is hidden by hand', () => {
+  const view = { ...all, hidden: [dev.name, originDev.name, main.name, 'refs/heads/deleted'] };
+
+  it('counts the refs that are there and left out', () => {
+    // The branch checked out is shown all the same.
+    expect(hiddenRefs(view, REFS)).toEqual([dev, originDev]);
+    expect(hiddenRefs({ ...view, scope: { type: 'local' } }, REFS)).toEqual([dev]);
+    expect(hiddenRefs({ ...view, scope: { type: 'head' } }, REFS)).toEqual([]);
+  });
+
+  it('brings it all back, in a local view the local branches only', () => {
+    expect(withoutHidden(view).hidden).toBeUndefined();
+    expect(withoutHidden({ ...view, scope: { type: 'local' } }).hidden).toEqual([originDev.name]);
+  });
+
+  it('is part of what a view is called', () => {
+    expect(viewLabel(view, REFS)).toBe('All branches, 2 hidden');
+    expect(viewLabel({ ...view, scope: { type: 'local' }, extra: [tag.name] }, REFS)).toBe(
+      'Local branches + v1.0, 1 hidden',
+    );
+    expect(viewLabel({ ...head, hidden: view.hidden }, REFS)).toBe('Current branch');
+    expect(viewLabel(all, REFS)).toBe('All branches');
   });
 });
 

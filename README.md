@@ -36,9 +36,9 @@ changes onto an earlier commit to amend it.
   an age heat bar; statistics.
 - **Changes**: stage and discard hunks or single lines; commit, amend and sign off; stashes; clean
   the working tree, with Undo.
-- **Branches and remotes**: a branches pane with folders and favorites; fetch, pull and push with
-  results in plain words, force pushes always with `--force-with-lease`; unpushed tags; cleanup
-  after merged pull requests.
+- **Branches and remotes**: a branches pane with folders and favorites, to act on one branch,
+  several or a whole folder; fetch, pull and push with results in plain words, force pushes always
+  with `--force-with-lease`; unpushed tags; cleanup after merged pull requests.
 - **Rewrites**: rebase from any commit (`--onto`) with a suggested start, keep merges
   (`--rebase-merges`), run the tests after each commit (`--exec`), and compare a branch with what it
   was before (`git range-diff`).

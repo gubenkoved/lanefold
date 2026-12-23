@@ -1,4 +1,4 @@
-import { distinctRefName, type RefInfo, type RemoteInfo } from '../../../shared/models';
+import { distinctRefName, type RefInfo, type RefScope, type RemoteInfo } from '../../../shared/models';
 import { errorText } from '../../bridge/errorText';
 import type { HostRpc } from '../../bridge/host';
 import { directionTitle, openMenu, type MenuAnchor, type MenuEntry } from '../../components/Menu';
@@ -13,7 +13,7 @@ import { rebaseInteractively } from '../../state/rewrite';
 import { fetchCommitDetails } from '../../state/queries';
 import { hostRpc, showReflog, showStashes, useApp } from '../../state/store';
 import { compareAsRewrite } from '../../state/rewriteCompare';
-import { compareTitle, type CompareMode } from '../../state/tabs';
+import { compareTitle, scopeTitle, type CompareMode } from '../../state/tabs';
 import { customRevision, refPickerItems } from '../refItems';
 import {
   amendableHistory,
@@ -106,7 +106,13 @@ export function openCompareTab(a: string, b: string, mode: CompareMode): void {
 }
 
 export function openHistoryTab(rev: string, title = rev): void {
-  useApp.getState().addTab({ kind: 'log', title, view: { scope: { type: 'refs', refs: [rev] } } });
+  openRefsTab([rev], title);
+}
+
+/** A view of these refs (or patterns of refs) alone. */
+export function openRefsTab(refs: readonly string[], title?: string): void {
+  const scope: RefScope = { type: 'refs', refs };
+  useApp.getState().addTab({ kind: 'log', title: title ?? scopeTitle(scope), view: { scope } });
 }
 
 /** A folder next to the repository's for a branch's worktree ("../aurora-feature-login"). */

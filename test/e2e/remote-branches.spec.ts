@@ -97,6 +97,32 @@ test('deletes a branch from its remote, after a review that says Undo cannot bri
   await expect(branchesPane(page).getByText('No branches or tags match “review/maps”.')).toBeVisible();
 });
 
+test('deletes several branches from their remote in one push, and says which had to stay', async ({
+  page,
+}) => {
+  const { repo, origin } = setup();
+  await open(page, repo);
+  // Someone pushes to one of them after it was last fetched.
+  git(origin, 'update-ref', 'refs/heads/feature/search', 'refs/heads/main');
+  const tree = branchesPane(page).getByRole('tree');
+  const row = (name: string) => tree.locator(`[id="branch-row-remote:origin::refs/remotes/origin/${name}"]`);
+  await row('feature/search').click();
+  await row('review/maps').click({ modifiers: ['ControlOrMeta'] });
+  await row('review/maps').click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'Delete 2 from origin…' }).click();
+  const sheet = page.getByRole('dialog');
+  await expect(sheet.getByRole('heading', { name: 'Delete 2 branches from origin' })).toBeVisible();
+  await expect(sheet).toContainText('Undo cannot bring them back there');
+  await sheet.getByRole('button', { name: 'Delete from remote', exact: true }).click();
+  await expect(page.getByRole('alert').or(page.getByRole('status')).first()).toContainText(
+    'Deleted 1 branch of 2 from origin. feature/search changed on origin since your last fetch',
+  );
+  expect(onOrigin(origin, 'review/maps')).toBe('');
+  expect(onOrigin(origin, 'feature/search')).toBe('feature/search');
+  await expect(row('review/maps')).toHaveCount(0);
+  await expect(row('feature/search')).toBeVisible();
+});
+
 test('the Delete key reviews deleting a remote branch from its remote', async ({ page }) => {
   const { repo, origin } = setup();
   await open(page, repo);

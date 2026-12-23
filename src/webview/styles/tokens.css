@@ -25,6 +25,9 @@
   --lf-fg-faint: color-mix(in srgb, var(--lf-fg-muted) 86%, var(--lf-bg));
   /* Secondary text on a selected row, whose background is darker (or lighter) than the panel's. */
   --lf-fg-muted-selected: color-mix(in srgb, var(--lf-fg) 55%, var(--lf-fg-muted));
+  /* What a list still names but leaves out (a branch the view hides): paler than the rest, and
+   * paler than muted text, which is not left out. Reads at 4.5:1. */
+  --lf-fg-out: color-mix(in srgb, var(--lf-fg) 62%, var(--lf-bg));
   --lf-link: var(--vscode-textLink-foreground, #4daafc);
 
   /* Lines */
@@ -190,6 +193,7 @@
  */
 body.vscode-light {
   --lf-fg-faint: var(--lf-fg-muted);
+  --lf-fg-out: color-mix(in srgb, var(--lf-fg) 72%, var(--lf-bg));
   --lf-error: color-mix(in srgb, var(--vscode-errorForeground, #e51400) 70%, var(--lf-fg));
   --lf-success: color-mix(in srgb, var(--vscode-testing-iconPassed, #388a34) 75%, var(--lf-fg));
   --lf-warning: color-mix(in srgb, var(--vscode-editorWarning-foreground, #bf8803) 60%, var(--lf-fg));
@@ -201,6 +205,7 @@ body.vscode-light {
 body.vscode-high-contrast,
 body.vscode-high-contrast-light {
   --lf-fg-faint: var(--lf-fg-muted);
+  --lf-fg-out: color-mix(in srgb, var(--lf-fg) 72%, var(--lf-bg));
   --lf-hairline: var(--vscode-contrastBorder, #6fc3df);
   --lf-border: var(--vscode-contrastBorder, #6fc3df);
   --lf-bg-subtle: var(--lf-bg);

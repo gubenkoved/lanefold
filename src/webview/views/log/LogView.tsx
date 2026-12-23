@@ -445,7 +445,7 @@ export function LogView({ tab, repoId, active }: LogViewProps) {
       label: 'Show its history',
       run: () => openHistoryTab(source ? distinctRefName(ref, source.refs.refs) : ref.name),
     };
-    // Unchecked here: the view can take it in.
+    // Hidden here, or never part of it: the view can take it in.
     const shown = refShown(view, ref);
     const here = shown.shown || shown.fixed ? undefined : withRef(view, ref, true, source?.refs.refs ?? []);
     toast(`${ref.short} is not in this view`, {

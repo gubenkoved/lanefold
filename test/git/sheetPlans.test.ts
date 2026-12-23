@@ -37,6 +37,15 @@ describe('what review sheets say (real git)', () => {
       field: 'name',
       missing: true,
     });
+    // Started from a folder of the branches pane: the rest of the name is to come.
+    const inFolder = await h.ops.plan({ kind: 'createBranch', name: 'fix/', at: 'HEAD', checkout: true });
+    expect(inFolder.title).toBe('Create a branch');
+    expect(blocking(inFolder)).toEqual({
+      level: 'danger',
+      text: 'Enter the rest of the name, after fix/',
+      field: 'name',
+      missing: true,
+    });
     const taken = await h.ops.plan({ kind: 'createBranch', name: 'feature', at: 'HEAD' });
     expect(blocking(taken)).toEqual({
       level: 'danger',

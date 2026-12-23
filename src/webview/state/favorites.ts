@@ -34,11 +34,18 @@ export function useFavoriteRefs(repoId: string): readonly string[] {
   return favorites ?? [];
 }
 
-export function toggleFavorite(repoId: string, ref: string): void {
-  const current = useFavorites.getState().byRepo[repoId] ?? [];
-  const next = current.includes(ref) ? current.filter((name) => name !== ref) : [...current, ref];
+/** Keeps refs among the favorites, or no longer. */
+export function setFavorites(repoId: string, refs: readonly string[], favorite: boolean): void {
+  const names = new Set(refs);
+  const others = (useFavorites.getState().byRepo[repoId] ?? []).filter((name) => !names.has(name));
+  const next = favorite ? [...others, ...names] : others;
   useFavorites.setState((state) => ({ byRepo: { ...state.byRepo, [repoId]: next } }));
   void hostRpc()
     .call('storage.set', { key: key(repoId), value: next })
     .catch(() => undefined);
+}
+
+export function toggleFavorite(repoId: string, ref: string): void {
+  const favorite = !!useFavorites.getState().byRepo[repoId]?.includes(ref);
+  setFavorites(repoId, [ref], !favorite);
 }

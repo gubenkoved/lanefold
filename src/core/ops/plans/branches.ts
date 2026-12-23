@@ -331,14 +331,16 @@ export async function planCreateBranch(
   op: Extract<Operation, { kind: 'createBranch' }>,
   b: PlanBuilder,
 ) {
-  const problem = nameProblem(op.name, 'branch');
-  if (problem) b.block(problem, { field: 'name', missing: op.name === '' });
+  // A folder to make it in ("feature/"): the rest of the name is still to come.
+  const folder = op.name.endsWith('/');
+  const problem = folder ? `Enter the rest of the name, after ${op.name}` : nameProblem(op.name, 'branch');
+  if (problem) b.block(problem, { field: 'name', missing: folder || op.name === '' });
   else if (ctx.state.refs[`refs/heads/${op.name}`])
     b.block(`A branch named ${op.name} already exists.`, { field: 'name' });
   const commit = await resolveCommit(ctx.repo, op.at);
   if (!commit) b.block(`${op.at} is not a commit.`, { final: true });
   // Until a name is typed, the sheet says what will happen without one.
-  const named = op.name !== '';
+  const named = !folder && op.name !== '';
   if (op.checkout) {
     await planSwitch(
       ctx,
