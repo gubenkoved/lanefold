@@ -10,11 +10,13 @@ import type {
   WorkingTreeSummary,
 } from '../../shared/models';
 import type { LogEnd } from '../../shared/protocol';
+import type { SignatureStatus } from '../../shared/signature';
 import { errorText } from '../bridge/errorText';
 import type { HostRpc } from '../bridge/host';
 import { mark } from '../perf';
 import { CommitStatsLoader, statsCache, type StatsWant } from './commitStats';
 import { isWorkingTreeSha, stringHash } from './format';
+import { onSignatures, rememberSignatures, signatureEpoch, SignatureLoader, signatureOf } from './signatures';
 
 export type LogPhase = 'opening' | 'streaming' | 'ready' | 'error';
 
@@ -56,6 +58,8 @@ const STATS_AHEAD = 40;
 const STATS_BEHIND = 15;
 /** Rows past the screen whose line counts are read ahead: few, they cost the most. */
 const STATS_LINES_AHEAD = 8;
+/** Rows past the screen whose signatures are checked ahead: few, as each check runs a program. */
+const SIGNATURES_AHEAD = 5;
 
 /** The repository a row belongs to, in a log of several repositories (for its marker). */
 export interface RowSource {
@@ -92,6 +96,11 @@ export class LogModel {
   private statsLoader: CommitStatsLoader | undefined;
   /** The rows and counts last asked for (the graph asks at every frame). */
   private statsKey = '';
+  /** Made when the Signature column first shows. */
+  private signatureLoader: SignatureLoader | undefined;
+  /** The rows whose signatures were last asked for, and with what known (as `statsKey`). */
+  private signaturesKey = '';
+  private signaturesEpoch = signatureEpoch();
   /** Queued for the next request, and requested but not answered yet. */
   private pendingMeta = new Set<string>();
   private inflightMeta = new Set<string>();
@@ -568,6 +577,78 @@ export class LogModel {
     return this.rpc.call('log.stats', { repoId: this.repoId, shas, lines }, { signal });
   }
 
+  /** The repository a loaded commit is read from. */
+  protected repoOf(_sha: string): string | undefined {
+    return this.repoId;
+  }
+
+  /** What a commit's signature is worth, once checked; see {@link requestSignatures}. */
+  signatureOf(sha: string): SignatureStatus | undefined {
+    const repoId = this.repoOf(sha);
+    return repoId === undefined ? undefined : signatureOf(repoId, sha);
+  }
+
+  /**
+   * Has the signatures checked of the signed commits in rows `[first, last]` (and a few below):
+   * nothing is checked unless `wanted` (the Signature column shows).
+   */
+  requestSignatures(first: number, last: number, wanted: boolean): void {
+    // Which commits are signed is known once their metadata is in.
+    const key = wanted
+      ? `${first}:${last}:${this.topology.rowCount}:${this.meta.size}:${signatureEpoch()}`
+      : '';
+    if (key === this.signaturesKey) return;
+    this.signaturesKey = key;
+    if (!wanted) {
+      this.signatureLoader?.want([]);
+      return;
+    }
+    if (!this.signatureLoader) {
+      this.signatureLoader = new SignatureLoader(
+        (sha) => this.signatureOf(sha) !== undefined,
+        (shas, signal) => this.checkSignatures(shas, signal),
+      );
+      this.unsubscribe.push(onSignatures(() => this.notify()));
+    }
+    if (this.signaturesEpoch !== signatureEpoch()) {
+      this.signaturesEpoch = signatureEpoch();
+      this.signatureLoader.stop();
+    }
+    const shas: string[] = [];
+    for (let row = first; row <= Math.min(this.topology.rowCount - 1, last + SIGNATURES_AHEAD); row++) {
+      const sha = this.sha(row);
+      if (this.meta.get(sha)?.signed) shas.push(sha);
+    }
+    this.signatureLoader.want(shas);
+  }
+
+  /** Checks commits' signatures, each in its repository, and remembers what comes of it. */
+  private async checkSignatures(shas: readonly string[], signal: AbortSignal): Promise<void> {
+    const epoch = signatureEpoch();
+    const byRepo = new Map<string, string[]>();
+    for (const sha of shas) {
+      const repoId = this.repoOf(sha);
+      if (repoId === undefined) continue;
+      const list = byRepo.get(repoId);
+      if (list) list.push(sha);
+      else byRepo.set(repoId, [sha]);
+    }
+    await Promise.all(
+      [...byRepo].map(async ([repoId, list]) => {
+        // A repository that fails leaves its commits unchecked: the others' verdicts still show.
+        const found = await this.rpc
+          .call('log.signatures', { repoId, shas: list }, { signal })
+          .catch(() => undefined);
+        // Settings that changed meanwhile may change the verdicts: they are checked again.
+        if (found && epoch === signatureEpoch())
+          rememberSignatures(
+            repoId,
+            found.map(({ sha, status }) => ({ object: sha, status })),
+          );
+      }),
+    );
+  }
+
   /** Row of a commit (full or abbreviated SHA), or -1. Full SHAs take constant time. */
   rowOf(sha: string): number {
     const needle = sha.toLowerCase();
@@ -692,6 +773,7 @@ export class LogModel {
     for (const off of this.unsubscribe) off();
     if (this.metaTimer) clearTimeout(this.metaTimer);
     this.statsLoader?.dispose();
+    this.signatureLoader?.dispose();
     // git may still be looking for a file's earlier names after its history is in.
     if (this.logId !== undefined && (this.phase === 'streaming' || this.namesPending)) {
       void this.rpc.call('log.close', { logId: this.logId }).catch(() => undefined);

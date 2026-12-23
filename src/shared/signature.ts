@@ -26,6 +26,12 @@ export interface SignatureStatus {
   readonly reason?: string;
 }
 
+/** A commit with what its signature is worth. */
+export interface CommitSignature {
+  readonly sha: string;
+  readonly status: SignatureStatus;
+}
+
 /** How a line about a signature reads: fine, worth a look, a problem, or nothing to judge by. */
 export type SignatureTone = 'good' | 'warning' | 'problem' | 'unknown';
 

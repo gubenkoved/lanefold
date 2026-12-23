@@ -1,6 +1,12 @@
 /** Formatting helpers for graph rows and details (dates, initials, hashes, counts). */
 
-import type { CommitLineStats, CommitStats, RefInfo, WorkingTreeSummary } from '../../shared/models';
+import type {
+  CommitLineStats,
+  CommitMeta,
+  CommitStats,
+  RefInfo,
+  WorkingTreeSummary,
+} from '../../shared/models';
 
 export { absoluteTime, relativeLong, relativeTime, shortTime } from '../../shared/time';
 
@@ -90,6 +96,11 @@ export function workingTreeCounts(tree: WorkingTreeSummary): string[] {
     tree.unstaged ? `${tree.unstaged} modified` : '',
     tree.untracked ? `${tree.untracked} untracked` : '',
   ].filter(Boolean);
+}
+
+/** A commit was made by someone else than its author (a patch applied, another's work rebased). */
+export function committedByOther(meta: CommitMeta): boolean {
+  return meta.committer !== meta.author || meta.committerEmail !== meta.authorEmail;
 }
 
 /** True for the all-zero object ID Lanefold uses for the "uncommitted changes" row. */

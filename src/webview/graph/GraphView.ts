@@ -1,9 +1,12 @@
 import type { AnimationLevel, CommitStats, Density, RefInfo } from '../../shared/models';
+import { describeSignature, type SignatureStatus, type SignatureTone } from '../../shared/signature';
 import { tagMark } from '../../shared/tagMarks';
 import {
   COLUMN_HEADINGS,
   COLUMN_IDS,
+  columnHeading,
   columnWidth,
+  COMPACT_COLUMNS,
   fitColumns,
   gridTemplate,
   isColumnId,
@@ -17,6 +20,7 @@ import {
 import {
   absoluteTime,
   branchTooltip,
+  committedByOther,
   compactCount,
   cutName,
   filesChangedText,
@@ -135,6 +139,17 @@ export function pillKey(pill: PillTarget): string {
   return pill.kind === 'ref' ? `ref:${pill.ref.name}` : pill.kind;
 }
 
+/** The Signature column's icons: filled for a good one, an outline while nothing is known of it. */
+const SIGNATURE_ICONS: Readonly<Record<SignatureTone, string>> = {
+  good: 'verified-filled',
+  warning: 'unverified',
+  problem: 'error',
+  unknown: 'verified',
+};
+
+/** What a signed commit's signature says until it is checked. */
+const SIGNATURE_UNCHECKED = 'Signed, not checked yet';
+
 /** How long a card stays once the pointer has left what it is about (it may be on its way to the card). */
 const CARD_GRACE_MS = 300;
 
@@ -170,7 +185,8 @@ interface Slot {
   readonly subject: HTMLSpanElement;
   readonly avatar: HTMLSpanElement;
   readonly authorName: HTMLSpanElement;
-  readonly date: HTMLDivElement;
+  readonly committerAvatar: HTMLSpanElement;
+  readonly committerName: HTMLSpanElement;
   readonly sha: HTMLDivElement;
   /** The Files column's count, of all files the commit changed. */
   readonly fileCount: HTMLSpanElement;
@@ -314,6 +330,8 @@ export class GraphView {
   private compact: ReadonlySet<CompactColumn> = new Set();
   /** The counts the columns on screen show of each commit (none unless switched on). */
   private statsWanted: StatsWant = 'none';
+  /** The Signature column is on screen: the commits' signatures are checked. */
+  private signaturesWanted = false;
   /** The order the cells are in (the DOM follows the screen, for screen readers). */
   private cellOrder = '';
   /** The heading Tab reaches: the arrow keys move between them. */
@@ -343,16 +361,24 @@ export class GraphView {
       cell.setAttribute('role', 'columnheader');
       cell.dataset.column = column;
       if (column === 'graph') return cell;
-      cell.textContent = COLUMN_HEADINGS[column];
       cell.title = 'Drag or press Alt+Left or Alt+Right to move. Right-click to choose columns.';
+      if (column === 'signature') {
+        // Its column is as narrow as its icons.
+        cell.append(icon(SIGNATURE_ICONS.unknown));
+        cell.setAttribute('aria-label', COLUMN_HEADINGS.signature);
+        cell.title = `${COLUMN_HEADINGS.signature}. ${cell.title}`;
+      } else cell.textContent = COLUMN_HEADINGS[column];
       cell.tabIndex = -1;
       return cell;
     };
     this.header.append(heading('graph'));
     this.headerCells = {
       message: heading('message'),
+      signature: heading('signature'),
       author: heading('author'),
+      committer: heading('committer'),
       date: heading('date'),
+      committed: heading('committed'),
       sha: heading('sha'),
       files: heading('files'),
       lines: heading('lines'),
@@ -763,9 +789,10 @@ export class GraphView {
       this.visible = visible;
       this.compact = fit.compact;
       this.statsWanted = visible.includes('lines') ? 'lines' : visible.includes('files') ? 'files' : 'none';
+      this.signaturesWanted = visible.includes('signature');
       for (const id of COLUMN_IDS) this.root.toggleAttribute(`data-no-${id}`, !visible.includes(id));
-      for (const id of ['author', 'date'] as const)
-        this.root.toggleAttribute(`data-short-${id}`, fit.compact.has(id));
+      for (const id of COMPACT_COLUMNS) this.root.toggleAttribute(`data-short-${id}`, fit.compact.has(id));
+      this.headerCells.date.textContent = columnHeading('date', visible);
       this.root.style.setProperty('--lf-cols', gridTemplate(visible, fit.compact));
       // Tab reaches a heading on screen.
       if (!visible.includes(this.headerFocus)) this.setHeaderFocus(visible[0] ?? 'message');
@@ -875,6 +902,7 @@ export class GraphView {
     }
     // What commits changed is read only while a column shows it (a narrow graph leaves them out).
     model.requestStats(first, last, last < 0 ? 'none' : this.statsWanted);
+    model.requestSignatures(first, last, last >= 0 && this.signaturesWanted);
 
     animating = this.updateGraphWidth(first, last) || animating;
     const transitionT = this.transitionProgress();
@@ -1077,11 +1105,17 @@ export class GraphView {
       const refs = el('span', styles.refs!);
       const subject = el('span', styles.subject!);
       message.append(refs, subject);
+      const signature = el('div', `${styles.cell} ${styles.signature}`);
       const author = el('div', `${styles.cell} ${styles.author}`);
       const avatar = el('span', styles.avatar!);
       const authorName = el('span', styles.authorName!);
       author.append(avatar, authorName);
+      const committer = el('div', `${styles.cell} ${styles.committer}`);
+      const committerAvatar = el('span', styles.avatar!);
+      const committerName = el('span', styles.committerName!);
+      committer.append(committerAvatar, committerName);
       const date = el('div', `${styles.cell} ${styles.date}`);
+      const committed = el('div', `${styles.cell} ${styles.committed}`);
       const sha = el('div', `${styles.cell} ${styles.sha}`);
       const files = el('div', `${styles.cell} ${styles.stats} ${styles.files}`);
       const fileCount = el('span', styles.count!);
@@ -1092,7 +1126,7 @@ export class GraphView {
         el('span', `${styles.count} ${styles.countRemoved}`),
       ] as const;
       lines.append(...lineCounts);
-      const cells = { message, author, date, sha, files, lines };
+      const cells = { message, signature, author, committer, date, committed, sha, files, lines };
       row.append(graph, ...this.options.columns.order.map((id) => cells[id]));
       for (const cell of [graph, ...Object.values(cells)]) cell.setAttribute('role', 'gridcell');
       this.rowsLayer.append(row);
@@ -1103,7 +1137,8 @@ export class GraphView {
         subject,
         avatar,
         authorName,
-        date,
+        committerAvatar,
+        committerName,
         sha,
         fileCount,
         lineCounts,
@@ -1242,27 +1277,61 @@ export class GraphView {
     slot.subject.textContent = meta?.subject ?? '';
     slot.sha.textContent = shortSha(sha);
     if (this.statsWanted !== 'none') this.fillStats(slot, model.statsOf(sha));
-    if (meta) {
-      slot.authorName.textContent = meta.author;
-      slot.avatar.textContent = initials(meta.author);
-      slot.avatar.style.background = avatarColor(
-        stringHash(meta.authorEmail.toLowerCase()),
-        this.options.palette.kind,
-      );
-      slot.date.textContent = this.compact.has('date')
-        ? shortTime(meta.authorTime)
-        : relativeTime(meta.authorTime);
-      // The full date is formatted on hover (Intl formatting is too slow for every scrolled row).
-      slot.date.dataset.time = String(meta.authorTime);
-      slot.date.removeAttribute('title');
-      slot.el.title = '';
-    } else {
-      slot.authorName.textContent = '';
-      slot.avatar.textContent = '';
-      slot.date.textContent = '';
-      delete slot.date.dataset.time;
-      slot.el.title = '';
+    if (this.signaturesWanted) this.fillSignature(slot, !!meta?.signed, model.signatureOf(sha));
+    this.fillPerson(slot.avatar, slot.authorName, meta?.author, meta?.authorEmail);
+    this.fillDate(slot, 'date', meta?.authorTime);
+    if (this.visible.includes('committer')) {
+      // Blank where the author made the commit too: the others stand out.
+      const other = meta && committedByOther(meta) ? meta : undefined;
+      this.fillPerson(slot.committerAvatar, slot.committerName, other?.committer, other?.committerEmail);
     }
+    if (this.visible.includes('committed')) this.fillDate(slot, 'committed', meta?.committerTime);
+    slot.el.title = '';
+  }
+
+  /** A person's avatar and name, or nothing (no such person, or the commit's text is on its way). */
+  private fillPerson(avatar: HTMLElement, label: HTMLElement, name?: string, email = ''): void {
+    label.textContent = name ?? '';
+    avatar.textContent = name === undefined ? '' : initials(name);
+    avatar.style.background =
+      name === undefined
+        ? 'transparent'
+        : avatarColor(stringHash(email.toLowerCase()), this.options.palette.kind);
+  }
+
+  private fillDate(slot: Slot, column: 'date' | 'committed', time: number | undefined): void {
+    const cell = slot.cells[column];
+    cell.removeAttribute('title');
+    if (time === undefined) {
+      cell.textContent = '';
+      delete cell.dataset.time;
+      return;
+    }
+    cell.textContent = this.compact.has(column) ? shortTime(time) : relativeTime(time);
+    // The full date is formatted on hover (Intl formatting is too slow for every scrolled row).
+    cell.dataset.time = String(time);
+  }
+
+  /**
+   * The Signature cell of a commit: nothing unless it is signed; an outline until its signature is
+   * checked, or when it cannot be; then what the signature is worth.
+   */
+  private fillSignature(slot: Slot, signed: boolean, status: SignatureStatus | undefined): void {
+    const cell = slot.cells.signature;
+    cell.removeAttribute('title');
+    if (!signed) {
+      cell.replaceChildren();
+      cell.removeAttribute('aria-label');
+      delete cell.dataset.tone;
+      return;
+    }
+    const wording = status && describeSignature(status, 'commit');
+    const tone = wording?.tone ?? 'unknown';
+    if (cell.dataset.tone !== tone || !cell.firstChild) {
+      cell.dataset.tone = tone;
+      cell.replaceChildren(icon(SIGNATURE_ICONS[tone]));
+    }
+    cell.setAttribute('aria-label', wording?.text ?? SIGNATURE_UNCHECKED);
   }
 
   /**
@@ -1342,12 +1411,14 @@ export class GraphView {
     // Dragging them is not something a row says by itself.
     slot.el.title =
       'Select this row, then drag it onto a commit to amend that commit with the staged changes';
-    slot.authorName.textContent = '';
-    slot.avatar.textContent = '';
-    slot.avatar.style.background = 'transparent';
-    slot.date.textContent = 'now';
-    slot.date.removeAttribute('title');
-    delete slot.date.dataset.time;
+    this.fillPerson(slot.avatar, slot.authorName);
+    this.fillPerson(slot.committerAvatar, slot.committerName);
+    this.fillSignature(slot, false, undefined);
+    for (const cell of [slot.cells.date, slot.cells.committed]) {
+      cell.textContent = 'now';
+      cell.removeAttribute('title');
+      delete cell.dataset.time;
+    }
     slot.sha.textContent = '';
     this.fillStats(slot, 'none');
   }
@@ -1834,12 +1905,13 @@ export class GraphView {
   }
 
   /**
-   * Words a pointed-at Date, Files or Lines cell's exact value (too slow to format for every row).
+   * Words what a pointed-at cell shows in short: a date, the counts of files and lines, a signature
+   * (too slow to format for every row).
    * Where the view shows commits' cards, only on a selected row: another row's card says it.
    */
   private titleCell(event: Event): void {
     const cell = (event.target as HTMLElement).closest<HTMLElement>(
-      `.${styles.date}, .${styles.stats}, .${styles.author}`,
+      `.${styles.date}, .${styles.committed}, .${styles.stats}, .${styles.author}, .${styles.signature}`,
     );
     const row = Number(cell?.closest<HTMLElement>('[data-row]')?.dataset.row ?? -1);
     if (!cell || !this.model || row < 0 || row >= this.model.rowCount) return;
@@ -1855,8 +1927,15 @@ export class GraphView {
       return;
     }
     if (cell.title) return;
-    if (cell.classList.contains(styles.date!)) {
-      if (cell.dataset.time) cell.title = absoluteTime(Number(cell.dataset.time));
+    if (cell.dataset.time) {
+      cell.title = absoluteTime(Number(cell.dataset.time));
+      return;
+    }
+    if (cell.classList.contains(styles.signature!)) {
+      const status = this.model.signatureOf(this.model.sha(row));
+      const wording = status && describeSignature(status, 'commit');
+      if (cell.dataset.tone)
+        cell.title = wording ? `${wording.text}. ${wording.detail}` : SIGNATURE_UNCHECKED;
       return;
     }
     const stats = this.model.statsOf(this.model.sha(row));

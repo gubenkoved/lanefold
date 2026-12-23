@@ -52,6 +52,17 @@
   text-align: center;
 }
 
+/* The signature's heading is an icon over its column of icons. */
+.headerCell[data-column='signature'] {
+  padding: 0;
+  text-align: center;
+}
+
+.headerCell[data-column='signature'] :global(.codicon) {
+  font-size: 14px;
+  vertical-align: text-bottom;
+}
+
 /* A column's heading (not the lanes'): it has a menu, and is dragged sideways to move. */
 .headerCell:not([data-column='graph']) {
   align-self: stretch;
@@ -196,10 +207,16 @@
 }
 
 /* A column switched off, or left out of a narrow graph, has no track: its cells take no place. */
+.root[data-no-signature] .signature,
+.root[data-no-signature] .headerCell[data-column='signature'],
 .root[data-no-author] .author,
 .root[data-no-author] .headerCell[data-column='author'],
+.root[data-no-committer] .committer,
+.root[data-no-committer] .headerCell[data-column='committer'],
 .root[data-no-date] .date,
 .root[data-no-date] .headerCell[data-column='date'],
+.root[data-no-committed] .committed,
+.root[data-no-committed] .headerCell[data-column='committed'],
 .root[data-no-sha] .sha,
 .root[data-no-sha] .headerCell[data-column='sha'],
 .root[data-no-files] .files,
@@ -440,7 +457,8 @@
   color: var(--lf-fg-muted);
 }
 
-.author {
+.author,
+.committer {
   display: flex;
   align-items: center;
   gap: 6px;
@@ -463,9 +481,34 @@
   color: var(--lf-fg);
 }
 
-.authorName {
+.authorName,
+.committerName {
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+/* One icon, or none: signed, and what the signature is worth. */
+.signature {
+  padding: 0;
+  text-align: center;
+  line-height: 1;
+  color: var(--lf-fg-muted);
+}
+
+.signature :global(.codicon) {
+  font-size: 16px;
+}
+
+.signature[data-tone='good'] {
+  color: var(--lf-success);
+}
+
+.signature[data-tone='warning'] {
+  color: var(--lf-warning);
+}
+
+.signature[data-tone='problem'] {
+  color: var(--lf-error);
 }
 
 /* The author in its short form (a narrow graph): the avatar alone, and a heading without words. */
@@ -482,7 +525,8 @@
   color: transparent;
 }
 
-.date {
+.date,
+.committed {
   color: var(--lf-fg-muted);
   font-variant-numeric: tabular-nums;
 }
@@ -494,7 +538,9 @@
   color: var(--lf-fg-muted);
 }
 
+.root:focus-within .row.selected .signature,
 .root:focus-within .row.selected .date,
+.root:focus-within .row.selected .committed,
 .root:focus-within .row.selected .sha {
   color: inherit;
   opacity: 0.85;
@@ -587,6 +633,7 @@
 .loading .subject,
 .loading .authorName,
 .loading .date,
+.loading .committed,
 .loading .sha,
 .statsLoading::after {
   color: transparent;
@@ -596,7 +643,7 @@
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  :root[data-motion='full'] .loading :is(.subject, .authorName, .date, .sha),
+  :root[data-motion='full'] .loading :is(.subject, .authorName, .date, .committed, .sha),
   :root[data-motion='full'] .statsLoading::after {
     background: linear-gradient(
       90deg,

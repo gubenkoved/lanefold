@@ -1,6 +1,6 @@
-/** Checking the signature of one commit or tag, when it is looked at. */
+/** Checking the signature of one commit or tag when it is looked at, or of the commits on screen. */
 
-import type { SignatureStatus } from '../../shared/signature';
+import type { CommitSignature, SignatureStatus } from '../../shared/signature';
 import { GitError } from '../git/errors';
 import { parseSignatureCheck } from '../parsers/signature';
 import { plural } from '../util/wording';
@@ -43,4 +43,23 @@ export async function verifySignature(
       };
     throw error;
   }
+}
+
+/** Checks that run at once for a list of commits (each is git with GnuPG or ssh-keygen). */
+const CHECKS_AT_ONCE = 4;
+
+/** Checks the signatures of several commits, each as {@link verifySignature} does. */
+export async function verifyCommitSignatures(
+  repo: Repository,
+  shas: readonly string[],
+  signal?: AbortSignal,
+): Promise<CommitSignature[]> {
+  const found: CommitSignature[] = [];
+  const waiting = [...new Set(shas)];
+  const check = async () => {
+    for (let sha = waiting.shift(); sha !== undefined; sha = waiting.shift())
+      found.push({ sha, status: await verifySignature(repo, 'commit', sha, signal) });
+  };
+  await Promise.all(Array.from({ length: CHECKS_AT_ONCE }, check));
+  return found;
 }

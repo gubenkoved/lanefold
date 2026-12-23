@@ -11,6 +11,7 @@ import { usePanelSize } from '../../components/usePanelSize';
 import { toast } from '../../components/Toast';
 import {
   absoluteTime,
+  committedByOther,
   isWorkingTreeSha,
   relativeLong,
   shortSha,
@@ -241,10 +242,7 @@ function CommitHeader({
 }) {
   const refs = model.refsAt(model.rowOf(meta.sha)) ?? [];
   const containment = useContainedIn(repoId, model, meta.sha);
-  const committedSeparately =
-    meta.committer !== meta.author ||
-    meta.committerEmail !== meta.authorEmail ||
-    Math.abs(meta.committerTime - meta.authorTime) > 60;
+  const committedSeparately = committedByOther(meta) || Math.abs(meta.committerTime - meta.authorTime) > 60;
   const [expanded, setExpanded] = useState(false);
   const primary = refs.find((ref) => ref.kind === 'tag') ?? refs[0];
   const hash = hosts?.length ? (

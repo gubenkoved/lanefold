@@ -210,6 +210,10 @@ export class ReposLogModel extends LogModel {
     return row < 0 ? undefined : this.sourceAt(row);
   }
 
+  protected override repoOf(sha: string): string | undefined {
+    return this.sourceOf(sha)?.repoId;
+  }
+
   /** The repository of a ref as `refsAt` returns it, and the ref as that repository names it. */
   refOrigin(ref: RefInfo): { readonly source: LogSource; readonly ref: RefInfo } | undefined {
     const origin = this.refOrigins.get(ref);

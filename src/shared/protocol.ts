@@ -47,7 +47,7 @@ import type {
   UndoInfo,
 } from './operations';
 import type { RebaseStart, ReplayOptions, RewriteEntry, RewriteRange, RewriteSimulation } from './rewrite';
-import type { SignatureStatus } from './signature';
+import type { CommitSignature, SignatureStatus } from './signature';
 import type {
   LanguageStats,
   LineCount,
@@ -213,6 +213,12 @@ export interface HostApi {
    * counting files: it is asked for with `lines` only.
    */
   'log.stats'(params: { repoId: string; shas: readonly string[]; lines?: boolean }): readonly CommitStats[];
+  /**
+   * Checks the signatures of signed commits, for the graph's Signature column: each as
+   * `signature.verify` does. Every check runs GnuPG or ssh-keygen, so it is asked for the commits
+   * on screen only, a few at a time; cancelling stops it.
+   */
+  'log.signatures'(params: { repoId: string; shas: readonly string[] }): readonly CommitSignature[];
   /**
    * Commits in a view's scope matching a search (newest first, capped at `limit`). A search for
    * what commits changed (`query.changed`) reads every commit's changes: on a large repository

@@ -1,33 +1,13 @@
 import { describeSignature, type SignatureStatus, type SignatureTone } from '../../../shared/signature';
-import type { HostRpc } from '../../bridge/host';
 import { Icon } from '../../components/Icon';
+import { rememberSignatures, signatureOf } from '../../graph/signatures';
 import { useHost } from '../../hostContext';
 import { useQuery, useRepoVersion } from '../../state/queries';
-import { REFRESH_EVENT } from '../../state/store';
+import { watchSignatures } from '../../state/signatures';
 import styles from './Signature.module.css';
 
 /** How long (ms) a commit stays selected before its signature is checked: stepping through commits checks none. */
 const SETTLE_MS = 150;
-const CACHE_SIZE = 300;
-
-/**
- * Verdicts by repository and object: a commit or a tag never changes, and a check runs GnuPG or
- * ssh-keygen. One that could not be checked is asked again next time (the key may be there by
- * then); a refresh, or a change of the repository's settings, forgets them all (keys and trust
- * are set up outside the repository, so the verdicts may no longer hold).
- */
-const verdicts = new Map<string, SignatureStatus>();
-let listening = false;
-
-function forgetWhenSettingsChange(rpc: HostRpc): void {
-  if (listening) return;
-  listening = true;
-  window.addEventListener(REFRESH_EVENT, () => verdicts.clear());
-  rpc.on('repo.changed', ({ repoId, kinds }) => {
-    if (!kinds.includes('config')) return;
-    for (const key of [...verdicts.keys()]) if (key.startsWith(`${repoId}\0`)) verdicts.delete(key);
-  });
-}
 
 function settle(signal: AbortSignal): Promise<void> {
   return new Promise((resolve, reject) => {
@@ -46,7 +26,8 @@ function settle(signal: AbortSignal): Promise<void> {
 /**
  * The check of a signed commit's or tag's signature (`object`: its full ID), started once it has
  * been looked at for a moment, and stopped when it no longer is. `error`: the check itself
- * could not be asked for.
+ * could not be asked for. A commit or a tag never changes, so a verdict is kept; one that could not
+ * be checked is asked again next time (the key may be there by then).
  */
 export function useSignature(
   repoId: string,
@@ -54,22 +35,20 @@ export function useSignature(
   object: string,
 ): { readonly status?: SignatureStatus; readonly error?: string } {
   const { rpc } = useHost();
-  forgetWhenSettingsChange(rpc);
+  watchSignatures(rpc);
   const version = useRepoVersion(rpc, repoId, ['config']);
   const key = `${repoId}\0${object}`;
-  const known = verdicts.get(key);
+  const last = signatureOf(repoId, object);
+  const known = last?.verdict === 'unknown' ? undefined : last;
   const query = useQuery(known ? undefined : `${key}\0${version}`, async (signal) => {
     await settle(signal);
     const status = await rpc.call('signature.verify', { repoId, kind, object }, { signal });
-    if (status.verdict !== 'unknown') {
-      verdicts.delete(key);
-      verdicts.set(key, status);
-      while (verdicts.size > CACHE_SIZE) verdicts.delete(verdicts.keys().next().value as string);
-    }
+    rememberSignatures(repoId, [{ object, status }]);
     return { object, status };
   });
   return {
-    status: known ?? (query.data?.object === object ? query.data.status : undefined),
+    // One that could not be checked keeps saying why while it is asked again.
+    status: known ?? (query.data?.object === object ? query.data.status : last),
     error: query.error,
   };
 }

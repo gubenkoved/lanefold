@@ -1,6 +1,7 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { harnessUrl } from './paths';
-import { graphRow, pauseRpc, setAnimations } from './support';
+import { signedDemo } from './signing';
+import { copyDemo, git, graphRow, pauseRpc, setAnimations } from './support';
 
 // Wide enough for every column beside the branches and details panes.
 test.use({ viewport: { width: 1600, height: 560 } });
@@ -60,17 +61,17 @@ test('columns are switched off, moved from the menu, the keyboard or by dragging
     'aria-disabled',
     'true',
   );
-  await page.getByRole('menuitemcheckbox', { name: 'Author', checked: true }).click();
+  await page.getByRole('menuitemcheckbox', { name: 'Author', exact: true, checked: true }).click();
   await expect.poll(() => headings(page)).toEqual(['COMMIT MESSAGE', 'DATE', 'COMMIT']);
   await expect(graphRow(page, 'Update dependencies').getByText('Bob Builder')).toBeHidden();
 
   // Moved from the menu: the rows' cells follow, in the DOM too.
   await heading(page, 'Date').click({ button: 'right' });
-  const left = page.getByRole('menuitem', { name: 'Move Date left' });
+  const left = page.getByRole('menuitem', { name: 'Move Author date left' });
   await expect(left.locator('kbd .codicon-arrow-left')).toBeVisible();
-  await expect(left).toHaveAccessibleName('Move Date left Alt plus Left arrow');
+  await expect(left).toHaveAccessibleName('Move Author date left Alt plus Left arrow');
   await expect(
-    page.getByRole('menuitem', { name: 'Move Date right' }).locator('kbd .codicon-arrow-right'),
+    page.getByRole('menuitem', { name: 'Move Author date right' }).locator('kbd .codicon-arrow-right'),
   ).toBeVisible();
   await left.click();
   await expect.poll(() => headings(page)).toEqual(['DATE', 'COMMIT MESSAGE', 'COMMIT']);
@@ -110,7 +111,7 @@ test('columns are switched off, moved from the menu, the keyboard or by dragging
   await expect(graphRow(page, 'Add dark mode toggle')).toBeVisible();
   expect(await headings(page)).toEqual(['COMMIT', 'COMMIT MESSAGE', 'DATE']);
   await page.getByRole('button', { name: 'View options' }).click();
-  await page.getByRole('menuitemcheckbox', { name: 'Author', checked: false }).click();
+  await page.getByRole('menuitemcheckbox', { name: 'Author', exact: true, checked: false }).click();
   await expect.poll(() => headings(page)).toEqual(['COMMIT', 'COMMIT MESSAGE', 'DATE', 'AUTHOR']);
 
   // Kept for next time.
@@ -139,16 +140,16 @@ test('a narrow graph leaves out the hash, shortens the author and the date, and 
   await heading(page, 'Date').click({ button: 'right' });
   await page.getByRole('menuitemcheckbox', { name: 'Commit hash', checked: true }).hover();
   await expect(page.getByText('Shown when the graph is wider')).toBeVisible();
-  await page.getByRole('menuitemcheckbox', { name: 'Author', checked: true }).hover();
+  await page.getByRole('menuitemcheckbox', { name: 'Author', exact: true, checked: true }).hover();
   await expect(page.getByText('Shortened while the graph is narrow')).toBeVisible();
   // Without the date, the author's name fits.
-  await page.getByRole('menuitemcheckbox', { name: 'Date' }).click();
+  await page.getByRole('menuitemcheckbox', { name: 'Author date' }).click();
   await expect.poll(() => headings(page)).toEqual(['COMMIT MESSAGE', 'AUTHOR']);
   await expect(author).toBeVisible();
 
   // Narrower: the author goes, and the date is written short ("3h", "Mar 4", "Mar 2025").
   await heading(page, 'Author').click({ button: 'right' });
-  await page.getByRole('menuitemcheckbox', { name: 'Date' }).click();
+  await page.getByRole('menuitemcheckbox', { name: 'Author date' }).click();
   await page.setViewportSize({ width: 760, height: 520 });
   await expect.poll(() => headings(page)).toEqual(['COMMIT MESSAGE', 'DATE']);
   await expect.poll(async () => (await cellsOf()).at(-1)).toMatch(/^(now|\d+[mhd]|\S+ \d{1,2}|\S+ \d{4})$/);
@@ -321,4 +322,106 @@ test('a narrow graph leaves out the counts first, and reads none of them', async
   await page.getByRole('menuitemcheckbox', { name: 'Lines changed', checked: true }).hover();
   await expect(page.getByText('Shown when the graph is wider')).toBeVisible();
   expect(asked).toEqual([]);
+});
+
+test('the committer and the commit date are off, and show who made a commit where the author did not', async ({
+  page,
+}) => {
+  const repo = copyDemo({ stash: true });
+  git(
+    repo,
+    '-c',
+    'user.name=Bob Builder',
+    '-c',
+    'user.email=bob@example.com',
+    'commit',
+    '-q',
+    '--allow-empty',
+    '--author=Dan Dubois <dan@example.com>',
+    '--date=2021-03-04T05:06:07Z',
+    '-m',
+    'Apply the patch from Dan',
+  );
+  await page.goto(harnessUrl({ repo }));
+  const row = graphRow(page, 'Apply the patch from Dan');
+  await expect(row).toBeVisible();
+  const cells = () => inScreenOrder(row.getByRole('gridcell'));
+  expect(await headings(page)).toEqual(['COMMIT MESSAGE', 'AUTHOR', 'DATE', 'COMMIT']);
+
+  await heading(page, 'Date').click({ button: 'right' });
+  await page.getByRole('menuitemcheckbox', { name: 'Committer', checked: false }).click();
+  await expect
+    .poll(() => headings(page))
+    .toEqual(['COMMIT MESSAGE', 'AUTHOR', 'COMMITTER', 'DATE', 'COMMIT']);
+  // The heading says which date it is once both show.
+  await heading(page, 'Date').click({ button: 'right' });
+  await page.getByRole('menuitemcheckbox', { name: 'Commit date', checked: false }).click();
+  await expect
+    .poll(() => headings(page))
+    .toEqual(['COMMIT MESSAGE', 'AUTHOR', 'COMMITTER', 'AUTHOR DATE', 'COMMIT DATE', 'COMMIT']);
+  const read = (await cells()).map((text) => text.replace(/\s+/g, ' '));
+  expect(read.slice(1, 5)).toEqual([
+    'DD Dan Dubois',
+    'BB Bob Builder',
+    expect.stringMatching(/2021/),
+    expect.stringMatching(/just now|ago/),
+  ]);
+  // Blank where the author made the commit too.
+  await expect(graphRow(page, 'Update dependencies').getByText('Bob Builder')).toHaveCount(1);
+
+  // The commit's card says both in full.
+  await row.hover();
+  await expect(page.getByRole('tooltip')).toContainText('committed by Bob Builder');
+
+  // Kept for next time; without the author's date, the commit's own is still named.
+  await page.reload();
+  await expect(row).toBeVisible();
+  await heading(page, 'Author date').click({ button: 'right' });
+  await page.getByRole('menuitemcheckbox', { name: 'Author date', checked: true }).click();
+  await expect
+    .poll(() => headings(page))
+    .toEqual(['COMMIT MESSAGE', 'AUTHOR', 'COMMITTER', 'COMMIT DATE', 'COMMIT']);
+});
+
+test('the signature column checks the signed commits in view once it is switched on', async ({ page }) => {
+  const demo = signedDemo();
+  test.skip(!demo, 'no SSH key can be made here to sign with (ssh-keygen, git 2.34)');
+  const { repo, allowSigner } = demo!;
+  allowSigner('releases@aurora.dev');
+  const asked: string[] = [];
+  page.on('websocket', (socket) =>
+    socket.on('framesent', (frame) => {
+      const text = String(frame.payload);
+      if (text.includes('"log.signatures"')) asked.push(text);
+    }),
+  );
+  await page.goto(harnessUrl({ repo }));
+  const cell = (subject: string, name: string | RegExp) =>
+    graphRow(page, subject).getByRole('gridcell', { name, exact: true });
+  await expect(graphRow(page, 'Sign the release notes')).toBeVisible();
+  await heading(page, 'Date').click({ button: 'right' });
+  expect(asked).toEqual([]);
+
+  await page.getByRole('menuitemcheckbox', { name: 'Signature', checked: false }).click();
+  await expect(heading(page, 'Signature')).toBeVisible();
+  const good = cell('Sign the release notes', 'Signed by releases@aurora.dev');
+  await expect(good).toBeVisible();
+  await expect(good.locator('.codicon-verified-filled')).toBeVisible();
+  const bad = cell('Rewrite the notes after signing', 'Bad signature: the commit does not match it');
+  await expect(bad.locator('.codicon-error')).toBeVisible();
+  // Nothing of a commit that is not signed, and no check of it.
+  await expect(graphRow(page, 'Add dark mode toggle').locator('.codicon-verified')).toHaveCount(0);
+  const unsigned = git(repo, 'log', '--format=%H', '--grep=Add dark mode toggle', '-1').trim();
+  expect(asked.join()).not.toContain(unsigned);
+
+  // In words: on the selected row's cell, and on another row's card.
+  await graphRow(page, 'Sign the release notes').click();
+  await good.hover();
+  await expect(good).toHaveAttribute('title', /^Signed by releases@aurora\.dev\. The signature is good\./);
+  await graphRow(page, 'Rewrite the notes after signing').hover();
+  await expect(page.getByRole('tooltip')).toContainText('Bad signature: the commit does not match it');
+
+  // Another key in the settings: the verdicts are asked for again.
+  allowSigner('someone@else.example', { otherKey: true });
+  await expect(cell('Sign the release notes', 'Signed, with a key that is not trusted here')).toBeVisible();
 });

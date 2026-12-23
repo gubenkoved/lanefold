@@ -5,16 +5,45 @@
  */
 
 /** A column of the graph after the lanes. */
-export type ColumnId = 'message' | 'author' | 'date' | 'sha' | 'files' | 'lines';
+export type ColumnId =
+  | 'message'
+  | 'signature'
+  | 'author'
+  | 'committer'
+  /** When the change was written (the author's date). */
+  | 'date'
+  /** When the commit was made (the committer's date). */
+  | 'committed'
+  | 'sha'
+  | 'files'
+  | 'lines';
 
 /** Every column, in the order they come in. */
-export const COLUMN_IDS: readonly ColumnId[] = ['message', 'author', 'date', 'sha', 'files', 'lines'];
+export const COLUMN_IDS: readonly ColumnId[] = [
+  'message',
+  'signature',
+  'author',
+  'committer',
+  'date',
+  'committed',
+  'sha',
+  'files',
+  'lines',
+];
 
 /**
- * Columns that are off until switched on: how many files and lines each commit changed. git is
- * asked for them only while they show (see commitStats.ts), the lines costing the most.
+ * Columns that are off until switched on: who made the commit and when, where the author is not
+ * all there is to say; what its signature is worth; and how many files and lines it changed. The
+ * signature and the counts are asked of git only while they show (see signatures.ts and
+ * commitStats.ts), the lines costing the most.
  */
-export const OPTIONAL_COLUMNS: readonly ColumnId[] = ['files', 'lines'];
+export const OPTIONAL_COLUMNS: readonly ColumnId[] = [
+  'signature',
+  'committer',
+  'committed',
+  'files',
+  'lines',
+];
 
 export interface GraphColumns {
   /** Every column, in the order shown (a column switched off keeps its place for when it is back). */
@@ -25,11 +54,14 @@ export interface GraphColumns {
 
 export const DEFAULT_COLUMNS: GraphColumns = { order: COLUMN_IDS, hidden: OPTIONAL_COLUMNS };
 
-/** What the column headings say. */
+/** What the column headings say (the signature's shows an icon: its column is as narrow as one). */
 export const COLUMN_HEADINGS: Readonly<Record<ColumnId, string>> = {
   message: 'Commit message',
+  signature: 'Signature',
   author: 'Author',
+  committer: 'Committer',
   date: 'Date',
+  committed: 'Commit date',
   sha: 'Commit',
   files: 'Files',
   lines: 'Lines',
@@ -38,17 +70,28 @@ export const COLUMN_HEADINGS: Readonly<Record<ColumnId, string>> = {
 /** What menus call the columns (out of the heading's context, "Commit" alone says too little). */
 export const COLUMN_NAMES: Readonly<Record<ColumnId, string>> = {
   message: 'Commit message',
+  signature: 'Signature',
   author: 'Author',
-  date: 'Date',
+  committer: 'Committer',
+  date: 'Author date',
+  committed: 'Commit date',
   sha: 'Commit hash',
   files: 'Files changed',
   lines: 'Lines changed',
 };
 
+/** What a column's heading says beside the others on screen: which date it is, when both show. */
+export function columnHeading(id: ColumnId, visible: readonly ColumnId[]): string {
+  return id === 'date' && visible.includes('committed') ? COLUMN_NAMES.date : COLUMN_HEADINGS[id];
+}
+
 /** Widths (px) of the columns after the lanes; the message takes the room that is left. */
 export const COLUMN_WIDTHS: Readonly<Record<Exclude<ColumnId, 'message'>, number>> = {
+  signature: 34,
   author: 168,
+  committer: 148,
   date: 104,
+  committed: 104,
   sha: 84,
   // One count, and two that meet in the middle, of five characters at most each ("+1.4K").
   files: 52,
@@ -56,25 +99,36 @@ export const COLUMN_WIDTHS: Readonly<Record<Exclude<ColumnId, 'message'>, number
 };
 
 /** The columns that have a short form, and its width (px): the author's avatar alone, a short date. */
-export const COMPACT_WIDTHS = { author: 34, date: 80 } as const;
+export const COMPACT_WIDTHS = { author: 34, date: 80, committed: 80 } as const;
 
 /** A column that can be shown in a short form. */
 export type CompactColumn = keyof typeof COMPACT_WIDTHS;
+
+export const COMPACT_COLUMNS = Object.keys(COMPACT_WIDTHS) as readonly CompactColumn[];
+
+function isCompactColumn(id: ColumnId): id is CompactColumn {
+  return (COMPACT_COLUMNS as readonly ColumnId[]).includes(id);
+}
 
 /** Room (px) the message keeps beside the lanes: columns give way in a graph with less. */
 const MESSAGE_ROOM = 300;
 
 /**
  * How a narrow graph makes room for the message, step by step: the counts of lines and files go
- * first, then the hash; then the author shows as its avatar alone and the date in its short form;
- * then the author goes. The date stays, however narrow.
+ * first, then the committer, the commit date, the signature and the hash; then the author shows as
+ * its avatar alone and the date in its short form; then the author goes. One date stays, however
+ * narrow: the commit's own when the author's is off.
  */
 const STEPS: readonly (readonly ['drop' | 'compact', ColumnId])[] = [
   ['drop', 'lines'],
   ['drop', 'files'],
+  ['drop', 'committer'],
+  ['drop', 'committed'],
+  ['drop', 'signature'],
   ['drop', 'sha'],
   ['compact', 'author'],
   ['compact', 'date'],
+  ['compact', 'committed'],
   ['drop', 'author'],
 ];
 
@@ -86,7 +140,7 @@ export interface ColumnFit {
 
 /** Width (px) of a column after the lanes, in its short form or not. */
 export function columnWidth(id: Exclude<ColumnId, 'message'>, compact?: ReadonlySet<CompactColumn>): number {
-  return (id === 'author' || id === 'date') && compact?.has(id) ? COMPACT_WIDTHS[id] : COLUMN_WIDTHS[id];
+  return isCompactColumn(id) && compact?.has(id) ? COMPACT_WIDTHS[id] : COLUMN_WIDTHS[id];
 }
 
 export function isColumnId(value: unknown): value is ColumnId {
@@ -95,16 +149,20 @@ export function isColumnId(value: unknown): value is ColumnId {
 
 /**
  * Columns as stored (maybe by another version, maybe garbled): what is valid of them. Columns it
- * does not name (newer ones) come last, shown or not as they usually are; anything unusable gives
- * the usual columns.
+ * does not name (newer ones) come after the one they usually follow, shown or not as they usually
+ * are; anything unusable gives the usual columns.
  */
 export function parseColumns(value: unknown): GraphColumns {
   if (!value || typeof value !== 'object') return DEFAULT_COLUMNS;
-  const { order, hidden } = value as { order?: unknown; hidden?: unknown };
+  const { order, hidden } = value as Partial<Record<keyof GraphColumns, unknown>>;
   if (!Array.isArray(order)) return DEFAULT_COLUMNS;
   const named = order.filter((id, index): id is ColumnId => isColumnId(id) && order.indexOf(id) === index);
+  const all = [...named];
+  COLUMN_IDS.forEach((id, index) => {
+    if (!all.includes(id)) all.splice(index === 0 ? 0 : all.indexOf(COLUMN_IDS[index - 1]!) + 1, 0, id);
+  });
   return {
-    order: [...named, ...COLUMN_IDS.filter((id) => !named.includes(id))],
+    order: all,
     hidden: COLUMN_IDS.filter(
       (id) =>
         id !== 'message' &&
@@ -134,7 +192,7 @@ export function toggleColumn(columns: GraphColumns, id: ColumnId): GraphColumns 
   if (id === 'message') return columns;
   const off = !columns.hidden.includes(id);
   return {
-    order: columns.order,
+    ...columns,
     hidden: COLUMN_IDS.filter((other) => (other === id ? off : columns.hidden.includes(other))),
   };
 }
@@ -185,11 +243,13 @@ export function fitColumns(columns: GraphColumns, width: number): ColumnFit {
     );
   for (const [step, id] of STEPS) {
     if (width >= taken() + MESSAGE_ROOM) break;
-    if (columns.hidden.includes(id)) continue;
+    if (columns.hidden.includes(id) || dropped.has(id)) continue;
+    // The only date on screen stays.
+    if (step === 'drop' && id === 'committed' && columns.hidden.includes('date')) continue;
     if (step === 'drop') {
       dropped.add(id);
-      if (id === 'author' || id === 'date') compact.delete(id);
-    } else compact.add(id as CompactColumn);
+      if (isCompactColumn(id)) compact.delete(id);
+    } else if (isCompactColumn(id)) compact.add(id);
   }
   return { dropped, compact };
 }

@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { GitRunner } from '../../src/core/git/runner';
 import { Repository } from '../../src/core/repo/repository';
-import { verifySignature } from '../../src/core/repo/signature';
+import { verifyCommitSignatures, verifySignature } from '../../src/core/repo/signature';
 import { readTagDetails } from '../../src/core/repo/tags';
 import { testGitBinary, TestRepo } from '../fixtures/repoBuilder';
 import { gpgSigning, sshSigning, type GpgSigning, type SshSigning } from '../fixtures/signing';
@@ -89,6 +89,22 @@ describe('checking a signature made with an SSH key (real git)', () => {
     const changed = await tampered(test, signed);
     expect(await verifySignature(repo, 'commit', changed)).toEqual({ verdict: 'bad', format: 'ssh' });
     expect(await gitVerdict(repo, changed)).toBe('B');
+  });
+
+  it('checks several commits, each as it does one', async () => {
+    await signing!.allow(test, 'alice@example.com');
+    const changed = await tampered(test, signed);
+    const unsigned = await test.rev('HEAD~1');
+    const missing = '1'.repeat(40);
+    const found = await verifyCommitSignatures(repo, [signed, changed, unsigned, missing, signed]);
+    expect(Object.fromEntries(found.map(({ sha, status }) => [sha, status.verdict]))).toEqual({
+      [signed]: 'good',
+      [changed]: 'bad',
+      [unsigned]: 'unknown',
+      [missing]: 'unknown',
+    });
+    expect(found).toHaveLength(4);
+    await expect(verifyCommitSignatures(repo, [signed], AbortSignal.abort())).rejects.toThrow();
   });
 
   it('cannot check when the program that checks is missing', async () => {

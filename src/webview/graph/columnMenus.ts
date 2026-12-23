@@ -57,8 +57,12 @@ if (typeof window !== 'undefined') {
 
 // ---- menus -----------------------------------------------------------------------------------
 
-/** What the columns that cost something to show say of themselves. */
+/** What the columns say of themselves that their names leave open, or that cost something to show. */
 const COLUMN_HINTS: Readonly<Partial<Record<ColumnId, string>>> = {
+  signature: 'Whether signed commits check out; checked for the commits in view',
+  committer: 'Who made the commit, where that is not its author',
+  date: 'When the change was first written',
+  committed: 'When the commit was made: a rebase, an amend or a cherry-pick renews it',
   files: 'Files added, changed and removed; read for the commits in view',
   lines: 'Lines added and removed; read for the commits in view',
 };

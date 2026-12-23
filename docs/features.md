@@ -7,11 +7,18 @@ Everything Lanefold does, by area, followed by its keyboard shortcuts and settin
 
 - A commit graph that streams history from git and stays responsive with millions of commits.
   Its author, date and hash columns can be switched off and moved: right-click or drag a column
-  heading. Two more columns are off until you switch them on: how many files each commit changed,
-  and its lines added and removed, each over a thin bar: the more lines, the longer, so that a large
-  commit stands out. git is asked for them only while they show, and only for the commits in view. In a narrow panel the graph makes room for the messages: its lanes
-  close up, the counts and the hash go first, then the author shows as an avatar and the date in
-  short.
+  heading. More columns are off until you switch them on:
+  - the committer, where that is not the author, and the commit date, beside the author's or
+    instead of it;
+  - the signature: an icon on each signed commit says whether it is good, by a key that is not
+    trusted here, bad, or cannot be checked;
+  - how many files each commit changed, and its lines added and removed, each over a thin bar: the
+    more lines, the longer, so that a large commit stands out.
+
+  Signatures and counts are read only while their column shows, and only for the commits in view.
+  In a narrow panel the graph makes room for the messages: its lanes close up, the columns that
+  come switched off and the hash go first, then the author shows as an avatar and the date in short.
+
 - Views as tabs: all branches, the current branch, local branches or the branches you choose;
   file, folder and line history; comparisons between two refs (their difference, or commit by
   commit as a rewrite); stashes, the reflog of HEAD or of any branch, and statistics.
@@ -43,7 +50,8 @@ Everything Lanefold does, by area, followed by its keyboard shortcuts and settin
   them, to be read or have their text selected, and one shows at a time.
 - A signed commit's details say what its signature is worth: whose it is, that its key is not
   trusted here, has expired or was revoked, that it is bad, or why it cannot be checked. git
-  checks it (GnuPG or SSH) for the selected commit only; a signed tag is checked the same way.
+  checks it (GnuPG or SSH) for the selected commit only, unless the graph's signature column shows;
+  a signed tag is checked the same way.
 - Search by text, author (`@name`), hash (`#1a2b3c`), path (`file:`), message (`message:`) and
   date (`after:`, `before:`), and for the commits that added or removed a text (`changed:`). A
   switch in the search box reads the search as regular expressions. Matches are highlighted, or

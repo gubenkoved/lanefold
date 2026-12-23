@@ -43,7 +43,7 @@ import { RemoteTags } from '../repo/remoteTags';
 import { RepoData } from '../repo/repoData';
 import type { Repository } from '../repo/repository';
 import { compareRewrite, rewritePairDetails } from '../repo/rewriteCompare';
-import { verifySignature } from '../repo/signature';
+import { verifyCommitSignatures, verifySignature } from '../repo/signature';
 import { linkedRepositoryFolder, readSubmoduleConflicts, readSubmodules } from '../repo/submodules';
 import { readTag } from '../repo/tags';
 import { findInTree, listTree, TREE_MATCH_LIMIT } from '../repo/tree';
@@ -663,6 +663,8 @@ export class Backend implements Disposable {
       'log.meta': ({ repoId, shas }) => this.data(repoId).commitMetas(shas),
       'log.stats': ({ repoId, shas, lines }, { signal }) =>
         this.data(repoId).commitStats(checkObjectIds(shas, 500), lines === true, signal),
+      'log.signatures': ({ repoId, shas }, { signal }) =>
+        verifyCommitSignatures(this.repo(repoId), checkObjectIds(shas, 50), signal),
       'log.search': async ({ repoId, view, query, limit }, { signal }) => {
         const data = this.data(repoId);
         const head = await data.head({ shared: true });

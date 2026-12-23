@@ -1,6 +1,8 @@
 import { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import type { RefInfo } from '../../shared/models';
 import { openMenu } from '../components/Menu';
+import { useHost } from '../hostContext';
+import { watchSignatures } from '../state/signatures';
 import { useApp } from '../state/store';
 import { useAnimationLevel, usePalette } from '../state/theme';
 import { columnMenuEntries, setGraphColumns, useGraphColumns } from './columnMenus';
@@ -64,6 +66,8 @@ export function GraphPane({
   });
 
   const settings = useApp((state) => state.settings);
+  const { rpc } = useHost();
+  useEffect(() => watchSignatures(rpc), [rpc]);
   const palette = usePalette();
   const animations = useAnimationLevel();
   // One choice of columns for every graph: changed in one, they all follow.

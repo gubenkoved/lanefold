@@ -7,10 +7,14 @@ import {
   moveColumn,
   parseColumns,
   shiftColumn,
+  columnHeading,
   toggleColumn,
   visibleColumns,
   type GraphColumns,
 } from '../../src/webview/graph/columns';
+
+/** The columns that are off as they come. */
+const OFF: GraphColumns['hidden'] = ['signature', 'committer', 'committed', 'files', 'lines'];
 
 const columns = (order: GraphColumns['order'], hidden: GraphColumns['hidden'] = []): GraphColumns => ({
   order,
@@ -29,21 +33,36 @@ describe('stored columns', () => {
         order: ['sha', 'nope', 'date', 'sha', 7, 'message', 'author'],
         hidden: ['message', 'author', 'bogus'],
       }),
-    ).toEqual(columns(['sha', 'date', 'message', 'author', 'files', 'lines'], ['author', 'files', 'lines']));
+    ).toEqual(
+      columns(
+        ['sha', 'files', 'lines', 'date', 'committed', 'message', 'signature', 'author', 'committer'],
+        ['signature', 'author', 'committer', 'committed', 'files', 'lines'],
+      ),
+    );
   });
 
-  it('puts the columns it does not name (newer ones) last, shown or not as they usually are', () => {
-    // Stored before the counts of files and lines existed: they stay off.
+  it('puts the columns it does not name (newer ones) after those they follow, on or off as they come', () => {
+    // Stored before the other columns existed: they stay off.
     expect(parseColumns({ order: ['date', 'message'], hidden: ['date'] })).toEqual(
-      columns(['date', 'message', 'author', 'sha', 'files', 'lines'], ['date', 'files', 'lines']),
+      columns(
+        ['date', 'committed', 'sha', 'files', 'lines', 'message', 'signature', 'author', 'committer'],
+        ['signature', 'committer', 'date', 'committed', 'files', 'lines'],
+      ),
     );
+    // With the counts of files on, before there were a committer, a commit date and a signature.
+    expect(
+      parseColumns({ order: ['message', 'author', 'date', 'sha', 'files', 'lines'], hidden: ['lines'] }),
+    ).toEqual(columns(DEFAULT_COLUMNS.order, ['signature', 'committer', 'committed', 'lines']));
     expect(parseColumns({ order: ['message', 'author', 'date', 'sha'], hidden: [] })).toEqual(
       DEFAULT_COLUMNS,
     );
   });
 
   it('keeps the counts of files and lines switched on, where they were put', () => {
-    const stored = { order: ['message', 'lines', 'author', 'date', 'sha', 'files'], hidden: ['files'] };
+    const stored = {
+      order: ['message', 'lines', 'signature', 'author', 'committer', 'date', 'committed', 'sha', 'files'],
+      hidden: ['files'],
+    };
     expect(parseColumns(stored)).toEqual(columns(stored.order as GraphColumns['order'], ['files']));
   });
 
@@ -56,8 +75,8 @@ describe('stored columns', () => {
 });
 
 describe('the usual columns', () => {
-  it('leave the counts of files and lines off: they are read from git only once switched on', () => {
-    expect(DEFAULT_COLUMNS.hidden).toEqual(['files', 'lines']);
+  it('leave off what is read from git only once switched on, and what repeats the author', () => {
+    expect(DEFAULT_COLUMNS.hidden).toEqual(OFF);
     expect(visibleColumns(DEFAULT_COLUMNS, new Set())).toEqual(['message', 'author', 'date', 'sha']);
     expect(visibleColumns(toggleColumn(DEFAULT_COLUMNS, 'files'), new Set())).toEqual([
       'message',
@@ -72,16 +91,25 @@ describe('the usual columns', () => {
 describe('switching columns on and off', () => {
   it('switches a column off and on again', () => {
     const off = toggleColumn(DEFAULT_COLUMNS, 'date');
-    expect(off).toEqual(columns(DEFAULT_COLUMNS.order, ['date', 'files', 'lines']));
+    expect(off).toEqual(
+      columns(DEFAULT_COLUMNS.order, ['signature', 'committer', 'date', 'committed', 'files', 'lines']),
+    );
     expect(toggleColumn(off, 'date')).toEqual(DEFAULT_COLUMNS);
     expect(toggleColumn(toggleColumn(off, 'sha'), 'author').hidden).toEqual([
+      'signature',
       'author',
+      'committer',
       'date',
+      'committed',
       'sha',
       'files',
       'lines',
     ]);
-    expect(toggleColumn(toggleColumn(DEFAULT_COLUMNS, 'lines'), 'files').hidden).toEqual([]);
+    expect(toggleColumn(toggleColumn(DEFAULT_COLUMNS, 'lines'), 'files').hidden).toEqual([
+      'signature',
+      'committer',
+      'committed',
+    ]);
   });
 
   it('never switches the message off', () => {
@@ -97,57 +125,50 @@ describe('switching columns on and off', () => {
   });
 });
 
+/** An order with the columns off by default left out: what a move does to the others. */
+const usual = (of: GraphColumns | undefined) => of?.order.filter((id) => !OFF.includes(id));
+
 describe('moving columns', () => {
   it('moves a column before another, or to the end', () => {
-    expect(moveColumn(DEFAULT_COLUMNS, 'date', 'author').order).toEqual([
+    expect(usual(moveColumn(DEFAULT_COLUMNS, 'date', 'author'))).toEqual([
       'message',
       'date',
       'author',
       'sha',
-      'files',
-      'lines',
     ]);
-    expect(moveColumn(DEFAULT_COLUMNS, 'sha', 'message').order).toEqual([
+    expect(usual(moveColumn(DEFAULT_COLUMNS, 'sha', 'message'))).toEqual([
       'sha',
       'message',
       'author',
       'date',
-      'files',
-      'lines',
     ]);
-    expect(moveColumn(DEFAULT_COLUMNS, 'message', undefined).order).toEqual([
+    expect(usual(moveColumn(DEFAULT_COLUMNS, 'message', undefined))).toEqual([
       'author',
       'date',
       'sha',
-      'files',
-      'lines',
       'message',
     ]);
   });
 
   it('leaves the columns as they are when nothing moves', () => {
     expect(moveColumn(DEFAULT_COLUMNS, 'author', 'author')).toBe(DEFAULT_COLUMNS);
-    expect(moveColumn(DEFAULT_COLUMNS, 'author', 'date')).toBe(DEFAULT_COLUMNS);
+    expect(moveColumn(DEFAULT_COLUMNS, 'author', 'committer')).toBe(DEFAULT_COLUMNS);
     expect(moveColumn(DEFAULT_COLUMNS, 'lines', undefined)).toBe(DEFAULT_COLUMNS);
   });
 
   it('moves a column past its neighbour on screen', () => {
     const all = visibleColumns(DEFAULT_COLUMNS, new Set());
-    expect(shiftColumn(DEFAULT_COLUMNS, 'date', -1, all)?.order).toEqual([
+    expect(usual(shiftColumn(DEFAULT_COLUMNS, 'date', -1, all))).toEqual([
       'message',
       'date',
       'author',
       'sha',
-      'files',
-      'lines',
     ]);
-    expect(shiftColumn(DEFAULT_COLUMNS, 'message', 1, all)?.order).toEqual([
+    expect(usual(shiftColumn(DEFAULT_COLUMNS, 'message', 1, all))).toEqual([
       'author',
       'message',
       'date',
       'sha',
-      'files',
-      'lines',
     ]);
     expect(shiftColumn(DEFAULT_COLUMNS, 'message', -1, all)).toBeUndefined();
     expect(shiftColumn(DEFAULT_COLUMNS, 'sha', 1, all)).toBeUndefined();
@@ -158,23 +179,9 @@ describe('moving columns', () => {
     const shown = visibleColumns(noAuthor, new Set());
     expect(shown).toEqual(['message', 'date', 'sha']);
     // Date goes left of the message; the author, off, stays between them.
-    expect(shiftColumn(noAuthor, 'date', -1, shown)?.order).toEqual([
-      'date',
-      'message',
-      'author',
-      'sha',
-      'files',
-      'lines',
-    ]);
+    expect(usual(shiftColumn(noAuthor, 'date', -1, shown))).toEqual(['date', 'message', 'author', 'sha']);
     // The message goes right of the date.
-    expect(shiftColumn(noAuthor, 'message', 1, shown)?.order).toEqual([
-      'author',
-      'date',
-      'message',
-      'sha',
-      'files',
-      'lines',
-    ]);
+    expect(usual(shiftColumn(noAuthor, 'message', 1, shown))).toEqual(['author', 'date', 'message', 'sha']);
   });
 
   it('cannot move a column that is not on screen', () => {
@@ -233,11 +240,35 @@ describe('a narrow graph', () => {
     expect(fit(toggleColumn(DEFAULT_COLUMNS, 'lines'), 752).dropped).toEqual([]);
   });
 
+  it('leaves out the committer, the commit date and the signature next, before the hash', () => {
+    const on = (['signature', 'committer', 'committed'] as const).reduce(toggleColumn, DEFAULT_COLUMNS);
+    // 34 + 168 + 148 + 104 + 104 + 84 px of columns.
+    expect(fit(on, 942)).toEqual({ dropped: [], compact: [] });
+    expect(fit(on, 941).dropped).toEqual(['committer']);
+    expect(fit(on, 793).dropped).toEqual(['committer', 'committed']);
+    expect(fit(on, 689).dropped).toEqual(['committer', 'committed', 'signature']);
+    expect(fit(on, 655).dropped).toEqual(['committer', 'committed', 'signature', 'sha']);
+  });
+
+  it('keeps the commit date where it is the only date, in its short form', () => {
+    const on = toggleColumn(toggleColumn(DEFAULT_COLUMNS, 'committed'), 'date');
+    expect(fit(on, 655)).toEqual({ dropped: ['sha'], compact: [] });
+    expect(fit(on, 0)).toEqual({ dropped: ['sha', 'author'], compact: ['committed'] });
+  });
+
   it('shows the columns switched on that it has room for, in their order', () => {
     const arranged = columns(['sha', 'message', 'date', 'author'], ['date']);
     expect(visibleColumns(arranged, new Set())).toEqual(['sha', 'message', 'author']);
     expect(visibleColumns(arranged, fitColumns(arranged, 500).dropped)).toEqual(['message', 'author']);
     expect(visibleColumns(arranged, fitColumns(arranged, 300).dropped)).toEqual(['message']);
+  });
+});
+
+describe('headings', () => {
+  it('say which date it is only where both show', () => {
+    expect(columnHeading('date', ['message', 'date'])).toBe('Date');
+    expect(columnHeading('date', ['message', 'date', 'committed'])).toBe('Author date');
+    expect(columnHeading('committed', ['message', 'committed'])).toBe('Commit date');
   });
 });
 
