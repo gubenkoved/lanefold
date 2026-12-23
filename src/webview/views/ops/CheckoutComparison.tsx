@@ -178,7 +178,7 @@ function Comparison({ review, repoId }: { review: CheckoutReview; repoId: string
         ) : (
           <button className={styles.combine} onClick={() => combine(destination)}>
             <Icon name="edit" />
-            Combine manually…
+            <span>Combine manually…</span>
           </button>
         )}
         {choice?.take === 'local' && (

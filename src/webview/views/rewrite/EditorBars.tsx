@@ -544,9 +544,11 @@ export function Footer({
           onClick={() => setExpanded(!expanded)}
         >
           <Icon name="info" />
-          {expanded
-            ? 'Fewer notes'
-            : `${notes.length}${above ? ' more' : ''} note${notes.length === 1 ? '' : 's'}`}
+          <span>
+            {expanded
+              ? 'Fewer notes'
+              : `${notes.length}${above ? ' more' : ''} note${notes.length === 1 ? '' : 's'}`}
+          </span>
           <Icon name={expanded ? 'chevron-up' : 'chevron-down'} />
         </button>
       ) : null}

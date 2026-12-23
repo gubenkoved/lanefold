@@ -117,6 +117,10 @@ test('blocked checkout discloses every ignored path and keeps the action disable
   const toggle = risk.getByRole('button', { name: 'Show all 5 files' });
   await expect(toggle).toHaveAttribute('aria-expanded', 'false');
   await expect(risk.getByRole('list')).toHaveCount(0);
+  // Under the pointer, the words are underlined, never the icon.
+  await toggle.hover();
+  await expect(toggle.getByText('Show all 5 files')).toHaveCSS('text-decoration-line', 'underline');
+  await expect(toggle.locator('.codicon')).toHaveCSS('text-decoration-line', 'none');
   await page.setViewportSize({ width: 360, height: 360 });
   await toggle.press('Enter');
   await expect(toggle).toHaveAttribute('aria-expanded', 'true');

@@ -125,7 +125,7 @@ dialog.dialog {
 .edit button {
   color: var(--lf-link);
 }
-.combine:hover,
+.combine:hover > :not(:global(.codicon)),
 .edit button:hover {
   text-decoration: underline;
 }
