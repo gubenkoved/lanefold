@@ -1,6 +1,6 @@
 import { AnimatePresence } from 'motion/react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { distinctRefName, type ViewConfig } from '../../../shared/models';
+import { distinctRefName, type RefInfo, type ViewConfig } from '../../../shared/models';
 import { IconButton } from '../../components/IconButton';
 import { Splitter, usePersistentSize } from '../../components/Splitter';
 import { toast } from '../../components/Toast';
@@ -436,7 +436,25 @@ export function LogView({ tab, repoId, active }: LogViewProps) {
 
   const reveal = (sha: string) => {
     setShowFull(false);
-    if (!graphRef.current?.goTo(sha)) toast('That commit is not in this view', { detail: sha.slice(0, 12) });
+    graphRef.current?.goToOnceLoaded(sha, () =>
+      toast('That commit is not in this view', { detail: sha.slice(0, 12) }),
+    );
+  };
+
+  /** A branch or tag picked in the branches pane whose commit this view does not have. */
+  const missing = (ref: RefInfo) => {
+    const history = {
+      label: 'Show its history',
+      run: () => openHistoryTab(source ? distinctRefName(ref, source.refs.refs) : ref.name),
+    };
+    // Unchecked here: the view can take it in.
+    const shown = refShown(view, ref);
+    const here = shown.shown || shown.fixed ? undefined : withRef(view, ref, true, source?.refs.refs ?? []);
+    toast(`${ref.short} is not in this view`, {
+      detail: here ? 'This view does not show it.' : 'Its commits are not part of what this view shows.',
+      action: here ? { label: 'Show it here', run: () => updateView(tab, here) } : history,
+      secondary: here ? history : undefined,
+    });
   };
 
   const details =
@@ -550,26 +568,7 @@ export function LogView({ tab, repoId, active }: LogViewProps) {
                   stashes={stashes}
                   selection={selection}
                   onRevealCommit={reveal}
-                  onReveal={(ref) => {
-                    if (graphRef.current?.goTo(ref.target)) return;
-                    const history = {
-                      label: 'Show its history',
-                      run: () => openHistoryTab(source ? distinctRefName(ref, source.refs.refs) : ref.name),
-                    };
-                    // Unchecked here: the view can take it in.
-                    const shown = refShown(view, ref);
-                    const here =
-                      shown.shown || shown.fixed
-                        ? undefined
-                        : withRef(view, ref, true, source?.refs.refs ?? []);
-                    toast(`${ref.short} is not in this view`, {
-                      detail: here
-                        ? 'This view does not show it.'
-                        : 'Its commits are not part of what this view shows.',
-                      action: here ? { label: 'Show it here', run: () => updateView(tab, here) } : history,
-                      secondary: here ? history : undefined,
-                    });
-                  }}
+                  onReveal={(ref) => graphRef.current?.goToOnceLoaded(ref.target, () => missing(ref))}
                   onMenu={(ref, event, extra) => {
                     hover.dismiss();
                     const ctx = context();

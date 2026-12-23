@@ -236,7 +236,9 @@ export function ReposLogView({ tab, active }: ReposLogViewProps) {
 
   const reveal = (sha: string) => {
     setShowFull(false);
-    if (!graphRef.current?.goTo(sha)) toast('That commit is not in this view', { detail: sha.slice(0, 12) });
+    graphRef.current?.goToOnceLoaded(sha, () =>
+      toast('That commit is not in this view', { detail: sha.slice(0, 12) }),
+    );
   };
 
   const clearSearch = () => {

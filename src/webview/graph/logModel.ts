@@ -660,6 +660,18 @@ export class LogModel {
     );
   }
 
+  /**
+   * Everything this view shows is here, or will not come: a commit that has no row now is not in
+   * it. Until then it may still stream in, be laid out, or come with the complete load that
+   * follows a partial one.
+   */
+  get settled(): boolean {
+    if (this.phase === 'error') return true;
+    return (
+      this.phase === 'ready' && this.rowCount >= this.topology.rowCount && this.missingRefs().length === 0
+    );
+  }
+
   /** Rows of commits whose parent is `row` (children), in row order. */
   childrenOf(row: number): number[] {
     const id = this.topology.rowId(row);

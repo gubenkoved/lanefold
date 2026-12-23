@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 import { harnessUrl } from './paths';
 import { copyDemo, git, graphRow } from './support';
 
@@ -174,4 +174,70 @@ test('where both do not fit beside the graph, the branches and details panes tak
   await expect(details).toBeVisible();
   await expect(branches).toBeHidden();
   await expect(page.getByRole('button', { name: 'Show branches' })).toHaveAttribute('aria-pressed', 'false');
+});
+
+/** Holds the commits of every history back, as in a large repository, until the result is called. */
+async function holdCommits(page: Page): Promise<() => void> {
+  const held: (() => void)[] = [];
+  let holding = true;
+  await page.routeWebSocket(/\/rpc/, (socket) => {
+    const server = socket.connectToServer();
+    socket.onMessage((message) => server.send(message));
+    server.onMessage((message) => {
+      if (holding && typeof message === 'string' && /"log\.(chunk|end)"/.test(message.slice(0, 200)))
+        held.push(() => socket.send(message));
+      else socket.send(message);
+    });
+  });
+  return () => {
+    holding = false;
+    for (const send of held.splice(0)) send();
+  };
+}
+
+test('a branch clicked before its commits are here is gone to once they are', async ({ page }) => {
+  const release = await holdCommits(page);
+  await page.goto(harnessUrl());
+  const tree = page.getByRole('complementary', { name: 'Branches' }).getByRole('tree');
+  const toast = page.getByRole('status').filter({ hasText: 'is not in this view' });
+  const picked = graphRow(page, 'Fix timezone offset in daily view');
+
+  // The branches are known before the commits: nothing says yet that one is not in this view.
+  await tree.getByRole('treeitem', { name: 'timezone' }).click();
+  await expect(picked).toHaveCount(0);
+  await expect(toast).toHaveCount(0);
+  release();
+  await expect(picked).toHaveAttribute('aria-selected', 'true');
+  await expect(toast).toHaveCount(0);
+});
+
+test('of two branches clicked before their commits are here, the last one is gone to', async ({ page }) => {
+  const release = await holdCommits(page);
+  await page.goto(harnessUrl());
+  const tree = page.getByRole('complementary', { name: 'Branches' }).getByRole('tree');
+  await tree.getByRole('treeitem', { name: 'timezone' }).click();
+  // The branch experiment/maps, under its folder (the first of two called maps).
+  await tree.getByRole('treeitem', { name: 'maps' }).first().click();
+  release();
+  await expect(graphRow(page, 'Try vector tiles')).toHaveAttribute('aria-selected', 'true');
+  await expect(graphRow(page, 'Fix timezone offset in daily view')).toHaveAttribute('aria-selected', 'false');
+});
+
+test('a branch the view leaves out is said to be missing only once every commit is here', async ({
+  page,
+}) => {
+  const release = await holdCommits(page);
+  await page.goto(harnessUrl());
+  await page.getByRole('tab', { name: 'main' }).click();
+  const tree = page
+    .getByRole('tabpanel', { name: 'main' })
+    .getByRole('complementary', { name: 'Branches' })
+    .getByRole('tree');
+  const toast = page.getByRole('status').filter({ hasText: 'feature/search is not in this view' });
+  // The local branch comes first; origin has one of the same name.
+  await tree.getByRole('treeitem', { name: 'search' }).first().click();
+  await expect(toast).toHaveCount(0);
+  release();
+  await expect(toast).toBeVisible();
+  await expect(toast.getByRole('button', { name: 'Show it here' })).toBeVisible();
 });

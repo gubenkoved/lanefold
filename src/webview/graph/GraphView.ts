@@ -492,9 +492,11 @@ export class GraphView {
    * A selection made now takes over from one still being carried over from the previous model:
    * resolved a frame later, that one would replace it without a word to the listeners, and the
    * details would be of one commit while the graph marks another. What a toggled row or a range
-   * adds to is the carried-over selection, as far as its commits are here.
+   * adds to is the carried-over selection, as far as its commits are here. It also replaces a
+   * commit still awaited.
    */
   private settleSelection(): void {
+    this.awaited = undefined;
     if (!this.pendingSelection || !this.model) return;
     this.selected = this.model.rowsOf(this.pendingSelection);
     this.pendingSelection = undefined;
@@ -580,6 +582,7 @@ export class GraphView {
   /** Selects commits by SHA (e.g. restoring a selection after a refresh). */
   setSelection(shas: readonly string[], focusSha?: string): void {
     if (!this.model) return;
+    this.awaited = undefined;
     this.pendingSelection = undefined;
     this.selected = this.model.rowsOf(shas);
     if (focusSha) {
@@ -652,6 +655,26 @@ export class GraphView {
     this.selectSingle(row);
     this.revealRow(row, 'center');
     return true;
+  }
+
+  /** A commit asked for before it was here (see {@link goToOnceLoaded}). */
+  private awaited: { readonly sha: string; readonly missing: () => void } | undefined;
+
+  /**
+   * As {@link goTo}, for a commit that may still be on its way: then it is gone to once it is
+   * here, unless something else is selected first. `missing` hears that it is not in this view.
+   */
+  goToOnceLoaded(sha: string, missing: () => void): void {
+    if (this.goTo(sha)) return;
+    this.awaited = { sha, missing };
+    this.invalidate();
+  }
+
+  private resolveAwaited(model: LogModel): void {
+    const awaited = this.awaited;
+    if (!awaited || this.goTo(awaited.sha) || !model.settled) return;
+    this.awaited = undefined;
+    queueMicrotask(awaited.missing);
   }
 
   focus(): void {
@@ -837,6 +860,7 @@ export class GraphView {
         this.pendingAnchor = undefined;
       } else if (model.phase === 'ready') this.pendingAnchor = undefined;
     }
+    this.resolveAwaited(model);
 
     // Lay out what is in view right away; background slices take care of the rest.
     model.ensureLayout(Math.floor((this.scrollTop + this.viewportHeight) / h) + 1);

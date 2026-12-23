@@ -968,9 +968,8 @@ export function showRefMenu(
           id: 'upstream',
           label: `Go to ${upstream.short}`,
           icon: 'cloud',
-          onSelect: () => {
-            if (!graph.goTo(upstream.target)) toast(`${upstream.short} is not in this view`);
-          },
+          onSelect: () =>
+            graph.goToOnceLoaded(upstream.target, () => toast(`${upstream.short} is not in this view`)),
         },
       ]
     : [];
