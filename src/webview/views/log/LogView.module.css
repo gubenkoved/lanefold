@@ -20,6 +20,14 @@
   flex-direction: column;
 }
 
+/* The branches pane and the graph: side by side, with the details beside or below them. */
+.main {
+  display: flex;
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+}
+
 .graph {
   position: relative;
   flex: 1 1 auto;
@@ -95,6 +103,7 @@
 
 /* Keep the toolbar and graph in place behind full details, including the graph's scroll position. */
 .root[data-expanded] > :first-child,
+.root[data-expanded] .branches,
 .root[data-expanded] .graph {
   visibility: hidden;
 }

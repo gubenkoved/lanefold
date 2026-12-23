@@ -1,0 +1,92 @@
+import { create } from 'zustand';
+
+/**
+ * Where a view's details pane goes: beside the graph (or list) while the view is wide enough
+ * and under it once it is narrow ('auto'), or one of the two whenever it fits.
+ */
+export type DetailsPlacement = 'auto' | 'beside' | 'below';
+
+/** Width below which the details pane moves under the graph (or list, in other views), on auto. */
+export const STACK_BELOW = 700;
+
+const KEY = 'lanefold.detailsPlacement';
+
+function stored(): DetailsPlacement {
+  try {
+    const value = localStorage.getItem(KEY);
+    return value === 'beside' || value === 'below' ? value : 'auto';
+  } catch {
+    return 'auto';
+  }
+}
+
+/** One choice for every view and tab: changing it moves every open pane at once. */
+const usePlacementStore = create<{ placement: DetailsPlacement }>(() => ({ placement: stored() }));
+
+export function useDetailsPlacement(): DetailsPlacement {
+  return usePlacementStore((state) => state.placement);
+}
+
+/** The choice now (for a menu, built as it opens). */
+export function detailsPlacement(): DetailsPlacement {
+  return usePlacementStore.getState().placement;
+}
+
+export function setDetailsPlacement(placement: DetailsPlacement): void {
+  usePlacementStore.setState({ placement });
+  try {
+    localStorage.setItem(KEY, placement);
+  } catch {
+    // Not persisted; fine.
+  }
+}
+
+/**
+ * Whether the pane sits under the graph or list, in a view this wide (0: not measured yet).
+ * Beside needs room for both: `besideFrom` is the narrowest view that has it, below which the
+ * pane goes under after all rather than leave the graph or list no room.
+ */
+export function isStacked(placement: DetailsPlacement, width: number, besideFrom: number): boolean {
+  if (placement === 'below') return true;
+  if (width <= 0) return false;
+  if (placement === 'beside') return width < besideFrom;
+  return width < STACK_BELOW;
+}
+
+/** The same, read from the shared choice. */
+export function useStacked(width: number, besideFrom: number): boolean {
+  return isStacked(useDetailsPlacement(), width, besideFrom);
+}
+
+const LABELS: Record<DetailsPlacement, string> = {
+  auto: 'Automatic',
+  beside: 'Beside the graph',
+  below: 'Below the graph',
+};
+
+const HINTS: Record<DetailsPlacement, string> = {
+  auto: `Beside, and below once the view is narrower than ${STACK_BELOW}px`,
+  beside: 'Beside, unless the view is too narrow for both',
+  below: 'Below, however wide the view',
+};
+
+/** Menu entries choosing the placement (for the view options and the details button). */
+export function placementEntries(current: DetailsPlacement = detailsPlacement()) {
+  return (['auto', 'beside', 'below'] as const).map((placement) => ({
+    id: `details-${placement}`,
+    label: LABELS[placement],
+    hint: HINTS[placement],
+    checked: current === placement,
+    onSelect: () => setDetailsPlacement(placement),
+  }));
+}
+
+/**
+ * A pane's size as shown, and its divider's range: the saved size, fitted to the room the list
+ * or graph beside (or above) it leaves. The saved size stays as it is, for when there is room
+ * again.
+ */
+export function fitPane(saved: number, min: number, cap: number, room: number) {
+  const max = room > 0 ? Math.max(min, Math.min(cap, Math.floor(room))) : cap;
+  return { min, max, size: Math.min(max, Math.max(min, saved)) };
+}

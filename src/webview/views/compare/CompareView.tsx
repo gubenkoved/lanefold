@@ -29,7 +29,7 @@ import { diffTitle, openAllDiffs, openFileDiff } from '../log/diffActions';
 import { FileList, totals, TreeToggle } from '../log/FileList';
 import { fileMenu, openFileEntry } from '../log/fileMenus';
 import { openCompareTab, showRefMenu, showRowMenu } from '../log/logMenus';
-import { STACK_BELOW } from '../log/LogDetails';
+import { fitPane, useStacked } from '../../state/detailsPlacement';
 import { favoriteEntry } from '../log/refDisplay';
 import { usePanelSize } from '../../components/usePanelSize';
 import { ActionButton, ErrorLine, LoadingLine, Section } from '../log/parts';
@@ -44,6 +44,11 @@ function setCompare(tab: TabModel, patch: Partial<CompareConfig>): void {
   const automatic = tab.title === compareTitle(tab.compare!);
   useApp.getState().updateTab(tab.id, { compare, ...(automatic ? { title: compareTitle(compare) } : {}) });
 }
+
+// The two lists of commits keep this much beside the changes, or above them.
+const SIDES_WIDTH = 280;
+const SIDES_HEIGHT = 160;
+const MIN_WIDTH = 280;
 
 const MODES: readonly CompareMode[] = ['three-dot', 'two-dot', 'rewrite'];
 
@@ -211,7 +216,12 @@ export function CompareView({ tab, repoId, active }: CompareViewProps) {
   const [paneHeight, setPaneHeight] = usePersistentSize('compare.height', 260);
   const [rootRef, { width: rootWidth, height }] = usePanelSize();
   // Narrow panels put the changed files under the commits, as the log does.
-  const stacked = rootWidth > 0 && rootWidth < STACK_BELOW;
+  const stacked = useStacked(rootWidth, SIDES_WIDTH + MIN_WIDTH + 1);
+  // The two lists of commits keep their rows above the pane, or their width beside it.
+  const [bodyRef, body] = usePanelSize();
+  const pane = stacked
+    ? fitPane(paneHeight, 140, 900, body.height - SIDES_HEIGHT)
+    : fitPane(paneWidth, MIN_WIDTH, 900, body.width - SIDES_WIDTH);
   // Two toolbar rows, the summary, three pairs and the default details pane.
   const compact = rewrite && stacked && height < 460;
   const fromButton = useRef<HTMLButtonElement>(null);
@@ -425,7 +435,7 @@ export function CompareView({ tab, repoId, active }: CompareViewProps) {
       ) : summary.error ? (
         <ErrorLine error={summary.error} />
       ) : (
-        <div className={styles.body} data-stacked={stacked}>
+        <div ref={bodyRef} className={styles.body} data-stacked={stacked}>
           <div className={styles.sides}>
             <SidePane
               title={`Only in ${revLabel(b)}`}
@@ -450,16 +460,16 @@ export function CompareView({ tab, repoId, active }: CompareViewProps) {
           </div>
           <Splitter
             orientation={stacked ? 'horizontal' : 'vertical'}
-            size={stacked ? paneHeight : paneWidth}
-            min={stacked ? 140 : 280}
-            max={900}
+            size={pane.size}
+            min={pane.min}
+            max={pane.max}
             defaultSize={stacked ? 260 : 420}
             onResize={stacked ? setPaneHeight : setPaneWidth}
             label="Resize changes"
           />
           <aside
             className={styles.files}
-            style={stacked ? { height: paneHeight } : { width: paneWidth }}
+            style={stacked ? { height: pane.size } : { width: pane.size }}
             aria-label="Changes"
           >
             {selected && selectedModel ? (

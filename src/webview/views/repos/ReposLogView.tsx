@@ -354,6 +354,7 @@ export function ReposLogView({ tab, active }: ReposLogViewProps) {
         pinned={pinned ? { label: pinned.label, onClear: () => setPinned(undefined) } : undefined}
         detailsOpen={detailsOpen}
         onToggleDetails={() => setDetailsOpen(!detailsOpen)}
+        detailsBelow={stacked}
       />
       <div className={logStyles.body} ref={bodyRef} data-stacked={stacked}>
         <GraphPane

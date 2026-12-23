@@ -3,7 +3,7 @@ import { Icon } from '../../components/Icon';
 import { openMenu, type MenuEntry } from '../../components/Menu';
 import { Splitter, usePersistentSize } from '../../components/Splitter';
 import { shortSha } from '../../graph/format';
-import { STACK_BELOW } from '../log/LogView';
+import { useStacked } from '../../state/detailsPlacement';
 import { ActionButton } from '../log/parts';
 import parts from '../log/parts.module.css';
 import styles from './ReflogView.module.css';
@@ -27,6 +27,7 @@ const DEFAULT_WIDTH = 460;
 // Leave two entries visible above the divider, or the list's minimum width beside it.
 const LIST_HEIGHT = 100;
 const LIST_WIDTH = 220;
+const MIN_WIDTH = 280;
 
 /** The reflog and the search for lost commits share a divider and a compact recovery view. */
 export function RecoveryLayout({ label, resizeLabel, listRef, children, selection }: RecoveryLayoutProps) {
@@ -43,14 +44,14 @@ export function RecoveryLayout({ label, resizeLabel, listRef, children, selectio
     observer.observe(element);
     return () => observer.disconnect();
   }, []);
-  const stacked = bounds.width > 0 && bounds.width < STACK_BELOW;
+  const stacked = useStacked(bounds.width, LIST_WIDTH + MIN_WIDTH + 1);
   const available = stacked ? bounds.height - LIST_HEIGHT : bounds.width - LIST_WIDTH;
   const compact = stacked && available - 1 < DEFAULT_HEIGHT;
   const expanded = compact && !!opened && opened === selection?.sha;
   if (opened && !expanded) setOpened(undefined);
 
   // Fit the saved preference without overwriting it as the panel shrinks.
-  const min = stacked ? 160 : 280;
+  const min = stacked ? 160 : MIN_WIDTH;
   const max = Math.max(min, Math.min(900, Math.floor(available) - 1));
   const size = Math.min(max, Math.max(min, stacked ? height : width));
   const primary = selection?.actions.find(

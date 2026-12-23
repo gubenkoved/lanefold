@@ -8,6 +8,7 @@ import { segmentedClass } from '../../components/Segmented';
 import { SCOPE_ICONS } from '../../components/TabStrip';
 import { columnToggleEntries, useGraphColumns } from '../../graph/columnMenus';
 import type { LogModel } from '../../graph/logModel';
+import { placementEntries } from '../../state/detailsPlacement';
 import { useApp } from '../../state/store';
 import { scopeTitle, type TabModel } from '../../state/tabs';
 import { customRefOrPattern, refPickerItems } from '../refItems';
@@ -308,6 +309,8 @@ export interface LogToolbarProps {
   readonly pinned?: { readonly label: string; readonly onClear: () => void };
   readonly detailsOpen: boolean;
   readonly onToggleDetails: () => void;
+  /** The details pane sits under the graph (else beside it). */
+  readonly detailsBelow?: boolean;
   /** The branches pane: shown, or undefined when the view is too narrow for it. */
   readonly branchesOpen?: boolean;
   readonly onToggleBranches?: () => void;
@@ -323,6 +326,7 @@ export function LogToolbar({
   pinned,
   detailsOpen,
   onToggleDetails,
+  detailsBelow,
   branchesOpen,
   onToggleBranches,
 }: LogToolbarProps) {
@@ -443,6 +447,9 @@ export function LogToolbar({
       ...columnToggleEntries(useGraphColumns.getState().columns, {
         hint: 'In every view; drag a column heading to move it',
       }),
+      { kind: 'separator' },
+      { kind: 'header', label: 'Details pane' },
+      ...placementEntries(),
     ]);
   };
 
@@ -514,12 +521,36 @@ export function LogToolbar({
         onClick={(event) => optionsMenu(event.currentTarget)}
       />
       <LogStats model={source} shown={filtered} />
-      <IconButton
-        icon={detailsOpen ? 'layout-sidebar-right' : 'layout-sidebar-right-off'}
-        label={detailsOpen ? 'Hide details' : 'Show details'}
-        pressed={detailsOpen}
-        onClick={onToggleDetails}
-      />
+      <DetailsButton open={detailsOpen} below={detailsBelow} onToggle={onToggleDetails} />
     </div>
+  );
+}
+
+/** Shows or hides the details pane; its right-click menu says where the pane goes. */
+export function DetailsButton({
+  open,
+  below,
+  onToggle,
+}: {
+  readonly open: boolean;
+  /** The pane sits under the graph now (else beside it). */
+  readonly below?: boolean;
+  readonly onToggle: () => void;
+}) {
+  const icon = below ? 'layout-panel' : 'layout-sidebar-right';
+  return (
+    <IconButton
+      icon={open ? icon : `${icon}-off`}
+      label={`${open ? 'Hide details' : 'Show details'} (right-click: beside or below)`}
+      pressed={open}
+      onClick={onToggle}
+      onContextMenu={(event) => {
+        event.preventDefault();
+        openMenu({ x: event.clientX, y: event.clientY }, [
+          { kind: 'header', label: 'Details pane' },
+          ...placementEntries(),
+        ]);
+      }}
+    />
   );
 }

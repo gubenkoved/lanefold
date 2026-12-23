@@ -3,15 +3,18 @@ import { Splitter, usePersistentSize } from '../../components/Splitter';
 import { isWorkingTreeSha, shortSha, workingTreeCounts } from '../../graph/format';
 import type { LogModel, RowSource } from '../../graph/logModel';
 import { useHost } from '../../hostContext';
+import { STACK_BELOW, useDetailsPlacement, isStacked } from '../../state/detailsPlacement';
 import { fetchCommitDetails, useQuery } from '../../state/queries';
 import { ActionButton, useModelVersion } from './parts';
 import { selectionLabel } from './selectionRange';
 import styles from './LogView.module.css';
 
-/** Width below which the details pane moves under the graph (or list, in other views). */
-export const STACK_BELOW = 700;
+export { STACK_BELOW };
 const DEFAULT_HEIGHT = 240;
 const DEFAULT_WIDTH = 380;
+const MIN_WIDTH = 260;
+// The graph keeps this much beside the pane: its message column and a few lanes.
+const GRAPH_WIDTH = 240;
 // Column headings, three rows at the largest density and the splitter.
 const GRAPH_SPACE = 24 + 3 * 30 + 1;
 
@@ -32,7 +35,8 @@ export function useDetailsLayout(open: boolean, selection: readonly string[]) {
     return () => observer.disconnect();
   }, []);
 
-  const stacked = width > 0 && width < STACK_BELOW;
+  const placement = useDetailsPlacement();
+  const stacked = isStacked(placement, width, MIN_WIDTH + GRAPH_WIDTH + 1);
   const hint = stacked && selection.length === 0;
   const compact = open && stacked && !hint && height < GRAPH_SPACE + DEFAULT_HEIGHT;
   const expanded = compact && showFull;
@@ -40,10 +44,11 @@ export function useDetailsLayout(open: boolean, selection: readonly string[]) {
   if (width > 0 && !compact && showFull) setShowFull(false);
 
   // Only an explicit resize should change the preferred size for larger panels.
-  const min = stacked ? 120 : 260;
+  // Below by choice, the pane may take all but the graph's few rows; beside, all but its width.
+  const min = stacked ? 120 : MIN_WIDTH;
   const max = stacked
-    ? Math.max(min, Math.min(640, Math.floor(height) - GRAPH_SPACE))
-    : Math.max(320, Math.round(width * 0.6));
+    ? Math.max(min, Math.min(placement === 'below' ? Infinity : 640, Math.floor(height) - GRAPH_SPACE))
+    : Math.max(min, Math.min(Math.max(320, Math.round(width * 0.6)), Math.floor(width) - GRAPH_WIDTH - 1));
   const size = Math.min(max, Math.max(min, stacked ? savedHeight : savedWidth));
   return {
     bodyRef,

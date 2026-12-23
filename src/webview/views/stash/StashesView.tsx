@@ -15,13 +15,20 @@ import { useFocusWhenShown } from '../../state/viewFocus';
 import { openAllDiffs } from '../log/diffActions';
 import { FileList, totals, TreeToggle } from '../log/FileList';
 import { commitFileEntries, fileMenu } from '../log/fileMenus';
-import { STACK_BELOW, useElementWidth } from '../log/LogView';
+import { usePanelSize } from '../../components/usePanelSize';
+import { fitPane, useStacked } from '../../state/detailsPlacement';
+import { useElementWidth } from '../log/LogView';
 import { ActionButton, ErrorLine, LoadingLine, Section } from '../log/parts';
 import { applyStash as apply, branchFromStash, dropStash as drop, openStashMenu } from './stashMenus';
 import { restoresIndex, stashRef, stashTitle } from './stashText';
 import styles from './StashesView.module.css';
 
 /** For git's own messages, the subject of the commit it was made on ("Fix the thing"). */
+// Beside the pane the list keeps its width; above it, two rows and more.
+const LIST_WIDTH = 220;
+const LIST_HEIGHT = 100;
+const MIN_WIDTH = 280;
+
 function baseSubject(entry: StashEntry): string | undefined {
   return entry.generated ? entry.message.replace(/^[0-9a-f]+ /, '') : undefined;
 }
@@ -298,7 +305,12 @@ export function StashesView({ repoId, active }: StashesViewProps) {
     [rootRef],
   );
   // Narrow panels put the details under the list, as the log does.
-  const stacked = rootWidth > 0 && rootWidth < STACK_BELOW;
+  const stacked = useStacked(rootWidth, LIST_WIDTH + MIN_WIDTH + 1);
+  // The list keeps a few rows above the pane, or its width beside it.
+  const [bodyRef, body] = usePanelSize();
+  const pane = stacked
+    ? fitPane(height, 160, 900, body.height - LIST_HEIGHT)
+    : fitPane(width, MIN_WIDTH, 900, body.width - LIST_WIDTH);
 
   // Opened from a menu or a button: the list takes focus, so the arrow keys work right away
   // (with no stashes, the button that makes one, when there is something to stash).
@@ -404,7 +416,7 @@ export function StashesView({ repoId, active }: StashesViewProps) {
   return (
     <div ref={setRoot} className={styles.root}>
       {toolbar}
-      <div className={styles.body} data-stacked={stacked}>
+      <div ref={bodyRef} className={styles.body} data-stacked={stacked}>
         <div
           ref={listRef}
           className={styles.list}
@@ -430,14 +442,18 @@ export function StashesView({ repoId, active }: StashesViewProps) {
         </div>
         <Splitter
           orientation={stacked ? 'horizontal' : 'vertical'}
-          size={stacked ? height : width}
-          min={stacked ? 160 : 280}
-          max={900}
+          size={pane.size}
+          min={pane.min}
+          max={pane.max}
           defaultSize={stacked ? 280 : 460}
           onResize={stacked ? setHeight : setWidth}
           label="Resize stash details"
         />
-        <aside className={styles.side} style={stacked ? { height } : { width }} aria-label="Stash details">
+        <aside
+          className={styles.side}
+          style={stacked ? { height: pane.size } : { width: pane.size }}
+          aria-label="Stash details"
+        >
           {selected ? (
             <StashDetailsPane
               key={selected.sha}
