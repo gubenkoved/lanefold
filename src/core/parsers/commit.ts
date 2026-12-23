@@ -1,5 +1,7 @@
 /** Parsing of raw commit objects (as printed by `git cat-file --batch`). */
 
+import { isTrailers } from '../../shared/commitMessage';
+
 export interface Ident {
   readonly name: string;
   readonly email: string;
@@ -113,4 +115,23 @@ export function bodyOf(message: string): string {
         .slice(newline + 1)
         .replace(/^\n+/, '')
         .trimEnd();
+}
+
+/** Characters of a description's start: more than a wide graph has room for beside a subject. */
+const EXCERPT_LENGTH = 200;
+
+/**
+ * How a commit's description starts, on one line and cut short, for the graph's rows; undefined
+ * when it has none (trailers alone, as “Signed-off-by”, are none).
+ */
+export function excerptOf(message: string): string | undefined {
+  const paragraphs = bodyOf(message).split(/\n[^\S\n]*\n/);
+  if (isTrailers(paragraphs.at(-1)!.trim().split('\n'))) paragraphs.pop();
+  const text = paragraphs.join(' ').replace(/\s+/g, ' ').trim();
+  if (text.length <= EXCERPT_LENGTH) return text || undefined;
+  // Whole characters: never half of a surrogate pair.
+  return `${text
+    .slice(0, EXCERPT_LENGTH)
+    .replace(/[\uD800-\uDBFF]$/, '')
+    .trimEnd()}…`;
 }

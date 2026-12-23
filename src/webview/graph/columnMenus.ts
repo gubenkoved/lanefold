@@ -13,6 +13,7 @@ import {
   sameColumns,
   shiftColumn,
   toggleColumn,
+  toggleDescription,
   type ColumnId,
   type GraphColumns,
 } from './columns';
@@ -67,6 +68,17 @@ const COLUMN_HINTS: Readonly<Partial<Record<ColumnId, string>>> = {
   lines: 'Lines added and removed; read for the commits in view',
 };
 
+/** What the message column shows besides the subject. */
+export function descriptionEntry(columns: GraphColumns): MenuEntry {
+  return {
+    id: 'column-description',
+    label: 'Description after the subject',
+    checked: !!columns.description,
+    hint: 'How the description starts, where the subject leaves room',
+    onSelect: () => setGraphColumns(toggleDescription(useGraphColumns.getState().columns)),
+  };
+}
+
 /**
  * A checkable item per column, in their order: the message (always shown) with `message`, and
  * `dropped` ones (left out of a narrow graph) and `compact` ones (shortened in it) saying so.
@@ -117,6 +129,14 @@ export function columnMenuEntries(
 ): MenuEntry[] {
   const { column, visible, dropped, compact } = options;
   const entries: MenuEntry[] = [
+    // First what the heading's own column can show.
+    ...(column === 'message'
+      ? [
+          { kind: 'header', label: COLUMN_NAMES.message } as const,
+          descriptionEntry(columns),
+          { kind: 'separator' } as const,
+        ]
+      : []),
     { kind: 'header', label: 'Columns' },
     ...columnToggleEntries(columns, { message: true, dropped, compact }),
   ];

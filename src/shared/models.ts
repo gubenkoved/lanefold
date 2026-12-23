@@ -203,6 +203,8 @@ export interface CommitMeta {
   readonly committerEmail: string;
   readonly committerTime: number;
   readonly subject: string;
+  /** How its description starts, on one line and cut short (undefined: it has none). */
+  readonly excerpt?: string;
   readonly signed: boolean;
 }
 

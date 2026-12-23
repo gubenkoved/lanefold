@@ -256,6 +256,47 @@
   white-space: nowrap;
 }
 
+/*
+ * How the description starts, in the room a subject leaves: the subject comes first, whole where it
+ * fits. With less room than a word or two needs, the text goes to a second line, out of sight.
+ */
+.description {
+  display: none;
+  flex: 1 1 0;
+  flex-wrap: wrap;
+  min-width: 0;
+  /* Out of the cell's gap, so that it takes no room from a subject that needs it all. */
+  margin-left: -6px;
+  height: var(--lf-row-h);
+  line-height: var(--lf-row-h);
+  overflow: hidden;
+  /* Mixed here: some themes (Light Modern) give descriptions the color of all other text. */
+  color: color-mix(in srgb, var(--lf-fg) 75%, var(--lf-bg));
+}
+
+.description::before {
+  content: '';
+  height: 100%;
+}
+
+.descriptionText {
+  flex: 1 1 78px;
+  min-width: 0;
+  padding-left: 6px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.root[data-description] .description {
+  display: flex;
+}
+
+/* No wider than its text; it still gives way before the pills do. */
+.root[data-description] .row:not(.loading) .subject {
+  flex: 0 1000000 auto;
+}
+
 .refs {
   display: inline-flex;
   align-items: center;
@@ -538,6 +579,7 @@
   color: var(--lf-fg-muted);
 }
 
+.root:focus-within .row.selected .description,
 .root:focus-within .row.selected .signature,
 .root:focus-within .row.selected .date,
 .root:focus-within .row.selected .committed,

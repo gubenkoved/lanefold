@@ -50,6 +50,8 @@ export interface GraphColumns {
   readonly order: readonly ColumnId[];
   /** Columns switched off (never the message), in {@link COLUMN_IDS} order. */
   readonly hidden: readonly ColumnId[];
+  /** The message column also shows how a commit's description starts, where its subject leaves room. */
+  readonly description?: boolean;
 }
 
 export const DEFAULT_COLUMNS: GraphColumns = { order: COLUMN_IDS, hidden: OPTIONAL_COLUMNS };
@@ -154,7 +156,7 @@ export function isColumnId(value: unknown): value is ColumnId {
  */
 export function parseColumns(value: unknown): GraphColumns {
   if (!value || typeof value !== 'object') return DEFAULT_COLUMNS;
-  const { order, hidden } = value as Partial<Record<keyof GraphColumns, unknown>>;
+  const { order, hidden, description } = value as Partial<Record<keyof GraphColumns, unknown>>;
   if (!Array.isArray(order)) return DEFAULT_COLUMNS;
   const named = order.filter((id, index): id is ColumnId => isColumnId(id) && order.indexOf(id) === index);
   const all = [...named];
@@ -170,6 +172,7 @@ export function parseColumns(value: unknown): GraphColumns {
           ? Array.isArray(hidden) && (hidden as unknown[]).includes(id)
           : OPTIONAL_COLUMNS.includes(id)),
     ),
+    ...(description === true ? { description } : {}),
   };
 }
 
@@ -178,7 +181,8 @@ export function sameColumns(a: GraphColumns, b: GraphColumns): boolean {
     a.order.length === b.order.length &&
     a.order.every((id, index) => id === b.order[index]) &&
     a.hidden.length === b.hidden.length &&
-    a.hidden.every((id, index) => id === b.hidden[index])
+    a.hidden.every((id, index) => id === b.hidden[index]) &&
+    !!a.description === !!b.description
   );
 }
 
@@ -195,6 +199,12 @@ export function toggleColumn(columns: GraphColumns, id: ColumnId): GraphColumns 
     ...columns,
     hidden: COLUMN_IDS.filter((other) => (other === id ? off : columns.hidden.includes(other))),
   };
+}
+
+/** Shows how commits' descriptions start after their subjects, or stops showing it. */
+export function toggleDescription(columns: GraphColumns): GraphColumns {
+  const { description, ...rest } = columns;
+  return description ? rest : { ...rest, description: true };
 }
 
 /** Moves a column to just before another one (`before` undefined: to the end). */

@@ -6,7 +6,7 @@ import { openMenu, type MenuEntry } from '../../components/Menu';
 import { openPicker } from '../../components/Picker';
 import { segmentedClass } from '../../components/Segmented';
 import { SCOPE_ICONS } from '../../components/TabStrip';
-import { columnToggleEntries, useGraphColumns } from '../../graph/columnMenus';
+import { columnToggleEntries, descriptionEntry, useGraphColumns } from '../../graph/columnMenus';
 import type { LogModel } from '../../graph/logModel';
 import { placementEntries } from '../../state/detailsPlacement';
 import { useApp } from '../../state/store';
@@ -444,6 +444,7 @@ export function LogToolbar({
       // The same in every view; the headings' own menu also moves them.
       { kind: 'separator' },
       { kind: 'header', label: 'Columns' },
+      descriptionEntry(useGraphColumns.getState().columns),
       ...columnToggleEntries(useGraphColumns.getState().columns, {
         hint: 'In every view; drag a column heading to move it',
       }),

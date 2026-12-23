@@ -19,6 +19,8 @@ Everything Lanefold does, by area, followed by its keyboard shortcuts and settin
   In a narrow panel the graph makes room for the messages: its lanes close up, the columns that
   come switched off and the hash go first, then the author shows as an avatar and the date in short.
 
+- **Description after the subject**, in View options and in the menu of the Commit message heading,
+  shows how a commit's description starts in the room a short subject leaves.
 - Views as tabs: all branches, the current branch, local branches or the branches you choose;
   file, folder and line history; comparisons between two refs (their difference, or commit by
   commit as a rewrite); stashes, the reflog of HEAD or of any branch, and statistics.

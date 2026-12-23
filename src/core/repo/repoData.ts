@@ -22,7 +22,7 @@ import { CatFileReader } from '../git/catFile';
 import { GitError } from '../git/errors';
 import { EarlierNames } from '../log/follow';
 import { badPattern, searchArgs } from '../log/revList';
-import { bodyOf, parseCommit, subjectOf, type RawCommit } from '../parsers/commit';
+import { bodyOf, excerptOf, parseCommit, subjectOf, type RawCommit } from '../parsers/commit';
 import { COMMIT_STATS_FLAGS, COMMIT_STATS_LINES_FLAG, parseCommitStats } from '../parsers/commitStats';
 import { parseRawNumstat } from '../parsers/diff';
 import {
@@ -306,6 +306,7 @@ export class RepoData {
       committerEmail: raw.committer.email,
       committerTime: raw.committer.time,
       subject: subjectOf(raw.message),
+      excerpt: excerptOf(raw.message),
       signed: raw.signed,
     };
   }

@@ -9,6 +9,7 @@ import {
   shiftColumn,
   columnHeading,
   toggleColumn,
+  toggleDescription,
   visibleColumns,
   type GraphColumns,
 } from '../../src/webview/graph/columns';
@@ -269,6 +270,24 @@ describe('headings', () => {
     expect(columnHeading('date', ['message', 'date'])).toBe('Date');
     expect(columnHeading('date', ['message', 'date', 'committed'])).toBe('Author date');
     expect(columnHeading('committed', ['message', 'committed'])).toBe('Commit date');
+  });
+});
+
+describe('the description after the subject', () => {
+  it('is off as the columns come, and kept with them once switched on', () => {
+    expect(DEFAULT_COLUMNS.description).toBeUndefined();
+    const on = toggleDescription(DEFAULT_COLUMNS);
+    expect(on.description).toBe(true);
+    expect(isDefaultColumns(on)).toBe(false);
+    expect(parseColumns(JSON.parse(JSON.stringify(on)))).toEqual(on);
+    expect(toggleDescription(on)).toEqual(DEFAULT_COLUMNS);
+    // Whatever else changes.
+    expect(toggleColumn(on, 'author').description).toBe(true);
+    expect(moveColumn(on, 'sha', 'message').description).toBe(true);
+  });
+
+  it('is off when what is stored of it is unusable', () => {
+    expect(parseColumns({ ...DEFAULT_COLUMNS, description: 'yes' })).toEqual(DEFAULT_COLUMNS);
   });
 });
 

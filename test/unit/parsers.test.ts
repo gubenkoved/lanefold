@@ -1,11 +1,39 @@
 import { describe, expect, it } from 'vitest';
-import { bodyOf, parseCommit, parseIdent, subjectOf } from '../../src/core/parsers/commit';
+import { bodyOf, excerptOf, parseCommit, parseIdent, subjectOf } from '../../src/core/parsers/commit';
 import { parseCommitStats } from '../../src/core/parsers/commitStats';
 import { parseRawNumstat } from '../../src/core/parsers/diff';
 import { parseRefs, pickTrunk } from '../../src/core/parsers/refs';
 import { parseStatus, summarizeStatus } from '../../src/core/parsers/status';
 
 const enc = (text: string) => new TextEncoder().encode(text);
+
+describe('excerptOf', () => {
+  it('is the start of the description, on one line', () => {
+    expect(excerptOf('Subject\n\nFirst line\nsecond  line.\n\n- An item\n')).toBe(
+      'First line second line. - An item',
+    );
+  });
+
+  it('is nothing without a description: trailers alone are none', () => {
+    for (const message of [
+      '',
+      'Subject',
+      'Subject\n\n',
+      'Subject\n\nSigned-off-by: A <a@x>',
+      'Subject\n\nReviewed-by: A <a@x>\nCo-authored-by: B <b@x>\n',
+    ])
+      expect(excerptOf(message)).toBeUndefined();
+    expect(excerptOf('Subject\n\nWhy it changed.\n\nSigned-off-by: A <a@x>\n')).toBe('Why it changed.');
+    // No trailer, only a line with a colon among others.
+    expect(excerptOf('Subject\n\nNote: this\nstays here')).toBe('Note: this stays here');
+  });
+
+  it('is cut to a length, never through a character', () => {
+    const cut = excerptOf(`Subject\n\n${'x'.repeat(199)}\u{1F680} and more`)!;
+    expect(cut).toBe(`${'x'.repeat(199)}…`);
+    expect(excerptOf(`Subject\n\n${'y'.repeat(200)}`)).toBe('y'.repeat(200));
+  });
+});
 
 describe('parseCommit', () => {
   it('parses headers, skips multi-line signatures and splits the message', () => {

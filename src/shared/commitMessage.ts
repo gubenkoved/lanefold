@@ -23,10 +23,15 @@ const CO_AUTHOR = /^co-authored-by:\s*(.*)$/i;
 /** A trailer line: a key without spaces, a colon, a value. */
 const TRAILER = /^[A-Za-z0-9][A-Za-z0-9-]*:\s*\S/;
 
+/** Whether a paragraph is trailers: nothing but “Key: value” lines. */
+export function isTrailers(lines: readonly string[]): boolean {
+  return lines.length > 0 && lines.every((line) => TRAILER.test(line));
+}
+
 /** Whether a message ends in trailers: a last paragraph, not its only one, of “Key: value” lines. */
 function endsInTrailers(lines: readonly string[]): boolean {
   const blank = lines.lastIndexOf('');
-  return blank >= 0 && blank < lines.length - 1 && lines.slice(blank + 1).every((line) => TRAILER.test(line));
+  return blank >= 0 && isTrailers(lines.slice(blank + 1));
 }
 
 /**

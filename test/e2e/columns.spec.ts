@@ -191,6 +191,14 @@ test('in a narrow graph, pills show whole or with their names cut short, never c
     await expect(head.locator('[class*="_pillUpstream_"]')).toBeVisible();
     await expect(head).toContainText('ma');
   }
+  // Nor with descriptions after the subjects: they take only what is left over.
+  await heading(page, 'Commit message').click({ button: 'right' });
+  await page.getByRole('menuitemcheckbox', { name: 'Description after the subject' }).click();
+  await expect(page.getByRole('menu')).toBeHidden();
+  for (const width of [480, 600, 760, 1600]) {
+    await page.setViewportSize({ width, height: 520 });
+    await expect.poll(() => cutOffPills(page)).toEqual([]);
+  }
 });
 
 test('pending file counts shimmer only with full motion and no OS reduction', async ({ page }) => {
@@ -424,4 +432,30 @@ test('the signature column checks the signed commits in view once it is switched
   // Another key in the settings: the verdicts are asked for again.
   allowSigner('someone@else.example', { otherKey: true });
   await expect(cell('Sign the release notes', 'Signed, with a key that is not trusted here')).toBeVisible();
+});
+
+test('the message can show how the description starts, where the subject leaves room', async ({ page }) => {
+  const repo = copyDemo({ stash: true });
+  git(repo, 'commit', '-q', '--allow-empty', '-m', 'Keep drafts', '-m', 'A draft stays until it is sent.');
+  await page.goto(harnessUrl({ repo }));
+  const text = graphRow(page, 'Keep drafts').getByText('A draft stays until it is sent.');
+  await expect(graphRow(page, 'Keep drafts')).toBeVisible();
+  await expect(text).toHaveCount(0);
+
+  // From the message's own heading.
+  await heading(page, 'Commit message').click({ button: 'right' });
+  await page.getByRole('menuitemcheckbox', { name: 'Description after the subject', checked: false }).click();
+  await expect(text).toBeVisible();
+  await page.reload();
+  await expect(text).toBeVisible();
+
+  // A narrow graph keeps the subject whole and has no room for the rest.
+  await page.setViewportSize({ width: 480, height: 520 });
+  await expect(graphRow(page, 'Keep drafts').getByText('Keep drafts', { exact: true })).toBeVisible();
+  await page.setViewportSize({ width: 1600, height: 560 });
+
+  // And from the view options.
+  await page.getByRole('button', { name: 'View options' }).click();
+  await page.getByRole('menuitemcheckbox', { name: 'Description after the subject', checked: true }).click();
+  await expect(text).toBeHidden();
 });

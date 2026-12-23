@@ -183,6 +183,8 @@ interface Slot {
   marker?: HTMLSpanElement;
   readonly refs: HTMLSpanElement;
   readonly subject: HTMLSpanElement;
+  /** How the commit's description starts (see GraphColumns.description). */
+  readonly description: HTMLSpanElement;
   readonly avatar: HTMLSpanElement;
   readonly authorName: HTMLSpanElement;
   readonly committerAvatar: HTMLSpanElement;
@@ -800,6 +802,7 @@ export class GraphView {
       this.contentVersion++;
       this.invalidate();
     }
+    this.root.toggleAttribute('data-description', !!columns.description);
     const order = columns.order.join();
     if (order === this.cellOrder) return;
     this.cellOrder = order;
@@ -1104,7 +1107,10 @@ export class GraphView {
       const message = el('div', `${styles.cell} ${styles.message}`);
       const refs = el('span', styles.refs!);
       const subject = el('span', styles.subject!);
-      message.append(refs, subject);
+      const description = el('span', styles.description!);
+      const descriptionText = el('span', styles.descriptionText!);
+      description.append(descriptionText);
+      message.append(refs, subject, description);
       const signature = el('div', `${styles.cell} ${styles.signature}`);
       const author = el('div', `${styles.cell} ${styles.author}`);
       const avatar = el('span', styles.avatar!);
@@ -1135,6 +1141,7 @@ export class GraphView {
         graph,
         refs,
         subject,
+        description: descriptionText,
         avatar,
         authorName,
         committerAvatar,
@@ -1275,6 +1282,7 @@ export class GraphView {
     );
     slot.subject.className = styles.subject!;
     slot.subject.textContent = meta?.subject ?? '';
+    if (this.options.columns.description) slot.description.textContent = meta?.excerpt ?? '';
     slot.sha.textContent = shortSha(sha);
     if (this.statsWanted !== 'none') this.fillStats(slot, model.statsOf(sha));
     if (this.signaturesWanted) this.fillSignature(slot, !!meta?.signed, model.signatureOf(sha));
@@ -1408,6 +1416,7 @@ export class GraphView {
     }
     slot.subject.className = `${styles.subject} ${styles.wipSubject}`;
     slot.subject.textContent = 'Uncommitted changes';
+    slot.description.textContent = '';
     // Dragging them is not something a row says by itself.
     slot.el.title =
       'Select this row, then drag it onto a commit to amend that commit with the staged changes';
