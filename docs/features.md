@@ -105,11 +105,15 @@ Everything Lanefold does, by area, followed by its keyboard shortcuts and settin
   the target already has (a squash merge, say), the fork point of a target that was rewritten,
   or where another branch was before it was rewritten. When that is certain the rebase starts
   there, says why, and is always reviewed first; one click replays every commit instead.
-- Merge commits do not stop a rebase. As git does, it replays the commits they brought in one
-  after another, in a straight line, and the review says so before anything runs. A branch that
-  merged its target is rebased onto it the same way. A plain rebase can keep the merge commits
-  instead (`--rebase-merges`), and move other branches that point at its commits along with
-  them (`--update-refs`); both start out as git is set to.
+- Merge commits do not stop an edit or a rebase. As git does, it replays the commits they brought in
+  one after another, in a straight line, and says so before anything runs. A branch that merged
+  its target is rebased onto it the same way.
+- What a merge changed itself, beyond joining the two sides, is in no other commit, and git's own
+  rebase loses it. Lanefold finds it, names the files, and keeps it as a commit of its own, which
+  can be reworded, folded into the commit below it or dropped. Laid out where they are, the commits
+  are compared with the files as they are now: **Same files as now** means that nothing gets lost.
+- A plain rebase can keep the merge commits instead (`--rebase-merges`), and move other branches that
+  point at its commits along with them (`--update-refs`); both start out as git is set to.
 - A rebase can run a command after each commit (`git rebase --exec`), such as the tests: it
   stops where the command fails, and the banner runs it again once the commit is fixed (what was
   changed goes into that commit), or goes on without it there. With a command, a branch that
