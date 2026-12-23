@@ -822,6 +822,11 @@ export interface OpState {
   /** Git stopped so the commit can be amended (rebase `edit`), not because of a conflict. */
   readonly editStop?: boolean;
   /**
+   * With `editStop`: nobody asked for the stop. Folded into the commit below it, `commit` undoes
+   * all of that one, and git does not leave an empty commit unasked.
+   */
+  readonly cancelsOut?: boolean;
+  /**
    * A rebase step git could not carry out, for a reason other than a conflict (a file it could
    * not write, say). The step is still to do, and what it wrote before failing is in the working
    * tree. `reason` is git's account in plain words, when Lanefold ran the step.

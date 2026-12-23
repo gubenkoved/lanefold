@@ -115,6 +115,7 @@ export const PlanRowItem = memo(function PlanRowItem({
     `${commit.authorName}, ${relativeTime(commit.authorTime)}`,
     problem ? `can’t apply: ${problem}` : '',
     step?.status === 'conflict' ? 'conflict expected' : '',
+    step?.status === 'cancels' ? 'undoes the commit below it, git stops here' : '',
   ]
     .filter(Boolean)
     .join(' · ');
@@ -418,6 +419,16 @@ function StepIcon({ step, problem, dropped }: { step?: RewriteStep; problem?: st
         title={`Expected conflict in ${step.files?.join(', ')}. Git stops here so you can resolve it.`}
       >
         <Icon name="warning" />
+      </span>
+    );
+  if (step.status === 'cancels')
+    return (
+      <span
+        className={styles.step}
+        data-status="cancels"
+        title="Folded in, it undoes all of the commit below it. Git stops here: Continue leaves an empty commit, Skip leaves this one out. Drop both to be rid of them."
+      >
+        <Icon name="debug-pause" />
       </span>
     );
   if (step.status === 'empty')

@@ -98,7 +98,7 @@ function ContinueBox({ state, conflicted }: { state: OpState; conflicted: number
   const label = merge
     ? 'Conclude merge'
     : state.editStop
-      ? changes > 0
+      ? changes > 0 && !state.cancelsOut
         ? 'Amend & continue'
         : 'Continue'
       : `Continue ${state.kind === 'am' ? 'applying' : state.kind}`;

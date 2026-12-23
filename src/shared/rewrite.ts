@@ -176,7 +176,8 @@ export interface RewriteRange {
   readonly tooMany?: number;
 }
 
-export type RewriteStepStatus = 'clean' | 'conflict' | 'empty' | 'unknown';
+/** `cancels`: folded in, it undoes all of the commit below it, and git stops there. */
+export type RewriteStepStatus = 'clean' | 'conflict' | 'empty' | 'cancels' | 'unknown';
 
 /** What git is predicted to do at one entry of the plan. */
 export interface RewriteStep {

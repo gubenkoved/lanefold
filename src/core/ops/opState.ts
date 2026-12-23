@@ -206,6 +206,8 @@ export async function readOpState(repo: Repository): Promise<OpState> {
     const split = existsSync(planFile) ? await readSplit(repo, { planFile, conflicts }) : undefined;
     // `amend` is written when git stops at an `edit` line (not for conflicts).
     const editStop = conflicts.length === 0 && existsSync(path('rebase-merge/amend'));
+    // Also when a commit folded in leaves nothing of the one below it.
+    const cancelsOut = editStop && /^(?:f|fixup|s|squash)\s/.test(lists.done.at(-1) ?? '');
     const failedStep = conflicts.length === 0 && !editStop ? await rescheduledStep(repo, lists) : undefined;
     const failedExec =
       conflicts.length === 0 && !editStop && !failedStep ? await stoppedExec(repo, lists) : undefined;
@@ -223,6 +225,7 @@ export async function readOpState(repo: Repository): Promise<OpState> {
       commitSubject: commitSubject ?? failedStep?.subject,
       conflicts,
       editStop,
+      ...(cancelsOut ? { cancelsOut } : {}),
       historyEdit: existsSync(path(`rebase-merge/${HISTORY_EDIT_MARKER}`)),
       ...(split ? { split } : {}),
       ...(failedStep ? { failedStep } : {}),

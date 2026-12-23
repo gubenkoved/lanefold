@@ -224,6 +224,73 @@ describe('history editing (real git)', () => {
     expect(empty.steps).toEqual([{ sha: again, status: 'clean' }]);
   });
 
+  describe('a commit folded into one that it undoes', () => {
+    let undo: string;
+    let entries: RewriteEntry[];
+    beforeEach(async () => {
+      undo = await test.commit('take four back', { files: { 'file-4.txt': null } });
+      entries = [
+        { sha: c.four, action: 'pick' },
+        { sha: undo, action: 'fixup' },
+      ];
+    });
+
+    it('is predicted, and told for what it is where git stops', async () => {
+      expect(await tree(undo)).toBe(await tree(c.three));
+      const simulation = await ops.simulate(c.three, entries);
+      expect(simulation.steps.map((step) => step.status)).toEqual(['clean', 'cancels']);
+
+      const result = await rewrite(c.three, entries);
+      expect(result.status).toBe('stopped');
+      expect(result.message).toBe(
+        `Stopped at ${undo.slice(0, 8)}: folded in, it undoes all of the commit below it. Continue leaves an empty commit there; Skip leaves ${undo.slice(0, 8)} out.`,
+      );
+      expect(await ops.opState()).toMatchObject({ editStop: true, cancelsOut: true, commit: undo });
+      await run({ kind: 'abort' });
+      expect(await test.rev('HEAD')).toBe(undo);
+    });
+
+    it('Continue leaves an empty commit', async () => {
+      await rewrite(c.three, entries);
+      expect((await run({ kind: 'continue' })).status).toBe('done');
+      expect(await test.log('HEAD')).toEqual(['four', 'three', 'two', 'one', 'base']);
+      expect(await tree('HEAD')).toBe(await tree('HEAD~1'));
+      await ops.undo();
+      expect(await test.rev('HEAD')).toBe(undo);
+    });
+
+    it('Skip leaves it out, and says so first', async () => {
+      await rewrite(c.three, entries);
+      const skip = await ops.plan({ kind: 'skip' });
+      expect(skip.risk).toContain('Leaves out a commit');
+      expect((await ops.execute(skip.id)).status).toBe('done');
+      expect(await test.log('HEAD')).toEqual(['four', 'three', 'two', 'one', 'base']);
+      expect(await tree('HEAD')).toBe(await tree(c.four));
+    });
+
+    it('is no stop when the commit it goes into was put together from more', async () => {
+      const more = [
+        { sha: c.three, action: 'pick' as const },
+        { sha: c.four, action: 'squash' as const },
+        { sha: undo, action: 'fixup' as const },
+      ];
+      const simulation = await ops.simulate(c.two, more);
+      expect(simulation.steps.map((step) => step.status)).toEqual(['clean', 'clean', 'clean']);
+      expect((await rewrite(c.two, more)).status).toBe('done');
+      expect(await tree('HEAD')).toBe(await tree(c.three));
+    });
+
+    it('a stop asked for is not taken for one', async () => {
+      const result = await rewrite(c.three, [
+        { sha: c.four, action: 'edit' },
+        { sha: undo, action: 'pick' },
+      ]);
+      expect(result.message).toBe(`Stopped at ${c.four.slice(0, 8)} so you can change it.`);
+      expect((await ops.opState()).cancelsOut).toBeUndefined();
+      await run({ kind: 'abort' });
+    });
+  });
+
   it('says when a dry run is skipped because there are too many commits to replay live', async () => {
     const many = Array.from({ length: 301 }, (_, i): RewriteEntry => ({
       sha: (i + 1).toString(16).padStart(40, '0'),

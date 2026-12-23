@@ -35,14 +35,16 @@ export function operationMarks(state: OpState | undefined): ReadonlyMap<string, 
       // Git stopped at the last commit it took up.
       if (state.commit)
         marks.set(state.commit, {
-          label: conflicted ? 'conflict' : state.editStop ? 'editing' : 'stopped',
-          icon: conflicted ? 'warning' : state.editStop ? 'edit' : 'debug-pause',
+          label: conflicted ? 'conflict' : state.editStop && !state.cancelsOut ? 'editing' : 'stopped',
+          icon: conflicted ? 'warning' : state.editStop && !state.cancelsOut ? 'edit' : 'debug-pause',
           tone: conflicted ? 'bad' : 'current',
           title: conflicted
             ? 'Replaying this commit stopped on conflicts'
-            : state.editStop
-              ? 'Stopped here so the commit can be changed'
-              : 'The rebase stopped at this commit',
+            : state.cancelsOut
+              ? 'The rebase stopped here: folded in, this commit undoes all of the one below it'
+              : state.editStop
+                ? 'Stopped here so the commit can be changed'
+                : 'The rebase stopped at this commit',
         });
       // A commit being split, and the parts made of it so far.
       const split = state.split;

@@ -1000,6 +1000,10 @@ button.predict:focus-visible {
   color: var(--lf-conflict);
 }
 
+.step[data-status='cancels'] {
+  color: var(--lf-warning);
+}
+
 .step[data-status='empty'] {
   color: var(--lf-info);
 }

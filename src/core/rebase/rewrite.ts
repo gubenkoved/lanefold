@@ -487,7 +487,9 @@ export async function simulateRewrite(
   const strategy = prefer === 'target' ? 'ours' : prefer === 'branch' ? 'theirs' : undefined;
   if (strategy && !features.mergeTreeStrategyOption) return { supported: false, skipped: 'git', steps: [] };
   const bySha = new Map(range.commits.map((commit) => [commit.sha, commit]));
-  const order = groupRewrite(entries).flatMap((group) => [group.head, ...group.members]);
+  const groups = groupRewrite(entries);
+  const heads = new Set(groups.map((group) => group.head));
+  const order = groups.flatMap((group) => [group.head, ...group.members]);
   if (order.length > MAX_SIMULATED_STEPS) return { supported: false, skipped: 'size', steps: [] };
 
   const emptyTree = await treeFor(repo, '');
@@ -517,7 +519,13 @@ export async function simulateRewrite(
   if (start) cache.setCommit(current, start);
   const steps: RewriteStep[] = [];
   let blocked = false;
+  // What the commit being put together starts from. When a commit folded in takes it back to
+  // that, git stops: it does not leave an empty commit unasked.
+  let below = current;
+  const cancels = (entry: RewriteEntry, tree: string) =>
+    !heads.has(entry) && tree === below && tree !== current;
   for (const entry of order) {
+    if (heads.has(entry)) below = current;
     if (signal?.aborted) throw Object.assign(new Error('Cancelled'), { name: 'AbortError' });
     const commit = bySha.get(entry.sha);
     if (!commit || blocked) {
@@ -528,7 +536,7 @@ export async function simulateRewrite(
     const startedEmpty = parentTree === commit.tree;
     if (current === parentTree) {
       // Exactly where it was made: it applies as is.
-      steps.push({ sha: entry.sha, status: 'clean' });
+      steps.push({ sha: entry.sha, status: cancels(entry, commit.tree) ? 'cancels' : 'clean' });
       current = commit.tree;
       cache.setCommit(commit.tree, commit.sha);
       continue;
@@ -563,7 +571,11 @@ export async function simulateRewrite(
     }
     steps.push({
       sha: entry.sha,
-      status: result.tree === current && !startedEmpty ? 'empty' : 'clean',
+      status: cancels(entry, result.tree)
+        ? 'cancels'
+        : result.tree === current && !startedEmpty
+          ? 'empty'
+          : 'clean',
     });
     current = result.tree;
   }

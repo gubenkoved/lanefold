@@ -110,6 +110,7 @@ export function Summary({
   const leftOut = mergeChangesLeftOut(session.entries, commits);
   const differing = session.simulation?.differing;
   const unexpected = unexpectedFiles(session);
+  const cancels = session.simulation?.steps.find((step) => step.status === 'cancels');
   // A split commit becomes one or more.
   const splits = session.plan?.rewrite?.splits ?? 0;
   let prediction: ReactNode;
@@ -173,6 +174,18 @@ export function Summary({
         onShow={onShow}
       >
         Conflict at {shortShaOf(session, conflict.sha)}
+      </State>
+    );
+  else if (cancels)
+    prediction = (
+      <State
+        state="lost"
+        icon="debug-pause"
+        title="Folded in, it undoes all of the commit below it: git stops there, and Continue leaves an empty commit"
+        sha={cancels.sha}
+        onShow={onShow}
+      >
+        Stops at {shortShaOf(session, cancels.sha)}
       </State>
     );
   else if (unexpected)

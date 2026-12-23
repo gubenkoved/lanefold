@@ -1015,15 +1015,17 @@ export class RepoOperations {
               ? `Splitting ${short(split.commit)}: its changes are uncommitted now. Stage and commit them in parts, then continue.`
               : split && stateAfter.editStop
                 ? `Stopped at ${short(split.commit)} to split it.`
-                : stateAfter.editStop
-                  ? `Stopped at ${short(stateAfter.commit)} so you can change it.`
-                  : failedStep
-                    ? `Could not apply ${short(failedStep.commit)}${failedStep.subject ? ` “${failedStep.subject}”` : ''}: ${reason ?? 'git did not say why (the Git Console shows what it printed).'}`
-                    : stateAfter.failedExec
-                      ? `${quote(stateAfter.failedExec.command)} failed${stateAfter.failedExec.commit ? ` after ${short(stateAfter.failedExec.commit)}` : ''}: the ${stateAfter.kind} stopped there.`
-                      : !failure && mergeStopsBeforeCommitting(plan.operation)
-                        ? MERGE_NOT_COMMITTED
-                        : `The ${stateAfter.kind} stopped.`) +
+                : stateAfter.cancelsOut
+                  ? `Stopped at ${short(stateAfter.commit)}: folded in, it undoes all of the commit below it. Continue leaves an empty commit there; Skip leaves ${short(stateAfter.commit)} out.`
+                  : stateAfter.editStop
+                    ? `Stopped at ${short(stateAfter.commit)} so you can change it.`
+                    : failedStep
+                      ? `Could not apply ${short(failedStep.commit)}${failedStep.subject ? ` “${failedStep.subject}”` : ''}: ${reason ?? 'git did not say why (the Git Console shows what it printed).'}`
+                      : stateAfter.failedExec
+                        ? `${quote(stateAfter.failedExec.command)} failed${stateAfter.failedExec.commit ? ` after ${short(stateAfter.failedExec.commit)}` : ''}: the ${stateAfter.kind} stopped there.`
+                        : !failure && mergeStopsBeforeCommitting(plan.operation)
+                          ? MERGE_NOT_COMMITTED
+                          : `The ${stateAfter.kind} stopped.`) +
           (carried ? CARRIED_WAIT : '') +
           (savedWork ? SAVED_WORK : ''),
         conflicts: stateAfter.conflicts,

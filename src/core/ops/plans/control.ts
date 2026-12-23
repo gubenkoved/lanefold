@@ -205,13 +205,13 @@ export async function planControl(
     } else
       b.command(
         control.skip,
-        ctx.opState.editStop
+        ctx.opState.editStop && !ctx.opState.cancelsOut
           ? `Go on without changing${commit || ' the commit'}: it stays as it is.`
           : `Leave out the current commit${commit} and go on.`,
       );
     b.protectWork = kind !== 'bisect' && !onlyStep;
     // Leaving out a commit changes the result (Undo of the whole edit brings it back).
-    if (!ctx.opState.editStop) b.risk('Leaves out a commit');
+    if (!ctx.opState.editStop || ctx.opState.cancelsOut) b.risk('Leaves out a commit');
     if (work) {
       b.risk('Discards changes');
       b.notice('warning', `The changes made since git stopped are discarded. ${saved}`);

@@ -21,7 +21,7 @@ function describe(state: OpState): { icon: string; text: string } {
     case 'rebase':
       return {
         icon: state.editStop ? 'debug-pause' : 'git-pull-request',
-        text: `${state.editStop ? 'Editing' : 'Rebasing'}${progress}${suffix}`,
+        text: `${state.editStop && !state.cancelsOut ? 'Editing' : 'Rebasing'}${progress}${suffix}`,
       };
     case 'cherry-pick':
       return { icon: 'git-commit', text: `Cherry-picking${suffix}` };

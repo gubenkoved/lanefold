@@ -349,3 +349,50 @@ test('in a narrow editor the count, the state and the file still show', async ({
     expect(await editor.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
   }
 });
+
+test('a commit folded into one that it undoes: the stop is predicted, and says how to go on', async ({
+  page,
+}) => {
+  // The last commit is taken back by one after it.
+  const { repo } = withMerge();
+  git(repo, 'revert', '--no-edit', 'HEAD');
+  const undo = git(repo, 'rev-parse', '--short=8', 'HEAD');
+  const before = files(repo);
+  await open(page, repo);
+  await edit(page, 'Improve README', 'Edit main from here…');
+  const editor = historyEditor(page);
+  await planRow(page, 'Revert').click();
+  await page.keyboard.press('f');
+  await expect(editor.getByRole('button', { name: `Stops at ${undo}` })).toBeVisible();
+  await expect(editor.getByRole('option', { name: /Revert.*git stops here/ })).toBeVisible();
+  await apply(editor);
+
+  await expect(page.getByText(`Stopped at ${undo}`).first()).toBeVisible();
+  await expect(page.getByText(/undoes all of the commit below it/).first()).toBeVisible();
+  // Continue leaves an empty commit there; Skip, offered beside it, leaves this one out.
+  await expect(page.getByRole('button', { name: 'Skip', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Continue', exact: true }).first().click();
+  await expect.poll(() => git(repo, 'status', '--short', '--branch')).not.toContain('no branch');
+  // Every file is as before: the two that undo each other are one empty commit.
+  expect(files(repo)).toBe(before);
+  expect(git(repo, 'diff', '--name-only', 'HEAD~1', 'HEAD')).toBe('');
+});
+
+test('Skip at such a stop leaves the commit out, and the one below it as it was', async ({ page }) => {
+  const { repo, head } = withMerge();
+  git(repo, 'revert', '--no-edit', 'HEAD');
+  await open(page, repo);
+  await edit(page, 'Improve README', 'Edit main from here…');
+  await planRow(page, 'Revert').click();
+  await page.keyboard.press('f');
+  await expect(historyEditor(page).getByRole('button', { name: /^Stops at/ })).toBeVisible();
+  await apply(historyEditor(page));
+  await page.getByRole('button', { name: 'Skip', exact: true }).click();
+  // Leaving a commit out is reviewed first.
+  const review = page.getByRole('dialog');
+  await expect(review).toContainText('Leaves out a commit');
+  await review.locator('[data-primary]').click();
+  await expect.poll(() => git(repo, 'status', '--short', '--branch')).not.toContain('no branch');
+  expect(files(repo)).toBe(files(repo, head));
+  expect(subjects(repo, 1)).toEqual(['Limit the search results']);
+});

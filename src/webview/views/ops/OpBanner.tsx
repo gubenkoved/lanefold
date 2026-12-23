@@ -84,6 +84,18 @@ export function describeOperation(state: OpState): { icon: string; title: string
             .join(' · '),
         };
       }
+      if (state.cancelsOut) {
+        return {
+          icon: 'debug-pause',
+          title: `Stopped at ${commit || 'a commit'}`,
+          detail: [
+            state.step && state.total ? `step ${state.step} of ${state.total}` : '',
+            'folded in, it undoes all of the commit below it',
+          ]
+            .filter(Boolean)
+            .join(' · '),
+        };
+      }
       if (state.editStop) {
         return {
           icon: 'debug-pause',
@@ -344,6 +356,7 @@ export function OpBanner() {
             const amend =
               !split?.opened &&
               state.editStop &&
+              !state.cancelsOut &&
               !!state.changes &&
               state.changes.staged + state.changes.unstaged > 0;
             // `git am` (without --3way) stops with nothing applied when a patch does not fit.
@@ -446,7 +459,9 @@ export function OpBanner() {
                                       ? 'Commit what is left with the original message and author, then go on'
                                       : split
                                         ? 'Keep it whole and go on'
-                                        : undefined
+                                        : state.cancelsOut
+                                          ? 'Leave an empty commit there and go on'
+                                          : undefined
                         }
                         // Before any part, ending the split is reviewed first (it keeps the commit whole).
                         onClick={() => void runOperation({ kind: 'continue' }, { review: firstPart })}
@@ -462,7 +477,7 @@ export function OpBanner() {
                     ) : null}
                     {/* A command that will not run again has nothing to skip: Continue goes on. */}
                     {(state.kind === 'rebase' &&
-                      !state.editStop &&
+                      (!state.editStop || state.cancelsOut) &&
                       (!failedExec || failedExec.rescheduled)) ||
                     state.kind === 'cherry-pick' ||
                     state.kind === 'revert' ||
@@ -471,7 +486,13 @@ export function OpBanner() {
                         type="button"
                         className={styles.secondary}
                         disabled={starting}
-                        title={failedExec ? 'Leave the command out for this commit and go on' : undefined}
+                        title={
+                          failedExec
+                            ? 'Leave the command out for this commit and go on'
+                            : state.cancelsOut
+                              ? 'Leave this commit out and go on: the one below it stays as it is'
+                              : undefined
+                        }
                         onClick={() => void runOperation({ kind: 'skip' }, { review: true })}
                       >
                         {failedExec ? 'Go on without it' : 'Skip'}
