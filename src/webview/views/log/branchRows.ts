@@ -48,7 +48,16 @@ export type Row =
     }
   /** A stash: on the stash list, not a ref (no view shows or hides it). */
   | { readonly type: 'stash'; readonly id: string; readonly stash: StashEntry; readonly depth: number }
-  | { readonly type: 'more'; readonly id: string; readonly count: number; readonly depth: number }
+  | {
+      readonly type: 'more';
+      readonly id: string;
+      readonly count: number;
+      readonly depth: number;
+      /** How many there are in all, where the Branches view can show them. */
+      readonly all?: number;
+      /** They are local branches. */
+      readonly here?: boolean;
+    }
   /** A remote without remote branches here: never fetched. */
   | { readonly type: 'unfetched'; readonly id: string; readonly remote: string; readonly depth: number }
   /** Adds a remote; it follows the remotes' sections. */
@@ -177,7 +186,15 @@ export function visibleRows(
       walk(buildTree(refs, section.labelOf), 1);
     }
     if (refs.length > shown && shown >= SECTION_LIMIT)
-      rows.push({ type: 'more', id: `${section.id}:more`, count: refs.length - shown, depth: 1 });
+      rows.push({
+        type: 'more',
+        id: `${section.id}:more`,
+        count: refs.length - shown,
+        depth: 1,
+        ...(section.id === 'local' || section.remote !== undefined
+          ? { all: refs.length, here: section.id === 'local' }
+          : {}),
+      });
   }
   if (!addRemotePlaced) rows.push(ADD_REMOTE_ROW);
   // The stash list comes last, and only when it holds something.

@@ -29,6 +29,7 @@ const TITLES: Readonly<Record<string, string>> = {
   'lanefold.stashApply': 'Apply Stash…',
   'lanefold.stashPop': 'Pop Stash…',
   'lanefold.discardAll': 'Discard All Changes…',
+  'lanefold.showBranches': 'Show Branches',
   'lanefold.showStashes': 'Show Stashes',
   'lanefold.showReflog': 'Show Reflog',
 };

@@ -13,6 +13,7 @@ import { relativeLong } from './time';
  * need what it knows (its tabs, the uncommitted changes) or do what one of its buttons does.
  */
 export type ViewCommand =
+  | 'showBranches'
   | 'showStashes'
   | 'showReflog'
   /** The uncommitted changes, with the cursor in the commit box (`sha`: their row's ID). */

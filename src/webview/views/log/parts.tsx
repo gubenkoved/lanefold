@@ -1,4 +1,4 @@
-import { Fragment, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { Fragment, useMemo, useState, useSyncExternalStore, type MouseEvent, type ReactNode } from 'react';
 import { linkMessage, type Autolink, type CodeHost } from '../../../shared/codeHosts';
 import type { RefInfo } from '../../../shared/models';
 import { Icon } from '../../components/Icon';
@@ -230,7 +230,7 @@ export function ActionButton({
 }: {
   icon?: string;
   label: string;
-  onClick: () => void;
+  onClick: (event: MouseEvent<HTMLButtonElement>) => void;
   disabled?: boolean;
   primary?: boolean;
   /** Hide the label in a narrow header. A lone action can keep it longer. */

@@ -113,5 +113,6 @@ test('the filter lists the branch of just that name first, however many mention 
   const items = tree.getByRole('treeitem');
   await expect(items.nth(0)).toHaveAccessibleName(/^origin\s*321/);
   await expect(items.nth(1)).toHaveAccessibleName(/^target/);
-  await expect(tree).toContainText('21 more — type more of the name to find them');
+  // 300 are listed: the rest are a click away.
+  await expect(tree.getByRole('button', { name: 'Show all 321 in Branches' })).toBeVisible();
 });

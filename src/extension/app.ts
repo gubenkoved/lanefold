@@ -177,6 +177,7 @@ export class LanefoldApp implements vscode.Disposable {
         if (repo) await this.runInView(repo, 'runGitCommand', { repoId: repo.id });
       }),
       command('lanefold.showStatistics', () => this.inView('showStatistics')),
+      command('lanefold.showBranches', () => this.inView('showBranches' satisfies ViewCommand)),
       command('lanefold.showStashes', () => this.inView('showStashes' satisfies ViewCommand)),
       command('lanefold.showReflog', () => this.inView('showReflog' satisfies ViewCommand)),
       command('lanefold.clone', async () => {

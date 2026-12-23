@@ -55,6 +55,16 @@ describe('the rows of the branches pane', () => {
     ]);
   });
 
+  it('says how many there are where not all are listed, for the view that lists them all', () => {
+    const many = section(...Array.from({ length: 320 }, (_, n) => `wx-${1000 + n}`));
+    const rest = (of: Section) =>
+      visibleRows([of], new Set(), '', []).find((row) => row.type === 'more') as Record<string, unknown>;
+    expect(rest(many)).toMatchObject({ count: 20, all: 320, here: true });
+    expect(rest({ ...many, id: 'remote:origin', remote: 'origin' })).toMatchObject({ all: 320, here: false });
+    // Tags are not in the Branches view.
+    expect(rest({ ...many, id: 'tags' }).all).toBeUndefined();
+  });
+
   it('a filter lists matches without folders', () => {
     expect(rowsOf(NAMES, [], 'wind').map((row) => row.type)).toEqual(['ref', 'ref']);
   });

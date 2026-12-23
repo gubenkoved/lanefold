@@ -692,6 +692,44 @@ test.describe('accessibility', () => {
     await audit(page, 'branch from a stash sheet');
   });
 
+  test('the Branches view, choosing what to fetch, and branches that are not fetched', async ({ page }) => {
+    const repo = copyDemo({ stash: true });
+    const origin = join(repo, '..', 'origin.git');
+    execFileSync('git', ['clone', '-q', '--bare', git(repo, 'remote', 'get-url', 'origin'), origin]);
+    for (const name of ['bot/one', 'bot/two']) git(origin, 'branch', name, 'main');
+    git(repo, 'remote', 'set-url', 'origin', origin);
+    git(repo, 'fetch', '-q', 'origin');
+    await page.goto(harnessUrl({ repo, theme }));
+    await page.getByRole('button', { name: 'New view' }).click();
+    await page.getByRole('menuitem', { name: 'Branches', exact: true }).click();
+    const view = page.getByRole('tabpanel');
+    const rows = view.getByRole('listbox', { name: 'Branches' }).getByRole('option');
+    await rows.filter({ hasText: 'main' }).first().click();
+    await audit(page, 'the Branches view, one branch chosen');
+    await auditContrast(view, 'the Branches view, one branch chosen');
+    await view.getByRole('button', { name: 'Where: All sources' }).click();
+    await page.getByRole('menuitemcheckbox', { name: /^origin/ }).hover();
+    await audit(page, 'the sources to list branches from');
+    await auditContrast(page.getByRole('menu'), 'the sources to list branches from');
+    await page.keyboard.press('Escape');
+    await view.getByRole('textbox', { name: 'Search the branches by name' }).fill('bot');
+    await rows.first().click();
+    await page.keyboard.press('ControlOrMeta+a');
+    await audit(page, 'several branches chosen');
+    await view.getByRole('button', { name: /^Stop fetching/ }).click();
+    const sheet = page.getByRole('dialog', { name: 'Branches to fetch from origin' });
+    await expect(sheet.getByRole('button', { name: 'Leave out 2' })).toBeEnabled();
+    await audit(page, 'choosing what to fetch');
+    await auditContrast(sheet, 'choosing what to fetch');
+    await sheet.getByRole('button', { name: 'Leave out 2' }).click();
+    await expect(sheet).toBeHidden();
+    await audit(page, 'a search that can look on the remote');
+    await rows.filter({ hasText: 'Look among' }).click();
+    await rows.filter({ hasText: 'bot/one' }).click();
+    await audit(page, 'branches that are not fetched');
+    await auditContrast(view, 'branches that are not fetched');
+  });
+
   test('several branches chosen in the branches pane, some hidden, and their menus', async ({ page }) => {
     await page.goto(harnessUrl({ theme }));
     const tree = page.getByRole('complementary', { name: 'Branches' }).getByRole('tree');

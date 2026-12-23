@@ -1,3 +1,4 @@
+import type { BranchAuthor, BranchTips } from '../../shared/branches';
 import { followedPath } from '../../shared/models';
 import type {
   ChangedFile,
@@ -39,6 +40,7 @@ import {
   type RefObject,
 } from '../parsers/refs';
 import { parseStatus, summarizeStatus, type StatusResult } from '../parsers/status';
+import { BranchStandingsReader } from './branchStandings';
 import { markUnfetched } from './fetchChoice';
 import { RemoteTags } from './remoteTags';
 import { readConfiguredRemotes, readRemotes } from './remotes';
@@ -60,6 +62,8 @@ export function emptyTree(objectFormat: 'sha1' | 'sha256'): string {
 const DIFF_FLAGS = ['-z', '--raw', '--numstat', '-M', '--no-ext-diff', '--no-textconv', '--no-abbrev'];
 
 const META_CACHE_SIZE = 20_000;
+/** Commits read in one go for the latest commit of every branch (well under what is remembered). */
+const TIPS_AT_ONCE = 5000;
 /** Commits whose file and line counts are remembered (a few numbers each). */
 const STATS_CACHE_SIZE = 50_000;
 
@@ -88,6 +92,8 @@ export class RepoData {
 
   /** The names files had before they were renamed, for the histories that follow them. */
   readonly earlierNames: EarlierNames;
+  /** How branches stand against one of them. */
+  readonly standings: BranchStandingsReader;
   /** What the remotes have of tags, as last read (shared by worktrees: given, then not disposed). */
   readonly remoteTags: RemoteTags;
   private readonly ownsRemoteTags: boolean;
@@ -97,6 +103,7 @@ export class RepoData {
     remoteTags?: RemoteTags,
   ) {
     this.earlierNames = new EarlierNames(repo);
+    this.standings = new BranchStandingsReader(repo);
     this.remoteTags = remoteTags ?? new RemoteTags();
     this.ownsRemoteTags = !remoteTags;
   }
@@ -331,6 +338,42 @@ export class RepoData {
       const meta = this.metaCache.get(sha);
       return meta ? [meta] : [];
     });
+  }
+
+  /** Who made the latest commit of every local and remote branch, and its subject. */
+  async branchTips(signal?: AbortSignal): Promise<BranchTips> {
+    const [{ refs }, self] = await Promise.all([this.refs({ shared: true }), this.ownAddress(signal)]);
+    const tips = [...new Set(refs.filter((ref) => ref.kind !== 'tag').map((ref) => ref.target))];
+    const authors: BranchAuthor[] = [];
+    const known = new Map<string, number>();
+    const commits: Record<string, readonly [number, string]> = {};
+    for (let from = 0; from < tips.length; from += TIPS_AT_ONCE) {
+      signal?.throwIfAborted();
+      for (const meta of await this.commitMetas(tips.slice(from, from + TIPS_AT_ONCE))) {
+        const key = `${meta.author}\0${meta.authorEmail}`;
+        let author = known.get(key);
+        if (author === undefined) {
+          author = authors.push({ name: meta.author, email: meta.authorEmail }) - 1;
+          known.set(key, author);
+        }
+        commits[meta.sha] = [author, meta.subject];
+      }
+    }
+    return { authors, commits, self };
+  }
+
+  /** The address git makes commits with here (none while it does not know who one is). */
+  private async ownAddress(signal?: AbortSignal): Promise<string | undefined> {
+    const ident = await this.repo
+      .git(['var', 'GIT_AUTHOR_IDENT'], {
+        readOnly: true,
+        background: true,
+        label: 'Your identity',
+        okExitCodes: [0, 128],
+        signal,
+      })
+      .catch(() => undefined);
+    return ident?.exitCode === 0 ? /<([^<>]*)>/.exec(ident.stdout)?.[1] : undefined;
   }
 
   /**

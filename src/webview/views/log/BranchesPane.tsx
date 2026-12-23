@@ -11,6 +11,7 @@ import { toggleFavorite, useFavoriteRefs } from '../../state/favorites';
 import { fetchTitle } from '../../state/fetchText';
 import { runOperation, useOperations } from '../../state/operations';
 import { useQuery, useRepoVersion } from '../../state/queries';
+import { findInBranches } from '../../state/branchesSearch';
 import { addRemote, useRemotes } from '../../state/remotes';
 import { showStash } from '../../state/stashes';
 import { showStashes } from '../../state/store';
@@ -526,6 +527,13 @@ export function BranchesPane({
     shownEntry(view, ref, refs, setView, 'Space'),
   ];
 
+  /** The branches the pane has no room for, in the view that lists them all. */
+  const showAll = (row: Extract<Row, { type: 'more' }>) => {
+    if (row.all === undefined) return;
+    setFocus(row.id);
+    findInBranches({ text: filter.trim(), here: row.here });
+  };
+
   const rowElement = (row: Row) => document.getElementById(`branch-row-${row.id}`);
 
   /** A stash's menu, as it is everywhere, with the way to the Stashes tab. */
@@ -586,6 +594,7 @@ export function BranchesPane({
       } else if (row.type === 'unfetched') {
         if (!busy && !isFetched(row.remote)) fetchRemote(row.remote);
       } else if (row.type === 'addRemote') addRemote(configuredRemotes);
+      else if (row.type === 'more') showAll(row);
       else if (expandable) toggle(row.id);
     } else if ((row.type === 'ref' || row.type === 'folder') && menuKey) {
       const element = rowElement(row);
@@ -764,6 +773,24 @@ export function BranchesPane({
             );
           }
           if (row.type === 'more') {
+            if (row.all !== undefined)
+              return (
+                <div
+                  key={row.id}
+                  id={`branch-row-${row.id}`}
+                  role="treeitem"
+                  aria-level={row.depth + 1}
+                  className={styles.showAll}
+                  data-focused={index === focusIndex && focus !== undefined}
+                  style={{ paddingLeft: 6 + row.depth * 12 }}
+                  onClick={() => showAll(row)}
+                >
+                  <button type="button" tabIndex={-1} title="Every branch, with its author and date">
+                    <Icon name="list-tree" />
+                    <span>Show all {row.all.toLocaleString()} in Branches</span>
+                  </button>
+                </div>
+              );
             return (
               <div key={row.id} className={styles.more} style={{ paddingLeft: 6 + row.depth * 12 }}>
                 {row.count.toLocaleString()} more — {filter.trim() ? 'type more of the name' : 'filter'} to

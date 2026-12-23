@@ -1,0 +1,793 @@
+.root {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  min-width: 0;
+}
+
+/* ---- toolbar ------------------------------------------------------------------------------ */
+
+.toolbar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 0 0 auto;
+  min-height: 38px;
+  padding: 4px 8px 4px 12px;
+  border-bottom: 1px solid var(--lf-hairline);
+}
+
+.title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: 0 0 auto;
+  margin-right: 2px;
+  font-weight: 600;
+  color: var(--lf-fg-strong);
+}
+
+.title :global(.codicon) {
+  color: var(--lf-fg-muted);
+}
+
+.search {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 1 1 220px;
+  min-width: 0;
+  max-width: 340px;
+  height: 24px;
+  padding: 0 2px 0 8px;
+  border: 1px solid var(--lf-input-border);
+  border-radius: var(--lf-radius-sm);
+  background: var(--lf-input-bg);
+  color: var(--lf-fg-muted);
+}
+
+.search:focus-within {
+  border-color: var(--lf-focus);
+}
+
+.search input {
+  flex: 1;
+  min-width: 40px;
+  border: none;
+  background: transparent;
+  color: var(--lf-input-fg);
+  font-size: var(--lf-text-md);
+  text-overflow: ellipsis;
+  outline: none;
+}
+
+.search input::placeholder {
+  color: var(--lf-input-placeholder);
+}
+
+.found {
+  flex: 0 0 auto;
+  font-size: var(--lf-text-xs);
+  font-variant-numeric: tabular-nums;
+}
+
+.clear {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: none;
+  border-radius: var(--lf-radius-xs);
+  background: transparent;
+  color: var(--lf-fg-muted);
+}
+
+.clear:hover {
+  background: var(--lf-hover);
+  color: var(--lf-fg);
+}
+
+.filter {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: 0 1 auto;
+  min-width: 48px;
+  height: 24px;
+  padding: 0 5px 0 8px;
+  border: 1px solid var(--lf-hairline);
+  border-radius: var(--lf-radius-sm);
+  background: transparent;
+  color: var(--lf-fg);
+  font-size: var(--lf-text-sm);
+}
+
+.filter > span:first-child {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.filter :global(.codicon) {
+  flex: 0 0 auto;
+  font-size: 12px;
+}
+
+.filter:hover {
+  background: var(--lf-hover);
+}
+
+/* A filter that leaves something out. High contrast themes give it no background: an edge does. */
+.filter[data-set='true'] {
+  border-color: transparent;
+  background: var(--vscode-inputOption-activeBackground, var(--lf-bg-muted));
+  color: var(--vscode-inputOption-activeForeground, var(--lf-fg));
+}
+
+:global(body.vscode-high-contrast) .filter[data-set='true'],
+:global(body.vscode-high-contrast-light) .filter[data-set='true'] {
+  border-color: var(--vscode-inputOption-activeBorder, var(--lf-focus));
+}
+
+.spacer {
+  flex: 1 1 0;
+}
+
+/* With little room, what to fetch is chosen by its icon (its tooltip and its name stay). */
+.toolbar[data-folded='true'] .spacer {
+  display: none;
+}
+
+.toolbar[data-folded='true'] .search {
+  max-width: none;
+}
+
+.choose {
+  display: inline-flex;
+  flex: 0 0 auto;
+}
+
+.toolbar[data-folded='true'] .choose > button {
+  padding: 0 5px;
+}
+
+.toolbar[data-folded='true'] .choose > button > span:last-child {
+  display: none;
+}
+
+/* ---- list --------------------------------------------------------------------------------- */
+
+.body {
+  display: flex;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+.body[data-stacked='true'] {
+  flex-direction: column;
+}
+
+.scroller {
+  container: branch-list / inline-size;
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+}
+
+/*
+ * The columns, each with its width: none for one that is left out, by choice or in a narrow list
+ * (see branchColumns.ts, which knows from which width on each shows).
+ */
+.head,
+.row {
+  --name: minmax(140px, 37fr);
+  --subject: minmax(0, 23fr);
+  --author: minmax(0, 15fr);
+  --date: minmax(84px, 11fr);
+  --standing: minmax(132px, 14fr);
+  grid-template-columns: var(--name) var(--subject) var(--author) var(--date) var(--standing);
+}
+
+.head {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: grid;
+  height: 26px;
+  padding-left: 6px;
+  border-bottom: 1px solid var(--lf-hairline);
+  background: var(--lf-bg);
+}
+
+.heading {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  max-width: 100%;
+  height: 25px;
+  padding: 0 8px;
+  border: none;
+  background: transparent;
+  color: var(--lf-fg-muted);
+  font-size: var(--lf-text-xs);
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.headingText {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.heading :global(.codicon) {
+  flex: 0 0 auto;
+  font-size: 12px;
+}
+
+button.heading:hover,
+.heading[aria-pressed='true'] {
+  color: var(--lf-fg);
+}
+
+.headingNote {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-weight: 400;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.headSubject,
+.headAuthor,
+.headStanding {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+
+.headAction {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  width: 20px;
+  height: 20px;
+  margin-left: -4px;
+  padding: 0;
+  border: none;
+  border-radius: var(--lf-radius-xs);
+  background: transparent;
+  color: var(--lf-fg-muted);
+}
+
+.headAction:hover {
+  background: var(--lf-hover);
+  color: var(--lf-fg);
+}
+
+.headAction :global(.codicon) {
+  font-size: 13px;
+}
+
+.rows {
+  position: relative;
+  outline: none;
+}
+
+.row {
+  position: absolute;
+  right: 0;
+  left: 0;
+  display: grid;
+  align-items: center;
+  height: 26px;
+  padding-left: 6px;
+  white-space: nowrap;
+  cursor: default;
+}
+
+.row > * {
+  min-width: 0;
+  padding: 0 8px;
+}
+
+.row:hover {
+  background: var(--lf-hover);
+}
+
+.row[aria-selected='true'] {
+  background: var(--lf-selection-inactive);
+}
+
+:global(body.vscode-high-contrast) .row[aria-selected='true'],
+:global(body.vscode-high-contrast-light) .row[aria-selected='true'] {
+  outline: 1px dashed var(--vscode-contrastActiveBorder, var(--lf-focus));
+  outline-offset: -1px;
+}
+
+.rows:focus-visible .row[data-focused='true'] {
+  box-shadow: inset 0 0 0 1px var(--lf-focus);
+}
+
+.name {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.kind,
+.both {
+  flex: 0 0 auto;
+  color: var(--lf-fg-muted);
+}
+
+.kind {
+  font-size: 15px;
+}
+
+.both {
+  font-size: 13px;
+}
+
+.row[data-current='true'] .kind {
+  color: var(--lf-link);
+}
+
+.nameText {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.row[data-current='true'] .nameText {
+  font-weight: 600;
+  color: var(--lf-fg-strong);
+}
+
+.prefix {
+  color: var(--lf-fg-muted);
+}
+
+/* A branch of the remote that is not fetched: only its name is known here. */
+.row[data-unfetched]:not([aria-selected='true']) .nameText {
+  color: var(--lf-fg-muted);
+}
+
+.fetch {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  /* In line with the numbers of the other rows, its background around it. */
+  margin-left: -6px;
+  padding: 1px 6px;
+  border-radius: var(--lf-radius-xs);
+  color: var(--lf-link);
+  cursor: pointer;
+}
+
+.fetch:hover {
+  background: var(--lf-hover);
+}
+
+/* What comes before them: how many there are, or the way to find out. */
+.unfetched {
+  position: absolute;
+  right: 0;
+  left: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 26px;
+  padding: 0 14px;
+  border-top: 1px solid var(--lf-hairline);
+  background: var(--lf-track);
+  color: var(--lf-fg-muted);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.unfetched[aria-disabled='true'] {
+  cursor: default;
+}
+
+.unfetched > .again {
+  flex: 0 0 auto;
+  margin-left: auto;
+  font-size: 14px;
+}
+
+.unfetched:hover > .again {
+  color: var(--lf-fg);
+}
+
+.unfetched > span:not(:global(.codicon)) {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.unfetched[data-asks] {
+  color: var(--lf-link);
+  cursor: pointer;
+}
+
+.unfetched[data-asks]:hover > span:not(:global(.codicon)) {
+  text-decoration: underline;
+}
+
+.rows:focus-visible .unfetched[data-focused='true'] {
+  box-shadow: inset 0 0 0 1px var(--lf-focus);
+}
+
+.name mark {
+  border-radius: 2px;
+  background: var(--vscode-editor-findMatchHighlightBackground, rgba(234, 92, 0, 0.33));
+  color: var(--lf-fg);
+}
+
+.row[data-current='true'] .name mark {
+  color: inherit;
+}
+
+:global(body.vscode-high-contrast) .name mark,
+:global(body.vscode-high-contrast-light) .name mark {
+  outline: 1px solid var(--vscode-editor-findMatchHighlightBorder, var(--lf-focus));
+  background: transparent;
+}
+
+.subject {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.author {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--lf-text-sm);
+}
+
+.authorName {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.date,
+.standing {
+  color: var(--lf-fg-muted);
+  font-size: var(--lf-text-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+.row[aria-selected='true'] :is(.date, .standing, .kind, .both, .prefix) {
+  color: var(--lf-fg-muted-selected);
+}
+
+.row[data-current='true'][aria-selected='true'] .kind {
+  color: var(--lf-link);
+}
+
+.standing {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.standing > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.standing .merged {
+  gap: 4px;
+}
+
+.standing :global(.codicon) {
+  font-size: 14px;
+}
+
+.standing .own {
+  min-width: 34px;
+  color: var(--lf-fg);
+}
+
+.none {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 40px 16px;
+  color: var(--lf-fg-muted);
+  text-align: center;
+}
+
+@container branch-list (max-width: 760px) {
+  .head,
+  .row {
+    --name: minmax(140px, 40fr);
+    --subject: minmax(0, 24fr);
+    --author: 34px;
+    --date: minmax(84px, 14fr);
+    --standing: minmax(132px, 18fr);
+  }
+
+  .authorName,
+  .headAuthor .headingText {
+    display: none;
+  }
+}
+
+@container branch-list (max-width: 560px) {
+  .head,
+  .row {
+    --name: minmax(0, 1fr);
+    --subject: ;
+    --author: ;
+    --date: 92px;
+    --standing: 128px;
+  }
+
+  .subject,
+  .author,
+  .headSubject,
+  .headAuthor {
+    display: none;
+  }
+}
+
+@container branch-list (max-width: 330px) {
+  .head,
+  .row {
+    --date: 84px;
+    --standing: ;
+  }
+
+  .standing,
+  .headStanding {
+    display: none;
+  }
+}
+
+.scroller[data-hidden~='subject'] :is(.head, .row) {
+  --subject: ;
+}
+
+.scroller[data-hidden~='author'] :is(.head, .row) {
+  --author: ;
+}
+
+.scroller[data-hidden~='date'] :is(.head, .row) {
+  --date: ;
+}
+
+.scroller[data-hidden~='standing'] :is(.head, .row) {
+  --standing: ;
+}
+
+/* With no column for it, at the end of the name. */
+.name > .fetch {
+  flex: 0 0 auto;
+  margin-left: auto;
+}
+
+/* ---- details ------------------------------------------------------------------------------ */
+
+.side {
+  flex: 0 0 auto;
+  min-width: 0;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+}
+
+.summary {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--lf-hairline);
+}
+
+.summary h2 {
+  margin: 0;
+  color: var(--lf-fg-strong);
+  font-size: var(--lf-text-lg);
+  font-weight: 600;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+
+.summary p {
+  margin: -4px 0 0;
+  color: var(--lf-fg-muted);
+  font-size: var(--lf-text-sm);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.section {
+  display: flex;
+  flex-direction: column;
+  padding: 12px 14px 4px;
+}
+
+.section h3 {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 20px;
+  margin: 0 0 4px;
+  color: var(--lf-fg-muted);
+  font-size: var(--lf-text-xs);
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.sectionBase {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* A bar is a filter: how many branches it would leave. */
+.bar {
+  display: grid;
+  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr) 44px;
+  align-items: center;
+  gap: 10px;
+  height: 26px;
+  margin: 0 -6px;
+  padding: 0 6px;
+  border: none;
+  border-radius: var(--lf-radius-sm);
+  background: transparent;
+  color: var(--lf-fg);
+  font-size: var(--lf-text-sm);
+  text-align: left;
+}
+
+.bar:hover {
+  background: var(--lf-hover);
+}
+
+.bar[aria-pressed='true'] {
+  background: var(--lf-selection-inactive);
+}
+
+:global(body.vscode-high-contrast) .bar[aria-pressed='true'],
+:global(body.vscode-high-contrast-light) .bar[aria-pressed='true'] {
+  outline: 1px dashed var(--vscode-contrastActiveBorder, var(--lf-focus));
+  outline-offset: -1px;
+}
+
+.bar > span:first-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.track {
+  height: 6px;
+  border-radius: 3px;
+  background: var(--lf-track);
+  overflow: hidden;
+}
+
+.track > span {
+  display: block;
+  height: 100%;
+  background: var(--lf-accent);
+}
+
+.bar > span:last-child {
+  color: var(--lf-fg-muted);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.bar[aria-pressed='true'] > span:last-child {
+  color: var(--lf-fg-muted-selected);
+}
+
+.facts {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0 0 8px;
+  padding: 0;
+  font-size: var(--lf-text-sm);
+  list-style: none;
+}
+
+.facts li {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  overflow-wrap: anywhere;
+}
+
+.facts :global(.codicon) {
+  flex: 0 0 auto;
+  margin-top: 1px;
+  color: var(--lf-fg-muted);
+  font-size: 14px;
+}
+
+.commits {
+  display: flex;
+  flex-direction: column;
+  margin: 0 -6px 6px;
+}
+
+.commit {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  height: 24px;
+  padding: 0 6px;
+  border: none;
+  border-radius: var(--lf-radius-sm);
+  background: transparent;
+  color: var(--lf-fg);
+  font-size: var(--lf-text-sm);
+  text-align: left;
+}
+
+.commit:hover {
+  background: var(--lf-hover);
+}
+
+.commit > span:first-child {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.commit > span:last-child {
+  flex: 0 0 auto;
+  color: var(--lf-fg-muted);
+}
+
+.note {
+  margin: 0 0 8px;
+  color: var(--lf-fg-muted);
+  font-size: var(--lf-text-sm);
+}
+
+/* An action and what it does. */
+.choice {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  padding-bottom: 12px;
+}
+
+.choice p {
+  margin: 0;
+  color: var(--lf-fg-muted);
+  font-size: var(--lf-text-sm);
+}

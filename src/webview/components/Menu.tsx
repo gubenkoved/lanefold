@@ -36,6 +36,12 @@ export type MenuEntry =
       readonly reason?: string;
       readonly danger?: boolean;
       readonly checked?: boolean;
+      /** Choosing it leaves the menu open, to choose more (see `openMenu`'s entries). */
+      readonly stays?: boolean;
+      /** How many there are of what it stands for, at the end of the row. */
+      readonly count?: number;
+      /** A second action, in place of the count while the item is active (Ctrl+Enter). */
+      readonly aside?: { readonly label: string; readonly title: string; readonly onSelect: () => void };
       /** A color the label starts with (what the item stands for, e.g. a repository's). */
       readonly swatch?: string;
       readonly onSelect: () => void;
@@ -71,6 +77,8 @@ interface MenuState {
   readonly open: boolean;
   readonly anchor?: MenuAnchor;
   readonly entries: readonly MenuEntry[];
+  /** The entries as they are now, once one that `stays` was chosen. */
+  readonly refresh?: () => readonly MenuEntry[];
   readonly onClose?: () => void;
   /** Where focus goes back to when the menu closes (what had it before the menu opened). */
   readonly returnFocus?: HTMLElement;
@@ -80,8 +88,15 @@ interface MenuState {
 
 const useMenuStore = create<MenuState>(() => ({ open: false, entries: [], version: 0 }));
 
-/** Opens a menu at an element or a point (e.g. a context-menu click). */
-export function openMenu(anchor: MenuAnchor, entries: readonly MenuEntry[], onClose?: () => void): void {
+/**
+ * Opens a menu at an element or a point (e.g. a context-menu click). A menu with items that leave
+ * it open gives its entries as a function, which is asked again after each of them.
+ */
+export function openMenu(
+  anchor: MenuAnchor,
+  entries: readonly MenuEntry[] | (() => readonly MenuEntry[]),
+  onClose?: () => void,
+): void {
   const previous = useMenuStore.getState();
   previous.onClose?.();
   const active = document.activeElement;
@@ -93,7 +108,9 @@ export function openMenu(anchor: MenuAnchor, entries: readonly MenuEntry[], onCl
   useMenuStore.setState((state) => ({
     open: true,
     anchor,
-    entries,
+    ...(typeof entries === 'function'
+      ? { entries: entries(), refresh: entries }
+      : { entries, refresh: undefined }),
     onClose,
     returnFocus,
     version: state.version + 1,
@@ -106,6 +123,7 @@ export function closeMenu(): void {
     open: false,
     anchor: undefined,
     entries: [],
+    refresh: undefined,
     onClose: undefined,
     returnFocus: undefined,
   });
@@ -273,9 +291,15 @@ function MenuPanel({ entries, reference, placement, keyboard, onBack }: PanelPro
   };
 
   /** `review`: chosen with Shift held, which asks to review the operation it starts first. */
-  const choose = (entry: ItemEntry, review: boolean) => {
+  const choose = (entry: ItemEntry, review: boolean) => act(entry, entry.onSelect, review);
+  const act = (entry: ItemEntry, onSelect: () => void, review: boolean) => {
+    if (entry.stays) {
+      onSelect();
+      useMenuStore.setState(({ entries, refresh }) => ({ entries: refresh?.() ?? entries }));
+      return;
+    }
     closeMenu();
-    chooseAction(entry.onSelect, review);
+    chooseAction(onSelect, review);
   };
 
   const childEntry = child ? entries[child.index] : undefined;
@@ -323,7 +347,9 @@ function MenuPanel({ entries, reference, placement, keyboard, onBack }: PanelPro
             else if (event.key === 'Escape' || event.key === 'Tab') closeMenu();
             else if (event.key === 'Enter' || event.key === ' ') {
               // A disabled item stays put: the footer says why it is.
-              if (entry && isItem(entry) && !entry.disabled) choose(entry, event.shiftKey);
+              if (entry && isItem(entry) && entry.aside && (event.ctrlKey || event.metaKey))
+                act(entry, entry.aside.onSelect, false);
+              else if (entry && isItem(entry) && !entry.disabled) choose(entry, event.shiftKey);
               else if (entry && isSubmenu(entry) && !entry.disabled) openChild(active, true);
             } else return;
             event.preventDefault();
@@ -363,6 +389,7 @@ function MenuPanel({ entries, reference, placement, keyboard, onBack }: PanelPro
                 data-index={index}
                 role={submenu ? 'menuitem' : entry.checked === undefined ? 'menuitem' : 'menuitemcheckbox'}
                 aria-checked={submenu ? undefined : entry.checked}
+                aria-keyshortcuts={!submenu && entry.aside ? 'Control+Enter' : undefined}
                 aria-haspopup={submenu ? 'menu' : undefined}
                 aria-expanded={submenu ? child?.index === index : undefined}
                 // Disabled items can still be pointed at (and reached with the arrows) to say why.
@@ -420,6 +447,22 @@ function MenuPanel({ entries, reference, placement, keyboard, onBack }: PanelPro
                 <span className={styles.shortcut}>
                   {submenu ? (
                     <Icon name="chevron-right" />
+                  ) : entry.aside && index === active ? (
+                    // Not a button: it is in one. From the keyboard, Ctrl+Enter does it, and the
+                    // item's hint is the place to say so.
+                    <span
+                      aria-hidden
+                      className={styles.aside}
+                      title={`${entry.aside.title} (Ctrl+Enter)`}
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        act(entry, entry.aside!.onSelect, false);
+                      }}
+                    >
+                      {entry.aside.label}
+                    </span>
+                  ) : entry.count !== undefined ? (
+                    entry.count.toLocaleString()
                   ) : typeof entry.shortcut === 'object' ? (
                     <ArrowKey {...entry.shortcut} />
                   ) : (

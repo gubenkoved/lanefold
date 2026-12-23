@@ -169,11 +169,26 @@ Everything Lanefold does, by area, followed by its keyboard shortcuts and settin
   every branch in it, and starts a new one there.
 - The eye beside a branch or folder shows or hides it in the view, or adds it to a view of the
   current branch or of chosen ones. The toolbar says how many are hidden and brings them back.
+- A Branches view, from **New view** or **Show Branches**, for finding one branch among thousands:
+  - Search by name, best match first, and narrow the list by the age and the author of the latest
+    commit, and by whether a branch is merged. Sort by any column.
+  - Check off what to list branches from: local ones and each remote. **Only** at the end of a row
+    leaves out the rest. **Local only** lists branches that are on no remote, and **Remote only**
+    those with no local branch.
+  - See how far each branch is ahead of and behind the main branch, which is what the remote calls
+    its default. Compare with any other branch instead.
+  - Its details pane says more of the branch or branches selected. The button at the right hides it.
+  - **View options** says which columns show, what the branches are compared with, and whether
+    the details go beside or below the list.
+  - Select one branch, several or everything found to show them in the graph, compare them, delete
+    them or stop fetching them.
 - Choose what to fetch from a remote: all its branches, only these, or all but these, by name or by
   a pattern such as `release/*`. The copies left out are removed here, and nothing changes on the
   remote. The main branch and those your local branches pull from are kept by **Only these**. The
   setting is git's own (`remote.<name>.fetch`), so every tool that fetches follows it.
   - **Stop fetching…** in the menu of a remote branch, several or a folder leaves out just those.
+  - The Branches view also looks among the branches that are not fetched, and fetches one once,
+    from now on, or to switch to it.
 - Stashes show where they were made: the branches pane lists them with message, branch and age,
   and the commit a stash was made on carries a stash pill in the graph. Both have the stash's menu.
 - Fetch, pull and push, with results in plain words. Force pushes, and deleting or renaming
@@ -230,12 +245,12 @@ Everything Lanefold does, by area, followed by its keyboard shortcuts and settin
   Compare Branches from the Command Palette, reviewed and undoable like Lanefold's own buttons. Rebase opens the review, where the
   rebase is set up; Rebase Interactively opens the history editor. Their picker lists the
   suggested targets first, then recently used branches.
-- Merge Branch, Cherry-Pick, Create Tag, Check Out, Commit, Stage All Changes, Unstage All
-  Changes, Discard All Changes, Apply Stash, Pop Stash, Show Stashes and Show Reflog are commands
-  too, for the Command Palette or for keys of your own (none has a default keybinding). Merge
-  Branch picks a branch or a tag; Cherry-Pick picks a branch, then the commits the current branch
-  lacks; Check Out takes a tag or a commit, and branches stay with Switch Branch. They are listed
-  while a repository is open.
+- Merge Branch, Cherry-Pick, Create Tag, Check Out, Commit, Stage All Changes, Unstage All Changes,
+  Discard All Changes, Apply Stash, Pop Stash, Show Stashes, Show Reflog and Show Branches are
+  commands too, for the Command Palette or for keys of your own (none has a default keybinding).
+  Merge Branch picks a branch or a tag; Cherry-Pick picks a branch, then the commits the current
+  branch lacks; Check Out takes a tag or a commit, and branches stay with Switch Branch. They are
+  listed while a repository is open.
 
 ![The Switch Branch picker over the Lanefold graph, with recent branches first, and the branch in the status bar](https://gist.githubusercontent.com/gubenkoved/66fff765499dc9a41fddfc132bbf5861/raw/switch-branch.png)
 
@@ -302,6 +317,7 @@ the one used last, brought forward. The panel opens only when there is neither.
 | History editor | <kbd>P</kbd> pick, <kbd>R</kbd> reword, <kbd>E</kbd> edit, <kbd>I</kbd> split, <kbd>S</kbd> squash, <kbd>F</kbd> fixup, <kbd>D</kbd> drop, <kbd>Alt</kbd>+<kbd>↑</kbd> <kbd>↓</kbd> move, <kbd>Ctrl</kbd>+<kbd>Enter</kbd> apply |
 | Branches       | <kbd>Space</kbd> show or hide in the view, <kbd>Enter</kbd> go to the commit (a stash: the one it was made on), <kbd>F2</kbd> rename, <kbd>Delete</kbd> delete (a stash: drop)                                                   |
 | Branches       | <kbd>Shift</kbd>+<kbd>↑</kbd> <kbd>↓</kbd> select several, <kbd>Ctrl</kbd>+<kbd>A</kbd> select all listed, <kbd>Esc</kbd> select none, <kbd>Shift</kbd>+<kbd>F10</kbd> menu                                                      |
+| Branches view  | <kbd>Enter</kbd> show in the graph (one that is not fetched: fetch it), <kbd>Shift</kbd>+<kbd>↑</kbd> <kbd>↓</kbd> select several, <kbd>Ctrl</kbd>+<kbd>A</kbd> select everything found, <kbd>Shift</kbd>+<kbd>F10</kbd> menu    |
 | Column heading | <kbd>←</kbd> <kbd>→</kbd> the next heading, <kbd>Alt</kbd>+<kbd>←</kbd> <kbd>→</kbd> move the column, <kbd>Shift</kbd>+<kbd>F10</kbd> menu, <kbd>↓</kbd> back to the commits                                                     |
 | Changed files  | <kbd>↑</kbd> <kbd>↓</kbd> move, <kbd>→</kbd> <kbd>←</kbd> show or hide a file's changes, <kbd>Shift</kbd>+<kbd>F10</kbd> menu                                                                                                    |
 | Tabs           | <kbd>Alt</kbd>+<kbd>←</kbd> <kbd>→</kbd> move, <kbd>F2</kbd> rename, <kbd>Delete</kbd> close                                                                                                                                     |

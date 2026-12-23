@@ -13,6 +13,7 @@ import { useHost } from './hostContext';
 import { isSharedTab } from './state/sharedTab';
 import { useApp } from './state/store';
 import { tabTitles } from './state/tabs';
+import { BranchesView } from './views/branches/BranchesView';
 import { CompareView } from './views/compare/CompareView';
 import { ConsoleView } from './views/ConsoleView';
 import { LogView } from './views/log/LogView';
@@ -112,6 +113,8 @@ function Views() {
             content = <CompareView tab={tab} repoId={repoId} active={active} />;
           else if (tab.kind === 'log' && tab.view)
             content = <LogView tab={tab} repoId={repoId} active={active} />;
+          else if (tab.kind === 'branches')
+            content = <BranchesView tab={tab} repoId={repoId} active={active} />;
           else if (tab.kind === 'stashes') content = <StashesView repoId={repoId} active={active} />;
           else if (tab.kind === 'reflog') content = <ReflogView tab={tab} repoId={repoId} active={active} />;
           else if (tab.kind === 'repos' && tab.view) content = <ReposLogView tab={tab} active={active} />;

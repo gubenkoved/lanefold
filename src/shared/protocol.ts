@@ -1,3 +1,4 @@
+import type { BranchStanding, BranchStandings, BranchTips } from './branches';
 import type { CodeHost } from './codeHosts';
 import type { TopologyChunk } from './graph/topology';
 import type { FetchedBranches } from './fetchChoice';
@@ -292,6 +293,20 @@ export interface HostApi {
   'host.openExternal'(params: { url: string }): void;
   /** The repository's working trees (the main one first). */
   'worktree.list'(params: { repoId: string }): readonly WorktreeInfo[];
+  /** Who made the latest commit of every local and remote branch, and what it says. */
+  'branches.tips'(params: { repoId: string }): BranchTips;
+  /**
+   * How every local and remote branch stands against `base` (a branch, or any commit): the
+   * commits each has of its own, and those it lacks. With thousands of branches git takes seconds
+   * for it, the first time; cancelling stops it.
+   */
+  'branches.standings'(params: { repoId: string; base: string }): BranchStandings;
+  /** The same for a few branches, by their commits: for git that cannot count for all at once. */
+  'branches.count'(params: {
+    repoId: string;
+    base: string;
+    tips: readonly string[];
+  }): Readonly<Record<string, BranchStanding>>;
   /** The repository's remotes, fetched or not (URLs with credentials hidden). */
   'repo.remotes'(params: { repoId: string }): readonly RemoteInfo[];
   /** Which of a remote's branches are fetched, as its settings say. */

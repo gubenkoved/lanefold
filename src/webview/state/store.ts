@@ -110,6 +110,15 @@ export function showLogTab(): void {
   else addTab({ kind: 'log', title: 'All', view: { scope: { type: 'all' } } });
 }
 
+/** Activates the Branches tab, opening one if there is none; its search box takes keyboard focus. */
+export function showBranches(): void {
+  focusWhenShown('branches');
+  const { tabs, activateTab, addTab } = useApp.getState();
+  const existing = tabs.tabs.find((tab) => tab.kind === 'branches');
+  if (existing) activateTab(existing.id);
+  else addTab({ kind: 'branches', title: 'Branches' });
+}
+
 /** Activates the Stashes tab, opening one if there is none; its list takes keyboard focus. */
 export function showStashes(): void {
   focusWhenShown('stashes');

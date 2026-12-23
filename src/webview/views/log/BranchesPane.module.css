@@ -310,6 +310,44 @@
   cursor: default;
 }
 
+/* More than the pane lists: the view that has them all. */
+.showAll {
+  display: flex;
+  padding-block: 5px;
+  user-select: none;
+}
+
+.showAll > button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  height: 22px;
+  padding: 0 8px;
+  border: none;
+  border-radius: var(--lf-radius-sm);
+  background: transparent;
+  color: var(--lf-fg);
+  font: inherit;
+  font-size: var(--lf-text-sm);
+  box-shadow: inset 0 0 0 1px var(--lf-button-border);
+}
+
+.showAll > button > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.showAll > button:hover,
+.showAll[data-focused='true'] > button {
+  background: var(--lf-hover);
+}
+
+.showAll[data-focused='true'] > button {
+  outline: 1px solid var(--lf-focus);
+}
+
 /* How far a first fetch is, where its branches will be. */
 .fetchText {
   flex: 1 1 auto;

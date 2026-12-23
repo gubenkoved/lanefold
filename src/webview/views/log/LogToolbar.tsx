@@ -538,11 +538,14 @@ export function LogToolbar({
 export function DetailsButton({
   open,
   below,
+  of,
   onToggle,
 }: {
   readonly open: boolean;
   /** The pane sits under the graph now (else beside it). */
   readonly below?: boolean;
+  /** What it has the details of: a graph, when not said. */
+  readonly of?: 'graph' | 'list';
   readonly onToggle: () => void;
 }) {
   const icon = below ? 'layout-panel' : 'layout-sidebar-right';
@@ -556,7 +559,7 @@ export function DetailsButton({
         event.preventDefault();
         openMenu({ x: event.clientX, y: event.clientY }, [
           { kind: 'header', label: 'Details pane' },
-          ...placementEntries(),
+          ...placementEntries(undefined, of),
         ]);
       }}
     />

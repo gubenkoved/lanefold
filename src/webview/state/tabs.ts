@@ -10,7 +10,7 @@ import { isObjectId } from '../../shared/oid';
 import { isStatsConfig, type StatsConfig } from '../../shared/stats';
 
 /** 'repos': the history of every open repository together ("All repositories"). */
-export type TabKind = 'log' | 'compare' | 'console' | 'stashes' | 'reflog' | 'repos' | 'stats';
+export type TabKind = 'log' | 'compare' | 'console' | 'branches' | 'stashes' | 'reflog' | 'repos' | 'stats';
 
 /**
  * How two revisions are compared: what one has changed since they parted, the direct difference,
@@ -52,6 +52,8 @@ export interface TabModel {
    * "refs/remotes/origin/main"); HEAD's when none.
    */
   readonly reflog?: string;
+  /** Branches tabs only: what the branches are compared with; the main branch when not said. */
+  readonly branches?: { readonly base?: string };
 }
 
 export interface TabsState {
@@ -229,6 +231,12 @@ function validCompare(compare: unknown): compare is CompareConfig {
   );
 }
 
+function validBranches(value: unknown): boolean {
+  if (value === undefined) return true;
+  const base = (value as { base?: unknown } | null)?.base;
+  return !!value && typeof value === 'object' && (base === undefined || typeof base === 'string');
+}
+
 /** Validates persisted tabs (they come from storage and may be from an older version). */
 export function restoreTabs(value: unknown): TabsState | undefined {
   if (!value || typeof value !== 'object') return undefined;
@@ -246,6 +254,7 @@ export function restoreTabs(value: unknown): TabsState | undefined {
           validFlag(tab.searchRegex) &&
           (tab.hiddenRepos === undefined || isStringArray(tab.hiddenRepos))) ||
         tab.kind === 'console' ||
+        (tab.kind === 'branches' && validBranches(tab.branches)) ||
         tab.kind === 'stashes' ||
         (tab.kind === 'reflog' && validReflog(tab.reflog)) ||
         (tab.kind === 'stats' && (tab.stats === undefined || isStatsConfig(tab.stats)))),

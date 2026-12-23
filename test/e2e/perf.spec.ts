@@ -24,7 +24,7 @@ test.describe('performance', () => {
   test(`loads and scrolls ${COMMITS.toLocaleString()} commits within budget`, async ({ page }, testInfo) => {
     await page.setViewportSize({ width: 1400, height: 600 });
     await page.goto(harnessUrl({ repo: REPO }));
-    await expect(page.getByText(`${COMMITS.toLocaleString()} commits`, { exact: true })).toBeVisible({
+    await expect(page.getByPlaceholder(`Search ${COMMITS.toLocaleString()} commits`)).toBeVisible({
       timeout: 60_000,
     });
 

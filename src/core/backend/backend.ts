@@ -5,6 +5,7 @@ import { readConfiguredRemotes } from '../repo/remotes';
 import { branchRevision, readRebaseTargets, type RebaseTargets } from '../repo/branchChoices';
 import { readFile, stat } from 'node:fs/promises';
 import { resolve } from 'node:path';
+import { COUNT_LIMIT } from '../../shared/branches';
 import { isReadOnlyGitCommand, parseCommandLine } from '../../shared/commandLine';
 import { followedPath, viewShowsWorkingTree, type GitInfo, type RepoChangeKind } from '../../shared/models';
 import { ignorePattern } from '../../shared/ignore';
@@ -734,6 +735,11 @@ export class Backend implements Disposable {
       'reflog.refs': ({ repoId }) => readReflogRefs(this.repo(repoId)),
       'reflog.lost': ({ repoId }, { signal }) => readLostCommits(this.repo(repoId), signal),
       'worktree.list': ({ repoId }) => readWorktrees(this.repo(repoId)),
+      'branches.tips': ({ repoId }, { signal }) => this.data(repoId).branchTips(signal),
+      'branches.standings': ({ repoId, base }, { signal }) =>
+        this.data(repoId).standings.read(checkRev(base), signal),
+      'branches.count': ({ repoId, base, tips }, { signal }) =>
+        this.data(repoId).standings.count(checkRev(base), checkObjectIds(tips, COUNT_LIMIT), signal),
       'repo.remotes': ({ repoId }) => this.data(repoId).remotes({ shared: true }),
       'remote.fetched': async ({ repoId, remote }) => {
         const read = await readFetched(this.repo(repoId), String(remote));

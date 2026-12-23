@@ -11,7 +11,7 @@ import { toast } from '../components/Toast';
 import { isWorkingTreeSha } from '../graph/format';
 import { changeIndex } from './indexChanges';
 import { runOperation, whenActive } from './operations';
-import { hostRpc, showInLog, showReflog, showStashes, tabsLoaded } from './store';
+import { hostRpc, showBranches, showInLog, showReflog, showStashes, tabsLoaded } from './store';
 
 /*
  * The commands of the Command Palette that the view runs itself (see ViewCommand): they show one
@@ -93,6 +93,7 @@ async function commitChanges(repoId: string, sha: string): Promise<void> {
 
 /** The view's commands that show one of its views. */
 const SHOWS: Partial<Record<ViewCommand, () => void>> = {
+  showBranches: () => showBranches(),
   showStashes: () => showStashes(),
   // The reflog the tab showed last: HEAD's, or a branch's.
   showReflog: () => showReflog(),

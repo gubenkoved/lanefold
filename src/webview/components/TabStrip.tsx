@@ -1,7 +1,7 @@
 import { motion, Reorder } from 'motion/react';
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import type { RefScope } from '../../shared/models';
-import { hostRpc, showReflog, showStashes, useApp } from '../state/store';
+import { hostRpc, showBranches, showReflog, showStashes, useApp } from '../state/store';
 import {
   compareTitle,
   revLabel,
@@ -34,6 +34,7 @@ export const SCOPE_ICONS: Record<RefScope['type'], string> = {
 export function tabIcon(tab: TabModel): string {
   if (tab.kind === 'console') return 'terminal';
   if (tab.kind === 'compare') return 'git-compare';
+  if (tab.kind === 'branches') return 'list-tree';
   if (tab.kind === 'stashes') return 'git-stash';
   if (tab.kind === 'reflog') return 'history';
   if (tab.kind === 'repos') return REPOS_ICON;
@@ -121,6 +122,7 @@ export function TabStrip() {
         icon: 'copy',
         disabled:
           tab.kind === 'console' ||
+          tab.kind === 'branches' ||
           tab.kind === 'stashes' ||
           tab.kind === 'reflog' ||
           tab.kind === 'repos' ||
@@ -275,6 +277,13 @@ export function TabStrip() {
           ] satisfies MenuEntry[])
         : []),
       { kind: 'separator' },
+      {
+        id: 'list',
+        label: 'Branches',
+        icon: 'list-tree',
+        hint: 'git for-each-ref refs/heads refs/remotes',
+        onSelect: showBranches,
+      },
       {
         id: 'compare',
         label: 'Compare branches…',

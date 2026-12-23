@@ -127,6 +127,12 @@
         "icon": "$(graph)"
       },
       {
+        "command": "lanefold.showBranches",
+        "title": "Show Branches",
+        "category": "Lanefold",
+        "icon": "$(list-tree)"
+      },
+      {
         "command": "lanefold.showStashes",
         "title": "Show Stashes",
         "category": "Lanefold",
@@ -486,6 +492,10 @@
         }
       ],
       "commandPalette": [
+        {
+          "command": "lanefold.showBranches",
+          "when": "lanefold.hasRepository"
+        },
         {
           "command": "lanefold.showStashes",
           "when": "lanefold.hasRepository"

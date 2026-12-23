@@ -119,6 +119,18 @@
   color: inherit;
 }
 
+/* A second action at the end of a row: as tall as the row, so that it is easy to hit. */
+.aside {
+  display: inline-flex;
+  align-items: center;
+  height: 26px;
+  margin: -2px calc(-1 * var(--lf-2)) -2px 0;
+  padding: 0 var(--lf-2);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+
 .separator {
   height: 1px;
   margin: var(--lf-1) var(--lf-2);

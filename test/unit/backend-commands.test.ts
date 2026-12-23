@@ -84,6 +84,7 @@ describe('host commands run in one view', () => {
     const editor = view();
     focus(editor);
     const sent: { command: ViewCommand; args?: unknown }[] = [
+      { command: 'showBranches' },
       { command: 'showStashes' },
       { command: 'showReflog' },
       { command: 'stageAll', args: { repoId: '/work/aurora' } },

@@ -68,10 +68,10 @@ export function useStacked(width: number, besideFrom: number, height?: number, b
   return isStacked(useDetailsPlacement(), width, besideFrom, height, belowFrom);
 }
 
-const LABELS: Record<DetailsPlacement, string> = {
-  auto: 'Automatic',
-  beside: 'Beside the graph',
-  below: 'Below the graph',
+const LABELS: Record<DetailsPlacement, (of: string) => string> = {
+  auto: () => 'Automatic',
+  beside: (of) => `Beside the ${of}`,
+  below: (of) => `Below the ${of}`,
 };
 
 const HINTS: Record<DetailsPlacement, string> = {
@@ -80,11 +80,17 @@ const HINTS: Record<DetailsPlacement, string> = {
   below: 'Below, however wide the view',
 };
 
-/** Menu entries choosing the placement (for the view options and the details button). */
-export function placementEntries(current: DetailsPlacement = detailsPlacement()) {
+/**
+ * Menu entries choosing the placement (for the view options and the details button), of the
+ * details of a graph, or of a list.
+ */
+export function placementEntries(
+  current: DetailsPlacement = detailsPlacement(),
+  of: 'graph' | 'list' = 'graph',
+) {
   return (['auto', 'beside', 'below'] as const).map((placement) => ({
     id: `details-${placement}`,
-    label: LABELS[placement],
+    label: LABELS[placement](of),
     hint: HINTS[placement],
     checked: current === placement,
     onSelect: () => setDetailsPlacement(placement),

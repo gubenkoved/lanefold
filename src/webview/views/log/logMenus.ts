@@ -12,7 +12,7 @@ import { stopFetching } from '../../state/fetchChoice';
 import { runOperation, useOperations } from '../../state/operations';
 import { rebaseInteractively } from '../../state/rewrite';
 import { fetchCommitDetails } from '../../state/queries';
-import { hostRpc, showReflog, showStashes, useApp } from '../../state/store';
+import { hostRpc, showInLog, showReflog, showStashes, useApp } from '../../state/store';
 import { compareAsRewrite } from '../../state/rewriteCompare';
 import { compareTitle, scopeTitle, type CompareMode } from '../../state/tabs';
 import { customRevision, refPickerItems } from '../refItems';
@@ -893,7 +893,8 @@ function interactiveRebaseEntry(onto: string, label: string, reason?: string): M
 }
 
 export function showRefMenu(
-  context: MenuContext,
+  // Away from a graph, going to its upstream opens one.
+  context: Omit<MenuContext, 'graph'> & { readonly graph?: GraphView },
   ref: RefInfo,
   event: {
     readonly currentTarget: EventTarget | null;
@@ -976,7 +977,9 @@ export function showRefMenu(
           label: `Go to ${upstream.short}`,
           icon: 'cloud',
           onSelect: () =>
-            graph.goToOnceLoaded(upstream.target, () => toast(`${upstream.short} is not in this view`)),
+            graph
+              ? graph.goToOnceLoaded(upstream.target, () => toast(`${upstream.short} is not in this view`))
+              : showInLog(context.repoId, upstream.target),
         },
       ]
     : [];
