@@ -3,6 +3,7 @@ import { HarnessPlatform } from '../../dev/harness/platform';
 import { Backend } from '../../src/core/backend/backend';
 import { ConsoleLog } from '../../src/core/console/consoleLog';
 import { GitError } from '../../src/core/git/errors';
+import { viewStarts } from '../../src/core/log/revList';
 import { RepoData } from '../../src/core/repo/repoData';
 import { RepositoryRegistry } from '../../src/core/repo/registry';
 import { Repository } from '../../src/core/repo/repository';
@@ -130,7 +131,7 @@ describe('searching for what commits changed (real git)', () => {
     const history: ViewConfig = { scope: { type: 'head' }, paths: ['src/http.ts'] };
     // Nothing is known of earlier names yet: the commits under this name only.
     expect(await found({ changed: 'retryCount' }, history)).toEqual(['removed', 'renamed']);
-    expect(await data.earlierNames.read(history, head, 'src/http.ts')).toEqual(['src/client.ts']);
+    expect(await data.earlierNames.read(viewStarts(history, head), 'src/http.ts')).toEqual(['src/client.ts']);
     // With the old name in, the rename no longer adds or removes anything, and older commits do.
     expect(await found({ changed: 'retryCount' }, history)).toEqual(['removed', 'retries']);
     expect(await found({ regex: true, changed: 'retryCount = 5' }, history)).toEqual(['removed', 'raised']);

@@ -111,7 +111,7 @@ describe('file history across renames (real git)', () => {
     ...more,
   });
 
-  const HEAD = ['--end-of-options', 'HEAD'];
+  const HEAD = { args: ['--end-of-options', 'HEAD'] };
 
   /** a.txt, edited, renamed to b.txt, edited: the commits oldest first. */
   async function renamedOnce(): Promise<string[]> {

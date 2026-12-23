@@ -209,6 +209,18 @@ describe('RepoData and LogEngine on the demo repository', () => {
     expect(capped.shas).toHaveLength(2);
   });
 
+  it('searches a view that leaves out more branches than fit on a command line', async () => {
+    const head = await repo.head();
+    const hidden = Array.from({ length: 1000 }, (_, i) => `refs/remotes/origin/bot/update-${i}`);
+    const query = { text: 'vector tiles' };
+    const shas = async (names: string[]) =>
+      (await data.search({ scope: { type: 'all' }, hidden: names }, head, query)).shas;
+    expect(await shas(hidden)).toHaveLength(1);
+    expect(await shas([...hidden, 'refs/heads/experiment/maps', 'refs/remotes/origin/review/maps'])).toEqual(
+      [],
+    );
+  });
+
   it('streams from explicit starting commits fed through stdin', async () => {
     const head = await repo.head();
     const tip = await demo.repo.rev('feature/search');

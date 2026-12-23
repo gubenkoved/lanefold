@@ -21,7 +21,7 @@ import { filePaths, revisions } from '../git/args';
 import { CatFileReader } from '../git/catFile';
 import { GitError } from '../git/errors';
 import { EarlierNames } from '../log/follow';
-import { badPattern, searchArgs } from '../log/revList';
+import { badPattern, hidesMany, searchArgs, viewStarts } from '../log/revList';
 import { bodyOf, excerptOf, parseCommit, subjectOf, type RawCommit } from '../parsers/commit';
 import { COMMIT_STATS_FLAGS, COMMIT_STATS_LINES_FLAG, parseCommitStats } from '../parsers/commitStats';
 import { parseRawNumstat } from '../parsers/diff';
@@ -521,19 +521,26 @@ export class RepoData {
     limit = 2000,
     signal?: AbortSignal,
   ): Promise<SearchResult> {
+    const starts = viewStarts(
+      view,
+      head,
+      hidesMany(view) ? (await this.refs({ shared: true })).refs : undefined,
+    );
+    if (!starts) return { shas: [], truncated: false };
     // A file's history is searched as it is shown: under the names the file had before, too.
     const file = view.follow === false ? undefined : followedPath(view);
-    const names = file === undefined ? [] : this.earlierNames.recall(view, head, file).names;
-    const variants = searchArgs(view, head, query, limit, names);
+    const names = file === undefined ? [] : this.earlierNames.recall(starts, file).names;
+    const variants = searchArgs(view, head, query, limit, names, starts);
     if (!variants) return { shas: [], truncated: false };
-    const outputs = await Promise.all(
-      variants.map((args) => this.repo.git(args, { readOnly: true, label: 'Search', signal })),
-    ).catch((error: unknown) => {
-      // An expression git cannot read is the search's own mistake: told as such, with git's
-      // reason, not as a command that failed.
-      const reason = error instanceof GitError ? badPattern(error.stderr, query) : undefined;
-      throw reason ? Object.assign(new Error(reason), { code: 'badPattern' }) : error;
-    });
+    const options = { readOnly: true, label: 'Search', signal, stdin: starts.stdin };
+    const outputs = await Promise.all(variants.map((args) => this.repo.git(args, options))).catch(
+      (error: unknown) => {
+        // An expression git cannot read is the search's own mistake: told as such, with git's
+        // reason, not as a command that failed.
+        const reason = error instanceof GitError ? badPattern(error.stderr, query) : undefined;
+        throw reason ? Object.assign(new Error(reason), { code: 'badPattern' }) : error;
+      },
+    );
     const seen = new Set<string>();
     let truncated = false;
     for (const { stdout } of outputs) {

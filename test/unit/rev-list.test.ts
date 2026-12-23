@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { preloadTips, revListArgs } from '../../src/core/log/revList';
+import { hidesMany, preloadTips, revListArgs, searchArgs, viewStarts } from '../../src/core/log/revList';
 import type { RefInfo, RefsSnapshot } from '../../src/shared/models';
 
 const DAY = 24 * 3600;
@@ -118,6 +118,52 @@ describe('hidden refs', () => {
     expect(preloadTips({ scope: { type: 'all' }, hidden: ['refs/heads/hidden'] }, refs)?.sort()).toEqual(
       [sha(1), sha(2)].sort(),
     );
+  });
+});
+
+describe('more refs than fit on a command line', () => {
+  const head = { branch: 'main', sha: sha(1), detached: false, unborn: false };
+  const many = Array.from({ length: 1000 }, (_, i) => `refs/remotes/origin/bot/update-${i}`);
+
+  it('starts from the commits of the others when a view leaves out very many', () => {
+    const { refs } = snapshot([
+      { name: 'refs/heads/main', target: sha(1) },
+      { name: 'refs/heads/topic', target: sha(2) },
+      { name: 'refs/tags/v1', kind: 'tag', target: sha(2) },
+      { name: many[0]!, kind: 'remote', target: sha(3) },
+    ]);
+    const view = { scope: { type: 'all' }, hidden: many } as const;
+    expect(hidesMany(view)).toBe(true);
+    expect(revListArgs(view, head, 'topo', { refs })).toEqual({
+      args: ['rev-list', '--parents', '--topo-order', '--stdin'],
+      stdin: `${sha(1)}\n${sha(2)}\n`,
+    });
+    // A local view shows no remote branch and no tag, hidden or not.
+    expect(viewStarts({ ...view, scope: { type: 'local' } }, head, refs)?.stdin).toBe(
+      `${sha(1)}\n${sha(2)}\n`,
+    );
+    // Searched from there too, with the paths after them.
+    const starts = viewStarts(view, head, refs);
+    expect(searchArgs({ ...view, paths: ['src'] }, head, { author: 'a' }, 10, [], starts)).toEqual([
+      expect.arrayContaining(['--author=a', '--stdin', '--', 'src']),
+    ]);
+  });
+
+  it('has nothing to show when they are all of them, before the first commit', () => {
+    const unborn = { branch: 'main', detached: false, unborn: true };
+    const refs = snapshot([{ name: many[0]!, kind: 'remote' }]).refs;
+    expect(viewStarts({ scope: { type: 'all' }, hidden: many }, unborn, refs)).toBeUndefined();
+  });
+
+  it('gives very many chosen refs on stdin, and patterns as arguments still', () => {
+    const view = { scope: { type: 'refs', refs: ['feature/*', ...many] } } as const;
+    expect(revListArgs(view, head, 'topo')).toEqual({
+      args: ['rev-list', '--parents', '--topo-order', '--glob=refs/heads/feature/*', '--stdin'],
+      stdin: `${many.join('\n')}\n`,
+    });
+    expect(viewStarts({ scope: { type: 'refs', refs: many.slice(0, 3) } }, head)).toEqual({
+      args: ['--end-of-options', ...many.slice(0, 3)],
+    });
   });
 });
 

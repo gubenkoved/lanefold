@@ -1,9 +1,9 @@
 import { StringDecoder } from 'node:string_decoder';
-import type { HeadInfo, ViewConfig } from '../../shared/models';
+import type { ViewConfig } from '../../shared/models';
 import { filePaths, revisions } from '../git/args';
 import { GitError } from '../git/errors';
 import type { Repository } from '../repo/repository';
-import { scopeArgs } from './revList';
+import type { ViewStarts } from './revList';
 
 /*
  * A file's history across renames. A path-limited log stops at the commit that gave the file its
@@ -123,7 +123,7 @@ export class FollowParser {
 /** Runs one `git log --follow` into `parser`, stopping git as soon as the parser has enough. */
 async function follow(
   repo: Repository,
-  revs: readonly string[],
+  { args, stdin }: ViewStarts,
   parser: FollowParser,
   merges: boolean,
   signal: AbortSignal | undefined,
@@ -134,12 +134,18 @@ async function follow(
   signal?.addEventListener('abort', cancel, { once: true });
   try {
     await repo.gitStream(
-      followArgs(revs, parser.current, merges),
+      followArgs(args, parser.current, merges),
       (chunk) => {
         parser.push(chunk);
         if (parser.stopped) cancel();
       },
-      { readOnly: true, background: true, label: 'Earlier names of a file', signal: controller.signal },
+      {
+        readOnly: true,
+        background: true,
+        label: 'Earlier names of a file',
+        signal: controller.signal,
+        stdin,
+      },
     );
   } catch (error) {
     // Stopped here on purpose: what was read is all there is to know.
@@ -151,7 +157,7 @@ async function follow(
 }
 
 /**
- * The names the file at `path` had before, the latest first, in the commits `revs` reach (none
+ * The names the file at `path` had before, the latest first, in the commits `starts` reach (none
  * for a folder). One pass of `git log --follow` finds the renames ordinary commits made. Where
  * that ends without the commit that added the file, a merge renamed it (resolving a conflict,
  * say): `mayExist` allows a second pass, from there back, that looks at merges too. The file's
@@ -159,14 +165,14 @@ async function follow(
  */
 export async function readEarlierNames(
   repo: Repository,
-  revs: readonly string[],
+  starts: ViewStarts,
   path: string,
   options: { readonly mayExist?: boolean; readonly signal?: AbortSignal } = {},
 ): Promise<string[]> {
   const parser = new FollowParser(path);
-  await follow(repo, revs, parser, false, options.signal);
+  await follow(repo, starts, parser, false, options.signal);
   if (!parser.stopped && !parser.created && (parser.seen || options.mayExist)) {
-    const from = parser.lastCommit ? revisions(parser.lastCommit) : revs;
+    const from = parser.lastCommit ? { args: revisions(parser.lastCommit) } : starts;
     await follow(repo, from, parser, true, options.signal);
   }
   return parser.stopped === 'folder' ? [] : parser.names;
@@ -214,31 +220,31 @@ export class EarlierNames {
     this.epoch++;
   }
 
-  private key(revs: readonly string[], path: string): string {
-    return [path, ...revs].join('\0');
+  private key({ args, stdin = '' }: ViewStarts, path: string): string {
+    return [path, ...args, stdin].join('\0');
   }
 
-  /** What is remembered for the file of a view, and whether nothing changed since git read it. */
-  recall(view: ViewConfig, head: HeadInfo, path: string): { names: readonly string[]; fresh: boolean } {
-    const revs = scopeArgs(view, head);
+  /**
+   * What is remembered for the file of a view whose history starts at `starts`, and whether
+   * nothing changed since git read it.
+   */
+  recall(starts: ViewStarts | undefined, path: string): { names: readonly string[]; fresh: boolean } {
     // Nothing to show: nothing to look for either.
-    if (!revs) return { names: [], fresh: true };
-    const known = this.known.get(this.key(revs, path));
+    if (!starts) return { names: [], fresh: true };
+    const known = this.known.get(this.key(starts, path));
     return { names: known?.names ?? [], fresh: known?.epoch === this.epoch };
   }
 
   /** Has git find them (see {@link readEarlierNames}), and remembers them. */
   async read(
-    view: ViewConfig,
-    head: HeadInfo,
+    starts: ViewStarts | undefined,
     path: string,
     options: { readonly mayExist?: boolean; readonly signal?: AbortSignal } = {},
   ): Promise<readonly string[]> {
-    const revs = scopeArgs(view, head);
-    if (!revs) return [];
+    if (!starts) return [];
     const epoch = this.epoch;
-    const names = await readEarlierNames(this.repo, revs, path, options);
-    const key = this.key(revs, path);
+    const names = await readEarlierNames(this.repo, starts, path, options);
+    const key = this.key(starts, path);
     // Read again, a history is the newest remembered.
     this.known.delete(key);
     this.known.set(key, { names, epoch });

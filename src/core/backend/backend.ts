@@ -15,7 +15,7 @@ import { isSupportedVersion } from '../git/binary';
 import type { GitRunner } from '../git/runner';
 import { pathKind, viewTip } from '../log/follow';
 import { LogEngine, type LogStream } from '../log/logEngine';
-import { preloadTips, revListArgs } from '../log/revList';
+import { preloadTips, revListArgs, viewStarts } from '../log/revList';
 import { validJournal } from '../ops/journal';
 import { RepoOperations } from '../ops/operations';
 import { conflictStages, readOpState } from '../ops/opState';
@@ -582,15 +582,15 @@ export class Backend implements Disposable {
         const file = kind === 'folder' ? undefined : path;
         // The names remembered for it open the log; git looks for them again meanwhile, when the
         // repository changed since (the log itself never waits for that).
+        const starts = viewStarts(view, refs.head, refs.refs);
         const known =
-          file !== undefined && view.follow !== false
-            ? data.earlierNames.recall(view, refs.head, file)
-            : undefined;
+          file !== undefined && view.follow !== false ? data.earlierNames.recall(starts, file) : undefined;
         const tips = complete ? undefined : preloadTips(view, refs);
         const query = revListArgs(view, refs.head, platform.getSettings().logOrder, {
           tips,
           names: known?.names,
           exact: kind === 'file',
+          refs: refs.refs,
         });
         const oidBytes = repo.objectFormat === 'sha256' ? 32 : 20;
         let streams = this.logStreams.get(endpoint);
@@ -639,7 +639,7 @@ export class Backend implements Disposable {
           const names = (found: readonly string[]) =>
             endpoint.emit('log.names', { logId: stream.logId, names: found });
           void data.earlierNames
-            .read(view, refs.head, file!, { mayExist: kind === 'file', signal: looking.signal })
+            .read(starts, file!, { mayExist: kind === 'file', signal: looking.signal })
             .then(names, () => {
               // Closed with the log: nobody waits. Any other failure leaves the log as it opened.
               if (!looking.signal.aborted) names(known.names);

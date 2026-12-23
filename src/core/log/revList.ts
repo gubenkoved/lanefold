@@ -3,6 +3,7 @@ import {
   isLineRange,
   type HeadInfo,
   type LogOrder,
+  type RefInfo,
   type RefsSnapshot,
   type SearchQuery,
   type ViewConfig,
@@ -27,6 +28,8 @@ export interface RevListQuery {
  * `names`: the names the view's one file had before it was renamed (see follow.ts). The log is
  * limited to them too, so that it goes on, connected, where the file was called otherwise.
  * `exact`: the view's path is known to be a file, so it names that file alone (never a pattern).
+ *
+ * `refs`: the repository's, for a view that leaves many of them out (see `viewStarts`).
  */
 export function revListArgs(
   view: ViewConfig,
@@ -36,6 +39,7 @@ export function revListArgs(
     readonly tips?: readonly string[];
     readonly names?: readonly string[];
     readonly exact?: boolean;
+    readonly refs?: readonly RefInfo[];
   } = {},
 ): RevListQuery {
   const order = view.order ?? defaultOrder;
@@ -50,9 +54,10 @@ export function revListArgs(
     args.push('--stdin');
     stdin = `${tips.join('\n')}\n`;
   } else {
-    const scoped = scopeArgs(view, head);
-    if (!scoped) return { args: undefined };
-    args.push(...scoped);
+    const starts = viewStarts(view, head, options.refs);
+    if (!starts) return { args: undefined };
+    args.push(...starts.args);
+    stdin = starts.stdin;
   }
   // Path limiting: git rewrites parents so the graph of matching commits stays connected.
   if (view.paths && view.paths.length > 0)
@@ -86,6 +91,16 @@ function lineHistoryArgs(view: ViewConfig, head: HeadInfo, order: LogOrder): Rev
   return { args };
 }
 
+/** The refs an 'all' or 'local' view starts from, besides HEAD. */
+function startingRefs(view: ViewConfig, refs: readonly RefInfo[]): RefInfo[] {
+  const hidden = new Set(view.hidden);
+  const extra = new Set(view.extra);
+  return refs.filter(
+    (ref) =>
+      (view.scope.type === 'all' || ref.kind === 'branch' || extra.has(ref.name)) && !hidden.has(ref.name),
+  );
+}
+
 /** Refs younger than this (relative to the newest) are part of the first, fast load. */
 const PRELOAD_WINDOW_S = 60 * 24 * 3600;
 const PRELOAD_MAX_TIPS = 64;
@@ -102,12 +117,7 @@ const PRELOAD_MAX_TIPS = 64;
  */
 export function preloadTips(view: ViewConfig, refs: RefsSnapshot): string[] | undefined {
   if ((view.scope.type !== 'all' && view.scope.type !== 'local') || view.lines) return undefined;
-  const hidden = new Set(view.hidden);
-  const extra = new Set(view.extra);
-  const candidates = refs.refs.filter(
-    (ref) =>
-      (view.scope.type === 'all' || ref.kind === 'branch' || extra.has(ref.name)) && !hidden.has(ref.name),
-  );
+  const candidates = startingRefs(view, refs.refs);
   if (candidates.length < 2 || candidates.some((ref) => ref.date === undefined)) return undefined;
   const newest = Math.max(...candidates.map((ref) => ref.date!));
   const recent = candidates
@@ -132,9 +142,10 @@ export function searchArgs(
   limit: number,
   /** The earlier names of the view's file (see `revListArgs`): its history is searched under them too. */
   names: readonly string[] = [],
+  /** What git reads on its input for them is the caller's to give. */
+  starts: ViewStarts | undefined = viewStarts(view, head),
 ): string[][] | undefined {
-  const scoped = scopeArgs(view, head);
-  if (!scoped) return undefined;
+  if (!starts) return undefined;
   const base = [
     'log',
     '--format=%H',
@@ -151,7 +162,7 @@ export function searchArgs(
   const paths = query.paths
     ? pathspecs(...query.paths)
     : [...pathspecs(...(view.paths ?? [])), ...(view.paths?.length ? names.map(exactPath) : [])];
-  const tail = [...scoped, ...paths];
+  const tail = [...starts.args, ...paths];
   // git ANDs --author with --grep, ORs repeated --grep (unless --all-match) and ORs repeated --author.
   const filters: string[] = [];
   if (query.author) filters.push(`--author=${query.author}`);
@@ -187,6 +198,45 @@ function excludes(view: ViewConfig, prefix: string): string[] {
   return (view.hidden ?? [])
     .filter((name) => isHideableRef(name) && name.startsWith(prefix))
     .map((name) => `--exclude=${name.slice(prefix.length)}`);
+}
+
+/** Names longer than this together go to git another way: Windows limits a command line to 32K characters. */
+const MAX_NAMES = 16_000;
+
+const lengthOf = (names: readonly string[]) => names.reduce((sum, name) => sum + name.length + 1, 0);
+
+/** Whether a view leaves out too many refs to name each to git: `viewStarts` needs to know the others. */
+export function hidesMany(view: ViewConfig): boolean {
+  return (
+    (view.scope.type === 'all' || view.scope.type === 'local') && lengthOf(view.hidden ?? []) > MAX_NAMES
+  );
+}
+
+/** Where a view's history starts: arguments for git, and what it reads on its input (with `--stdin`). */
+export interface ViewStarts {
+  readonly args: readonly string[];
+  readonly stdin?: string;
+}
+
+/**
+ * Where a view's history starts, or undefined when it has nothing to show. A view may leave out,
+ * or list, more refs than fit on a command line: git then reads on its input the refs listed, or
+ * the commits of those not left out (of `refs`, the repository's).
+ */
+export function viewStarts(
+  view: ViewConfig,
+  head: HeadInfo,
+  refs?: readonly RefInfo[],
+): ViewStarts | undefined {
+  if (refs && hidesMany(view)) {
+    const commits = new Set(startingRefs(view, refs).map((ref) => ref.target));
+    if (head.sha) commits.add(head.sha);
+    return commits.size > 0 ? { args: ['--stdin'], stdin: `${[...commits].join('\n')}\n` } : undefined;
+  }
+  const args = scopeArgs(view, head);
+  const names = args?.indexOf('--end-of-options') ?? -1;
+  if (!args || names < 0 || lengthOf(args.slice(names)) <= MAX_NAMES) return args && { args };
+  return { args: [...args.slice(0, names), '--stdin'], stdin: `${args.slice(names + 1).join('\n')}\n` };
 }
 
 /** The revision arguments selecting a view's refs, or undefined when nothing can match. */
