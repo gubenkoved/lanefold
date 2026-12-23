@@ -24,6 +24,9 @@ Everything Lanefold does, by area, followed by its keyboard shortcuts and settin
   parents and tag notes. A long message folds where it would push the files
   out of view; **Show N more lines** unfolds it, and every long message after it, until **Show
   less**.
+- The details sit beside the graph, and below it once the view is narrow. To keep them on one side,
+  right-click the details button, or open View options, and choose **Beside the graph** or **Below
+  the graph**. The choice holds for every view with details, wherever there is room for it.
 - Select two or more commits and choose **Selected changes** or **Compare**. Under **Selected
   changes**, **Combined** shows the net change along a first-parent chain, including the oldest
   commit. **Individual edits** groups each commit’s changes by file, even when they cancel out.
