@@ -197,6 +197,27 @@ test('lists the branches of the sources checked, with several remotes', async ({
   await expect(where).toBeFocused();
 });
 
+test('says what the list is narrowed to in full, in a panel of any width', async ({ page }) => {
+  const { repo } = setup();
+  await open(page, repo);
+  const bar = view(page).getByRole('toolbar', { name: 'Find branches' });
+  for (const width of [1440, 1000, 900, 790, 700, 620]) {
+    await page.setViewportSize({ width, height: 420 });
+    await expect(bar.getByRole('button', { name: /^Where: / })).toBeVisible();
+    await expect
+      .poll(() =>
+        bar
+          .locator('button[aria-haspopup="menu"] > span:first-child')
+          .evaluateAll((labels) =>
+            labels
+              .filter((label) => label.scrollWidth > label.clientWidth + 1)
+              .map((label) => label.textContent),
+          ),
+      )
+      .toEqual([]);
+  }
+});
+
 test('compares with another branch than the main one', async ({ page }) => {
   const { repo } = setup();
   await open(page, repo);

@@ -776,7 +776,12 @@ export function BranchesView({ tab, repoId, active }: BranchesViewProps) {
 
   return (
     <div ref={rootRef} className={styles.root}>
-      <div className={styles.toolbar} data-folded={foldAll} role="toolbar" aria-label="Find branches">
+      <div
+        className={styles.toolbar}
+        data-folded={foldAll ? 'all' : foldSome ? 'some' : undefined}
+        role="toolbar"
+        aria-label="Find branches"
+      >
         {foldAll ? null : (
           <span className={styles.title}>
             <Icon name="list-tree" />

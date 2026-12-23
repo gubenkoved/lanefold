@@ -36,8 +36,9 @@
   display: flex;
   align-items: center;
   gap: 6px;
-  flex: 1 1 220px;
-  min-width: 0;
+  /* It gives way before the filters beside it: those say what is left out. */
+  flex: 1 100 220px;
+  min-width: 110px;
   max-width: 340px;
   height: 24px;
   padding: 0 2px 0 8px;
@@ -139,11 +140,11 @@
 }
 
 /* With little room, what to fetch is chosen by its icon (its tooltip and its name stay). */
-.toolbar[data-folded='true'] .spacer {
+.toolbar[data-folded='all'] .spacer {
   display: none;
 }
 
-.toolbar[data-folded='true'] .search {
+.toolbar[data-folded='all'] .search {
   max-width: none;
 }
 
@@ -152,11 +153,11 @@
   flex: 0 0 auto;
 }
 
-.toolbar[data-folded='true'] .choose > button {
+.toolbar[data-folded] .choose > button {
   padding: 0 5px;
 }
 
-.toolbar[data-folded='true'] .choose > button > span:last-child {
+.toolbar[data-folded] .choose > button > span:last-child {
   display: none;
 }
 
