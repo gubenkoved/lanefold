@@ -8,7 +8,8 @@ import { SyncCount } from '../../components/SyncCount';
 import type { LogModel } from '../../graph/logModel';
 import { useHost } from '../../hostContext';
 import { toggleFavorite, useFavoriteRefs } from '../../state/favorites';
-import { runOperation } from '../../state/operations';
+import { fetchTitle } from '../../state/fetchText';
+import { runOperation, useOperations } from '../../state/operations';
 import { useQuery, useRepoVersion } from '../../state/queries';
 import { addRemote, useRemotes } from '../../state/remotes';
 import { showStash } from '../../state/stashes';
@@ -16,6 +17,7 @@ import { showStashes } from '../../state/store';
 import type { TabModel } from '../../state/tabs';
 import { dropStash, openStashMenu } from '../stash/stashMenus';
 import { restoresIndex, stashRef, stashSummary, stashTitle } from '../stash/stashText';
+import { FetchStatus, useFetchUntilListed } from './FetchRow';
 import { updateView } from './LogToolbar';
 import { copyWithToast, useCommitColor, useModelVersion } from './parts';
 import {
@@ -539,6 +541,10 @@ export function BranchesPane({
   const [collapsed, setCollapsed] = useState(loadCollapsed);
   const [filter, setFilter] = useState('');
   const [focus, setFocus] = useState<string>();
+  const fetching = useFetchUntilListed(repoId, model?.refs);
+  /** An operation is running: another would not start. */
+  const operating = useOperations((state) => !!state.starting || !!state.running);
+  const busy = operating || !!fetching;
   const treeRef = useRef<HTMLDivElement>(null);
   const tagHover = useTagHover();
   const [treeFocused, setTreeFocused] = useState(false);
@@ -630,6 +636,8 @@ export function BranchesPane({
   // Until the remotes are known, every remote section counts as configured.
   const isConfigured = (remote: string) =>
     !configuredRemotes || configuredRemotes.some((candidate) => candidate.name === remote);
+  const isFetched = (remote: string) =>
+    !!fetching && isConfigured(remote) && (fetching.remote === undefined || fetching.remote === remote);
   const remoteTitle = (remote: string) => {
     if (!configuredRemotes) return undefined;
     const info = configuredRemotes.find((candidate) => candidate.name === remote);
@@ -751,8 +759,9 @@ export function BranchesPane({
     } else if (event.key === 'Enter' || event.key === ' ') {
       if (row.type === 'ref') onReveal(row.ref);
       else if (row.type === 'stash') onRevealCommit(row.stash.base);
-      else if (row.type === 'unfetched') fetchRemote(row.remote);
-      else if (row.type === 'addRemote') addRemote(configuredRemotes);
+      else if (row.type === 'unfetched') {
+        if (!busy && !isFetched(row.remote)) fetchRemote(row.remote);
+      } else if (row.type === 'addRemote') addRemote(configuredRemotes);
       else if (expandable) toggle(row.id);
     } else if (
       row.type === 'ref' &&
@@ -937,20 +946,27 @@ export function BranchesPane({
                 style={{ paddingLeft: 6 + row.depth * 12 }}
                 onClick={() => setFocus(row.id)}
               >
-                <span className={styles.unfetchedText}>No branches fetched yet</span>
-                <button
-                  type="button"
-                  className={styles.inlineAction}
-                  tabIndex={-1}
-                  title={`Download the branches of ${row.remote}`}
-                  onClick={(event) => {
-                    event.stopPropagation();
-                    setFocus(row.id);
-                    fetchRemote(row.remote);
-                  }}
-                >
-                  Fetch
-                </button>
+                {fetching && isFetched(row.remote) ? (
+                  <FetchStatus fetching={fetching} />
+                ) : (
+                  <>
+                    <span className={styles.unfetchedText}>No branches fetched yet</span>
+                    <button
+                      type="button"
+                      className={styles.inlineAction}
+                      tabIndex={-1}
+                      title={`Download the branches of ${row.remote}`}
+                      disabled={busy}
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        setFocus(row.id);
+                        fetchRemote(row.remote);
+                      }}
+                    >
+                      Fetch
+                    </button>
+                  </>
+                )}
               </div>
             );
           }
@@ -976,6 +992,7 @@ export function BranchesPane({
           }
           const isSection = row.type === 'section';
           const remote = row.type === 'section' ? row.remote : undefined;
+          const fetched = remote !== undefined && isFetched(remote);
           return (
             <div
               key={row.id}
@@ -1009,7 +1026,7 @@ export function BranchesPane({
                 <Icon name={row.expanded ? 'folder-opened' : 'folder'} className={styles.folderIcon} />
               )}
               <span className={styles.name}>{row.label}</span>
-              <span className={styles.count}>{row.count}</span>
+              {fetched && row.count === 0 ? null : <span className={styles.count}>{row.count}</span>}
               {isSection && row.id === 'tags' && tagsOnlyHere > 0 ? (
                 <SyncCount
                   direction="up"
@@ -1032,16 +1049,26 @@ export function BranchesPane({
                   <Icon name="add" />
                 </button>
               ) : null}
-              {isSection && row.type === 'section' && row.remote !== undefined && isConfigured(row.remote) ? (
+              {fetched ? (
+                <span
+                  className={styles.sectionBusy}
+                  role="img"
+                  aria-label={fetchTitle(remote)}
+                  title={fetchTitle(remote)}
+                >
+                  <Icon name="loading" spin />
+                </span>
+              ) : remote !== undefined && isConfigured(remote) ? (
                 <button
                   type="button"
                   className={styles.sectionAction}
                   tabIndex={-1}
-                  title={`Fetch ${row.remote}`}
-                  aria-label={`Fetch ${row.remote}`}
+                  title={`Fetch ${remote}`}
+                  aria-label={`Fetch ${remote}`}
+                  disabled={busy}
                   onClick={(event) => {
                     event.stopPropagation();
-                    void runOperation({ kind: 'fetch', remote: row.remote });
+                    fetchRemote(remote);
                   }}
                 >
                   <Icon name="repo-fetch" />

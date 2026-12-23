@@ -1,4 +1,6 @@
 import { useHost } from '../hostContext';
+import { useFetching, useFetchProgress } from '../state/fetching';
+import { fetchDescription, fetchTitle } from '../state/fetchText';
 import { redo, runOperation, undo, useOperations } from '../state/operations';
 import { useQuery, useRepoVersion } from '../state/queries';
 import { addRemote, useRemotes } from '../state/remotes';
@@ -151,6 +153,7 @@ function SyncButton({
   disabled,
   menu,
   needsSource,
+  doing,
 }: {
   kind: 'fetch' | 'pull' | 'push';
   label: string;
@@ -161,7 +164,10 @@ function SyncButton({
   disabled?: boolean;
   menu: (anchor: HTMLButtonElement) => void;
   needsSource?: boolean;
+  /** What it is at, when another control or operation started it: it then shows as running. */
+  doing?: string;
 }) {
+  const spins = running === kind || doing !== undefined;
   const showMenu = (anchor: HTMLButtonElement) => {
     if (anchor.disabled) return;
     anchor.focus({ preventScroll: true });
@@ -172,15 +178,20 @@ function SyncButton({
       type="button"
       className={styles.syncButton}
       title={
-        disabled
-          ? title
-          : title +
-            (needsSource ? ' · Choose a remote branch' : ' · Right-click for options · Shift+click to review')
+        doing !== undefined
+          ? doing
+          : disabled
+            ? title
+            : title +
+              (needsSource
+                ? ' · Choose a remote branch'
+                : ' · Right-click for options · Shift+click to review')
       }
       aria-label={label}
       aria-haspopup="menu"
       aria-keyshortcuts="Shift+F10"
-      disabled={disabled || !!running}
+      aria-busy={spins || undefined}
+      disabled={disabled || !!running || doing !== undefined}
       onClick={(event) => {
         if (needsSource) showMenu(event.currentTarget);
         else void runOperation({ kind }, { review: event.shiftKey });
@@ -196,7 +207,7 @@ function SyncButton({
         }
       }}
     >
-      <Icon name={running === kind ? 'loading' : icon} spin={running === kind} />
+      <Icon name={spins ? 'loading' : icon} spin={spins} />
       {count ? <span className={styles.count}>{count}</span> : null}
     </button>
   );
@@ -216,6 +227,8 @@ function SyncButtons() {
   );
   const remotes = useRemotes(repoId);
   const running = useOperations((state) => state.running);
+  const fetching = useFetching(repoId);
+  const progress = useFetchProgress(repoId);
   const snapshot = refs.data;
   if (!repoId || !snapshot || !remotes) return null;
   if (remotes.length === 0)
@@ -244,6 +257,7 @@ function SyncButtons() {
         label="Fetch"
         icon="repo-fetch"
         running={running}
+        doing={fetching && (progress ? fetchDescription(progress) : fetchTitle(fetching.remote))}
         title="Fetch: download what is new on the remotes (your branches do not change)"
         menu={(anchor) => fetchMenu(anchor, remotes)}
       />

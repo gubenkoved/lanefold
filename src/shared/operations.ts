@@ -796,6 +796,30 @@ export interface OperationResult {
   readonly redoable?: boolean;
 }
 
+/**
+ * What a fetch is doing: the remote counts and compresses what it will send, git receives it and
+ * puts it together (unpacking, resolving), then checks it and writes the branches (finishing).
+ * Nothing is known yet while it is starting: git is still connecting, or the remote is silent.
+ */
+export type FetchStage =
+  'starting' | 'counting' | 'compressing' | 'receiving' | 'unpacking' | 'resolving' | 'finishing';
+
+/** A fetch that is running in a repository, and how far it is. */
+export interface FetchProgress {
+  /** The remote; undefined when all of them are fetched (git then says nothing of how far it is). */
+  readonly remote?: string;
+  /** How long it has been running (the host's clock may differ from the view's). */
+  readonly elapsedMs: number;
+  readonly stage: FetchStage;
+  /** Of the stage, when git knows how much there is. */
+  readonly percent?: number;
+  readonly done?: number;
+  readonly total?: number;
+  /** How much was downloaded, and how fast, in git's words ("342.10 MiB", "8.10 MiB/s"). */
+  readonly received?: string;
+  readonly rate?: string;
+}
+
 export type OperationInProgress = 'merge' | 'rebase' | 'cherry-pick' | 'revert' | 'bisect' | 'am';
 
 /** An operation git stopped in the middle of (conflicts or an edit stop). */

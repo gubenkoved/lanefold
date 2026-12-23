@@ -7,6 +7,7 @@ import { isObjectId } from '../../shared/oid';
 import type {
   CheckoutChoice,
   CheckoutReview,
+  FetchProgress,
   JournalEntry,
   Operation,
   OperationKind,
@@ -59,6 +60,7 @@ import {
   renamedBranches,
   rewriteInfo,
 } from './journal';
+import { fetchedRemote, FetchTracker } from './fetchTracker';
 import { putBackHalfDone, staleFiles, writtenVersions, type HalfDone } from './halfDone';
 import { describeHookRefusal, hookRefusal } from './hooks';
 import { ignoredInWay, incomingPaths, isRegularFile } from './ignored';
@@ -235,6 +237,9 @@ export class RepoOperations {
    * to another commit): `opState()` then says how far it is.
    */
   readonly onDidProgress = this.onDidProgressEmitter.event;
+  private readonly fetches = new FetchTracker();
+  /** Fires while an operation fetches: when that starts, as it gets further, and once it is over. */
+  readonly onDidFetch = this.fetches.onDidChange;
 
   constructor(
     private readonly repo: Repository,
@@ -258,6 +263,11 @@ export class RepoOperations {
         ? { checkoutReview: { entryId: entry.id, stash: entry.stash.created } }
         : {}),
     };
+  }
+
+  /** The fetch the operation running right now is at. */
+  get fetching(): FetchProgress | undefined {
+    return this.fetches.current;
   }
 
   async opState(): Promise<OpState> {
@@ -509,6 +519,7 @@ export class RepoOperations {
       return await task();
     } finally {
       this.running = undefined;
+      this.fetches.end();
     }
   }
 
@@ -779,7 +790,15 @@ export class RepoOperations {
               await this.runAmendRebase(record.amendRange, head.sha, args, env, plan.title);
               return undefined;
             }
-            const result = await this.repo.gitBuffer(args, { env, label: plan.title, stdin });
+            const fetches = args[0] === 'fetch';
+            if (fetches) this.fetches.begin(fetchedRemote(args), plan.operation.kind === 'addRemote');
+            const result = await this.repo.gitBuffer(args, {
+              env,
+              label: plan.title,
+              stdin,
+              ...(fetches ? { onProgress: (progress) => this.fetches.report(progress) } : {}),
+            });
+            if (fetches) this.fetches.finishing();
             if ((record.pushDestination !== undefined || record.amendRange) && args[0] === 'commit') {
               // A post-commit hook can move HEAD again before we read it. Only follow the
               // commit Git actually reported ("[main abc1234] …", also for root commits).
@@ -2159,6 +2178,7 @@ export class RepoOperations {
     // Nothing would be left to stop it, or to say how it ended.
     this.stopBisectRun();
     this.onDidProgressEmitter.dispose();
+    this.fetches.dispose();
     this.onDidChangeEmitter.dispose();
     this.plans.clear();
   }

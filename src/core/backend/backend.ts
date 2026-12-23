@@ -454,6 +454,14 @@ export class Backend implements Disposable {
       // A long operation got further (a command deciding a bisect went on to another commit):
       // views show how far it is, while what else changes on the way is held back until it is over.
       ops.onDidProgress(() => this.broadcast('repo.changed', { repoId, kinds: ['opState', 'head'] }));
+      ops.onDidFetch(({ fetching, remoteAdded }) => {
+        // A remote just added: views list it while its branches arrive, not only once they have.
+        if (remoteAdded) {
+          this.repoData.get(repoId)?.changed();
+          this.broadcast('repo.changed', { repoId, kinds: ['config'] });
+        }
+        this.broadcast('op.fetching', { repoId, fetching: fetching ?? null });
+      });
       this.repoOps.set(repoId, ops);
     }
     return ops;
@@ -783,6 +791,7 @@ export class Backend implements Disposable {
       'op.redo': ({ repoId }) => this.operation(repoId, () => this.ops(repoId).redo()),
       'op.undoInfo': ({ repoId }) => this.ops(repoId).undoInfo,
 
+      'op.fetching': ({ repoId }) => this.ops(repoId).fetching ?? null,
       'repo.opState': ({ repoId }) => this.ops(repoId).opState(),
       'bisect.stop': ({ repoId }) => ({ stopped: this.ops(repoId).stopBisectRun() }),
       'rewrite.range': ({ repoId, base, onto, start }) =>

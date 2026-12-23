@@ -121,6 +121,11 @@
   cursor: default;
 }
 
+/* What is running is no less worth seeing for not being clickable. */
+.syncButton[aria-busy='true'] {
+  opacity: 1;
+}
+
 .syncButton:focus-visible {
   outline: 1px solid var(--lf-focus);
   outline-offset: -1px;

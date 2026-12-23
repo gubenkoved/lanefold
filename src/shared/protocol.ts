@@ -38,6 +38,7 @@ import type {
 import type {
   CheckoutChoice,
   CheckoutReview,
+  FetchProgress,
   WorkState,
   Operation,
   OperationPlan,
@@ -387,6 +388,9 @@ export interface HostApi {
   'op.redo'(params: { repoId: string }): OperationResult;
   'op.undoInfo'(params: { repoId: string }): UndoInfo;
 
+  /** The fetch an operation is running, or null; `op.fetching` events then say how far it is. */
+  'op.fetching'(params: { repoId: string }): FetchProgress | null;
+
   /** The operation git is in the middle of (merge, rebase, …), with its conflicts. */
   'repo.opState'(params: { repoId: string }): OpState;
   /**
@@ -524,6 +528,8 @@ export interface HostEvents {
   'log.names': { readonly logId: number; readonly names: readonly string[] };
   /** The operation journal changed (labels for Undo/Redo). */
   'op.changed': { readonly repoId: string; readonly undo: UndoInfo };
+  /** How far the fetch an operation runs is; null: it is over (what it brought is read next). */
+  'op.fetching': { readonly repoId: string; readonly fetching: FetchProgress | null };
   /** How far a statistics read is (commits read, lines counted). */
   'stats.progress': StatsProgress;
 }

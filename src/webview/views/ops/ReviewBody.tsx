@@ -3,9 +3,10 @@ import { ReviewDetails } from './ReviewDetails';
 import { ReviewNotice } from '../../components/ReviewNotice';
 import { PlanNotices } from './PlanNotices';
 import { Icon } from '../../components/Icon';
-import { closeSheet, runOperation } from '../../state/operations';
+import { closeSheet, runOperation, useOperations } from '../../state/operations';
 import { addRemote } from '../../state/remotes';
 import { rebaseInteractively } from '../../state/rewrite';
+import { useApp } from '../../state/store';
 import { openLinkedRepository } from '../log/submodules';
 import { inlinePath } from '../../components/PathText';
 import { type SheetReview, carryCheckout } from './sheetReview';
@@ -130,7 +131,11 @@ function Remedies({ sheet }: { sheet: SheetState }) {
               addRemote([], {
                 // Then back to what needed it, with the remote in place.
                 onDone: (result) => {
-                  if (result.status === 'done') void runOperation(operation, { review: true });
+                  // Fetching the remote can take a while, with the sheet closed meanwhile: only if
+                  // nothing else was opened since.
+                  if (result.status !== 'done' || useOperations.getState().sheet) return;
+                  if (useApp.getState().activeRepoId === repoId)
+                    void runOperation(operation, { review: true, repoId });
                 },
               });
             }}

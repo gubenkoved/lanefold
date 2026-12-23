@@ -170,6 +170,9 @@ Everything Lanefold does, by area, followed by its keyboard shortcuts and settin
   and the commit a stash was made on carries a stash pill in the graph. Both have the stash's menu.
 - Fetch, pull and push, with results in plain words. Force pushes, and deleting or renaming
   branches on a remote, always use `--force-with-lease`.
+- See how far a fetch is: the Fetch button and the remote's section show which remote it is, and
+  the section of a remote fetched for the first time shows the stage, percentage, size and time.
+  Git does not say how far it is when it fetches all remotes at once.
 - Right-click Fetch, Pull or Push (or press <kbd>Shift</kbd>+<kbd>F10</kbd> on the button) to
   choose options for one operation. Each shortcut opens a review, even with confirmations off.
   <kbd>Shift</kbd>+click opens the review directly.

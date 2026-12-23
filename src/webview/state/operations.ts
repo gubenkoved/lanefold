@@ -11,6 +11,8 @@ import type {
 } from '../../shared/operations';
 import { errorText } from '../bridge/errorText';
 import { dismissInactiveRepoToasts, toast, type ToastKind } from '../components/Toast';
+import { fetchingIn, noteFetching } from './fetching';
+import { fetchTitle } from './fetchText';
 import { hostRpc, useApp } from './store';
 import { noteCommand, noteRebase, primeRebaseMemory, withRebaseMemory } from './rebaseMemory';
 import { reviewFirstAsked } from './reviewFirst';
@@ -440,6 +442,8 @@ export async function runOperation(asked: Operation, options: RunOptions = {}): 
   if (inFlight.has(repoId) || useOperations.getState().sheet?.running) {
     if (asked.kind === 'push' && asked.afterCommit)
       repositoryNotice(repoId, 'Committed locally', 'Another operation is running. Push when it finishes.');
+    // A fetch can take minutes: what is asked for meanwhile gets an answer.
+    else if (asked.kind !== 'fetch') saysFetching(repoId);
     return;
   }
   if (waitsForCommand(repoId)) return;
@@ -691,8 +695,15 @@ export async function confirmSheet(): Promise<void> {
     return;
   }
   useOperations.setState({ sheet: { ...sheet, busy: true, running: true, held: undefined } });
+  const done = sheetDone;
   try {
     const result = await execute(sheet.repoId, sheet.plan.id, sheet.operation.kind);
+    if (endHandover(sheet.repoId)) {
+      report(result, undefined, sheet.repoId, sheet.operation);
+      void refreshOpState(sheet.repoId);
+      done?.(result, sheet.operation);
+      return;
+    }
     if (
       result.status === 'done' &&
       sheet.operation.kind === 'removeWorktree' &&
@@ -743,7 +754,6 @@ export async function confirmSheet(): Promise<void> {
       void replan(sheet.repoId, operation, sheet.form);
       return;
     }
-    const done = sheetDone;
     rememberRebaseRan(sheet.repoId, sheet.operation, sheet.plan, result);
     useOperations.setState({ sheet: { ...sheet, running: false } });
     closeSheet();
@@ -751,8 +761,46 @@ export async function confirmSheet(): Promise<void> {
     void refreshOpState(sheet.repoId);
     done?.(result, sheet.operation);
   } catch (error) {
-    useOperations.setState({ sheet: { ...sheet, busy: false, running: false, error: errorText(error) } });
+    if (endHandover(sheet.repoId))
+      toast('Could not run the operation', { kind: 'error', detail: errorText(error) });
+    else
+      useOperations.setState({ sheet: { ...sheet, busy: false, running: false, error: errorText(error) } });
   }
+}
+
+/** Repositories whose sheet closed while the fetch it started goes on. */
+const handedOver = new Set<string>();
+
+/**
+ * The operation of the open sheet got to its fetch: what was to decide is decided, and a fetch can
+ * take minutes. The sheet closes; the branches pane and the Fetch button say how far it is, and
+ * the result is reported when it comes. (A remote being added is there by then.)
+ */
+function handOverToFetch(repoId: string): void {
+  const { sheet } = useOperations.getState();
+  if (!sheet?.running || sheet.repoId !== repoId) return;
+  if (sheet.operation.kind !== 'fetch' && sheet.operation.kind !== 'addRemote') return;
+  handedOver.add(repoId);
+  setInFlight(repoId, true);
+  useOperations.setState({ sheet: { ...sheet, running: false } });
+  closeSheet();
+}
+
+/** Whether the sheet's operation went on without it; it is over now. */
+function endHandover(repoId: string): boolean {
+  if (!handedOver.delete(repoId)) return false;
+  setInFlight(repoId, false);
+  return true;
+}
+
+/** Says that a fetch is running, if one is: nothing else starts in the repository until it is over. */
+function saysFetching(repoId: string): void {
+  const fetching = fetchingIn(repoId);
+  if (fetching)
+    toast(fetchTitle(fetching.remote), {
+      detail: 'Try again once the fetch is done.',
+      group: 'operation',
+    });
 }
 
 /** The command a plan has decide a bisect (`git bisect run`), if it runs one. */
@@ -921,6 +969,14 @@ export async function refreshOpState(repoId: string): Promise<void> {
   }
 }
 
+async function refreshFetching(repoId: string): Promise<void> {
+  try {
+    noteFetching(repoId, await hostRpc().call('op.fetching', { repoId }));
+  } catch {
+    // Repository closed meanwhile.
+  }
+}
+
 export async function refreshUndo(repoId: string): Promise<void> {
   try {
     const info = await hostRpc().call('op.undoInfo', { repoId });
@@ -935,6 +991,15 @@ export function connectOperations(): void {
   const rpc = hostRpc();
   rpc.on('op.changed', ({ repoId, undo: info }) => {
     if (repoId === activeRepo()) useOperations.setState({ undo: info });
+  });
+  rpc.on('op.fetching', ({ repoId, fetching }) => {
+    noteFetching(repoId, fetching);
+    if (fetching) handOverToFetch(repoId);
+  });
+  // What was said while the view was hidden is lost: a fetch may have ended, or started.
+  rpc.on('app.resync', () => {
+    const repoId = activeRepo();
+    if (repoId) void refreshFetching(repoId);
   });
   rpc.on('repo.changed', ({ repoId, kinds }) => {
     // The banner shows the active repository only.
@@ -968,6 +1033,7 @@ export function connectOperations(): void {
     if (lastRepo) {
       void refreshUndo(lastRepo);
       void refreshOpState(lastRepo);
+      void refreshFetching(lastRepo);
     }
   });
 }

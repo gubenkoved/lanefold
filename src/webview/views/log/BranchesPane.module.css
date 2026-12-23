@@ -219,7 +219,7 @@
 }
 
 .rowAction:hover,
-.sectionAction:hover {
+.sectionAction:hover:not(:disabled) {
   background: var(--lf-hover);
   color: var(--lf-fg);
 }
@@ -246,6 +246,23 @@
 .section:hover .sectionAction,
 .section[data-focused='true'] .sectionAction {
   opacity: 1;
+}
+
+.section:hover .sectionAction:disabled,
+.section[data-focused='true'] .sectionAction:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+/* A remote being fetched: in the place of the button that fetches it, without waiting for a hover. */
+.sectionBusy {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  margin-left: auto;
+  color: var(--lf-fg);
 }
 
 .section .count {
@@ -281,7 +298,42 @@
 }
 
 .unfetched {
+  position: relative;
   cursor: default;
+}
+
+/* How far a first fetch is, where its branches will be. */
+.fetchText {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--lf-fg);
+  font-size: var(--lf-text-xs);
+  font-variant-numeric: tabular-nums;
+}
+
+.fetchTime {
+  flex: 0 0 auto;
+  color: var(--lf-fg-muted);
+  font-size: var(--lf-text-xs);
+  font-variant-numeric: tabular-nums;
+}
+
+.fetchBar {
+  position: absolute;
+  right: 6px;
+  bottom: 0;
+  left: 18px;
+  height: 2px;
+  /* Not a border's color: in high contrast that is as strong as the part that is done. */
+  background: color-mix(in srgb, var(--lf-fg) 18%, transparent);
+}
+
+.fetchBar > span {
+  display: block;
+  height: 100%;
+  background: var(--lf-accent);
 }
 
 .unfetchedText {
@@ -306,9 +358,14 @@
   cursor: pointer;
 }
 
-.inlineAction:hover {
+.inlineAction:hover:not(:disabled) {
   background: var(--lf-hover);
   text-decoration: underline;
+}
+
+.inlineAction:disabled {
+  color: var(--lf-fg-muted);
+  cursor: default;
 }
 
 .addRemote {

@@ -7,6 +7,7 @@ import { StringDecoder } from 'node:string_decoder';
 import { redactCredentials } from '../../shared/shell';
 import { featuresFor, type GitBinary, type GitFeatures } from './binary';
 import { GitError } from './errors';
+import { ProgressReader, type GitProgress } from './progress';
 
 /** Configuration applied to every git invocation so output is stable and parseable. */
 export const BASE_CONFIG_ARGS: readonly string[] = [
@@ -75,6 +76,12 @@ export interface GitRunOptions {
    * the start (up to {@link MAX_TYPED_OUTPUT}) rather than its last lines only.
    */
   readonly typed?: boolean;
+  /**
+   * How far the command is, as git says it, for one that takes a while (`git fetch`). Git is asked
+   * with `--progress`, right after the command's name; neither that nor what comes of it is part
+   * of what is reported (the arguments, stderr).
+   */
+  readonly onProgress?: (progress: GitProgress) => void;
 }
 
 export interface GitResult<T = string> {
@@ -370,7 +377,9 @@ export class GitRunner {
         opts.withChildren && !grouped ? { git: this.binary.path, mark: randomUUID() } : undefined;
       const env = this.buildEnv(opts);
       if (windows) env[RUN_MARK] = windows.mark;
-      const child = spawn(this.binary.path, [...BASE_CONFIG_ARGS, ...opts.args], {
+      const progress = opts.onProgress && new ProgressReader(opts.onProgress);
+      const args = progress ? [opts.args[0]!, '--progress', ...opts.args.slice(1)] : opts.args;
+      const child = spawn(this.binary.path, [...BASE_CONFIG_ARGS, ...args], {
         cwd: opts.cwd,
         env,
         windowsHide: true,
@@ -424,7 +433,8 @@ export class GitRunner {
         onStdout(chunk);
       });
       child.stderr.on('data', (chunk: Buffer) => {
-        if (stderr.length < maxStderr) stderr += chunk.toString('utf8');
+        const said = progress ? progress.write(chunk) : chunk.toString('utf8');
+        if (stderr.length < maxStderr) stderr += said;
       });
       // A process that exits before reading stdin raises EPIPE; the exit code tells the real story.
       child.stdin.on('error', () => undefined);
@@ -435,6 +445,7 @@ export class GitRunner {
         opts.signal?.removeEventListener('abort', onAbort);
         clearTimeout(unstoppable);
         const durationMs = performance.now() - t0;
+        if (progress) stderr += progress.end();
         stderr = redactCredentials(stderr);
         stdoutTail = redactCredentials(stdoutTail);
         const failed = !cancelled && (exitCode === null || !(opts.okExitCodes ?? [0]).includes(exitCode));
