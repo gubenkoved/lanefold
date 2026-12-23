@@ -30,6 +30,7 @@ import { openLinkedRepository } from './submodules';
 import { SubmodulesSection } from './SubmodulesSection';
 import { favoriteEntry, shownEntry } from './refDisplay';
 import { TagCard, useTagHover } from './TagCard';
+import { matchingRefs } from './refFilter';
 import { refTitle, remoteOfName } from './upstreams';
 import { refShown, withRef, type RefShown } from './viewRefs';
 import styles from './BranchesPane.module.css';
@@ -164,9 +165,7 @@ function visibleRows(
       rows.push(ADD_REMOTE_ROW);
       addRemotePlaced = true;
     }
-    const refs = needle
-      ? section.refs.filter((ref) => ref.short.toLowerCase().includes(needle))
-      : section.refs;
+    const refs = needle ? matchingRefs(section.refs, needle, section.labelOf) : section.refs;
     if (needle && refs.length === 0) continue;
     const expanded = needle !== '' || !collapsed.has(section.id);
     rows.push({
@@ -921,7 +920,8 @@ export function BranchesPane({
           if (row.type === 'more') {
             return (
               <div key={row.id} className={styles.more} style={{ paddingLeft: 6 + row.depth * 12 }}>
-                {row.count.toLocaleString()} more — filter to find them
+                {row.count.toLocaleString()} more — {filter.trim() ? 'type more of the name' : 'filter'} to
+                find them
               </div>
             );
           }
