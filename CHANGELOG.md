@@ -1,5 +1,28 @@
 # Changelog
 
+## 1.7.0
+
+- A new **Branches** view, from the **+** button or **Show Branches** in the Command
+  Palette, finds one branch among thousands. Search by name, with the best match first,
+  and narrow the list by age, author, and merged or not. For each branch it shows the
+  latest commit and how far it is ahead of and behind the main branch, or any other
+  branch you choose to compare with.
+- Check off where to list branches from: your local ones and each remote. **Only** at the
+  end of a row leaves out the rest. You can also list just the branches that are on no
+  remote, or those with no local branch.
+- Select one branch, several or everything found to show them in the graph, compare them,
+  delete them or stop fetching them.
+- **View options** in the Branches view chooses the columns and where the details go. A
+  button hides the details.
+- **Choose what to fetch** from a remote: all its branches, only some, or all but some, by
+  name or by a pattern such as `release/*`. The copies you leave out are removed from your
+  repository, and nothing changes on the remote. **Stop fetching** in the menu of a remote
+  branch, several of them or a folder leaves out just those.
+- The Branches view can also look among the branches that are not fetched, and fetch one of
+  them once, from now on, or to switch to it.
+- Stopping a bisect command on Windows now also ends the programs it started when the
+  computer is busy. If one may still be running, Lanefold says so.
+
 ## 1.6.0
 
 - Select several branches in the branches pane, with Ctrl or Shift and a click or with Shift
