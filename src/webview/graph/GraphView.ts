@@ -21,6 +21,7 @@ import {
   cutName,
   filesChangedText,
   initials,
+  linesBarWidth,
   linesChangedText,
   relativeTime,
   shortSha,
@@ -171,8 +172,8 @@ interface Slot {
   readonly authorName: HTMLSpanElement;
   readonly date: HTMLDivElement;
   readonly sha: HTMLDivElement;
-  /** The Files column's counts: added, changed, removed. */
-  readonly fileCounts: readonly [HTMLSpanElement, HTMLSpanElement, HTMLSpanElement];
+  /** The Files column's count, of all files the commit changed. */
+  readonly fileCount: HTMLSpanElement;
   /** The Lines column's counts: added, removed. */
   readonly lineCounts: readonly [HTMLSpanElement, HTMLSpanElement];
   /** The cells of the columns after the lanes (reordered with the columns). */
@@ -1082,16 +1083,14 @@ export class GraphView {
       author.append(avatar, authorName);
       const date = el('div', `${styles.cell} ${styles.date}`);
       const sha = el('div', `${styles.cell} ${styles.sha}`);
-      const count = (tone: string) => el('span', `${styles.count} ${tone}`);
       const files = el('div', `${styles.cell} ${styles.stats} ${styles.files}`);
-      const fileCounts = [
-        count(styles.countAdded!),
-        count(styles.countModified!),
-        count(styles.countRemoved!),
-      ] as const;
-      files.append(...fileCounts);
+      const fileCount = el('span', styles.count!);
+      files.append(fileCount);
       const lines = el('div', `${styles.cell} ${styles.stats} ${styles.lines}`);
-      const lineCounts = [count(styles.countAdded!), count(styles.countRemoved!)] as const;
+      const lineCounts = [
+        el('span', `${styles.count} ${styles.countAdded}`),
+        el('span', `${styles.count} ${styles.countRemoved}`),
+      ] as const;
       lines.append(...lineCounts);
       const cells = { message, author, date, sha, files, lines };
       row.append(graph, ...this.options.columns.order.map((id) => cells[id]));
@@ -1106,7 +1105,7 @@ export class GraphView {
         authorName,
         date,
         sha,
-        fileCounts,
+        fileCount,
         lineCounts,
         cells,
         row: -1,
@@ -1267,9 +1266,10 @@ export class GraphView {
   }
 
   /**
-   * The Files and Lines cells of a commit: its counts, shortened ("1.4K") in a place of their own
-   * each so that rows line up; a skeleton until they are read. `stats` 'none': a row without any
-   * (the uncommitted changes).
+   * The Files and Lines cells of a commit: how many files it changed, and its lines added and
+   * removed, which meet in the middle with a bar under each (see linesBarWidth). Counts are
+   * shortened ("1.4K"); a skeleton shows until they are read. `stats` 'none': a row without any (the
+   * uncommitted changes).
    */
   private fillStats(slot: Slot, stats: CommitStats | undefined | 'none'): void {
     const known = stats === 'none' ? undefined : stats;
@@ -1277,29 +1277,25 @@ export class GraphView {
     // Their exact counts are worded on hover (see titleStats).
     files.removeAttribute('title');
     lines.removeAttribute('title');
-    const signed = (sign: string, value: number) => (value > 0 ? `${sign}${compactCount(value)}` : '');
-
-    const [added, modified, removed] = slot.fileCounts;
-    const noFiles = !!known && known.added + known.modified + known.removed === 0;
+    const total = known && known.added + known.modified + known.removed;
     files.classList.toggle(styles.statsLoading!, stats === undefined);
-    added.textContent = known ? signed('+', known.added) : '';
-    modified.textContent = known ? signed('~', known.modified) : '';
-    removed.textContent = noFiles ? '0' : known ? signed('\u2212', known.removed) : '';
-    removed.classList.toggle(styles.countNone!, noFiles);
+    slot.fileCount.textContent = total === undefined ? '' : compactCount(total);
+    slot.fileCount.classList.toggle(styles.countNone!, total === 0);
 
-    const [linesAdded, linesRemoved] = slot.lineCounts;
+    const [added, removed] = slot.lineCounts;
     const counted = known?.lines;
     const noLines = !!counted && counted.added + counted.removed === 0;
     lines.classList.toggle(styles.statsLoading!, stats !== 'none' && !counted);
-    linesAdded.textContent = counted ? signed('+', counted.added) : '';
-    linesRemoved.textContent = !counted
-      ? ''
-      : !noLines
-        ? signed('\u2212', counted.removed)
-        : counted.binary > 0
-          ? 'binary'
-          : '0';
-    linesRemoved.classList.toggle(styles.countNone!, noLines);
+    this.fillLines(added, '+', counted?.added ?? 0);
+    this.fillLines(removed, '\u2212', counted?.removed ?? 0);
+    if (noLines) added.textContent = counted.binary > 0 ? 'binary' : '0';
+    added.classList.toggle(styles.countNone!, noLines);
+  }
+
+  /** A count of lines over its bar; nothing for none. */
+  private fillLines(cell: HTMLElement, sign: string, count: number): void {
+    cell.textContent = count > 0 ? `${sign}${compactCount(count)}` : '';
+    cell.style.setProperty('--lf-bar', `${linesBarWidth(count)}px`);
   }
 
   /** Shows a row's repository: a stripe in its color, its name on hover and for screen readers. */

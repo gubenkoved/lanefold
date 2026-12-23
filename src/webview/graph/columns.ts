@@ -50,8 +50,8 @@ export const COLUMN_WIDTHS: Readonly<Record<Exclude<ColumnId, 'message'>, number
   author: 168,
   date: 104,
   sha: 84,
-  // Three counts (added, changed, removed) and two, of five characters at most each ("+1.4K").
-  files: 132,
+  // One count, and two that meet in the middle, of five characters at most each ("+1.4K").
+  files: 52,
   lines: 96,
 };
 

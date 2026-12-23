@@ -222,10 +222,10 @@ describe('a narrow graph', () => {
 
   it('leaves out the counts of lines and files before anything else', () => {
     const counts = toggleColumn(toggleColumn(DEFAULT_COLUMNS, 'files'), 'lines');
-    // Everything fits: the message keeps its room beside 168 + 104 + 84 + 132 + 96 px of columns.
-    expect(fit(counts, 884).dropped).toEqual([]);
-    expect(fit(counts, 883).dropped).toEqual(['lines']);
-    expect(fit(counts, 787).dropped).toEqual(['lines', 'files']);
+    // Everything fits: the message keeps its room beside 168 + 104 + 84 + 52 + 96 px of columns.
+    expect(fit(counts, 804).dropped).toEqual([]);
+    expect(fit(counts, 803).dropped).toEqual(['lines']);
+    expect(fit(counts, 707).dropped).toEqual(['lines', 'files']);
     expect(fit(counts, 655).dropped).toEqual(['lines', 'files', 'sha']);
     expect(fit(counts, 0)).toEqual({ dropped: ['lines', 'files', 'sha', 'author'], compact: ['date'] });
     // With the lines only, they go first all the same.
@@ -247,7 +247,7 @@ describe('grid tracks', () => {
       'var(--lf-col-graph) minmax(0, 1fr) 168px 104px 84px',
     );
     expect(gridTemplate(['date', 'message'])).toBe('var(--lf-col-graph) 104px minmax(0, 1fr)');
-    expect(gridTemplate(['message', 'files', 'lines'])).toBe('var(--lf-col-graph) minmax(0, 1fr) 132px 96px');
+    expect(gridTemplate(['message', 'files', 'lines'])).toBe('var(--lf-col-graph) minmax(0, 1fr) 52px 96px');
   });
 
   it('are narrower for the columns in their short form', () => {

@@ -43,10 +43,13 @@
   text-overflow: ellipsis;
 }
 
-/* Counts are set to the right, under their heading. */
-.headerCell[data-column='files'],
-.headerCell[data-column='lines'] {
+/* Headings are where their counts are. */
+.headerCell[data-column='files'] {
   text-align: right;
+}
+
+.headerCell[data-column='lines'] {
+  text-align: center;
 }
 
 /* A column's heading (not the lanes'): it has a menu, and is dragged sideways to move. */
@@ -497,33 +500,55 @@
   opacity: 0.85;
 }
 
-/*
- * How many files and lines a commit changed: each count in a place of its own (wide enough for
- * "+1.4K"), so that rows line up whatever their sizes.
- */
+/* How many files and lines a commit changed. */
 .stats {
   display: flex;
   align-items: center;
   justify-content: flex-end;
-  font-size: var(--lf-text-xs);
+  font-size: var(--lf-text-sm);
   font-variant-numeric: tabular-nums;
 }
 
-.count {
+/* The lines added and removed meet in the middle, each with room for "+1.4K", so that rows line up. */
+.lines {
+  /* As high as the row: the bars are below the text, and a cell shows nothing outside itself. */
+  align-self: stretch;
+  justify-content: center;
+  gap: 4px;
+}
+
+.lines .count {
+  position: relative;
   flex: 0 0 38px;
-  text-align: right;
+  line-height: 18px;
 }
 
 .countAdded {
   color: var(--lf-added-text);
-}
-
-.countModified {
-  color: var(--lf-modified-text);
+  text-align: right;
 }
 
 .countRemoved {
   color: var(--lf-deleted-text);
+}
+
+/* How many lines, at a glance: a bar from the middle outwards (see linesBarWidth). */
+.lines .count::after {
+  content: '';
+  position: absolute;
+  bottom: -1px;
+  width: var(--lf-bar, 0);
+  height: 2px;
+}
+
+.lines .countAdded::after {
+  right: 0;
+  background: var(--lf-added);
+}
+
+.lines .countRemoved::after {
+  left: 0;
+  background: var(--lf-deleted);
 }
 
 /* Nothing of the kind ("0", "binary"): said quietly. */
@@ -536,14 +561,26 @@
   color: inherit;
 }
 
+.root:focus-within .row.selected .count::after {
+  background: currentColor;
+}
+
 .root:focus-within .row.selected .count.countNone {
   opacity: 0.85;
 }
 
 /* Until a commit's counts are read: a skeleton in their place, and no counts. */
+.statsLoading .count {
+  display: none;
+}
+
 .statsLoading::after {
   content: '';
-  flex: 0 0 44px;
+  flex: 0 0 24px;
+}
+
+.lines.statsLoading::after {
+  flex-basis: 60px;
 }
 
 /* Skeletons while metadata pages in, and while a commit's counts are read. */

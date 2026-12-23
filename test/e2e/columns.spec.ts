@@ -219,7 +219,7 @@ test('pending file counts shimmer only with full motion and no OS reduction', as
     await page.emulateMedia({ reducedMotion: 'no-preference' });
     await expect.poll(animation).toContain('shimmer');
   });
-  await expect(cell).toHaveText('+1');
+  await expect(cell).toHaveText('1');
 });
 
 test('the counts of files and lines are off, and read from git only once switched on', async ({ page }) => {
@@ -244,8 +244,8 @@ test('the counts of files and lines are off, and read from git only once switche
   // The files: their counts come in, and no lines are read for them.
   await page.getByRole('menuitemcheckbox', { name: 'Files changed', checked: false }).click();
   await expect.poll(() => headings(page)).toEqual(['COMMIT MESSAGE', 'AUTHOR', 'DATE', 'COMMIT', 'FILES']);
-  await expect(row.getByRole('gridcell').last()).toHaveText('+1');
-  expect((await cellsOf('Update dependencies')).at(-1)).toBe('~2');
+  await expect(row.getByRole('gridcell').last()).toHaveText('1');
+  expect((await cellsOf('Update dependencies')).at(-1)).toBe('2');
   expect(asked.length).toBeGreaterThan(0);
   expect(asked.every((request) => !request.lines)).toBe(true);
   // The exact counts, in words, on the cell of a selected row (another's card says them).
@@ -264,9 +264,21 @@ test('the counts of files and lines are off, and read from git only once switche
   await row.getByRole('gridcell').last().hover();
   await expect(row.getByRole('gridcell').last()).toHaveAttribute('title', '1 line added');
   expect(asked.some((request) => request.lines)).toBe(true);
+  // Added and removed side by side, each over a bar as long as its count is large.
+  const lines = graphRow(page, 'Update dependencies').getByRole('gridcell').last();
+  await expect(lines).toHaveText('+2\u22122');
+  const bars = (cell: Locator) =>
+    cell.evaluate((el) => {
+      const { getComputedStyle } = globalThis as unknown as {
+        getComputedStyle(node: unknown, pseudo: string): { width: string };
+      };
+      return [...el.children].map((count) => getComputedStyle(count, '::after').width);
+    });
+  expect(await bars(lines)).toEqual(['5px', '5px']);
+  expect(await bars(row.getByRole('gridcell').last())).toEqual(['3px', '0px']);
   // A merge's counts are against its first parent, as its file list is.
   const merge = graphRow(page, "Merge branch 'feature/login'");
-  await expect(merge.getByRole('gridcell').nth(-2)).toHaveText('+2');
+  await expect(merge.getByRole('gridcell').nth(-2)).toHaveText('2');
   await merge.click();
   await merge.getByRole('gridcell').nth(-2).hover();
   await expect(merge.getByRole('gridcell').nth(-2)).toHaveAttribute(

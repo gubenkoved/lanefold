@@ -112,6 +112,18 @@ export function compactCount(count: number): string {
   return short(count / 1_000_000_000, 'B');
 }
 
+/** The longest bar under a count of lines (px): the room the count itself has. */
+export const LINES_BAR_MAX = 38;
+
+/**
+ * How long the bar under a count of lines is (px). Commits change from one line to millions, so it
+ * grows by about 3 px each time the count doubles, and is full from some 3,400 lines on. The scale
+ * is the same for every commit: a huge one does not shrink the bars around it.
+ */
+export function linesBarWidth(count: number): number {
+  return Math.min(LINES_BAR_MAX, Math.round(Math.log2(count + 1) * 3.2));
+}
+
 const exact = new Intl.NumberFormat('en-US');
 const counted = (count: number, one: string) => `${exact.format(count)} ${count === 1 ? one : `${one}s`}`;
 /** A merge's counts are against its first parent, as its file list is. */

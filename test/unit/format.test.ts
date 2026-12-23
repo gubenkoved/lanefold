@@ -4,6 +4,8 @@ import {
   cutName,
   filesChangedText,
   initials,
+  LINES_BAR_MAX,
+  linesBarWidth,
   linesChangedText,
   shortTime,
 } from '../../src/webview/graph/format';
@@ -55,6 +57,19 @@ describe('compactCount', () => {
   it('never takes more than four characters, up to a billion', () => {
     for (let count = 1; count < 2_000_000_000; count = Math.ceil(count * 1.07))
       expect(compactCount(count).length).toBeLessThanOrEqual(4);
+  });
+});
+
+describe('linesBarWidth', () => {
+  it('grows by about as much each time the lines double', () => {
+    expect([0, 1, 2, 9, 31, 88, 212, 640, 1240].map(linesBarWidth)).toEqual([
+      0, 3, 5, 11, 16, 21, 25, 30, 33,
+    ]);
+  });
+
+  it('is full from some 3,400 lines on, however many there are', () => {
+    expect(linesBarWidth(3000)).toBeLessThan(LINES_BAR_MAX);
+    expect([3400, 1_000_000, 2_000_000_000].map(linesBarWidth)).toEqual([38, 38, 38]);
   });
 });
 
