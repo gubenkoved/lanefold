@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.4.4
+
+- Commit details can now sit below the graph at any width, with the branches still
+  beside it. Right-click the details button, or open **View options**, and choose
+  **Automatic**, **Beside the graph** or **Below the graph**. The choice is
+  remembered and also applies to Stashes, Reflog and Compare.
+- When you make the panel smaller, the details no longer push the graph or the list
+  out of view. They return to the size you set once there is room again.
+- Stashes and Compare keep both the list and the files visible in short panels.
+
 ## 1.4.3
 
 - Clicking **Undo** right after an operation no longer misses. Its notice first showed
