@@ -120,7 +120,9 @@ test.describe('performance with many refs and files', () => {
     await page.setViewportSize({ width: 1400, height: 600 });
     const tasks = await longTasks(page, async () => {
       await page.goto(harnessUrl({ repo: REFS }));
-      await expect(page.getByText('5,000 commits', { exact: true })).toBeVisible({ timeout: 60_000 });
+      await expect(page.getByPlaceholder('Search 5,000 commits', { exact: true })).toBeVisible({
+        timeout: 60_000,
+      });
       await expect(page.getByRole('complementary', { name: 'Branches' })).toContainText('topic');
     });
     const firstRows = await page.evaluate(

@@ -59,15 +59,16 @@ test('wrapped graph help stays below its description in a narrow side pane', asy
   await expect(title).toBeInViewport({ ratio: 1 });
 });
 
-test('filtering counts every match and says how many of the commits it shows', async ({ page }) => {
+test('the search box counts the commits to search, then every match', async ({ page }) => {
   await open(page);
+  await expect(searchBox(page)).toHaveAttribute('placeholder', 'Search 20 commits');
   await page.getByRole('radio', { name: 'Filter' }).click();
   await searchBox(page).fill('search');
   await expect(graphRows(page)).toHaveCount(3);
   const status = page.locator('label').filter({ has: searchBox(page) });
   await expect(status).toContainText('3');
   await expect(status).not.toContainText('No results');
-  await expect(page.getByText('3 of 20 commits')).toBeVisible();
+  await expect(status.getByTitle('3 of 20 commits match')).toHaveText('3');
   await expect(page.getByRole('button', { name: 'Next match' })).toBeEnabled();
   // Stepping goes through every match.
   await page.getByRole('button', { name: 'Next match' }).click();
@@ -76,9 +77,9 @@ test('filtering counts every match and says how many of the commits it shows', a
   await page.getByRole('button', { name: 'Previous match' }).click();
   await expect(status).toContainText('2 of 3');
 
-  // Highlighting, the toolbar counts the view's commits again.
-  await page.getByRole('radio', { name: 'Highlight' }).click();
-  await expect(page.getByText('20 commits', { exact: true })).toBeVisible();
+  // The count is the view's, not the filter's: the same again once the search is cleared.
+  await status.getByRole('button', { name: 'Clear search' }).click();
+  await expect(searchBox(page)).toHaveAttribute('placeholder', 'Search 20 commits');
 });
 
 test('a filter that matches nothing says so and offers the ways back', async ({ page }) => {

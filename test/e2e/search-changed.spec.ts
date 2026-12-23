@@ -213,16 +213,21 @@ test('filtering and stepping through matches keep the search controls in place',
   await page.goto(harnessUrl());
   await expect(graphRow(page, 'Add dark mode toggle')).toBeVisible();
   await page.getByRole('radio', { name: 'Filter' }).click();
-  const controls = box(page).getByRole('button');
+  // Every button of the toolbar: the search box's own, and those on its far side.
+  const controls = page.locator('div:has(> [aria-label="Search results"])').getByRole('button');
   const positions = () => controls.evaluateAll((buttons) => buttons.map((b) => b.getBoundingClientRect().x));
-  await expect(page.getByText('20 commits', { exact: true })).toBeVisible();
+  await expect(searchBox(page)).toHaveAttribute('placeholder', 'Search 20 commits');
   const start = await positions();
+  // The last ones stand side by side: no text between them, and no room kept for any.
+  const options = (await page.getByRole('button', { name: 'View options' }).boundingBox())!;
+  const details = (await page.getByRole('button', { name: /details \(right-click/ }).boundingBox())!;
+  expect(details.x - (options.x + options.width)).toBeLessThan(10);
   await searchBox(page).fill('search');
   await duringSearch(async () => {
     await expect(box(page)).toContainText('Searching');
     expect(await positions()).toEqual(start);
   });
-  await expect(page.getByText('3 of 20 commits')).toBeVisible();
+  await expect(box(page).getByTitle('3 of 20 commits match')).toBeVisible();
   expect(await positions()).toEqual(start);
   await box(page).getByRole('button', { name: 'Next match' }).click();
   await expect(box(page)).toContainText('1 of 3');

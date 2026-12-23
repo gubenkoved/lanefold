@@ -38,8 +38,8 @@ const OPERATORS: readonly { token: string; label: string }[] = [
   { token: 'before:', label: 'date' },
 ];
 
-/** A search that takes longer than this says that it is still running (not only its icon). */
-const SEARCHING_AFTER_MS = 600;
+/** A search or a load that takes longer than this says that it is still running. */
+const LASTING_MS = 600;
 
 /** True once `active` has lasted `ms` without a break. */
 function useLasting(active: boolean, ms: number): boolean {
@@ -53,6 +53,11 @@ function useLasting(active: boolean, ms: number): boolean {
     };
   }, [active, ms]);
   return active && lasted;
+}
+
+/** How many commits a view has (still loading: so far). */
+function commitCount(model: LogModel | undefined): number {
+  return model ? model.topology.rowCount - (model.hasWorkingTreeRow ? 1 : 0) : 0;
 }
 
 export interface SearchBoxProps {
@@ -74,7 +79,9 @@ export interface SearchBoxProps {
   readonly onEscape: () => void;
 }
 
+/** The search box. Empty, it says how many commits there are to search: the view's own count. */
 export function SearchBox({
+  model,
   inputRef,
   text,
   onText,
@@ -88,22 +95,28 @@ export function SearchBox({
   matchIndex,
   onStep,
   onEscape,
-}: SearchBoxProps) {
+}: SearchBoxProps & { readonly model: LogModel | undefined }) {
+  useModelVersion(model);
   // Focus anywhere in the box or its tips: Tab moves from the input to the tips, which stay.
   const [focused, setFocused] = useState(false);
   const errorId = useId();
   const hasQuery = text.trim() !== '';
   // What git answers in a moment only spins the icon; a search of what commits changed takes longer.
-  const lasting = useLasting(searching && hasQuery, SEARCHING_AFTER_MS);
+  const lasting = useLasting(searching && hasQuery, LASTING_MS);
   const failed = hasQuery && !pending && !!error;
+  const count = commitCount(model);
+  const commits = `${count.toLocaleString()} commit${count === 1 ? '' : 's'}`;
+  const loading = model?.phase === 'opening' || model?.phase === 'streaming';
+  const loadingLong = useLasting(loading, LASTING_MS);
   let status: string | undefined;
+  let statusTitle: string | undefined;
   if (hasQuery && !pending) {
     if (error) status = 'Error';
-    else if (matches)
-      status =
-        matchCount === 0
-          ? 'No results'
-          : `${matchIndex >= 0 ? `${matchIndex + 1} of ` : ''}${matchCount.toLocaleString()}${matches.truncated ? '+' : ''}`;
+    else if (matches) {
+      const found = `${matchCount.toLocaleString()}${matches.truncated ? '+' : ''}`;
+      status = matchCount === 0 ? 'No results' : `${matchIndex >= 0 ? `${matchIndex + 1} of ` : ''}${found}`;
+      if (matchCount > 0) statusTitle = `${found} of ${commits} match`;
+    }
   } else if (lasting) status = 'Searching…';
   return (
     <div
@@ -113,12 +126,21 @@ export function SearchBox({
         if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setFocused(false);
       }}
     >
-      <label className={styles.search} data-error={!!error} title={error}>
+      <label
+        className={styles.search}
+        data-error={!!error}
+        title={
+          error ??
+          (model?.phase === 'ready' && count > 0
+            ? `${commits} in this view, loaded in ${Math.round(model.loadMs)} ms`
+            : undefined)
+        }
+      >
         <Icon name={pending && hasQuery ? 'loading' : 'search'} spin={pending && hasQuery} />
         <input
           ref={inputRef}
           value={text}
-          placeholder="Search commits"
+          placeholder={count > 0 ? `Search ${commits}${loading ? '…' : ''}` : 'Search commits'}
           aria-label="Search commits: text, @author, #hash, file:path, changed:text, after:date"
           aria-invalid={failed || undefined}
           aria-describedby={failed ? errorId : undefined}
@@ -136,9 +158,15 @@ export function SearchBox({
           }}
         />
         {status ? (
-          <span className={styles.status} title={status} data-empty={!pending && matchCount === 0}>
+          <span
+            className={styles.status}
+            title={statusTitle ?? status}
+            data-empty={!pending && matchCount === 0}
+          >
             {status}
           </span>
+        ) : loadingLong && !hasQuery ? (
+          <Icon name="loading" spin />
         ) : null}
         <button
           type="button"
@@ -223,41 +251,6 @@ export function SearchBox({
   );
 }
 
-/**
- * How many commits the view has (still loading: so far); filtering, how many of them it shows
- * (`shown`: the filtered model).
- */
-export function LogStats({ model, shown }: { model: LogModel | undefined; shown?: LogModel }) {
-  useModelVersion(model);
-  if (!model) return null;
-  const count = model.topology.rowCount - (model.hasWorkingTreeRow ? 1 : 0);
-  const total = count.toLocaleString();
-  const summary = `${total} commit${count === 1 ? '' : 's'}`;
-  const streaming = model.phase === 'streaming' || model.phase === 'opening';
-  return (
-    <span
-      className={styles.stats}
-      title={
-        shown
-          ? 'Commits that match the search, of all the commits in this view'
-          : model.phase === 'ready'
-            ? `Loaded in ${Math.round(model.loadMs)} ms`
-            : undefined
-      }
-    >
-      {/* Reserve the widest filtered count so the search controls stay put as results arrive. */}
-      <span aria-hidden="true" className={styles.statsMeasure}>
-        {total} of {summary}
-      </span>
-      <span>
-        {streaming ? <Icon name="loading" spin /> : null}
-        {shown ? `${shown.topology.rowCount.toLocaleString()} of ` : ''}
-        {summary}
-      </span>
-    </span>
-  );
-}
-
 /** What a file, folder or line history view is limited to, with a button to lift the limit. */
 function LimitChip({ tab, model }: { tab: TabModel; model: LogModel | undefined }) {
   useModelVersion(model);
@@ -301,8 +294,6 @@ function LimitChip({ tab, model }: { tab: TabModel; model: LogModel | undefined 
 export interface LogToolbarProps {
   readonly tab: TabModel;
   readonly source: LogModel | undefined;
-  /** The commits a filtering search leaves (undefined when not filtering). */
-  readonly filtered?: LogModel;
   readonly search: SearchBoxProps;
   readonly filterMode: boolean;
   readonly onFilterMode: (filter: boolean) => void;
@@ -319,7 +310,6 @@ export interface LogToolbarProps {
 export function LogToolbar({
   tab,
   source,
-  filtered,
   search,
   filterMode,
   onFilterMode,
@@ -466,7 +456,7 @@ export function LogToolbar({
           onClick={onToggleBranches}
         />
       ) : null}
-      <SearchBox {...search} />
+      <SearchBox {...search} model={source} />
       <div className={segmentedClass('small')} role="radiogroup" aria-label="Search results">
         <button
           type="button"
@@ -521,7 +511,6 @@ export function LogToolbar({
         pressed={optionsActive}
         onClick={(event) => optionsMenu(event.currentTarget)}
       />
-      <LogStats model={source} shown={filtered} />
       <DetailsButton open={detailsOpen} below={detailsBelow} onToggle={onToggleDetails} />
     </div>
   );

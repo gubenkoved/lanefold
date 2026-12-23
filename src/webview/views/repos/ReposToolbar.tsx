@@ -13,7 +13,7 @@ import { placementEntries } from '../../state/detailsPlacement';
 import { useApp } from '../../state/store';
 import type { TabModel } from '../../state/tabs';
 import { useThemeKind } from '../../state/theme';
-import { DetailsButton, LogStats, scopeLabel, SearchBox, type SearchBoxProps } from '../log/LogToolbar';
+import { DetailsButton, scopeLabel, SearchBox, type SearchBoxProps } from '../log/LogToolbar';
 import { useModelVersion } from '../log/parts';
 import type { RepoStore } from './reposTab';
 import toolbar from '../log/LogToolbar.module.css';
@@ -241,8 +241,6 @@ function RepoChips({
 export interface ReposToolbarProps {
   readonly tab: TabModel;
   readonly source: ReposLogModel | undefined;
-  /** The commits a filtering search leaves (undefined when not filtering). */
-  readonly filtered?: ReposLogModel;
   readonly stores: readonly RepoStore[];
   readonly hidden: (store: RepoStore) => boolean;
   readonly search: SearchBoxProps;
@@ -259,7 +257,6 @@ export interface ReposToolbarProps {
 export function ReposToolbar({
   tab,
   source,
-  filtered,
   stores,
   hidden,
   search,
@@ -320,7 +317,7 @@ export function ReposToolbar({
 
   return (
     <div className={toolbar.toolbar}>
-      <SearchBox {...search} />
+      <SearchBox {...search} model={source} />
       <div className={segmentedClass('small')} role="radiogroup" aria-label="Search results">
         <button
           type="button"
@@ -375,7 +372,6 @@ export function ReposToolbar({
         pressed={!!(view.firstParent || view.noMerges)}
         onClick={(event) => optionsMenu(event.currentTarget)}
       />
-      <LogStats model={source} shown={filtered} />
       <DetailsButton open={detailsOpen} below={detailsBelow} onToggle={onToggleDetails} />
     </div>
   );

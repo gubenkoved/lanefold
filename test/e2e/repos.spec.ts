@@ -87,6 +87,7 @@ test('all repositories in one graph: markers, details from each, filter, Show in
   await page.getByRole('menuitem', { name: /All repositories/ }).click();
   await expect(page.getByRole('tab', { name: /All repositories/ })).toHaveAttribute('aria-selected', 'true');
 
+  await expect(page.getByPlaceholder('Search 24 commits', { exact: true })).toBeVisible();
   // Both histories, newest first, each row marked with its repository (no uncommitted rows).
   const order = ['Add dark mode toggle', 'Log slow requests', 'Improve README', 'Update dependencies'];
   for (const [index, subject] of order.entries())

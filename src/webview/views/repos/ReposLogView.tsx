@@ -333,7 +333,6 @@ export function ReposLogView({ tab, active }: ReposLogViewProps) {
       <ReposToolbar
         tab={tab}
         source={source}
-        filtered={filtered}
         stores={stores}
         hidden={hidden}
         search={{

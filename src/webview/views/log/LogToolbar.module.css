@@ -51,6 +51,11 @@
   color: var(--lf-input-placeholder);
 }
 
+/* A very large count in a narrow box ends in an ellipsis rather than mid-digit. */
+.search input:placeholder-shown {
+  text-overflow: ellipsis;
+}
+
 .status {
   min-width: 0;
   overflow: hidden;
@@ -281,34 +286,7 @@
   color: var(--lf-fg-muted);
 }
 
-.stats {
-  display: inline-grid;
-  justify-items: end;
-  padding: 0 4px;
-  color: var(--lf-fg-muted);
-  font-size: var(--lf-text-xs);
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-
-.stats > span {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  grid-area: 1 / 1;
-}
-
-.statsMeasure {
-  visibility: hidden;
-}
-
-@container (max-width: 720px) {
-  .stats {
-    display: none;
-  }
-}
-
-/* Use icons before the scope and the filtered total crowd out search. */
+/* Use icons before the scope crowds out search. */
 @container (max-width: 820px) {
   .segmentLabel {
     display: none;
@@ -365,8 +343,4 @@
   overflow: hidden;
   clip-path: inset(50%);
   white-space: nowrap;
-}
-
-:global(html[data-lt440]) .stats {
-  display: none;
 }

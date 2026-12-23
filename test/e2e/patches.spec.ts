@@ -23,7 +23,7 @@ test('saves a commit as a patch file, then recreates the commit from it', async 
   await expect(graphRow(page, 'Add dark mode toggle')).toBeHidden();
   // Let the reload that follows the reset settle before using the menus.
   await expect(graphRow(page, 'Improve README')).toBeVisible();
-  await expect(page.getByText('19 commits', { exact: true })).toBeVisible();
+  await expect(page.getByPlaceholder('Search 19 commits', { exact: true })).toBeVisible();
   await files({ pick: patch! });
   await page
     .getByRole('button', { name: /aurora/ })

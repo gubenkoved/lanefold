@@ -491,7 +491,6 @@ export function LogView({ tab, repoId, active }: LogViewProps) {
       <LogToolbar
         tab={tab}
         source={source}
-        filtered={filtered}
         search={{
           inputRef: searchRef,
           text: search.text,
