@@ -103,7 +103,7 @@
 
 /* Keep the toolbar and graph in place behind full details, including the graph's scroll position. */
 .root[data-expanded] > :first-child,
-.root[data-expanded] .branches,
+.root[data-expanded] .main,
 .root[data-expanded] .graph {
   visibility: hidden;
 }

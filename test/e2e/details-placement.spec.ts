@@ -128,3 +128,19 @@ test('beside the list in a narrow reflog, the entry’s actions stay in view', a
   expect((await box(list)).width).toBeGreaterThanOrEqual(200);
   await expectButtonsInView(page, entry);
 });
+
+test('full details in a short view cover the divider of the branches pane too', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 300 });
+  await page.goto(harnessUrl({ repo: smallRepo() }));
+  await place(page, /Below the graph/);
+  await graphRow(page, 'Commit 2').click();
+  const divider = page.getByRole('separator', { name: 'Resize branches' });
+  await expect(divider).toBeVisible();
+
+  await page.getByRole('button', { name: 'View changes' }).click();
+  await expect(details(page).getByText('file-2.txt')).toBeVisible();
+  await expect(divider).toBeHidden();
+
+  await page.getByRole('button', { name: 'Back to graph' }).click();
+  await expect(divider).toBeVisible();
+});
