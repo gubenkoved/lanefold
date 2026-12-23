@@ -144,3 +144,66 @@ test('full details in a short view cover the divider of the branches pane too', 
   await page.getByRole('button', { name: 'Back to graph' }).click();
   await expect(divider).toBeVisible();
 });
+
+/** The list and its pane are side by side, both inside the window. */
+async function expectBeside(page: Page, list: Locator, pane: Locator): Promise<void> {
+  await expect.poll(async () => (await box(pane)).x).toBeGreaterThan(200);
+  const [l, p] = [await box(list), await box(pane)];
+  expect(l.x + l.width).toBeLessThanOrEqual(p.x + 1);
+  for (const { y, height } of [l, p])
+    expect(y + height).toBeLessThanOrEqual(page.viewportSize()!.height + 0.5);
+}
+
+test('a view too short for the pane under its list keeps it beside: Stashes', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto(harnessUrl({ repo: copyDemo({ stash: true }) }));
+  await place(page, /Below the graph/);
+  await page.getByRole('button', { name: 'New view' }).click();
+  await page.getByRole('menuitem', { name: /Stashes/ }).click();
+  const list = page.getByRole('listbox', { name: 'Stashes' });
+  const pane = page.getByRole('complementary', { name: 'Stash details' });
+  const file = pane.getByText('NOTES.md');
+  await expect(file).toBeVisible();
+  expect((await box(pane)).y).toBeGreaterThanOrEqual((await box(list)).y + (await box(list)).height - 1);
+
+  await page.setViewportSize({ width: 1280, height: 260 });
+  await expectBeside(page, list, pane);
+  await expect(file).toBeInViewport();
+
+  // On automatic, a narrow view puts the pane below, but not where that leaves no room for it.
+  await page.getByRole('tab').first().click();
+  await place(page, /Automatic/);
+  await page.getByRole('tab', { name: 'Stashes' }).click();
+  await page.setViewportSize({ width: 600, height: 300 });
+  await expectBeside(page, list, pane);
+  await expect(file).toBeInViewport();
+});
+
+test('a view too short for the pane under its lists keeps it beside: Compare', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto(harnessUrl({ repo: copyDemo({ stash: true }) }));
+  await place(page, /Below the graph/);
+  const branches = page.getByRole('complementary', { name: 'Branches' });
+  await branches
+    .getByRole('treeitem', { name: /^search/ })
+    .first()
+    .click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'Compare with main' }).click();
+  const lists = page.getByRole('tabpanel').getByRole('grid');
+  const pane = page.getByRole('complementary', { name: 'Changes' });
+  await expect(pane.getByText('search.tsx')).toBeVisible();
+  await expect(lists).toHaveCount(2);
+  expect((await box(pane)).y).toBeGreaterThanOrEqual(
+    (await box(lists.nth(1))).y + (await box(lists.nth(1))).height - 1,
+  );
+
+  for (const [width, height] of [
+    [1280, 220],
+    [600, 300],
+  ] as const) {
+    await page.setViewportSize({ width, height });
+    await expectBeside(page, lists.first(), pane);
+    await expect(graphRow(page, 'Show recent searches')).toBeInViewport();
+    await expect(pane.getByText('search.tsx')).toBeInViewport();
+  }
+});

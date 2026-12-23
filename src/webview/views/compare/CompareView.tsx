@@ -49,6 +49,7 @@ function setCompare(tab: TabModel, patch: Partial<CompareConfig>): void {
 const SIDES_WIDTH = 280;
 const SIDES_HEIGHT = 160;
 const MIN_WIDTH = 280;
+const MIN_HEIGHT = 140;
 
 const MODES: readonly CompareMode[] = ['three-dot', 'two-dot', 'rewrite'];
 
@@ -215,13 +216,19 @@ export function CompareView({ tab, repoId, active }: CompareViewProps) {
   const [paneWidth, setPaneWidth] = usePersistentSize('compare.width', 420);
   const [paneHeight, setPaneHeight] = usePersistentSize('compare.height', 260);
   const [rootRef, { width: rootWidth, height }] = usePanelSize();
-  // Narrow panels put the changed files under the commits, as the log does.
-  const stacked = useStacked(rootWidth, SIDES_WIDTH + MIN_WIDTH + 1);
-  // The two lists of commits keep their rows above the pane, or their width beside it.
   const [bodyRef, body] = usePanelSize();
+  // Narrow panels put the changed files under the commits, as the log does, unless they are short
+  // too. (A rewrite has a compact form for those.)
+  const stacked = useStacked(
+    rootWidth,
+    SIDES_WIDTH + MIN_WIDTH + 1,
+    rewrite ? 0 : body.height,
+    SIDES_HEIGHT + MIN_HEIGHT + 1,
+  );
+  // The two lists of commits keep their rows above the pane, or their width beside it.
   const pane = stacked
-    ? fitPane(paneHeight, 140, 900, body.height - SIDES_HEIGHT)
-    : fitPane(paneWidth, MIN_WIDTH, 900, body.width - SIDES_WIDTH);
+    ? fitPane(paneHeight, MIN_HEIGHT, 900, body.height, SIDES_HEIGHT)
+    : fitPane(paneWidth, MIN_WIDTH, 900, body.width, SIDES_WIDTH);
   // Two toolbar rows, the summary, three pairs and the default details pane.
   const compact = rewrite && stacked && height < 460;
   const fromButton = useRef<HTMLButtonElement>(null);

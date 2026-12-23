@@ -45,17 +45,27 @@ export function setDetailsPlacement(placement: DetailsPlacement): void {
  * Whether the pane sits under the graph or list, in a view this wide (0: not measured yet).
  * Beside needs room for both: `besideFrom` is the narrowest view that has it, below which the
  * pane goes under after all rather than leave the graph or list no room.
+ *
+ * Under needs height for both in turn: `belowFrom` is the shortest view that has it, below which
+ * the pane stays beside where that fits. A view that shows its pane as one line when it is short
+ * (the log, the reflog) leaves it out.
  */
-export function isStacked(placement: DetailsPlacement, width: number, besideFrom: number): boolean {
-  if (placement === 'below') return true;
-  if (width <= 0) return false;
-  if (placement === 'beside') return width < besideFrom;
-  return width < STACK_BELOW;
+export function isStacked(
+  placement: DetailsPlacement,
+  width: number,
+  besideFrom: number,
+  height = 0,
+  belowFrom = 0,
+): boolean {
+  const narrow = width > 0 && width < (placement === 'beside' ? besideFrom : STACK_BELOW);
+  if (placement !== 'below' && !narrow) return false;
+  const short = height > 0 && height < belowFrom;
+  return !(short && width >= besideFrom);
 }
 
 /** The same, read from the shared choice. */
-export function useStacked(width: number, besideFrom: number): boolean {
-  return isStacked(useDetailsPlacement(), width, besideFrom);
+export function useStacked(width: number, besideFrom: number, height?: number, belowFrom?: number): boolean {
+  return isStacked(useDetailsPlacement(), width, besideFrom, height, belowFrom);
 }
 
 const LABELS: Record<DetailsPlacement, string> = {
@@ -82,11 +92,11 @@ export function placementEntries(current: DetailsPlacement = detailsPlacement())
 }
 
 /**
- * A pane's size as shown, and its divider's range: the saved size, fitted to the room the list
- * or graph beside (or above) it leaves. The saved size stays as it is, for when there is room
- * again.
+ * A pane's size as shown, and its divider's range: the saved size, fitted to a view of `total`
+ * (0: not measured yet) where the list or graph beside (or above) it keeps `keep`, and the
+ * divider its hairline. The saved size stays as it is, for when there is room again.
  */
-export function fitPane(saved: number, min: number, cap: number, room: number) {
-  const max = room > 0 ? Math.max(min, Math.min(cap, Math.floor(room))) : cap;
+export function fitPane(saved: number, min: number, cap: number, total: number, keep: number) {
+  const max = total > 0 ? Math.max(min, Math.min(cap, Math.floor(total) - keep - 1)) : cap;
   return { min, max, size: Math.min(max, Math.max(min, saved)) };
 }
