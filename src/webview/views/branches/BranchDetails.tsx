@@ -23,7 +23,7 @@ import {
   type BranchItem,
   type FoundBranches,
   type Standing,
-} from './branchList';
+} from './branchItems';
 import { branches, graphTitle, many, standingText, whereabouts } from './branchText';
 import styles from './BranchesView.module.css';
 

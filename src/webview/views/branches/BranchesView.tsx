@@ -65,7 +65,7 @@ import {
   type Sort,
   type Unfetched,
   type Where,
-} from './branchList';
+} from './branchItems';
 import { branchColumnEntries, useBranchColumns } from './branchColumns';
 import { BranchList, rowId, type BranchListHandle } from './BranchList';
 import { branches, sourceName, whereText } from './branchText';

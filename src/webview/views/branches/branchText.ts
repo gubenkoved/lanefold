@@ -1,5 +1,5 @@
 import type { RefInfo } from '../../../shared/models';
-import type { BranchItem, SourceCount, Where } from './branchList';
+import type { BranchItem, SourceCount, Where } from './branchItems';
 
 /** What the Branches view says of branches, in words. */
 

@@ -25,7 +25,7 @@ import {
   type BranchFilter,
   type Sort,
   type Where,
-} from '../../src/webview/views/branches/branchList';
+} from '../../src/webview/views/branches/branchItems';
 import { whereText } from '../../src/webview/views/branches/branchText';
 
 const DAY = 86_400;

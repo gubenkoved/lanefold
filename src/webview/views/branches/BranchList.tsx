@@ -26,7 +26,7 @@ import {
   type SortKey,
   type Standing,
   type Unfetched,
-} from './branchList';
+} from './branchItems';
 import { many, standingText, whereabouts } from './branchText';
 import styles from './BranchesView.module.css';
 
