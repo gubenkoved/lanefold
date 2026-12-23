@@ -1,5 +1,21 @@
 # Changelog
 
+## 1.6.0
+
+- Select several branches in the branches pane, with Ctrl or Shift and a click or with Shift
+  and the arrow keys, and right-click to act on all of them: hide or show them, open a view
+  of only these, compare two, add them to favorites, copy their names, or delete them.
+- Folders of branches have a menu too. It does the same for every branch in the folder, and
+  starts a new branch there with the start of the name filled in.
+- An eye beside each branch and folder shows or hides it in the view. It replaces the
+  checkboxes: a highlighted row is now one you selected. **Space** still shows or hides.
+- The toolbar says how many branches a view hides, such as "All branches, 4 hidden", and its
+  menu brings them all back at once.
+- Several branches of a remote, or several tags, can be deleted in one go, always after a
+  review. A branch that someone pushed to since your last fetch stays, and Lanefold says so.
+- A view can leave out any number of branches. Hundreds of them used to make a git command
+  longer than Windows allows.
+
 ## 1.5.2
 
 - A fetch now says how far it is. The Fetch button and the remote's section show which
