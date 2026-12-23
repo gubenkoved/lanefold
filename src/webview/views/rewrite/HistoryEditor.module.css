@@ -133,6 +133,17 @@
   font-variant-numeric: tabular-nums;
 }
 
+.countsMerges {
+  display: inline-flex;
+  align-items: center;
+  white-space: pre;
+}
+
+/* "5 commits, 1 merge"; without the words, an icon tells the two numbers apart. */
+.countsMerges > :global(.codicon) {
+  display: none;
+}
+
 .counts strong {
   color: var(--lf-fg);
 }
@@ -181,6 +192,11 @@ button.predict:focus-visible {
   background: color-mix(in srgb, var(--lf-conflict) 13%, transparent);
 }
 
+.predict[data-state='lost'] {
+  color: var(--lf-fg);
+  background: color-mix(in srgb, var(--lf-warning) 13%, transparent);
+}
+
 .predict[data-state='blocked'] {
   color: var(--lf-fg);
   background: color-mix(in srgb, var(--lf-error) 16%, transparent);
@@ -197,6 +213,10 @@ button.predict:focus-visible {
 
 .predict[data-state='conflict'] :global(.codicon) {
   color: var(--lf-conflict);
+}
+
+.predict[data-state='lost'] :global(.codicon) {
+  color: var(--lf-warning);
 }
 
 .predict[data-state='blocked'] :global(.codicon) {
@@ -835,6 +855,36 @@ button.predict:focus-visible {
   font-size: 11px;
 }
 
+/* What a merge changed itself, by its files: with a tint, as only this row has that change. */
+.ownChange {
+  composes: there;
+  /* The subject gives way first, as with the pills. */
+  max-width: 50%;
+  border-color: color-mix(in srgb, var(--lf-success) 55%, transparent);
+  background: color-mix(in srgb, var(--lf-success) 12%, transparent);
+  color: var(--lf-fg);
+}
+
+.ownChange > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ownChange :global(.codicon) {
+  flex: 0 0 auto;
+  color: var(--lf-success);
+}
+
+/* Left out: the change is in no other commit. */
+.row[data-role='drop'] .ownChange {
+  border-color: color-mix(in srgb, var(--lf-warning) 60%, transparent);
+  background: color-mix(in srgb, var(--lf-warning) 13%, transparent);
+}
+
+.row[data-role='drop'] .ownChange :global(.codicon) {
+  color: var(--lf-warning);
+}
+
 .pills {
   display: inline-flex;
   gap: 4px;
@@ -1178,6 +1228,36 @@ button.predict:focus-visible {
   padding-left: 16px;
   color: var(--lf-fg-muted);
   font-size: var(--lf-text-xs);
+}
+
+.results:focus-visible {
+  outline: 1px solid var(--lf-focus);
+  outline-offset: -1px;
+}
+
+.cardChange {
+  display: inline-flex;
+  gap: 5px;
+  min-width: 0;
+  max-width: 100%;
+  margin-left: auto;
+  color: var(--lf-fg);
+  font-variant-numeric: tabular-nums;
+}
+
+.cardFiles {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.plus {
+  color: var(--lf-added-text);
+}
+
+.minus {
+  color: var(--lf-deleted-text);
 }
 
 .cardNote {
@@ -1577,6 +1657,10 @@ button.predict:focus-visible {
   .header > .titleIcon:global(.codicon),
   .countsWord {
     display: none;
+  }
+  .countsMerges > :global(.codicon) {
+    display: inline-block;
+    margin-right: 2px;
   }
 }
 

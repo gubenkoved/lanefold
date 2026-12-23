@@ -52,12 +52,12 @@ test('a plain rebase keeps its merge commits when asked', async ({ page }) => {
   await page.getByRole('menuitem', { name: 'Rebase main onto feature/search' }).click();
   const sheet = page.getByRole('dialog');
 
-  await expect(sheet).toContainText('1 merge commit is among the commits to replay');
+  await expect(sheet).toContainText('The merge is flattened');
   const keep = sheet.getByRole('checkbox', { name: /^Keep the merge commit/ });
   await expect(keep).not.toBeChecked();
   await keep.check();
   await expect(sheet).toContainText('--rebase-merges');
-  await expect(sheet).not.toContainText('1 merge commit is among the commits to replay');
+  await expect(sheet).not.toContainText('is flattened');
   await sheet.locator('[data-primary]').click();
 
   await expect(sheet).toBeHidden();

@@ -24,6 +24,7 @@ import {
 import { displayRev } from '../../shared/oid';
 import { errorText } from '../bridge/errorText';
 import { toast } from '../components/Toast';
+import { shortSha } from '../graph/format';
 import { noteRenames } from '../graph/renames';
 import { refreshOpState, report, runOperation, useOperations } from './operations';
 import { noteRebase } from './rebaseMemory';
@@ -98,13 +99,25 @@ export function messageOf(session: Pick<RewriteSession, 'range'>): (sha: string)
   return (sha) => messages.get(sha);
 }
 
+/** The hash to show for a commit: what a merge changed itself goes by the merge's. */
+export function shownSha(commit: Pick<RewriteCommit, 'sha' | 'fromMerge'>): string {
+  return commit.fromMerge?.merge ?? commit.sha;
+}
+
+/** {@link shownSha} of a commit of the session, shortened. */
+export function shortShaOf(session: Pick<RewriteSession, 'range'>, sha: string): string {
+  const commit = session.range.commits.find((candidate) => candidate.sha === sha);
+  return shortSha(commit ? shownSha(commit) : sha);
+}
+
 /**
- * True when the arrangement changes something (a rebase always does: every commit moves), or a
- * command is to run on its commits.
+ * True when the arrangement changes something (a rebase always does: every commit moves, and
+ * laying a merge out in a straight line does), or a command is to run on its commits.
  */
 export function isDirty(session: Arranged & Pick<RewriteSession, 'exec' | 'replay'>): boolean {
   const entries = normalizeRewrite(session.entries, messageOf(session));
   return (
+    session.range.merges > 0 ||
     firstRewritten(entries, session.range) < entries.length ||
     session.exec !== undefined ||
     // A sign-off or other dates make every commit anew.
@@ -175,7 +188,7 @@ export interface StartOptions {
   readonly arrange?: (entries: RewriteEntry[], range: RewriteRange) => RewriteEntry[];
   /** Commits to select (and focus the first of). */
   readonly select?: readonly string[];
-  /** Opens the message editor of the group this commit heads. */
+  /** Opens the message editor of the commit this one is, or goes into. */
   readonly editMessage?: string;
 }
 
@@ -235,16 +248,6 @@ export async function startRewrite(options: StartOptions): Promise<void> {
     });
     return;
   }
-  // A rebase lays the commits of merged branches out in a straight line, as git does; an edit in
-  // place does not reach past a merge.
-  if (range.merges > 0 && !range.onto) {
-    toast('This part of the history has merge commits', {
-      kind: 'error',
-      detail:
-        'Editing it here would flatten the merges. Start after the most recent merge, or rebase onto an older commit.',
-    });
-    return;
-  }
   const originals = new Map(range.commits.map((commit) => [commit.sha, commit.message]));
   const initial = initialArrangement(range);
   const entries = (options.arrange?.(initial, range) ?? initial).map((entry) =>
@@ -253,6 +256,11 @@ export async function startRewrite(options: StartOptions): Promise<void> {
       ? { ...entry, message: cleanMessage(originals.get(entry.sha) ?? '') }
       : entry,
   );
+  const editing =
+    options.editMessage &&
+    groupRewrite(entries).find((group) =>
+      [group.head, ...group.members].some((entry) => entry.sha === options.editMessage),
+    )?.head.sha;
   const select = options.select?.length ? options.select : [range.commits.at(-1)!.sha];
   const session: RewriteSession = {
     id: ++sessionCounter,
@@ -265,7 +273,7 @@ export async function startRewrite(options: StartOptions): Promise<void> {
     replay: options.replay,
     selection: select,
     focus: select[0],
-    editing: options.editMessage,
+    editing,
     past: [],
     future: [],
     planning: true,
@@ -547,26 +555,28 @@ export async function includeOlder(base: string | null): Promise<void> {
   }
   const latest = current();
   if (!latest || latest.id !== session.id || latest.applying) return;
-  const known = latest.range.commits.map((commit) => commit.sha);
-  const wider = range?.commits.map((commit) => commit.sha) ?? [];
-  const added = wider.length - known.length;
-  // The commits being edited must be the newest of the wider range, as they were.
-  if (
-    !range ||
-    range.tooMany ||
-    range.merges > 0 ||
-    added <= 0 ||
-    known.some((sha, i) => wider[added + i] !== sha)
-  ) {
+  const known = new Set(latest.range.commits.map((commit) => commit.sha));
+  const added = range?.commits.filter((commit) => !known.has(commit.sha)) ?? [];
+  // The commits being edited must all be in the wider range still.
+  if (range?.tooMany) {
+    toast(`That would be ${range.tooMany.toLocaleString()} commits`, {
+      kind: 'error',
+      detail: 'Too many to arrange here.',
+    });
+    return;
+  }
+  if (!range || added.length === 0 || range.commits.length !== added.length + known.size) {
     toast('The history changed', { kind: 'error', detail: 'Start the edit again to include older commits.' });
     return;
   }
-  const older = pickAll(range.commits.slice(0, added));
+  const older = pickAll(added);
   const widen = (entries: readonly RewriteEntry[]) => [...older, ...entries];
   const next: RewriteSession = {
     ...latest,
     range,
-    entries: widen(latest.entries),
+    // Merges among them can mix the older commits with the others: as long as nothing is arranged,
+    // the order stays the one git gives.
+    entries: isArranged(latest) ? widen(latest.entries) : initialArrangement(range),
     past: latest.past.map((step) => ({ ...step, entries: widen(step.entries) })),
     future: latest.future.map((step) => ({ ...step, entries: widen(step.entries) })),
     planning: true,

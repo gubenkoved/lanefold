@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import type { ThemeSnapshot } from '../../src/shared/protocol';
 import { lowContrast } from './contrast';
+import { OWN_CHANGE, withMerge } from './mergeFixture';
 import { DEMO_REPO, harnessUrl } from './paths';
 import { rewriteSearchBranch } from './rewriteFixture';
 import { signedDemo } from './signing';
@@ -312,6 +313,28 @@ test.describe('accessibility', () => {
     await audit(page, 'compact history comparison');
     await editor.getByRole('button', { name: 'Details' }).click();
     await audit(page, 'compact plan details');
+  });
+
+  test('merges laid out in a straight line: the quick rebase and the history editor', async ({ page }) => {
+    const { repo } = withMerge();
+    await page.goto(harnessUrl({ repo, theme }));
+    await graphRow(page, 'Update dependencies').click({ button: 'right' });
+    await page.getByRole('menuitem', { name: 'Merge or rebase' }).hover();
+    await page.getByRole('menuitem', { name: 'Rebase main onto here' }).click();
+    await expect(page.getByRole('dialog')).toContainText('Every file ends up as it is now.');
+    await audit(page, 'rebase that keeps what a merge changed');
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('dialog')).toBeHidden();
+    await graphRow(page, 'Improve README').click({ button: 'right' });
+    await page.getByRole('menuitem', { name: 'Edit history' }).hover();
+    await page.getByRole('menuitem', { name: 'Edit main from here…' }).click();
+    const editor = page.getByRole('region', { name: /Edit history of/ });
+    await expect(editor.getByText('Same files as now')).toBeVisible();
+    await audit(page, 'what a merge changed, kept');
+    await editor.getByRole('option', { name: new RegExp(OWN_CHANGE) }).click();
+    await page.keyboard.press('d');
+    await expect(editor.getByRole('button', { name: '1 change left out' })).toBeVisible();
+    await audit(page, 'what a merge changed, left out');
   });
 
   test('the ignore menu, and the reviews of stop tracking and clean', async ({ page }) => {

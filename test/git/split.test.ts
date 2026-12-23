@@ -533,7 +533,7 @@ describe('splitting a commit in a history edit (real git)', () => {
     expect(await test.log('HEAD')).toEqual(['four', 'three', 'Add the view', 'Add the model', 'one', 'base']);
   });
 
-  it('splits the first commit after a merge; starting before the merge is refused', async () => {
+  it('splits the first commit after a merge, and one before it, which lays the merge out in a straight line', async () => {
     await test.checkoutNew('side', c.three);
     await test.commit('side work');
     await test.checkout('main');
@@ -546,15 +546,24 @@ describe('splitting a commit in a history edit (real git)', () => {
     expect(await test.log('HEAD~2..HEAD')).toEqual(['after the merge', 'Add x']);
     expect(await test.rev('HEAD~2')).toBe(merge);
 
-    const range = (await ops.rewriteRange(c.two))!;
+    const range = (await ops.rewriteRange(c.three))!;
     expect(range.merges).toBe(1);
-    const before = await ops.plan({
+    const files = await tree('HEAD');
+    const stopped = await run({
       kind: 'rewrite',
-      base: c.two,
-      entries: range.commits.map((commit) => ({ sha: commit.sha, action: 'split' as const })),
+      base: c.three,
+      entries: range.commits.map(({ sha }) => ({ sha, action: sha === c.four ? 'split' : 'pick' })),
     });
-    expect(before.blocked).toBe(true);
-    expect(before.notices[0]!.text).toMatch(/merge commit/);
+    expect(stopped.message).toMatch(new RegExp(`^Splitting ${short(c.four)}: `));
+    await commitPart('Add a', 'four-a.txt');
+    const done = await run({ kind: 'continue' });
+    expect(done, done.message).toMatchObject({ status: 'done' });
+    expect(done.message).toContain('Every file is the same as before.');
+    expect(await tree('HEAD')).toBe(files);
+    expect(await test.git('rev-list', '--count', '--merges', 'HEAD')).toBe('0');
+    expect((await test.log(`${c.three}..HEAD`)).sort()).toEqual(
+      ['Add a', 'Add x', 'after the merge', 'four', 'side work'].sort(),
+    );
   });
 
   it('moves a branch at the split commit to what is left of it, with --update-refs', async () => {

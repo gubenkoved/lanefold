@@ -12,7 +12,7 @@ import type {
   StashChange,
 } from '../../shared/operations';
 import { filesInUse, GitError, outputLines, type FileInUse } from '../git/errors';
-import { describePaths, plural } from '../util/wording';
+import { commitsAndMerges, describePaths, plural } from '../util/wording';
 import { short } from './operations';
 import { diffRefStates, headMoved, shortRef } from './refState';
 import { describeRemoteFailure } from './syncResults';
@@ -28,7 +28,7 @@ export function describeRefs(
   before: RefState,
   after: RefState,
   context: 'confirmation' | 'changes',
-  rewrite?: Pick<RewritePreview, 'before' | 'after' | 'rewritten'>,
+  rewrite?: Pick<RewritePreview, 'before' | 'after' | 'rewritten' | 'merges'>,
 ) {
   const confirmation = context === 'confirmation';
   const refs = diffRefStates(before, after);
@@ -48,11 +48,12 @@ export function describeRefs(
     .join(', ');
   let count = '';
   if (rewrite) {
-    if (rewrite.before === rewrite.after) {
+    const merges = rewrite.merges ?? 0;
+    if (rewrite.before === rewrite.after && merges === 0) {
       count = `${plural(rewrite.rewritten, 'commit')} rewritten`;
       changes.unshift(count);
     } else {
-      const from = plural(rewrite.before, 'commit');
+      const from = commitsAndMerges(rewrite.before, merges);
       count = `${from} became ${rewrite.after}`;
       changes.unshift({ from, to: String(rewrite.after) });
     }

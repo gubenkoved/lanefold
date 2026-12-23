@@ -86,14 +86,23 @@ test('commit menus: what HEAD already has is disabled, HEAD itself is not offere
   await expect(page.getByText('main already contains it')).toBeVisible();
   await page.keyboard.press('Escape');
 
-  // On main below its last merge: merging and picking do nothing; the editor cannot reach it.
+  // On main below its last merge: merging and picking do nothing. The history editor goes past
+  // merges, and says what that does to them.
   await graphRow(page, 'Initial commit').click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'Edit history' }).hover();
+  await page.getByRole('menuitem', { name: 'Edit main from here…' }).hover();
+  await expect(page.getByText('Flattens the 2 merges after it into a straight line')).toBeVisible();
+  // The first commit has nothing to fold into.
+  await expect(page.getByRole('menuitem', { name: 'Squash into parent…' })).toBeDisabled();
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Escape');
+
+  // A merge itself is nothing to edit.
+  await graphRow(page, /Merge branch 'hotfix\/timezone'/).click({ button: 'right' });
   const history = page.getByRole('menuitem', { name: 'Edit history' });
   await expect(history).toBeDisabled();
   await history.hover();
-  await expect(
-    page.getByText(/^Editing reaches back to the last merge, 6f7248cf; a rebase goes past it$/),
-  ).toBeVisible();
+  await expect(page.getByText('Merge commits can’t be edited here')).toBeVisible();
   await page.keyboard.press('Escape');
 
   // On another branch: the branch to check out.

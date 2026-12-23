@@ -69,9 +69,10 @@ export function HistoryEditor({ session, model, color }: HistoryEditorProps) {
   }, [session.simulation]);
   const { exec, replay } = session;
   const dirty = useMemo(() => isDirty({ entries, range, exec, replay }), [entries, range, exec, replay]);
-  // A rebase can be applied as it opens: only an arrangement made since is asked about on Cancel.
+  // A rebase can be applied as it opens, and so can an edit that lays merges out in a straight
+  // line: only an arrangement made since is asked about on Cancel.
   const arranged = useMemo(
-    () => (range.onto ? isArranged({ entries, range }) : dirty),
+    () => (range.onto || range.merges > 0 ? isArranged({ entries, range }) : dirty),
     [entries, range, dirty],
   );
   const branch = range.branch ?? 'HEAD';
@@ -691,7 +692,7 @@ function withFixes(
   if (sha && problem.kind === 'squash-first') {
     const base = session.range.base;
     const older = model && base ? olderBase(model, base, 1) : undefined;
-    if (base && older) {
+    if (base && older && !older.merge) {
       fixes.push({
         label: `Include ${shortSha(base)}`,
         title: `Add ${shortSha(base)}, the commit below it, to the edit: it folds into that one`,

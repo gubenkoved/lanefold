@@ -91,6 +91,51 @@
   cursor: pointer;
 }
 
+/* A choice with what it is about below it, in line with its label. */
+.group {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  min-width: 0;
+}
+
+.changes {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-width: 100%;
+  margin: 0;
+  padding: 0 0 0 21px;
+  color: var(--lf-fg-muted);
+  font-size: var(--lf-text-xs);
+  list-style: none;
+}
+
+.changes li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.changes li > span {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--lf-fg);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.changes :global(.codicon),
+.changes button {
+  flex: 0 0 auto;
+}
+
+.changes :global(.codicon) {
+  font-size: 12px;
+}
+
 /* The toggle keeps to its own width in the column (it looks like every toggle: Segmented). */
 .segmented {
   align-self: flex-start;

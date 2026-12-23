@@ -20,7 +20,6 @@ import { tabTitles, type TabModel } from '../../state/tabs';
 import { revealInAll, useApp } from '../../state/store';
 import { usePalette } from '../../state/theme';
 import { focusWhenShown, useFocusWhenShown } from '../../state/viewFocus';
-import { editableHistory } from '../rewrite/entryPoints';
 import { HistoryEditor } from '../rewrite/HistoryEditor';
 import { openStashesMenu } from '../stash/stashMenus';
 import { stashesByCommit, stashMarks } from '../stash/stashText';
@@ -41,7 +40,7 @@ import {
   type MenuContext,
 } from './logMenus';
 import { ActionButton, copyWithToast, useCommitColor } from './parts';
-import { editBlocker } from './reach';
+import { editBlocker, editReach } from './reach';
 import { PillCard } from './PillCard';
 import { useLogModel } from './useLogModel';
 import { useFilteredModel, useLogSearch, type SearchMatches } from './useLogSearch';
@@ -293,21 +292,20 @@ export function LogView({ tab, repoId, active }: LogViewProps) {
         // Reword the selected commit (in the history editor, message ready to type).
         const shas = graphRef.current.selection;
         const sha = shas.length === 1 ? shas[0]! : undefined;
-        const editable = model ? editableHistory(model) : undefined;
-        if (sha && model && editable?.has(sha)) {
+        const reach = sha && model ? editReach(model, sha) : undefined;
+        if (sha && reach) {
           event.preventDefault();
-          const parent = model.metaOf(sha)?.parents[0] ?? null;
           void startRewrite({
-            base: parent,
+            base: reach.base,
             arrange: (entries) =>
               entries.map((entry) => (entry.sha === sha ? { sha, action: 'reword' } : entry)),
             select: [sha],
             editMessage: sha,
           });
-        } else if (sha && model && editable && !isWorkingTreeSha(sha)) {
+        } else if (sha && model && !isWorkingTreeSha(sha)) {
           // Out of the history editor's reach: say why rather than nothing.
           event.preventDefault();
-          const reason = editBlocker(model, sha, editable);
+          const reason = editBlocker(model, sha);
           if (reason) toast(reason);
         }
       } else if (mod && event.key.toLowerCase() === 'c' && !inInput && !window.getSelection()?.toString()) {

@@ -4,8 +4,13 @@
  */
 
 import type { RewriteAction } from '../../../shared/rewrite';
+import { errorText } from '../../bridge/errorText';
 import { openMenu, type MenuAnchor } from '../../components/Menu';
-import { select, setAction, startAfter, useRewrite } from '../../state/rewrite';
+import { toast } from '../../components/Toast';
+import { fetchCommitDetails } from '../../state/queries';
+import { select, setAction, shownSha, startAfter, useRewrite } from '../../state/rewrite';
+import { hostRpc } from '../../state/store';
+import { openAllDiffs } from '../log/diffActions';
 
 export const ACTIONS: Record<
   RewriteAction,
@@ -46,6 +51,17 @@ export const ACTION_ORDER: readonly RewriteAction[] = [
   'drop',
 ];
 
+/** Opens the changes a merge made itself: from the merge as git makes it to the merge as it is. */
+export async function showMergeChange(repoId: string, commit: string, title: string): Promise<void> {
+  const rpc = hostRpc();
+  try {
+    const details = await fetchCommitDetails(rpc, repoId, commit);
+    openAllDiffs(rpc, repoId, title, details.files, details.diffBase, commit);
+  } catch (error) {
+    toast('Could not load the change', { kind: 'error', detail: errorText(error) });
+  }
+}
+
 /**
  * The menu of actions for a commit: for the whole selection when the commit is part of it,
  * otherwise for that commit alone (which becomes the selection).
@@ -58,6 +74,7 @@ export function openActionMenu(anchor: MenuAnchor, sha: string): void {
   if (!session.selection.includes(sha)) select(sha);
   // A rebase can start later: after this commit, as it was in the history (not as arranged).
   const newest = session.range.commits.at(-1)?.sha === sha;
+  const commit = session.range.commits.find((candidate) => candidate.sha === sha);
   openMenu(anchor, [
     ...ACTION_ORDER.map((action) => ({
       id: action,
@@ -69,6 +86,18 @@ export function openActionMenu(anchor: MenuAnchor, sha: string): void {
       danger: action === 'drop',
       onSelect: () => setAction(targets, action),
     })),
+    ...(commit?.fromMerge
+      ? [
+          { kind: 'separator' as const },
+          {
+            id: 'show-merge-change',
+            label: 'Show the change',
+            icon: 'diff-multiple',
+            hint: 'What the merge changed itself',
+            onSelect: () => void showMergeChange(session.repoId, sha, commit.subject),
+          },
+        ]
+      : []),
     ...(session.range.onto
       ? [
           { kind: 'separator' as const },
@@ -79,7 +108,8 @@ export function openActionMenu(anchor: MenuAnchor, sha: string): void {
             hint: 'Start the rebase after it',
             disabled: newest,
             reason: newest ? 'No commit would be left to replay' : undefined,
-            onSelect: () => void startAfter(sha),
+            // What a merge changed itself is no commit to start after: the merge is.
+            onSelect: () => void startAfter(commit ? shownSha(commit) : sha),
           },
         ]
       : []),

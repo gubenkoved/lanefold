@@ -47,7 +47,11 @@ test('a branch with merges is rebased in a straight line, its commits arranged f
   await expect(
     editor.getByRole('option', { name: /^Pick: Polish dashboard layout/ }).getByText('merged in'),
   ).toBeHidden();
-  await expect(editor).toContainText('2 merge commits are among the commits to replay');
+  // Nothing is lost: neither merge changed a file itself.
+  await expect(editor).toContainText('9 commits, 2 merges');
+  await expect(editor).toContainText(
+    'The 2 merges are flattened: their commits follow one another in a straight line. They changed no file themselves.',
+  );
   await expect(editor.getByText('Applies cleanly')).toBeVisible();
   await editor.getByRole('button', { name: /^Rebase/ }).click();
 
@@ -79,7 +83,11 @@ test('a branch that merged its target is rebased onto it, into a straight line',
   await page.getByRole('menuitem', { name: 'Rebase main onto feature/search' }).click();
   const sheet = page.getByRole('dialog');
   await expect(sheet).toContainText('Rebase main onto feature/search');
-  await expect(sheet).toContainText('1 merge commit is among the commits to replay');
+  await expect(sheet).toContainText(
+    'The merge is flattened: its commits follow one another in a straight line. It changed no file itself.',
+  );
+  await expect(sheet).toContainText('Every file ends up as it is now.');
+  await expect(sheet.getByRole('checkbox', { name: /^Keep what/ })).toHaveCount(0);
   await sheet.locator('[data-primary]').click();
 
   await expect(sheet).toBeHidden();

@@ -4,7 +4,7 @@
  */
 
 import type { LineSelection } from './hunks';
-import type { RebaseSetup, RebaseStart, ReplayOptions, RewriteEntry } from './rewrite';
+import type { FileList, MergeChange, RebaseSetup, RebaseStart, ReplayOptions, RewriteEntry } from './rewrite';
 
 export type ResetMode = 'soft' | 'mixed' | 'keep' | 'hard';
 export type MergeStrategy = 'auto' | 'no-ff' | 'ff-only' | 'squash';
@@ -137,6 +137,11 @@ export type Operation =
        * (`rebase.rebaseMerges`).
        */
       readonly merges?: 'flatten' | 'keep';
+      /**
+       * Laying merges out in a straight line: leave out what they changed themselves, as git's
+       * own rebase does. Without it, each such change is kept as a commit of its own.
+       */
+      readonly dropMergeChanges?: boolean;
       /**
        * A command to run after each replayed commit (`--exec`): the rebase stops where it fails.
        * With one, a branch that already contains `onto` is not moved: the command runs on its
@@ -440,6 +445,10 @@ export interface PlanNotice {
   readonly field?: string;
   /** Blocked only for want of input: on a form not filled in yet, it reads as a hint. */
   readonly missing?: boolean;
+  /** What merges changed themselves and the arrangement leaves out: the entries to keep it with. */
+  readonly mergeChanges?: readonly string[];
+  /** Worth saying only as long as no dry run tells how it goes. */
+  readonly untilPredicted?: true;
 }
 
 /** A predicted ref move ("main: a1b2c3 → d4e5f6"). `undefined` means absent (created/deleted). */
@@ -570,6 +579,17 @@ export interface RebasePreview extends RebaseSetup {
   readonly total: number;
   /** Merge commits among the commits that are replayed. */
   readonly merges: number;
+  /**
+   * Laying them out in a straight line: what they changed themselves, which can be kept as
+   * commits of its own (`parent` has the files of the merge as git makes it).
+   */
+  readonly mergeChanges?: readonly (MergeChange & {
+    readonly sha: string;
+    readonly parent: string;
+    readonly subject: string;
+  })[];
+  /** Laying them out where they are, dry-run: the files that end up other than they are now. */
+  readonly differing?: FileList;
   /** Other local branches at replayed commits: they move along, or stay on the old commits. */
   readonly movable: readonly string[];
   /** What the rebase does where the operation says nothing: as asked, else as git is set to. */
@@ -605,9 +625,11 @@ export interface PushPreview {
 export interface RewritePreview {
   /** The rebase todo git follows; `<message: …>` stands for the commits carrying new messages. */
   readonly todo: string;
-  /** Number of commits before and after. */
+  /** Number of commits before (`merges` are not among them) and after. */
   readonly before: number;
   readonly after: number;
+  /** Merge commits that are laid out in a straight line. */
+  readonly merges?: number;
   /** Commits that get new hashes (from the first change on). */
   readonly rewritten: number;
   /** Rewritten commits already on a remote. Publishing them requires a force push. */

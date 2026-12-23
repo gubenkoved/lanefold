@@ -7,14 +7,17 @@ import { distinctRefName } from '../../../shared/models';
 import { isObjectId } from '../../../shared/oid';
 import type { Operation, OperationPlan, RebasePreview } from '../../../shared/operations';
 import {
+  describeFiles,
   execProblem,
   initialArrangement,
   replaysAll,
-  type RebaseStart,
+  staysInPlace,
+  type FileList,
   type ReplayOptions,
+  type RewriteEntry,
 } from '../../../shared/rewrite';
 import { revisions } from '../../git/args';
-import { readRebaseRange, SimulationCache, simulateRewrite } from '../../rebase/rewrite';
+import { readRebaseRange, SimulationCache, simulateRewrite, type Range } from '../../rebase/rewrite';
 import {
   mergeBaseOf,
   rebaseConfig,
@@ -53,6 +56,7 @@ import {
   strategyFor,
   warnIfPublished,
 } from './common';
+import { noteFlattened, noteMergeCommits, noteRemade } from './flatten';
 
 // With -z only NUL separates records. Even a leading or trailing newline belongs to the path.
 function nulPaths(text: string): string[] {
@@ -699,6 +703,22 @@ export async function planRebase(
   // commits are made anew (a sign-off, their dates), or a command is to run on them as they are.
   const forced = replaysAll(op);
   const stays = contained && !flattens && !forced;
+  // The merges among the commits, and what each of them changed itself: git's own rebase loses
+  // that. It is kept as a commit of its own, which takes a todo of Lanefold's.
+  const range =
+    merges > 0 && resolved
+      ? await readRebaseRange(ctx.repo, op.onto, { start: asked }).catch(() => undefined)
+      : undefined;
+  const known = range?.onto && !range.tooMany ? range : undefined;
+  const mergeChanges = known?.commits.filter((commit) => commit.fromMerge) ?? [];
+  const keepsChanges = flattens && mergeChanges.length > 0 && !op.dropMergeChanges && ctx.canRewrite;
+  const entries = known
+    ? initialArrangement(known).map((entry): RewriteEntry =>
+        !keepsChanges && mergeChanges.some((commit) => commit.sha === entry.sha)
+          ? { sha: entry.sha, action: 'drop' }
+          : entry,
+      )
+    : [];
   if (stays && !exec) {
     b.block(
       merges > 0
@@ -720,6 +740,16 @@ export async function planRebase(
   const replay = head ? await count(ctx.repo, ['--no-merges', ...revisions(head, `^${since}`)]) : 0;
   const args = ['rebase'];
   const flags: [string, string][] = [];
+  if (keepsChanges) {
+    noteMergeCommits(b, known!, entries);
+    args.push('-i', '--no-autosquash', '--empty=drop', '--reapply-cherry-picks');
+    flags.push(
+      ['-i', 'follow a todo that picks the commits as they are, and what the merges changed themselves'],
+      ['--no-autosquash', 'leave “fixup!” and “squash!” commits where they are'],
+      ['--empty=drop', `leave out a commit whose changes ${label} has already`],
+      ['--reapply-cherry-picks', `the todo leaves out the commits ${label} has already`],
+    );
+  }
   // Other branches at the commits replayed: they move along, or keep pointing at the old ones.
   const canMove = ctx.repo.runner.features.rebaseUpdateRefs;
   const others = canMove ? otherBranchesAt(ctx, replayed) : [];
@@ -753,41 +783,48 @@ export async function planRebase(
   args.push(...replayOptions.args);
   flags.push(...replayOptions.flags);
   if (exec) {
-    args.push('--exec', exec, '--reschedule-failed-exec');
+    // In a todo of its own, the command is a line after each commit.
+    if (!keepsChanges) args.push('--exec', exec);
+    args.push('--reschedule-failed-exec');
     flags.push(
-      ['--exec', 'run this command after each commit; the rebase stops where it fails'],
+      ...(keepsChanges
+        ? []
+        : ([['--exec', 'run this command after each commit; the rebase stops where it fails']] as [
+            string,
+            string,
+          ][])),
       ['--reschedule-failed-exec', 'a command that failed runs again when the rebase goes on'],
     );
   }
   if (start) {
-    args.push('--onto', op.onto, start.rev);
+    args.push('--onto', op.onto, keepsChanges ? resolved!.base! : start.rev);
     flags.push([
       '--onto',
       `replay onto ${label} only the commits after ${startLabel}, not the older ones ${label} lacks`,
     ]);
   } else args.push(op.onto);
   const ran = exec ? ` “${exec}” runs after each of them.` : '';
-  b.command(
-    args,
-    stays
-      ? `Run “${exec ?? ''}” after each of the ${plural(replay, 'commit')} of ${name} after ${label}: they stay as they are.`
-      : (start
-          ? `Replay the ${plural(replay, 'commit')} of ${name} after ${startLabel} on top of ${label}, one by one.`
-          : contained && flattens
-            ? `Replay the ${plural(replay, 'commit')} of ${name} after ${label} in a straight line, one by one.`
-            : contained
-              ? `Make the ${plural(replay, 'commit')} of ${name} after ${label} again where they are, one by one.`
-              : `Replay the ${replay} commit${replay === 1 ? '' : 's'} of ${name} on top of ${label}, one by one.`) +
-          ran,
-    flags,
-  );
-  if (replay > 0 && !stays) {
+  const summary = stays
+    ? `Run “${exec ?? ''}” after each of the ${plural(replay, 'commit')} of ${name} after ${label}: they stay as they are.`
+    : (start
+        ? `Replay the ${plural(replay, 'commit')} of ${name} after ${startLabel} on top of ${label}, one by one.`
+        : contained && flattens
+          ? `Replay the ${plural(replay, 'commit')} of ${name} after ${label} in a straight line, one by one.`
+          : contained
+            ? `Make the ${plural(replay, 'commit')} of ${name} after ${label} again where they are, one by one.`
+            : `Replay the ${replay} commit${replay === 1 ? '' : 's'} of ${name} on top of ${label}, one by one.`) +
+      ran;
+  b.command(args, summary, flags);
+  b.summary = summary;
+  if (replay + (flattens ? merges : 0) > 0 && !stays) {
     b.risk('Rewrites commits');
     b.notice(
       'info',
-      contained && !forced
-        ? `The commits from the first merge on get new hashes. Undo moves ${name} back to ${short(head)}.`
-        : `${replay === 1 ? 'The commit gets a new hash' : `The ${replay} commits get new hashes`}. Undo moves ${name} back to ${short(head)}.`,
+      contained && replay === 0
+        ? `${merges === 1 ? 'The merge leaves' : `The ${merges} merges leave`} the branch. Undo moves ${name} back to ${short(head)}.`
+        : contained && !forced
+          ? `The commits from the first merge on get new hashes. Undo moves ${name} back to ${short(head)}.`
+          : `${replay === 1 ? 'The commit gets a new hash' : `The ${replay} commits get new hashes`}. Undo moves ${name} back to ${short(head)}.`,
     );
     if (head) await warnIfPublished(ctx, b, head, onto);
   }
@@ -797,7 +834,9 @@ export async function planRebase(
       'info',
       `The rebase stops where “${exec}” fails, to fix the commit and run it again, or to go on without it there. What the command does cannot be predicted.`,
     );
-  if (flattens) b.notice('warning', flattenedMerges(merges));
+  if (flattens && known) noteFlattened(b, known, entries);
+  else if (flattens) b.notice('warning', flattenedMerges(merges));
+  else if (merges > 0 && !stays) noteRemade(b, mergeChanges);
   if (others.length > 0) {
     const names = others.map((ref) => ref.short).join(', ');
     b.notice(
@@ -820,8 +859,10 @@ export async function planRebase(
     // would not show it.
     // (The target is "ours" where the branch is merged onto it, "theirs" the other way round.)
     const strategy = strategyFor(op.prefer);
+    const simulation =
+      flattens && known ? await predictReplay(ctx.repo, known, entries, op.prefer) : undefined;
     const prediction = flattens
-      ? await predictReplay(ctx.repo, op.onto, asked, op.prefer)
+      ? simulation?.conflicts
       : start
         ? await predictConflicts(ctx.repo, onto, head, resolved.base!, strategy)
         : await predictConflicts(
@@ -832,12 +873,30 @@ export async function planRebase(
             strategy && (strategy === 'ours' ? 'theirs' : 'ours'),
           );
     if (prediction?.predicted) b.conflicts = prediction;
+    if (simulation?.differing) {
+      const { differing } = simulation;
+      if (differing.fileCount === 0) b.notice('info', 'Every file ends up as it is now.');
+      // With what a merge changed left out they do, as said above.
+      else if (mergeChanges.length === 0 || keepsChanges)
+        b.notice('warning', `Not every file ends up as it is now: ${describeFiles(differing)}.`);
+    }
     b.rebasePreview = {
       ...(await rebasePreview(ctx, head, onto, resolved, startLabel)),
       branch: name,
       auto: start ? why : undefined,
       starts: offered.starts,
       merges,
+      ...(flattens && mergeChanges.length > 0 && ctx.canRewrite
+        ? {
+            mergeChanges: mergeChanges.map((commit) => ({
+              ...commit.fromMerge!,
+              sha: commit.sha,
+              parent: commit.parents[0]!,
+              subject: commit.subject,
+            })),
+          }
+        : {}),
+      ...(simulation?.differing ? { differing: simulation.differing } : {}),
       movable: others.map((ref) => ref.short),
       options: { updateRefs, keepMerges },
     };
@@ -847,8 +906,14 @@ export async function planRebase(
     b.changes.push({
       ref: ctx.head.branch ? `refs/heads/${ctx.head.branch}` : 'HEAD',
       from: head,
-      ...(replay === 0 ? { to: onto } : { toNew: `${replay} rebased commit${replay === 1 ? '' : 's'}` }),
+      ...(replay === 0 && !keepsChanges
+        ? { to: onto }
+        : { toNew: plural(replay + (keepsChanges ? mergeChanges.length : 0), 'rebased commit') }),
     });
+  if (keepsChanges)
+    // Without the “rebase” of the command, which runs the same whatever its arguments are.
+    b.rewrite = { range: known!, entries, args: args.slice(1), exec, plain: true };
+  b.flattens = flattens && (known ? staysInPlace(known) : contained);
   for (const ref of updateRefs && !stays ? others : [])
     b.changes.push({ ref: ref.name, from: ref.target, toNew: 'its rebased commit' });
   return title;
@@ -920,29 +985,23 @@ async function rebasePreview(
 }
 
 /**
- * The conflicts of a rebase that lays merges out in a straight line: its commits replayed one by
- * one, as the history editor's dry run does, without those git leaves out on its own.
+ * How a rebase that lays merges out in a straight line goes: its commits replayed one by one, as
+ * the history editor's dry run does.
  */
 async function predictReplay(
   repo: Repository,
-  onto: string,
-  start: RebaseStart | undefined,
+  range: Range,
+  entries: readonly RewriteEntry[],
   prefer: ReplayOptions['prefer'],
-): Promise<OperationPlan['conflicts']> {
+): Promise<{ conflicts: OperationPlan['conflicts']; differing?: FileList } | undefined> {
   try {
-    const range = await readRebaseRange(repo, onto, { start });
-    if (!range?.onto || range.tooMany) return undefined;
-    const simulation = await simulateRewrite(
-      repo,
-      range,
-      initialArrangement(range),
-      new SimulationCache(),
-      undefined,
-      prefer,
-    );
+    const simulation = await simulateRewrite(repo, range, entries, new SimulationCache(), undefined, prefer);
     if (!simulation.supported) return undefined;
     const conflict = simulation.steps.find((step) => step.status === 'conflict');
-    return { predicted: !!conflict, files: [...(conflict?.files ?? [])] };
+    return {
+      conflicts: { predicted: !!conflict, files: [...(conflict?.files ?? [])] },
+      differing: simulation.differing,
+    };
   } catch {
     // Only a prediction: without it the rebase runs all the same.
     return undefined;

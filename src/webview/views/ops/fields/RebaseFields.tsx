@@ -1,7 +1,8 @@
 import { useState } from 'react';
-import { type Operation } from '../../../../shared/operations';
+import { type Operation, type RebasePreview } from '../../../../shared/operations';
 import { displayRev } from '../../../../shared/oid';
 import { type RebaseTargetList } from '../../../../shared/protocol';
+import { describeFiles } from '../../../../shared/rewrite';
 import { Icon } from '../../../components/Icon';
 import { errorText } from '../../../bridge/errorText';
 import { openPicker, type PickerItem } from '../../../components/Picker';
@@ -9,6 +10,7 @@ import { toast } from '../../../components/Toast';
 import { editSheet } from '../../../state/operations';
 import { forgetRebases, useExecHistory, useRememberedOptions } from '../../../state/rebaseMemory';
 import { hostRpc } from '../../../state/store';
+import { showMergeChange } from '../../rewrite/actions';
 import { RebaseStartField } from '../RebaseStart';
 import { TextField, Choice, Checkbox, type FieldProps } from './controls';
 import styles from './controls.module.css';
@@ -190,6 +192,59 @@ function RebaseMore({
   );
 }
 
+/** How many merges the choice names the files of. */
+const MAX_LISTED = 3;
+
+/**
+ * Laying merges out in a straight line, what they changed themselves would be lost: kept, unless
+ * unticked, as commits of its own. (Never remembered: it is about these merges.)
+ */
+function MergeChanges({
+  operation,
+  changes,
+  repoId,
+}: {
+  operation: RebaseOperation;
+  changes: NonNullable<RebasePreview['mergeChanges']>;
+  repoId: string;
+}) {
+  const one = changes.length === 1;
+  const more = changes.length - MAX_LISTED;
+  return (
+    <div className={styles.group}>
+      <Checkbox
+        label={
+          one
+            ? 'Keep what the merge itself changed, as a commit of its own'
+            : `Keep what ${changes.length} merges changed themselves, as commits of their own`
+        }
+        checked={!operation.dropMergeChanges}
+        onChange={(keep) => {
+          const { dropMergeChanges: _drop, ...rest } = operation;
+          editSheet(keep ? rest : { ...rest, dropMergeChanges: true });
+        }}
+      />
+      <ul className={styles.changes}>
+        {changes.slice(0, MAX_LISTED).map((change) => (
+          <li key={change.sha}>
+            <Icon name="git-merge" />
+            <span title={`${change.subject}\n${change.files.join('\n')}`}>{describeFiles(change)}</span>
+            <button
+              type="button"
+              className={styles.link}
+              aria-label={`Show the change: ${change.subject}`}
+              onClick={() => void showMergeChange(repoId, change.sha, change.subject)}
+            >
+              Show the change
+            </button>
+          </li>
+        ))}
+        {more > 0 ? <li>and {more === 1 ? '1 more merge' : `${more} more merges`}</li> : null}
+      </ul>
+    </div>
+  );
+}
+
 export function RebaseFields({ operation, plan, errors, repoId }: FieldProps<'rebase'>) {
   const commands = useExecHistory(repoId);
 
@@ -224,6 +279,9 @@ export function RebaseFields({ operation, plan, errors, repoId }: FieldProps<'re
           checked={operation.merges ? operation.merges === 'keep' : preview.options.keepMerges}
           onChange={(keep) => editSheet({ ...operation, merges: keep ? 'keep' : 'flatten' })}
         />
+      ) : null}
+      {preview.mergeChanges ? (
+        <MergeChanges operation={operation} changes={preview.mergeChanges} repoId={repoId} />
       ) : null}
       {/* Never ticked unasked: a command runs only when it is asked for here. */}
       <Checkbox

@@ -45,7 +45,26 @@ export interface RewriteCommit {
    * with the others, where git's rebase puts it.
    */
   readonly side?: true;
+  /**
+   * No commit of the history: what a merge changed itself, made a commit so that it can be
+   * kept (or arranged like the others) when the merge is laid out in a straight line.
+   */
+  readonly fromMerge?: MergeChange;
 }
+
+/** What a merge commit changed beyond bringing its parents together as git does, in which files. */
+export interface MergeChange extends FileList {
+  /** The merge commit. */
+  readonly merge: string;
+  /** Lines added and removed, unless it changed many files or files that are no text. */
+  readonly lines?: { readonly added: number; readonly removed: number };
+}
+
+/**
+ * Why nobody looked for what the merges of a range changed themselves: git is too old
+ * (merge-tree --stdin and --merge-base need 2.40), too many merges, or git failed.
+ */
+export type UncheckedMerges = 'git' | 'size' | 'failed';
 
 /** The commit a history edit replays its commits onto, when that is not where they are now. */
 export interface RewriteOnto {
@@ -103,6 +122,15 @@ export interface StartChoice {
   readonly why?: string;
 }
 
+/**
+ * Whether the commits of a range are replayed where they are: an edit in place, or a rebase onto
+ * what the branch holds already. Kept as they are, they then give the files there are now.
+ */
+export function staysInPlace(range: Pick<RewriteRange, 'onto' | 'rebase'>): boolean {
+  const { onto, rebase } = range;
+  return !onto || (!!rebase && rebase.mergeBase === onto.sha && rebase.leftOut === 0);
+}
+
 /** How the commits of a rebase are bounded: where they start, and where else they could. */
 export interface RebaseSetup {
   /** Where the branch and its target part (`null`: they share no history). */
@@ -135,10 +163,15 @@ export interface RewriteRange {
   readonly alreadyThere?: readonly string[];
   readonly commits: readonly RewriteCommit[];
   /**
-   * Merge commits in the range, which `commits` leaves out. A rebase replays the others in a
-   * straight line; an edit in place does not reach past a merge.
+   * Merge commits in the range, which `commits` leaves out: the others are replayed in a
+   * straight line. What a merge changed itself is in `commits` as a commit of its own
+   * (`fromMerge`), where the merge was.
    */
   readonly merges: number;
+  /** The merges could not be looked into: what they changed themselves may get lost. */
+  readonly mergesUnchecked?: UncheckedMerges;
+  /** Merges whose conflicts somebody resolved: replayed, their commits may conflict again. */
+  readonly mergesResolved?: number;
   /** More commits than the editor accepts (`commits` is empty then). */
   readonly tooMany?: number;
 }
@@ -164,6 +197,23 @@ export interface RewriteSimulation {
   readonly skipped?: 'git' | 'size';
   /** Per entry (dropped entries are left out), in todo order. */
   readonly steps: readonly RewriteStep[];
+  /**
+   * Merges are laid out in a straight line where they are, and every step applies: the files
+   * that end up other than they are now (none: every file stays the same).
+   */
+  readonly differing?: FileList;
+}
+
+/** Some files, the first ones of a long list, and how many there are in all. */
+export interface FileList {
+  readonly files: readonly string[];
+  readonly fileCount: number;
+}
+
+/** Names a few files: "a.ts and b.ts", "a.ts, b.ts and 3 more files". */
+export function describeFiles({ files, fileCount }: FileList): string {
+  if (fileCount <= 2) return files.join(' and ');
+  return `${files.slice(0, 2).join(', ')} and ${fileCount - 2} more file${fileCount === 3 ? '' : 's'}`;
 }
 
 /** A resulting commit: a kept entry plus the squash/fixup entries folded into it. */
@@ -172,6 +222,15 @@ export interface RewriteGroup {
   readonly members: readonly RewriteEntry[];
   /** True when the result gets a new message (reword, or anything squashed in). */
   readonly newMessage: boolean;
+}
+
+/** What merges changed themselves and an arrangement leaves out, oldest first. */
+export function mergeChangesLeftOut(
+  entries: readonly RewriteEntry[],
+  commits: readonly RewriteCommit[],
+): RewriteCommit[] {
+  const dropped = new Set(entries.filter((entry) => entry.action === 'drop').map((entry) => entry.sha));
+  return commits.filter((commit) => commit.fromMerge && dropped.has(commit.sha));
 }
 
 /** Why an arrangement cannot be applied, and the commit it is about (to point at in the editor). */

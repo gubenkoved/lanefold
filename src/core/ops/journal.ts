@@ -42,7 +42,11 @@ export interface PendingEntry {
     readonly authors: Readonly<Record<string, { readonly name: string; readonly time: number }>>;
     /** Commits split into parts (each may become several commits). */
     readonly splits?: readonly string[];
+    /** A commit made of what a merge changed itself: the merge it stands for. */
+    readonly merges?: Readonly<Record<string, string>>;
   };
+  /** It lays merges out in a straight line where they are: the files should end up the same. */
+  readonly flattens?: boolean;
   /** Other branches the operation moves along (`--update-refs`): Undo puts them back too. */
   readonly moves?: readonly string[];
   /** The stash holding the changes it set aside: they come back once it is done or aborted. */
@@ -188,8 +192,11 @@ export function movedAlong(plan: OperationPlan, before: RefState): string[] | un
 export function rewriteInfo(record: PlanRecord): NonNullable<PendingEntry['rewrite']> {
   const rewrite = record.rewrite!;
   const authors: Record<string, { name: string; time: number }> = {};
-  for (const commit of rewrite.range.commits)
+  const merges: Record<string, string> = {};
+  for (const commit of rewrite.range.commits) {
     authors[commit.sha] = { name: commit.authorName, time: commit.authorTime };
+    if (commit.fromMerge) merges[commit.sha] = commit.fromMerge.merge;
+  }
   return {
     base: rewrite.range.onto?.sha ?? rewrite.range.base,
     groups: groupRewrite(rewrite.entries).map((group) => [
@@ -198,6 +205,7 @@ export function rewriteInfo(record: PlanRecord): NonNullable<PendingEntry['rewri
     ]),
     authors,
     splits: splitCommits(rewrite.entries),
+    merges,
   };
 }
 

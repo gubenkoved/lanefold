@@ -16,15 +16,15 @@ import { compareAsRewrite } from '../../state/rewriteCompare';
 import { compareTitle, type CompareMode } from '../../state/tabs';
 import { customRevision, refPickerItems } from '../refItems';
 import {
+  amendableHistory,
   commitRewriteEntries,
   dropRewriteEntries,
-  editableHistory,
   selectionRewriteEntries,
 } from '../rewrite/entryPoints';
 import { commitLinkEntries, refLinkEntries } from './codeLinks';
 import { diffTitle, openAllDiffs } from './diffActions';
 import { copyWithToast } from './parts';
-import { containsCommits, editBlocker, headContains, mergeSince } from './reach';
+import { amendBlocker, containsCommits, editBlocker, editReach, headContains, mergeSince } from './reach';
 import { selectionLabel, selectionRange } from './selectionRange';
 import { deleteGoneEntries } from './remoteMenu';
 import { goneBranches, remoteOfName, upstreamLabel } from './upstreams';
@@ -75,7 +75,7 @@ function rewriteMenu(model: LogModel, sha: string): MenuEntry {
     icon: 'git-pull-request-draft',
     entries,
     disabled: entries.length === 0,
-    reason: entries.length === 0 ? editBlocker(model, sha, editableHistory(model)) : undefined,
+    reason: entries.length === 0 ? editBlocker(model, sha) : undefined,
   };
 }
 
@@ -1292,7 +1292,7 @@ export function showDropMenu(
   // A drop that can do nothing there says why in a toast (and offers what would work) rather
   // than opening a menu of greyed-out items.
   if (item.kind === 'changes') {
-    const blocked = editBlocker(model, targetSha, editableHistory(model), 'amend');
+    const blocked = amendBlocker(model, targetSha, amendableHistory(model));
     if (blocked) {
       toast(blocked);
       return;
@@ -1323,8 +1323,7 @@ export function showDropMenu(
   if (item.kind === 'commits') {
     const n = item.shas.length;
     const them = n === 1 ? 'it' : 'them';
-    const chain = editableHistory(model);
-    const inBranch = item.shas.every((sha) => chain.has(sha));
+    const inBranch = editReach(model, item.shas) !== undefined;
     const dragged =
       n === 1 ? (model.metaOf(item.shas[0]!)?.subject ?? shortSha(item.shas[0]!)) : `${n} commits`;
     const entries: MenuEntry[] = [directionTitle(dragged, targetLabel)];

@@ -25,10 +25,13 @@ import type {
   RewriteRange,
   RewriteSimulation,
 } from '../../shared/rewrite';
+import { describeFiles } from '../../shared/rewrite';
 import { filePaths } from '../git/args';
 import { GitError } from '../git/errors';
 import { resolveCommit } from '../git/queries';
 import {
+  differingFiles,
+  listedCommits,
   mapRewritten,
   readRange,
   runPlannedRebase,
@@ -365,8 +368,7 @@ export class RepoOperations {
     prefer?: ReplayOptions['prefer'],
   ): Promise<RewriteSimulation> {
     const range = await readRange(this.repo, base, onto);
-    // Only a rebase lays merges out in a straight line; an edit in place stops at them.
-    if (!range || range.tooMany || (range.merges > 0 && !range.onto)) return { supported: false, steps: [] };
+    if (!range || range.tooMany) return { supported: false, steps: [] };
     return simulateRewrite(this.repo, range, entries, this.simulations, signal, prefer);
   }
 
@@ -959,6 +961,7 @@ export class RepoOperations {
           origin,
           snapshot,
           rewrite: record.rewrite && rewriteInfo(record),
+          flattens: record.flattens,
           moves: movedAlong(plan, before),
           carried,
           onto: replayTarget(record),
@@ -1142,6 +1145,9 @@ export class RepoOperations {
           synced ??
           // Files changed, not refs (a discard): the headline says it all.
           sentences(entry && summary.text === NOTHING_CHANGED ? '' : summary.text, goneAlready)) +
+        ((pending ?? record).flattens && entry
+          ? await this.filesAfterFlattening(from.head, after.head)
+          : '') +
         (carriedBack ? CARRIED_BACK : '') +
         (savedWork ? SAVED_WORK : '');
       return {
@@ -1462,14 +1468,20 @@ export class RepoOperations {
     const info = rewriteInfo(record);
     await runPlannedRebase(this.repo, script, {
       args: ['-i', ...rewrite.args.filter((arg) => arg !== '-i')],
-      expected: rewrite.range.commits.map((commit) => commit.sha),
+      expected: listedCommits(rewrite.range).map((commit) => commit.sha),
       entries: rewrite.entries,
       exec: rewrite.exec,
       messageOf: (sha) => messages.get(sha),
       env,
       label: record.plan.title,
       // The sequence editor leaves this in rebase-merge/: it tells which `edit` stops are splits.
-      info: { title: record.plan.title, base: info.base, groups: info.groups, splits: info.splits },
+      info: {
+        title: record.plan.title,
+        base: info.base,
+        groups: info.groups,
+        splits: info.splits,
+        plain: rewrite.plain,
+      },
     });
   }
 
@@ -1498,10 +1510,38 @@ export class RepoOperations {
     }
   }
 
-  private mapRewritten(info: NonNullable<PendingEntry['rewrite']>) {
-    return mapRewritten(this.repo, info.base, info.groups, (sha) => info.authors[sha], info.splits).catch(
-      () => undefined,
+  private async mapRewritten(info: NonNullable<PendingEntry['rewrite']>) {
+    const map = await mapRewritten(
+      this.repo,
+      info.base,
+      info.groups,
+      (sha) => info.authors[sha],
+      info.splits,
+    ).catch(() => undefined);
+    // What a merge changed itself stood for the merge: that is the commit the history had.
+    return (
+      map &&
+      Object.fromEntries(Object.entries(map).map(([from, to]) => [info.merges?.[from] ?? from, to] as const))
     );
+  }
+
+  /** After merges were laid out in a straight line where they are: whether any file changed. */
+  private async filesAfterFlattening(from: string | undefined, to: string | undefined): Promise<string> {
+    if (!from || !to || from === to) return '';
+    try {
+      const trees = await this.repo.git(['rev-parse', ...[from, to].map((sha) => `${sha}^{tree}`)], {
+        readOnly: true,
+        background: true,
+        label: 'Files that change',
+      });
+      const [before, after] = trees.stdout.trim().split('\n');
+      const files = await differingFiles(this.repo, before!, after!);
+      return files.fileCount === 0
+        ? ' Every file is the same as before.'
+        : ` ${describeFiles(files)} ${files.fileCount === 1 ? 'is' : 'are'} not as before.`;
+    } catch {
+      return '';
+    }
   }
 
   private setPending(pending: PendingEntry | undefined): void {

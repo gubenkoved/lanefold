@@ -115,6 +115,8 @@ export interface RewriteExecution {
   readonly args: readonly string[];
   /** A command to run after each resulting commit (`exec` lines in the todo). */
   readonly exec?: string;
+  /** A rebase nobody arranged: where git stops, it is called a rebase and not a history edit. */
+  readonly plain?: boolean;
 }
 
 /** A plan plus what the executor needs that the webview does not. */
@@ -131,6 +133,8 @@ export interface PlanRecord {
   readonly requiresOpState: 'none' | NonNullable<OpState['kind']>;
   /** History edits run through the planned rebase instead of `plan.commands`. */
   readonly rewrite?: RewriteExecution;
+  /** It lays merges out in a straight line where they are: the files should end up the same. */
+  readonly flattens?: boolean;
   /** Reviewed commits, target first. Only the new commit is folded into the target. */
   readonly amendRange?: readonly string[];
   /** Files Undo restores from the snapshot (instead of the whole working tree). */
@@ -233,6 +237,9 @@ export class PlanBuilder {
   detachedReview: string | undefined;
   conflicts: OperationPlan['conflicts'];
   rewrite: RewriteExecution | undefined;
+  flattens = false;
+  /** What the plan does, where that is not what its commands do one after the other. */
+  summary: string | undefined;
   amendRange: PlanRecord['amendRange'];
   rewritePreview: RewritePreview | undefined;
   /** A plain rebase: its commits and where it starts, for the review. */
@@ -581,7 +588,7 @@ export async function planOperation(ctx: PlanContext, operation: Operation): Pro
     id: randomUUID(),
     operation,
     title,
-    summary: b.commands.map((command) => command.explanation).join(' '),
+    summary: b.summary ?? b.commands.map((command) => command.explanation).join(' '),
     commands: shown ?? b.commands,
     notices: b.notices,
     destructive: b.destructive,
@@ -623,6 +630,7 @@ export async function planOperation(ctx: PlanContext, operation: Operation): Pro
           ? 'bisect'
           : 'none',
     rewrite: b.rewrite,
+    flattens: b.flattens || undefined,
     amendRange: b.amendRange,
     restorePaths: b.restorePaths,
     exactUndo: b.exactUndo || undefined,

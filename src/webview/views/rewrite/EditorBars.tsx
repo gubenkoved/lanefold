@@ -8,11 +8,13 @@ import { useState, type ReactNode } from 'react';
 import {
   autosquash,
   autosquashCandidates,
+  describeFiles,
+  mergeChangesLeftOut,
+  type FileList,
   type RewriteProblem,
   type RewriteStep,
 } from '../../../shared/rewrite';
 import { Icon } from '../../components/Icon';
-import { shortSha } from '../../graph/format';
 import type { LogModel } from '../../graph/logModel';
 import {
   arrange,
@@ -21,10 +23,11 @@ import {
   setAction,
   setExec,
   setUpdateRefs,
+  shortShaOf,
   useRewrite,
   type RewriteSession,
 } from '../../state/rewrite';
-import { ACTIONS, ACTION_ORDER } from './actions';
+import { ACTIONS, ACTION_ORDER, showMergeChange } from './actions';
 import styles from './HistoryEditor.module.css';
 import { useExecHistory } from '../../state/rebaseMemory';
 
@@ -72,7 +75,20 @@ export function ToolButton({
   );
 }
 
-/** “6 commits → 4”, and whether it can be applied: what the dry run says, or why not. */
+/**
+ * Files that end up other than they are now although every commit is kept: merges laid out in a
+ * straight line can come out differently. Undefined when none do, or when the arrangement asks
+ * for it (a commit dropped, or stopped at to change it).
+ */
+function unexpectedFiles({ simulation, entries }: RewriteSession): FileList | undefined {
+  const differing = simulation?.differing;
+  return differing?.fileCount &&
+    !entries.some(({ action }) => action === 'drop' || action === 'edit' || action === 'split')
+    ? differing
+    : undefined;
+}
+
+/** “6 commits → 4”, “5 commits, 1 merge → 6”, and whether it can be applied: what the dry run says, or why not. */
 export function Summary({
   session,
   conflict,
@@ -87,8 +103,13 @@ export function Summary({
   /** Selects the commit a state is about. */
   onShow: (sha: string) => void;
 }) {
-  const before = session.range.commits.length;
-  const after = session.plan?.rewrite?.after ?? before;
+  const { commits, merges } = session.range;
+  // What merges changed themselves are rows here, but no commits of the history as it is.
+  const before = commits.filter((commit) => !commit.fromMerge).length;
+  const after = session.plan?.rewrite?.after ?? commits.length;
+  const leftOut = mergeChangesLeftOut(session.entries, commits);
+  const differing = session.simulation?.differing;
+  const unexpected = unexpectedFiles(session);
   // A split commit becomes one or more.
   const splits = session.plan?.rewrite?.splits ?? 0;
   let prediction: ReactNode;
@@ -112,6 +133,18 @@ export function Summary({
     prediction = (
       <State state="pending" icon="loading" title="Checking how git will apply it…">
         Checking…
+      </State>
+    );
+  else if (!conflict && leftOut.length > 0)
+    prediction = (
+      <State
+        state="lost"
+        icon="warning"
+        title={`No other commit has ${leftOut.length === 1 ? 'this change' : 'these changes'}: ${leftOut.map((commit) => commit.subject).join(', ')}`}
+        sha={leftOut.at(-1)!.sha}
+        onShow={onShow}
+      >
+        {leftOut.length === 1 ? '1 change' : `${leftOut.length} changes`} left out
       </State>
     );
   else if (!session.simulation?.supported)
@@ -139,7 +172,27 @@ export function Summary({
         sha={conflict.sha}
         onShow={onShow}
       >
-        Conflict at {shortSha(conflict.sha)}
+        Conflict at {shortShaOf(session, conflict.sha)}
+      </State>
+    );
+  else if (unexpected)
+    prediction = (
+      <State
+        state="lost"
+        icon="warning"
+        title={`Not every file ends up as it is now: ${describeFiles(unexpected)}`}
+      >
+        {unexpected.fileCount === 1 ? '1 file' : `${unexpected.fileCount} files`} will differ
+      </State>
+    );
+  else if (differing?.fileCount === 0)
+    prediction = (
+      <State
+        state="clean"
+        icon="pass"
+        title="Every file ends up as it is now. Predicted with git merge-tree, without touching your files"
+      >
+        Same files as now
       </State>
     );
   else
@@ -152,10 +205,21 @@ export function Summary({
     <span className={styles.summary}>
       <span
         className={styles.counts}
-        title={`${before} commit${before === 1 ? '' : 's'} become${before === 1 ? 's' : ''} ${after}${splits > 0 ? ' or more' : ''}`}
+        title={`${before} commit${before === 1 ? '' : 's'}${merges > 0 ? ` and ${merges} merge${merges === 1 ? '' : 's'}` : ''} become${before === 1 && merges === 0 ? 's' : ''} ${after}${splits > 0 ? ' or more' : ''}${merges > 0 ? ', in a straight line' : ''}`}
       >
         {before}
-        <span className={styles.countsWord}> commit{before === 1 ? '' : 's'}</span>
+        <span className={styles.countsWord}>
+          {' '}
+          commit{before === 1 ? '' : 's'}
+          {merges > 0 ? ', ' : ''}
+        </span>
+        {merges > 0 ? (
+          <span className={styles.countsMerges}>
+            <Icon name="git-merge" />
+            {merges}
+            <span className={styles.countsWord}> merge{merges === 1 ? '' : 's'}</span>
+          </span>
+        ) : null}
         <Icon name="arrow-right" />
         <strong title={splits > 0 ? `${after} or more: split commits become several` : undefined}>
           {after}
@@ -316,7 +380,11 @@ export function Footer({
   // Commands run after each commit of earlier rebases here, for the command field to offer.
   const commands = useExecHistory(session.repoId);
   const plan = session.plan;
-  const notices = (plan?.notices ?? []).filter((notice) => notice.level !== 'danger');
+  // Said until the dry run knows better: the conflicts it expects are named one by one.
+  const predicted = !session.simulating && !!session.simulation?.supported;
+  const notices = (plan?.notices ?? []).filter(
+    (notice) => notice.level !== 'danger' && !(notice.untilPredicted && predicted),
+  );
   const warnings = notices.filter((notice) => notice.level === 'warning');
   const notes = notices.filter((notice) => notice.level !== 'warning');
   const preview = plan?.rewrite;
@@ -328,16 +396,18 @@ export function Footer({
   );
   // A predicted conflict says what happens then (the header names the commit only).
   const stop = problem ? undefined : conflict;
+  const unexpected = problem || stop || session.simulating ? undefined : unexpectedFiles(session);
   if (compact && !details) {
     const published = preview?.published;
     const danger = problem?.message ?? session.error;
     const warning = published
       ? `${published} pushed ${published === 1 ? 'commit' : 'commits'}. Publishing needs a force push.`
       : stop
-        ? `Conflict expected at ${shortSha(stop.sha)}`
-        : warnings[0]?.text;
+        ? `Conflict expected at ${shortShaOf(session, stop.sha)}`
+        : (warnings[0]?.text ??
+          (unexpected ? `Not every file ends up as it is now: ${describeFiles(unexpected)}.` : undefined));
     const summary = danger ?? warning ?? (session.planning ? 'Checking the plan…' : 'Notes and options');
-    const extra = warnings.length + Number(!!stop) - Number(!danger && !!warning);
+    const extra = warnings.length + Number(!!stop) + Number(!!unexpected) - Number(!danger && !!warning);
     return (
       <footer className={styles.compactNotice} data-leaving={leaving}>
         <div className={styles.notice} data-level={danger ? 'danger' : warning ? 'warning' : 'info'}>
@@ -350,9 +420,17 @@ export function Footer({
       </footer>
     );
   }
-  if (!compact && !problem && !stop && notices.length === 0 && movable.length === 0 && !session.error)
+  if (
+    !compact &&
+    !problem &&
+    !stop &&
+    !unexpected &&
+    notices.length === 0 &&
+    movable.length === 0 &&
+    !session.error
+  )
     return null;
-  const above = !!problem || !!stop || !!session.error || warnings.length > 0;
+  const above = !!problem || !!stop || !!unexpected || !!session.error || warnings.length > 0;
   // A single note takes no more room than the line that would fold it.
   const foldable = notes.length > 0 && (above || notes.length > 1);
   return (
@@ -379,7 +457,7 @@ export function Footer({
                 title="Select it"
                 onClick={() => onShow(problem.sha!)}
               >
-                {shortSha(problem.sha)}
+                {shortShaOf(session, problem.sha)}
               </button>
             ) : null}{' '}
             {problem.message}
@@ -413,10 +491,19 @@ export function Footer({
               title="Select it"
               onClick={() => onShow(stop.sha)}
             >
-              {shortSha(stop.sha)}
+              {shortShaOf(session, stop.sha)}
             </button>{' '}
             is expected to conflict{stop.files?.length ? ` in ${stop.files.join(', ')}` : ''}. Git stops
             there: resolve it, then continue from the banner.
+          </span>
+        </div>
+      ) : null}
+      {unexpected ? (
+        <div className={styles.notice} data-level="warning">
+          <Icon name="warning" />
+          <span>
+            Not every file ends up as it is now: {describeFiles(unexpected)}. Laid out in a straight line, the
+            commits do not add up to what the merges made of them.
           </span>
         </div>
       ) : null}
@@ -428,7 +515,12 @@ export function Footer({
           data-foldable={(foldable && notice.level !== 'warning') || undefined}
         >
           <Icon name={notice.level === 'warning' ? 'warning' : 'info'} />
-          <span>{notice.text}</span>
+          <span>
+            {notice.text}
+            {notice.mergeChanges ? (
+              <MergeChangeFixes session={session} shas={notice.mergeChanges} onFixed={onFixed} />
+            ) : null}
+          </span>
         </div>
       ))}
       {foldable && !details ? (
@@ -490,5 +582,45 @@ export function Footer({
         </datalist>
       ) : null}
     </footer>
+  );
+}
+
+/** For changes of merges that are left out: brings them back, or shows them. */
+function MergeChangeFixes({
+  session,
+  shas,
+  onFixed,
+}: {
+  session: RewriteSession;
+  shas: readonly string[];
+  onFixed: () => void;
+}) {
+  const one = shas.length === 1;
+  const commit = session.range.commits.find((candidate) => candidate.sha === shas[0]);
+  return (
+    <>
+      <button
+        type="button"
+        className={styles.fix}
+        title={`Pick ${one ? 'this change' : 'these changes'} again`}
+        disabled={session.applying}
+        onClick={() => {
+          setAction(shas, 'pick');
+          onFixed();
+        }}
+      >
+        Keep {one ? 'it' : 'them'}
+      </button>
+      {one && commit ? (
+        <button
+          type="button"
+          className={styles.fix}
+          title="Open the change in the diff editor"
+          onClick={() => void showMergeChange(session.repoId, commit.sha, commit.subject)}
+        >
+          Show the change
+        </button>
+      ) : null}
+    </>
   );
 }

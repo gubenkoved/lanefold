@@ -142,7 +142,9 @@ describe('options of a plain rebase (real git)', () => {
     const planned = await ops.plan({ kind: 'rebase', onto: 'main', merges: 'flatten' });
     expect(planned.rebase?.options.keepMerges).toBe(false);
     expect(args(planned)).toContain('--no-rebase-merges');
-    expect(texts(planned)).toMatch(/1 merge commit is among the commits to replay/);
+    expect(texts(planned)).toMatch(
+      /The merge is flattened: its commits follow one another in a straight line/,
+    );
     const result = await ops.execute(planned.id);
     expect(result, result.message).toMatchObject({ status: 'done' });
     expect(await merges('main..HEAD')).toBe('0');

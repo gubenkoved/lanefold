@@ -540,15 +540,22 @@ describe('history editing (real git)', () => {
     expect(await test.rev('topic')).toBe(c.two);
   });
 
-  it('refuses histories with merge commits', async () => {
+  it('flattens a merge in the history it edits', async () => {
     await test.checkoutNew('side', c.three);
     await test.commit('side work');
     await test.checkout('main');
     await test.merge('side', { noFF: true });
     const range = (await ops.rewriteRange(c.base))!;
     expect(range.merges).toBe(1);
-    const planned = await plan(c.base, pickAll(range.commits));
-    expect(planned.blocked).toBe(true);
-    expect(planned.notices[0]!.text).toMatch(/merge commit/);
+    const entries = pickAll(range.commits);
+    const result = await rewrite(c.base, [
+      entries[0]!,
+      { ...entries[1]!, action: 'fixup' },
+      ...entries.slice(2),
+    ]);
+    expect(result, result.message).toMatchObject({ status: 'done' });
+    expect(result.message).toMatch(/^5 commits and 1 merge became 4\./);
+    expect(await test.log('HEAD')).toHaveLength(5);
+    expect(await test.git('rev-list', '--count', '--merges', 'HEAD')).toBe('0');
   });
 });

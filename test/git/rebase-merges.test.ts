@@ -82,7 +82,11 @@ describe('rebasing across merge commits (real git)', () => {
     const { entries } = await arranged('main');
     const planned = await ops.plan({ kind: 'rewrite', base: null, onto: 'main', entries });
     expect(planned.blocked).toBeFalsy();
-    expect(warnings(planned).join('\n')).toMatch(/1 merge commit is among the commits to replay/);
+    // Nothing gets lost: a word on what becomes of the merge, and no warning.
+    expect(warnings(planned)).toEqual([]);
+    expect(planned.notices.map((notice) => notice.text).join('\n')).toMatch(
+      /The merge is flattened: .* It changed no file itself\./,
+    );
     const result = await ops.execute(planned.id);
     expect(result, result.message).toMatchObject({ status: 'done', title: 'Rebase long onto main' });
     expect(await test.log('HEAD')).toEqual(['l3', 'l2', 's1', 'l1', 'm2', 'm1', 'base']);
@@ -116,7 +120,11 @@ describe('rebasing across merge commits (real git)', () => {
     await open();
     const planned = await ops.plan({ kind: 'rebase', onto: 'main' });
     expect(planned.blocked).toBeFalsy();
-    expect(warnings(planned).join('\n')).toMatch(/1 merge commit is among the commits to replay/);
+    // Nothing gets lost: a word on what becomes of the merge, and no warning.
+    expect(warnings(planned)).toEqual([]);
+    expect(planned.notices.map((notice) => notice.text).join('\n')).toMatch(
+      /The merge is flattened: .* It changed no file itself\./,
+    );
     expect(planned.changes[0]).toMatchObject({ toNew: '4 rebased commits' });
     const result = await ops.execute(planned.id);
     expect(result, result.message).toMatchObject({ status: 'done' });
@@ -137,7 +145,8 @@ describe('rebasing across merge commits (real git)', () => {
     await open();
     const planned = await ops.plan({ kind: 'rebase', onto: 'main' });
     expect(planned.blocked, planned.notices.map((notice) => notice.text).join('\n')).toBeFalsy();
-    expect(warnings(planned).join('\n')).toMatch(/1 merge commit is among/);
+    expect(warnings(planned)).toEqual([]);
+    expect(planned.notices.map((notice) => notice.text).join('\n')).toMatch(/The merge is flattened: /);
     const result = await ops.execute(planned.id);
     expect(result, result.message).toMatchObject({ status: 'done' });
     expect(await test.log('HEAD')).toEqual(['f2', 'f1', 'm1', 'base']);
@@ -265,18 +274,20 @@ describe('rebasing across merge commits (real git)', () => {
     expect(await test.rev('HEAD~1')).toBe(b);
   });
 
-  it('does not reach past a merge when editing in place', async () => {
+  it('reaches past a merge when editing in place, and says it is flattened', async () => {
     const c = await sideMerged();
+    const files = await test.git('rev-parse', 'HEAD^{tree}');
     await open();
-    // An edit from below the merge: nothing moves, so the merge would be flattened unasked.
     const range = (await ops.rewriteRange(c.l1))!;
     expect(range.onto).toBeUndefined();
-    const planned = await ops.plan({
-      kind: 'rewrite',
-      base: c.l1,
-      entries: pickAll(range.commits),
-    });
-    expect(planned.blocked).toBe(true);
-    expect(planned.notices[0]!.text).toMatch(/would flatten the merges.*or rebase onto/);
+    const planned = await ops.plan({ kind: 'rewrite', base: c.l1, entries: pickAll(range.commits) });
+    expect(planned.blocked).toBeFalsy();
+    expect(planned.notices.map((notice) => notice.text).join('\n')).toMatch(/The merge is flattened: /);
+    const result = await ops.execute(planned.id);
+    expect(result, result.message).toMatchObject({ status: 'done', title: 'Edit history of long' });
+    expect(await test.log('HEAD')).toEqual(['l3', 'l2', 's1', 'l1', 'm1', 'base']);
+    expect(await test.git('rev-parse', 'HEAD^{tree}')).toBe(files);
+    // What came before the merge stays as it was.
+    expect(await test.rev('HEAD~3')).toBe(c.l1);
   });
 });

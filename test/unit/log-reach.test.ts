@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import type { HeadInfo, RefInfo } from '../../src/shared/models';
 import {
+  amendBlocker,
   anyContains,
   containsCommits,
   editBlocker,
+  editReach,
   headContains,
   lastMerge,
   mergeSince,
@@ -51,8 +53,8 @@ function graph(
   return { topology: topo, refs: { refs: options.refs ?? REFS, head } };
 }
 
-/** What the history editor reaches from m3: back to the merge (as entryPoints' editableHistory). */
-const EDITABLE = new Map([sha('m3'), sha('m2'), sha('m1')].map((s, distance) => [s, distance]));
+/** What amending reaches from m3: back to the merge (as entryPoints' amendableHistory). */
+const AMENDABLE = new Map([sha('m3'), sha('m2'), sha('m1')].map((s, distance) => [s, distance]));
 
 describe('containsCommits', () => {
   const g = graph();
@@ -170,37 +172,136 @@ describe('mergeSince', () => {
   });
 });
 
+describe('editReach', () => {
+  const g = graph();
+
+  it('starts an edit right before a commit of the branch’s own line', () => {
+    expect(editReach(g, sha('m3'))).toEqual({ base: sha('m2'), commits: 1, merges: 0 });
+    expect(editReach(g, sha('m1'))).toEqual({ base: sha('mg'), commits: 3, merges: 0 });
+  });
+
+  it('goes past a merge, and counts what comes along', () => {
+    // m3 m2 m1, then what the merge joined: t1 and s1.
+    expect(editReach(g, sha('t1'))).toEqual({ base: sha('root'), commits: 5, merges: 1 });
+    // The very first commit: everything.
+    expect(editReach(g, sha('root'))).toEqual({ base: null, commits: 6, merges: 1 });
+  });
+
+  it('starts before the merge that brought a commit in', () => {
+    expect(editReach(g, sha('s1'))).toEqual({ base: sha('t1'), commits: 4, merges: 1 });
+  });
+
+  it('covers several commits at once', () => {
+    expect(editReach(g, [sha('m3'), sha('m1')])).toEqual({ base: sha('mg'), commits: 3, merges: 0 });
+    expect(editReach(g, [sha('s1'), sha('t1')])).toEqual({ base: sha('root'), commits: 5, merges: 1 });
+    expect(editReach(g, [sha('m3'), sha('f1')])).toBeUndefined();
+    expect(editReach(g, [])).toBeUndefined();
+  });
+
+  it('finds the start past merges of merges, and in a branch merged twice', () => {
+    //   h - n - b2 - n1 - a - r      n merges y (which merged x), n1 merged b1
+    const nested = graph({
+      head: { sha: sha('h') },
+      refs: [],
+      history: [
+        ['h', ['n']],
+        ['n', ['b2', 'y2']],
+        ['y2', ['y1', 'x1']],
+        ['x1', ['a']],
+        ['y1', ['n1']],
+        ['b2', ['n1']],
+        ['n1', ['a', 'b1']],
+        ['b1', ['r']],
+        ['a', ['r']],
+        ['r', []],
+      ],
+    });
+    // In a merge inside the branch that n merged.
+    expect(editReach(nested, sha('x1'))).toEqual({ base: sha('b2'), commits: 3, merges: 2 });
+    expect(editReach(nested, sha('y1'))).toEqual({ base: sha('b2'), commits: 3, merges: 2 });
+    expect(editReach(nested, sha('b1'))).toEqual({ base: sha('a'), commits: 5, merges: 3 });
+    expect(editReach(nested, sha('b2'))).toEqual({ base: sha('n1'), commits: 4, merges: 2 });
+    expect(editReach(nested, sha('r'))).toEqual({ base: null, commits: 7, merges: 3 });
+  });
+
+  it('starts after a commit that is not loaded', () => {
+    const cut = graph({
+      refs: [],
+      history: [
+        ['m3', ['m2']],
+        ['m2', ['older']],
+      ],
+    });
+    expect(editReach(cut, sha('m2'))).toEqual({ base: sha('older'), commits: 2, merges: 0 });
+  });
+
+  it('takes no merges, commits of other branches, or commits not loaded', () => {
+    expect(editReach(g, sha('mg'))).toBeUndefined();
+    expect(editReach(g, sha('f1'))).toBeUndefined();
+    expect(editReach(g, sha('elsewhere'))).toBeUndefined();
+    expect(editReach(graph({ head: { sha: undefined, unborn: true } }), sha('m3'))).toBeUndefined();
+  });
+
+  it('takes as many commits as the editor does', () => {
+    const line = (length: number) =>
+      graph({
+        head: { sha: sha('c0') },
+        refs: [],
+        history: Array.from({ length }, (_, i): CommitSpec => [`c${i}`, i + 1 < length ? [`c${i + 1}`] : []]),
+      });
+    expect(editReach(line(1001), sha('c999'))).toEqual({ base: sha('c1000'), commits: 1000, merges: 0 });
+    expect(editReach(line(1001), sha('c1000'))).toBeUndefined();
+    expect(editBlocker(line(1001), sha('c1000'))).toBe('Editing reaches back 1,000 commits');
+  });
+
+  it('reads a filtered model through its source', () => {
+    const filtered: HistoryGraph = { ...graph({ history: [['m3', []]] }), source: g };
+    expect(editReach(filtered, sha('s1'))).toEqual({ base: sha('t1'), commits: 4, merges: 1 });
+  });
+});
+
 describe('editBlocker', () => {
   const g = graph();
 
-  it('lets the editor have what it reaches', () => {
-    expect(editBlocker(g, sha('m2'), EDITABLE)).toBeUndefined();
+  it('lets the editor have what it reaches, past merges too', () => {
+    for (const name of ['m2', 't1', 's1', 'root']) expect(editBlocker(g, sha(name)), name).toBeUndefined();
   });
 
-  it('says where editing stops on the current branch', () => {
-    expect(editBlocker(g, sha('t1'), EDITABLE)).toBe(
-      `Editing reaches back to the last merge, ${sha('mg').slice(0, 8)}; a rebase goes past it`,
-    );
-    expect(editBlocker(g, sha('s1'), EDITABLE, 'amend')).toBe(
-      `Amending reaches back to the last merge, ${sha('mg').slice(0, 8)}`,
-    );
-    expect(editBlocker(g, sha('mg'), EDITABLE)).toBe('Merge commits can’t be edited here');
+  it('says that a merge cannot be edited', () => {
+    expect(editBlocker(g, sha('mg'))).toBe('Merge commits can’t be edited here');
   });
 
   it('names the branch to check out for commits elsewhere, local ones first', () => {
-    expect(editBlocker(g, sha('f1'), EDITABLE)).toBe('Check out feature/x to edit it');
-    expect(editBlocker(g, sha('f1'), EDITABLE, 'amend')).toBe('Check out feature/x to amend it');
-    expect(editBlocker(g, sha('y1'), EDITABLE)).toBe('Check out origin/feature/y to edit it');
+    expect(editBlocker(g, sha('f1'))).toBe('Check out feature/x to edit it');
+    expect(editBlocker(g, sha('y1'))).toBe('Check out origin/feature/y to edit it');
     const both = graph({ refs: [...REFS, ref('origin/feature/x', 'f2', 'remote')] });
-    expect(editBlocker(both, sha('f1'), EDITABLE)).toBe('Check out feature/x to edit it');
+    expect(editBlocker(both, sha('f1'))).toBe('Check out feature/x to edit it');
   });
 
   it('falls back to what can be edited when it knows no better', () => {
-    expect(editBlocker(g, sha('elsewhere'), EDITABLE)).toBe(
-      'Only commits of main since its last merge can be edited',
-    );
-    expect(editBlocker(graph({ head: { sha: undefined, unborn: true } }), sha('m3'), new Map())).toBe(
+    expect(editBlocker(g, sha('elsewhere'))).toBe('Only commits of main can be edited');
+    expect(editBlocker(graph({ head: { sha: undefined, unborn: true } }), sha('m3'))).toBe(
       'main has no commits yet',
+    );
+  });
+});
+
+describe('amendBlocker', () => {
+  const g = graph();
+
+  it('stops at the last merge', () => {
+    expect(amendBlocker(g, sha('m2'), AMENDABLE)).toBeUndefined();
+    for (const name of ['s1', 't1'])
+      expect(amendBlocker(g, sha(name), AMENDABLE)).toBe(
+        `Amending reaches back to the last merge, ${sha('mg').slice(0, 8)}`,
+      );
+    expect(amendBlocker(g, sha('mg'), AMENDABLE)).toBe('Merge commits can’t be amended here');
+  });
+
+  it('names the branch to check out, or what can be amended', () => {
+    expect(amendBlocker(g, sha('f1'), AMENDABLE)).toBe('Check out feature/x to amend it');
+    expect(amendBlocker(g, sha('elsewhere'), AMENDABLE)).toBe(
+      'Only commits of main since its last merge can be amended',
     );
   });
 });

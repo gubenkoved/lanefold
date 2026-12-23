@@ -8,11 +8,11 @@ import { memo, useLayoutEffect, useRef, type PointerEvent as ReactPointerEvent }
 import { createPortal } from 'react-dom';
 import type { RefInfo } from '../../../shared/models';
 import { displayRev } from '../../../shared/oid';
-import type { RewriteEntry, RewriteStep } from '../../../shared/rewrite';
+import type { MergeChange, RewriteEntry, RewriteStep } from '../../../shared/rewrite';
 import { Icon } from '../../components/Icon';
 import { relativeTime, shortSha } from '../../graph/format';
 import type { LogModel } from '../../graph/logModel';
-import { editMessage, select, type PlanRow, type RewriteSession } from '../../state/rewrite';
+import { editMessage, select, shownSha, type PlanRow, type RewriteSession } from '../../state/rewrite';
 import { Avatar } from '../log/parts';
 import { ACTIONS, openActionMenu } from './actions';
 import { olderBase } from './entryPoints';
@@ -104,12 +104,14 @@ export const PlanRowItem = memo(function PlanRowItem({
   onPress,
 }: PlanRowProps) {
   const { entry, commit } = row;
-  const refs = model ? (model.refsAt(model.rowOf(entry.sha)) ?? []) : [];
+  const own = commit.fromMerge;
+  const sha = shownSha(commit);
+  const refs = model ? (model.refsAt(model.rowOf(sha)) ?? []) : [];
   const label = [
     `${ACTIONS[entry.action].label}: ${subject}${reworded ? ` (was “${commit.subject}”)` : ''}`,
     intoSubject !== undefined ? `folds into “${intoSubject}”` : '',
     alreadyIn !== undefined ? `already in ${alreadyIn}` : '',
-    commit.side ? 'merged in' : '',
+    own ? `changed in the merge ${shortSha(own.merge)}: ${mergeFiles(own)}` : commit.side ? 'merged in' : '',
     `${commit.authorName}, ${relativeTime(commit.authorTime)}`,
     problem ? `can’t apply: ${problem}` : '',
     step?.status === 'conflict' ? 'conflict expected' : '',
@@ -183,7 +185,15 @@ export const PlanRowItem = memo(function PlanRowItem({
             already in {alreadyIn}
           </span>
         ) : null}
-        {commit.side ? (
+        {own ? (
+          <span
+            className={styles.ownChange}
+            title={`${own.files.join('\n')}${own.fileCount > own.files.length ? `\nand ${own.fileCount - own.files.length} more` : ''}\n\nThe merge ${shortSha(own.merge)} changed ${own.fileCount === 1 ? 'this file' : 'these files'} itself. No other commit has that: dropped, the change is lost.`}
+          >
+            <Icon name="git-merge" />
+            <span>{mergeFiles(own)}</span>
+          </span>
+        ) : commit.side ? (
           <span
             className={styles.there}
             title="It came in through a merge. A rebase leaves the merge out and replays this commit in a straight line with the others."
@@ -199,11 +209,16 @@ export const PlanRowItem = memo(function PlanRowItem({
         <span className={styles.authorName}>{commit.authorName}</span>
       </span>
       <span className={styles.date}>{relativeTime(commit.authorTime)}</span>
-      <span className={styles.sha}>{shortSha(entry.sha)}</span>
+      <span className={styles.sha}>{shortSha(sha)}</span>
       <StepIcon step={step} problem={problem} dropped={entry.action === 'drop'} />
     </motion.div>
   );
 }, samePlanRow);
+
+/** The files a merge changed itself, in the room a tag has: “config.ts”, “3 files”. */
+function mergeFiles({ files, fileCount }: MergeChange): string {
+  return fileCount === 1 ? files[0]!.slice(files[0]!.lastIndexOf('/') + 1) : `${fileCount} files`;
+}
 
 /** Follows the pointer during a drag, saying what dropping there does. */
 export function DragLabel({ drag, session }: { drag: RowDrag; session: RewriteSession }) {
@@ -449,7 +464,6 @@ export function BaseRow({
   const base = onto?.sha ?? session.range.base;
   const meta = base ? (model?.source ?? model)?.metaOf(base) : undefined;
   const subject = meta?.subject;
-  const merge = (meta?.parents.length ?? 0) > 1;
   // Nothing older belongs to a rebase: it covers what its target lacks.
   const older = model && !session.applying && !onto ? olderBase(model, base, OLDER_STEP) : undefined;
   return (
@@ -487,9 +501,7 @@ export function BaseRow({
           <>
             Starts after <code>{shortSha(base)}</code>{' '}
             {subject ? <span className={styles.baseSubject}>{subject}</span> : null}{' '}
-            <span className={styles.unchanged}>
-              — {merge ? 'a merge: editing cannot reach past it' : 'stays as it is'}
-            </span>
+            <span className={styles.unchanged}>— stays as it is</span>
           </>
         ) : (
           'Starts at the very first commit'
@@ -500,14 +512,20 @@ export function BaseRow({
           type="button"
           className={styles.textButton}
           title={
-            older.added === 1
-              ? `Add ${shortSha(base)} to the edit. It stays as it is unless you change it.`
-              : 'Add older commits to the edit. They stay as they are unless you change them.'
+            older.merge
+              ? `Add the merge ${shortSha(base)} and the commits it brought in, laid out in a straight line.`
+              : older.added === 1
+                ? `Add ${shortSha(base)} to the edit. It stays as it is unless you change it.`
+                : 'Add older commits to the edit. They stay as they are unless you change them.'
           }
           onClick={() => onInclude(older.base)}
         >
           <Icon name="add" />
-          {older.added === 1 ? `Include ${shortSha(base)}` : `Include ${older.added} older commits`}
+          {older.merge
+            ? `Include the merge ${shortSha(base)}`
+            : older.added === 1
+              ? `Include ${shortSha(base)}`
+              : `Include ${older.added} older commits`}
         </button>
       ) : null}
       {start && !session.applying ? (

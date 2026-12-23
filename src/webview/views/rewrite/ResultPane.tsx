@@ -6,7 +6,7 @@
 import { AnimatePresence, motion } from 'motion/react';
 import { memo, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { displayRev } from '../../../shared/oid';
-import type { RewriteStep } from '../../../shared/rewrite';
+import { describeFiles, type RewriteStep } from '../../../shared/rewrite';
 import { formatCommand } from '../../../shared/shell';
 import { CommandLine } from '../../components/CommandLine';
 import { FoldedMessage } from '../../components/FoldedMessage';
@@ -99,7 +99,15 @@ export const ResultPane = memo(function ResultPane({
       ) : (
         // layoutScroll: the cards' places are measured against this list's scroll, so a scroll
         // (closing a message editor scrolls it back) is not taken for the cards moving.
-        <motion.div className={styles.results} layoutScroll data-results="">
+        <motion.div
+          className={styles.results}
+          layoutScroll
+          data-results=""
+          // With the selected commit dropped no card has a button: the keys scroll the list itself.
+          {...(focusedGroup === undefined
+            ? { tabIndex: 0, role: 'region', 'aria-label': 'Resulting commits' }
+            : {})}
+        >
           <AnimatePresence initial={false}>
             {results.map((result, position) => (
               <ResultCard
@@ -142,7 +150,9 @@ export const ResultPane = memo(function ResultPane({
 
 /** The original order comes from the range, independently of any moves in the plan. */
 function Comparison({ session, results }: { session: RewriteSession; results: readonly ResultCommit[] }) {
-  const before = [...session.range.commits].reverse();
+  // What a merge changed itself is part of that merge there, not a commit.
+  const before = session.range.commits.filter((commit) => !commit.fromMerge).reverse();
+  const { merges } = session.range;
   const dropped = new Set(
     session.entries.filter((entry) => entry.action === 'drop').map((entry) => entry.sha),
   );
@@ -150,7 +160,10 @@ function Comparison({ session, results }: { session: RewriteSession; results: re
   return (
     <div className={styles.comparison} tabIndex={0} role="region" aria-label="Before and after">
       <div>
-        <h3>Before ({before.length})</h3>
+        <h3>
+          Before ({before.length}
+          {merges > 0 ? ` and ${merges} merge${merges === 1 ? '' : 's'}` : ''})
+        </h3>
         <ol>
           {before.map((commit) => (
             <li key={commit.sha} title={commit.sha}>
@@ -240,6 +253,8 @@ const ResultCard = memo(function ResultCard({
   const [subject, ...bodyLines] = result.message.split('\n');
   const body = bodyLines.join('\n').trim();
   const squashed = result.commits.length - 1;
+  // A commit made of what a merge changed itself.
+  const own = head.fromMerge;
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const editorRef = useRef<HTMLDivElement>(null);
   const cardRef = useRef<HTMLDivElement>(null);
@@ -340,6 +355,17 @@ const ResultCard = memo(function ResultCard({
             title="Git stops with its changes uncommitted: commit them in parts"
           >
             splits into parts
+          </span>
+        ) : null}
+        {own ? (
+          <span className={styles.cardChange} title={own.files.join('\n')}>
+            <span className={styles.cardFiles}>{describeFiles(own)}</span>
+            {own.lines ? (
+              <>
+                <span className={styles.plus}>+{own.lines.added.toLocaleString()}</span>
+                <span className={styles.minus}>−{own.lines.removed.toLocaleString()}</span>
+              </>
+            ) : null}
           </span>
         ) : null}
       </div>

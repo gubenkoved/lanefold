@@ -122,13 +122,23 @@ test('older commits join the edit without losing what was arranged', async ({ pa
       'Pick: Update dependencies',
       'Pick: Polish dashboard layout',
     ]);
-  // Past a merge commit nothing older can join.
-  await expect(historyEditor(page)).toContainText('a merge: editing cannot reach past it');
-  await expect(historyEditor(page).getByRole('button', { name: /^Include/ })).toHaveCount(0);
+  // A merge can join too, with the commits it brought in: they come below, in a straight line.
+  await historyEditor(page)
+    .getByRole('button', { name: /^Include the merge [0-9a-f]{8}$/ })
+    .click();
+  await expect(historyEditor(page).getByTitle(/ commits and 1 merge become /)).toBeVisible();
+  const wider = await arrangement(page);
+  expect(wider.length).toBeGreaterThan(4);
+  expect(wider.slice(0, 4)).toEqual([
+    'Drop: Add dark mode toggle',
+    'Pick: Improve README',
+    'Pick: Update dependencies',
+    'Pick: Polish dashboard layout',
+  ]);
   // The list has the focus again, and its undo history still works.
   await page.keyboard.press('Control+z');
   await expect.poll(() => arrangement(page)).toContain('Pick: Add dark mode toggle');
-  await expect(historyEditor(page).getByRole('option')).toHaveCount(4);
+  await expect(historyEditor(page).getByRole('option')).toHaveCount(wider.length);
 });
 
 test('a key pressed right after a click acts on the commit just clicked', async ({ page }) => {

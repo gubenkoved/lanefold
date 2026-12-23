@@ -15,8 +15,8 @@ export interface HistoryGraph {
   readonly source?: HistoryGraph | undefined;
 }
 
-/** How many commits back the history editor reaches on one line of history (its chain limit). */
-const CHAIN_LIMIT = 1000;
+/** The most commits the history editor takes. */
+export const EDIT_LIMIT = 1000;
 
 const unfiltered = (graph: HistoryGraph): HistoryGraph => graph.source ?? graph;
 
@@ -97,11 +97,98 @@ export function headContains(graph: HistoryGraph, shas: string | readonly string
   return head ? containsCommits(graph, head, typeof shas === 'string' ? [shas] : shas) : false;
 }
 
-/** The newest merge on HEAD's first-parent line (within the editor's reach): where editing stops. */
+/** An edit of the checked-out branch that reaches some of its commits. */
+export interface EditReach {
+  /** The commit the edit starts after (null: it starts at the very first one). */
+  readonly base: string | null;
+  /** The commits after that one, merges aside: what there is to arrange. */
+  readonly commits: number;
+  /** The merges after that one: the edit lays them out in a straight line. */
+  readonly merges: number;
+}
+
+/**
+ * The smallest edit that covers every one of `shas`: it starts after the newest commit of HEAD's
+ * own line (first parents) that has none of them. For a commit of that line this is its parent;
+ * for one that a merge brought in, what the branch was before that merge. Undefined when there is
+ * none: a merge, a commit HEAD does not hold or that is not loaded, or more commits than the
+ * editor takes.
+ */
+export function editReach(graph: HistoryGraph, shas: string | readonly string[]): EditReach | undefined {
+  const { topology, refs } = unfiltered(graph);
+  const wanted = typeof shas === 'string' ? [shas] : shas;
+  const head = refs.head.sha ? topology.rowOfHex(refs.head.sha) : -1;
+  if (head < 0 || wanted.length === 0) return undefined;
+  const goals = wanted.map((sha) => topology.rowOfHex(sha));
+  if (goals.some((row) => row < head || topology.parentCount(row) > 1)) return undefined;
+  if (containsCommits(graph, refs.head.sha!, wanted) !== true) return undefined;
+
+  // Which rows from HEAD down have one of them in their history, themselves included: rows list
+  // children before their parents, so one pass from the oldest up tells.
+  const last = Math.max(...goals);
+  const holds = new Uint8Array(last - head + 1);
+  for (const row of goals) holds[row - head] = 1;
+  for (let row = last - 1; row >= head; row--) {
+    if (holds[row - head]) continue;
+    for (let k = 0, count = topology.parentCount(row); k < count; k++) {
+      const parent = topology.parentRow(row, k);
+      if (parent >= 0 && parent <= last && holds[parent - head]) {
+        holds[row - head] = 1;
+        break;
+      }
+    }
+  }
+  let base: string | null = null;
+  let baseRow = -1;
+  for (let row = head; ;) {
+    if (topology.parentCount(row) === 0) break;
+    const parent = topology.parentRow(row, 0);
+    // A parent that is not loaded comes after every loaded row: it has none of them.
+    if (parent < 0 || parent > last || !holds[parent - head]) {
+      base = topology.oidHexOfId(topology.parentId(row, 0));
+      baseRow = parent;
+      break;
+    }
+    row = parent;
+  }
+
+  // What HEAD has and the base does not, down to where nothing of it is left to follow.
+  const HEAD = 1;
+  const BASE = 2;
+  const seen = new Uint8Array(topology.rowCount - head);
+  seen[0] = HEAD;
+  if (baseRow >= 0) seen[baseRow - head]! |= BASE;
+  let open = 1;
+  let commits = 0;
+  let merges = 0;
+  for (let row = head; open > 0 && row < topology.rowCount; row++) {
+    const mark = seen[row - head]!;
+    if (mark === 0) continue;
+    const parents = topology.parentCount(row);
+    if (mark === HEAD) {
+      open--;
+      if (parents > 1) merges++;
+      else if (++commits > EDIT_LIMIT) return undefined;
+    }
+    for (let k = 0; k < parents; k++) {
+      const parent = topology.parentRow(row, k);
+      if (parent < 0) continue;
+      const before = seen[parent - head]!;
+      const after = before | mark;
+      if (after === before) continue;
+      seen[parent - head] = after;
+      if (after === HEAD) open++;
+      else if (before === HEAD) open--;
+    }
+  }
+  return { base, commits, merges };
+}
+
+/** The newest merge on HEAD's first-parent line (within the editor's reach): where amending stops. */
 export function lastMerge(graph: HistoryGraph): string | undefined {
   const { topology, refs } = unfiltered(graph);
   let row = refs.head.sha ? topology.rowOfHex(refs.head.sha) : -1;
-  for (let steps = 0; row >= 0 && steps <= CHAIN_LIMIT; steps++) {
+  for (let steps = 0; row >= 0 && steps <= EDIT_LIMIT; steps++) {
     const parents = topology.parentCount(row);
     if (parents > 1) return topology.oidHex(row);
     if (parents === 0) return undefined;
@@ -118,7 +205,7 @@ export function lastMerge(graph: HistoryGraph): string | undefined {
 export function mergeSince(graph: HistoryGraph, sha: string): boolean | undefined {
   const { topology, refs } = unfiltered(graph);
   let row = refs.head.sha ? topology.rowOfHex(refs.head.sha) : -1;
-  for (let steps = 0; row >= 0 && steps <= CHAIN_LIMIT; steps++) {
+  for (let steps = 0; row >= 0 && steps <= EDIT_LIMIT; steps++) {
     if (topology.oidHex(row) === sha) return false;
     const parents = topology.parentCount(row);
     if (parents > 1) return true;
@@ -142,7 +229,7 @@ function branchWith(graph: HistoryGraph, sha: string): string | undefined {
       continue;
     const remote = ref.kind === 'remote';
     let row = topology.rowOfHex(ref.target);
-    for (let distance = 0; row >= 0 && row <= goal && distance < CHAIN_LIMIT; distance++) {
+    for (let distance = 0; row >= 0 && row <= goal && distance < EDIT_LIMIT; distance++) {
       if (topology.parentCount(row) > 1) break;
       if (row === goal) {
         if (!best || (best.remote && !remote) || (best.remote === remote && distance < best.distance))
@@ -156,38 +243,58 @@ function branchWith(graph: HistoryGraph, sha: string): string | undefined {
   return best?.name;
 }
 
-const WORDS = {
-  edit: { doing: 'Editing', verb: 'edit', done: 'edited' },
-  amend: { doing: 'Amending', verb: 'amend', done: 'amended' },
-} as const;
+/** Why the history editor cannot reach `sha` (undefined when it can, see {@link editReach}). */
+export function editBlocker(graph: HistoryGraph, sha: string): string | undefined {
+  if (editReach(graph, sha)) return undefined;
+  const contained = headContains(graph, sha);
+  return (
+    commonBlocker(graph, sha, 'edited') ??
+    (contained
+      ? `Editing reaches back ${EDIT_LIMIT.toLocaleString()} commits`
+      : elsewhere(graph, sha, contained, 'edit', 'can be edited'))
+  );
+}
 
 /**
- * Why the history editor cannot reach `sha` (undefined when it can): `editable` is what it
- * reaches, the current branch back to its last merge (see entryPoints' `editableHistory`).
+ * Why staged changes cannot be amended into `sha` (undefined when they can): `amendable` is what
+ * that reaches, the current branch back to its last merge (see entryPoints' `amendableHistory`).
  */
-export function editBlocker(
+export function amendBlocker(
   graph: HistoryGraph,
   sha: string,
-  editable: { has(sha: string): boolean; readonly size: number },
-  what: keyof typeof WORDS = 'edit',
+  amendable: { has(sha: string): boolean; readonly size: number },
 ): string | undefined {
-  if (editable.has(sha)) return undefined;
+  if (amendable.has(sha)) return undefined;
+  const contained = headContains(graph, sha);
+  const merge = contained ? lastMerge(graph) : undefined;
+  return (
+    commonBlocker(graph, sha, 'amended') ??
+    (merge
+      ? `Amending reaches back to the last merge, ${shortSha(merge)}`
+      : contained
+        ? `Amending reaches back ${amendable.size.toLocaleString()} commits`
+        : elsewhere(graph, sha, contained, 'amend', 'since its last merge can be amended'))
+  );
+}
+
+function commonBlocker(graph: HistoryGraph, sha: string, done: string): string | undefined {
+  const { refs, topology } = unfiltered(graph);
+  if (!refs.head.sha) return `${refs.head.branch ?? 'HEAD'} has no commits yet`;
+  const row = topology.rowOfHex(sha);
+  return row >= 0 && topology.parentCount(row) > 1 ? `Merge commits can’t be ${done} here` : undefined;
+}
+
+/** For a commit the current branch does not have: the branch to check out, when one is known. */
+function elsewhere(
+  graph: HistoryGraph,
+  sha: string,
+  contained: boolean | undefined,
+  verb: string,
+  which: string,
+): string {
   const source = unfiltered(graph);
-  const { head } = source.refs;
-  const current = head.branch ?? 'HEAD';
-  const words = WORDS[what];
-  if (!head.sha) return `${current} has no commits yet`;
-  const row = source.topology.rowOfHex(sha);
-  if (row >= 0 && source.topology.parentCount(row) > 1) return `Merge commits can’t be ${words.done} here`;
-  const contained = headContains(source, sha);
-  if (contained) {
-    const merge = lastMerge(source);
-    return merge
-      ? `${words.doing} reaches back to the last merge, ${shortSha(merge)}${what === 'edit' ? '; a rebase goes past it' : ''}`
-      : `${words.doing} reaches back ${editable.size.toLocaleString()} commits`;
-  }
   const branch = contained === false ? branchWith(source, sha) : undefined;
   return branch
-    ? `Check out ${branch} to ${words.verb} it`
-    : `Only commits of ${current} since its last merge can be ${words.done}`;
+    ? `Check out ${branch} to ${verb} it`
+    : `Only commits of ${source.refs.head.branch ?? 'HEAD'} ${which}`;
 }

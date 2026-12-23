@@ -8,6 +8,8 @@ import {
   groupMessage,
   groupTip,
   layoutTodo,
+  staysInPlace,
+  type FileList,
   type RebaseSetup,
   type RebaseStart,
   type ReplayOptions,
@@ -17,6 +19,7 @@ import {
   type RewriteSimulation,
   type RewriteStep,
 } from '../../shared/rewrite';
+import { lookIntoMerges, MAX_NAMED_FILES, type MergeCommit } from './mergeChanges';
 import { displayRev } from '../../shared/oid';
 import { revisions } from '../git/args';
 import { INTERNAL_IDENTITY } from '../git/identity';
@@ -54,11 +57,17 @@ export function readRewriteRange(
   return readCommits(repo, base, base, limit);
 }
 
+/** The commits of a range that git lists for a rebase: not those made of what a merge changed. */
+export function listedCommits(range: Pick<Range, 'commits'>): RangeCommit[] {
+  return range.commits.filter((commit) => !commit.fromMerge);
+}
+
 /**
  * The commits of HEAD that `exclude` lacks (every commit, without one), as git's rebase lists
  * them: oldest first, and without the merge commits, whose commits follow one another instead.
  * It is the walk git's own todo comes from, so the order is the order git replays them in.
- * `base` is what the range says it starts after.
+ * Where a merge changed something itself, a commit of just that stands in its place (git does
+ * not list it: see {@link listedCommits}). `base` is what the range says it starts after.
  */
 async function readCommits(
   repo: Repository,
@@ -79,46 +88,78 @@ async function readCommits(
   const [total, merges] = await Promise.all([count(['--no-merges']), count(['--merges'])]);
   if (total > limit)
     return { base, head: head.sha, branch: head.branch, commits: [], merges, tooMany: total };
+  // With the merges, to know where each one stood. Git sorts the commits before it leaves any
+  // out, so without the merges this is the order it replays them in.
   const { stdout } = await repo.git(
     [
       'log',
       '--reverse',
       '--topo-order',
-      '--no-merges',
+      '--date=raw',
       '-z',
-      '--format=%H%x00%P%x00%T%x00%aN%x00%aE%x00%at%x00%B',
+      '--format=%H%x00%P%x00%T%x00%aN%x00%aE%x00%at%x00%an%x00%ae%x00%ad%x00%B',
       ...revs,
     ],
     { readOnly: true, background: true, label: 'Commits to edit' },
   );
   const fields = stdout.split('\0');
-  const commits: RangeCommit[] = [];
-  for (let i = 0; i + 6 < fields.length; i += 7) {
-    const message = fields[i + 6]!.replace(/\s+$/, '');
-    commits.push({
+  const read: (RangeCommit & { readonly author: MergeCommit['author'] })[] = [];
+  for (let i = 0; i + 9 < fields.length; i += 10) {
+    const message = fields[i + 9]!.replace(/\s+$/, '');
+    read.push({
       sha: fields[i]!.trim(),
       parents: fields[i + 1]!.split(' ').filter(Boolean),
       tree: fields[i + 2]!,
       authorName: fields[i + 3]!,
       authorEmail: fields[i + 4]!,
       authorTime: Number(fields[i + 5]) || 0,
+      author: { name: fields[i + 6]!, email: fields[i + 7]!, date: fields[i + 8]! },
       subject: message.split('\n', 1)[0] ?? '',
       message,
     });
   }
+  const mergeCommits = read.filter((commit) => commit.parents.length > 1);
   const range = { base, head: head.sha, branch: head.branch, merges };
-  if (merges === 0) return { ...range, commits };
-  // Which commits came in through a merge, and the merges themselves. The branch's own line
-  // has no more commits in the range than the range has.
-  const shas = (output: string) => output.split('\n').filter(Boolean);
-  const [mainline, mergeCommits] = await Promise.all([
-    list(['--first-parent', `--max-count=${total + merges}`]).then((result) => new Set(shas(result.stdout))),
-    list(['--merges']).then((result) => shas(result.stdout)),
+  if (mergeCommits.length === 0) return { ...range, commits: read.map(({ author: _, ...commit }) => commit) };
+  // Which commits came in through a merge. The branch's own line has no more commits in the
+  // range than the range has.
+  const [mainline, looks] = await Promise.all([
+    list(['--first-parent', `--max-count=${total + merges}`]).then(
+      (result) => new Set(result.stdout.split('\n').filter(Boolean)),
+    ),
+    lookIntoMerges(repo, mergeCommits),
   ]);
+  const changes = 'changes' in looks ? looks.changes : undefined;
+  const commits: RangeCommit[] = [];
+  for (const { author: _, ...commit } of read) {
+    const side = mainline.has(commit.sha) ? {} : { side: true as const };
+    if (commit.parents.length <= 1) {
+      commits.push({ ...commit, ...side });
+      continue;
+    }
+    // A merge is left out. What it changed itself takes its place.
+    const change = changes?.get(commit.sha);
+    if (!change) continue;
+    const { merge, files, fileCount, lines, message } = change;
+    commits.push({
+      ...commit,
+      ...side,
+      sha: change.commit,
+      parents: [change.parent],
+      subject: message,
+      message,
+      fromMerge: { merge, files, fileCount, ...(lines ? { lines } : {}) },
+    });
+  }
   return {
     ...range,
-    commits: commits.map((commit) => (mainline.has(commit.sha) ? commit : { ...commit, side: true })),
-    mergeCommits,
+    commits,
+    mergeCommits: mergeCommits.map((commit) => commit.sha),
+    ...('unchecked' in looks
+      ? { mergesUnchecked: looks.unchecked }
+      : looks.resolved.length > 0
+        ? { mergesResolved: looks.resolved.length }
+        : {}),
   };
 }
 
@@ -526,7 +567,32 @@ export async function simulateRewrite(
     });
     current = result.tree;
   }
-  return { supported: true, steps };
+  if (blocked || range.merges === 0 || !staysInPlace(range)) return { supported: true, steps };
+  return {
+    supported: true,
+    steps,
+    differing: await differingFiles(repo, await treeOfCommit(range.head), current),
+  };
+}
+
+/** The files that differ between two trees, the first {@link MAX_NAMED_FILES} by name. */
+export async function differingFiles(repo: Repository, from: string, to: string): Promise<FileList> {
+  if (from === to) return { files: [], fileCount: 0 };
+  const { stdout } = await repo.git(
+    [
+      'diff-tree',
+      '-r',
+      '-z',
+      '--name-only',
+      '--no-renames',
+      '--no-ext-diff',
+      '--ignore-submodules=none',
+      ...revisions(from, to),
+    ],
+    { readOnly: true, background: true, label: 'Files that change' },
+  );
+  const files = stdout.split('\0').filter(Boolean);
+  return { files: files.slice(0, MAX_NAMED_FILES), fileCount: files.length };
 }
 
 /**

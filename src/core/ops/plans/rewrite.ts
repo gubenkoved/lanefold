@@ -14,10 +14,12 @@ import {
   layoutTodo,
   normalizeRewrite,
   renderTodo,
+  staysInPlace,
   validateRewrite,
 } from '../../../shared/rewrite';
 import { revisions } from '../../git/args';
 import {
+  listedCommits,
   MAX_REWRITE_COMMITS,
   readRange,
   readRewriteRange,
@@ -25,6 +27,7 @@ import {
   type Range,
 } from '../../rebase/rewrite';
 import { startName, StartProblem } from '../../rebase/setup';
+import { commitsAndMerges } from '../../util/wording';
 import type { PlanBuilder, PlanContext } from '../planner';
 import {
   otherBranchesAt,
@@ -34,7 +37,6 @@ import {
   describeDirty,
   dirtyCount,
   findRef,
-  flattenedMerges,
   isAncestor,
   noteLeftOut,
   parentsOf,
@@ -45,6 +47,7 @@ import {
   short,
   warnIfPublished,
 } from './common';
+import { noteFlattened, noteMergeCommits } from './flatten';
 
 /**
  * Puts the staged changes into a commit of the current branch: HEAD is simply amended; an
@@ -262,15 +265,13 @@ export async function planRewrite(
     );
     return title;
   }
-  // A rebase lays the commits of merged branches out in a straight line, as git does; an edit in
-  // place leaves the shape of the history alone.
-  if (range.merges > 0 && !target) {
-    b.block(
-      `The commits after ${base ? short(base) : 'the root'} include ${plural(range.merges, 'merge commit')}; editing them here would flatten the merges. Start after the last merge${base ? `, or rebase onto ${short(base)} to lay them out in a straight line` : ''}.`,
-    );
-    return title;
-  }
+  // Every commit there is to arrange, with those made of what a merge changed itself. Only the
+  // ones git lists are commits of the history: the others stand for their merge.
   const original = range.commits.map((commit) => commit.sha);
+  const listed = new Set(listedCommits(range).map((commit) => commit.sha));
+  const mergeOf = new Map(range.commits.map((commit) => [commit.sha, commit.fromMerge?.merge]));
+  const shown = (sha: string | undefined) => short((sha && mergeOf.get(sha)) ?? sha);
+  const { merges } = range;
   const given = new Set(op.entries.map((entry) => entry.sha));
   if (op.entries.length !== original.length || original.some((sha) => !given.has(sha))) {
     b.block(`${name} changed since this edit was arranged. Start the edit again.`);
@@ -290,7 +291,9 @@ export async function planRewrite(
   // So is running a command on commits that stay as they are.
   // A sign-off or other dates make every commit anew, even one that stays where it is.
   const from = replaysAll(op) ? 0 : firstRewritten(entries, range);
-  if (from === entries.length && !exec) b.block('Nothing changes yet: reorder commits or choose an action.');
+  // Laying a merge out in a straight line is a change, even if every commit stays as it is.
+  if (from === entries.length && merges === 0 && !exec)
+    b.block('Nothing changes yet: reorder commits or choose an action.');
   const groups = groupRewrite(entries);
   const keep = from > 0 ? original[from - 1]! : base;
   // The commits that change: what the last commit that stays (or the target) does not hold.
@@ -302,7 +305,7 @@ export async function planRewrite(
   const startLabel = start ? (startBranch ?? startName(ctx.refs, start.sha)) : '';
   const since = from > 0 ? keep : target && !start ? target.sha : base;
   const rewrittenRevs = since ? [head, `^${since}`] : [head];
-  const rewritten = original.length - from;
+  const rewritten = original.slice(from).filter((sha) => listed.has(sha)).length;
   const rewrittenSet = new Set(original.slice(from));
 
   // --- the commands -------------------------------------------------------------------
@@ -315,6 +318,7 @@ export async function planRewrite(
       [['-F -', 'read the message from standard input']],
     );
   }
+  noteMergeCommits(b, range, entries);
   const args = ['-i', '--no-autosquash', '--no-rebase-merges', '--empty=keep'];
   const flags: [string, string][] = [
     ['-i', 'interactive: follow the todo below instead of replaying the commits as they are'],
@@ -381,30 +385,33 @@ export async function planRewrite(
     flags.push(['--root', 'edit from the very first commit']);
   }
   const splits = groups.filter((group) => group.head.action === 'split').map((group) => group.head.sha);
-  const outcome = `${plural(original.length, 'commit')} become ${plural(groups.length, 'commit')}${splits.length > 0 ? ', plus the parts split off' : ''}`;
+  const before = commitsAndMerges(listed.size, merges);
+  const outcome = `${before} become ${plural(groups.length, 'commit')}${splits.length > 0 ? ', plus the parts split off' : ''}`;
   b.command(
     ['rebase', ...args.filter((arg) => arg !== '--end-of-options')],
     target
       ? groups.length === 0
-        ? `Move ${name} to ${label}: none of its ${plural(original.length, 'commit')} is kept.`
+        ? `Move ${name} to ${label}: none of its ${plural(listed.size, 'commit')} is kept.`
         : `Replay ${name} on top of ${label}, following the todo: ${outcome}.`
-      : `Rewrite ${name} from ${short(original[from]) || 'its first change'} on, following the todo: ${outcome}.`,
+      : `Rewrite ${name} from ${shown(original[from]) || (merges > 0 ? 'the merge' : 'its first change')} on, following the todo: ${outcome}.`,
     flags,
   );
 
   // --- what to know first ----------------------------------------------------------------
   b.risk('Rewrites history');
   let published = 0;
-  if (rewritten > 0) {
+  if (rewritten + merges > 0) {
     // The commits before the first change stay as they are, one result each.
     const results = groups.length - from;
+    const leaving = commitsAndMerges(rewritten, merges);
+    const single = rewritten + merges === 1;
     b.notice(
       'info',
       results === 0
-        ? target
-          ? `${name} moves to ${label}: ${rewritten === 1 ? 'its commit leaves' : `its ${rewritten} commits leave`} the branch. Undo puts ${name} back.`
-          : `${name} ${keep ? `goes back to ${short(keep)}` : 'is left with no commits'}: ${rewritten === 1 ? 'the commit after it leaves' : `the ${rewritten} commits after it leave`} the branch. Undo puts ${name} back.`
-        : `${plural(rewritten, 'commit')} ${rewritten === 1 ? 'becomes' : 'become'} ${plural(results, 'new commit')}${target ? ` on top of ${label}` : ''}${splits.length > 0 ? ', plus the parts split off' : ''}; authors and author dates are kept. Undo puts ${name} back.`,
+        ? target && from === 0
+          ? `${name} moves to ${label}: ${single ? `its ${merges ? 'merge' : 'commit'} leaves` : `its ${leaving} leave`} the branch. Undo puts ${name} back.`
+          : `${name} ${keep ? `goes back to ${short(keep)}` : 'is left with no commits'}: ${single ? `the ${merges ? 'merge' : 'commit'} after it leaves` : `the ${leaving} after it leave`} the branch. Undo puts ${name} back.`
+        : `${leaving} ${single ? 'becomes' : 'become'} ${plural(results, 'new commit')}${target ? ` on top of ${label}` : ''}${splits.length > 0 ? ', plus the parts split off' : ''}; authors and author dates are kept. Undo puts ${name} back.`,
     );
     const notPushed = await count(ctx.repo, [
       '--no-merges',
@@ -420,9 +427,23 @@ export async function planRewrite(
         'warning',
         `${published === rewritten ? (published === 1 ? 'It is' : 'They are') : `${published} of them are`} already pushed${branch?.upstream ? ` (${branch.upstream})` : ''}. Publishing the result needs a force push, which affects anyone who built on them.`,
       );
+    } else if (merges > 0) {
+      // No commit that changes is pushed, but a merge that goes may be.
+      const kept = await count(ctx.repo, [
+        '--merges',
+        '--not',
+        '--remotes',
+        '--not',
+        ...revisions(...rewrittenRevs),
+      ]);
+      if (kept < merges)
+        b.notice(
+          'warning',
+          `${merges === 1 ? 'The merge is' : `${merges - kept} of the merges are`} already pushed. Publishing the result needs a force push, which affects anyone who built on ${merges - kept === 1 ? 'it' : 'them'}.`,
+        );
     }
   }
-  if (target && range.merges > 0) b.notice('warning', flattenedMerges(range.merges));
+  noteFlattened(b, range, entries);
   for (const text of replay.notices) b.notice('warning', text);
   if (target && start)
     await noteLeftOut(ctx, b, {
@@ -441,7 +462,7 @@ export async function planRewrite(
   if (splits.length > 0) {
     b.notice(
       'info',
-      `Stops at ${splits.length === 1 ? short(splits[0]) : `each of ${splits.map(short).join(', ')}`} with ${splits.length === 1 ? 'its' : 'the'} changes uncommitted so you can commit them in parts; Continue from the banner commits what is left with the original message and author.`,
+      `Stops at ${splits.length === 1 ? shown(splits[0]) : `each of ${splits.map(shown).join(', ')}`} with ${splits.length === 1 ? 'its' : 'the'} changes uncommitted so you can commit them in parts; Continue from the banner commits what is left with the original message and author.`,
     );
   }
   if (dirty) {
@@ -480,8 +501,9 @@ export async function planRewrite(
   }
   b.rewritePreview = {
     todo: renderTodo(layout, (sha) => branchesAt.get(sha) ?? []),
-    before: original.length,
+    before: listed.size,
     after: groups.length,
+    merges: merges || undefined,
     rewritten,
     published: published > 0 ? published : undefined,
     strandedRefs: stranded,
@@ -489,6 +511,7 @@ export async function planRewrite(
     splits: splits.length || undefined,
   };
   b.rewrite = { range, entries, args, exec };
+  b.flattens = merges > 0 && staysInPlace(range);
   if (exec)
     b.notice(
       'info',
