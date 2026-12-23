@@ -325,16 +325,14 @@
   }
 }
 
-/* Mode changes and late warnings must never move the reset action under the pointer. */
+/* Mode changes and late warnings must never move the reset action under the pointer: one height,
+   enough for the commands of a hard reset with every warning. */
 .dialog[data-reset] {
-  width: min(448px, 100%);
-  height: 264px;
+  height: 530px;
 }
 
-.dialog[data-reset] .footer {
-  flex: none;
-  justify-content: flex-end;
-  padding: 9px 14px;
+.dialog[data-reset] .body {
+  flex: 1;
 }
 
 .dialog[data-reset] .cancel:focus {
@@ -349,14 +347,21 @@
   white-space: nowrap;
 }
 
-@media (max-width: 480px), (max-height: 325px) {
-  .dialog[data-reset] {
-    height: 244px;
-  }
+.resetNotices {
+  --notice-padding: 5px var(--body-inset);
+  margin-inline: calc(-1 * var(--body-inset));
 
+  /* The whole group reaches the edges, so the warning's band does not have to. */
+  & > * {
+    --body-inset: 0px;
+  }
+}
+
+@media (max-width: 480px), (max-height: 325px) {
   .dialog[data-reset] .footer {
-    padding: 8px 10px;
     flex-wrap: wrap;
+    justify-content: flex-end;
+    padding: 8px 10px;
   }
 
   .dialog[data-reset] .keys {
@@ -365,6 +370,31 @@
 
   .dialog[data-reset] .held {
     flex-basis: 100%;
+  }
+}
+
+/* A small panel keeps the mode, what it risks and the actions in view; the rest scrolls. */
+.dialog[data-reset][data-compact-header] {
+  & .header {
+    padding: 6px 10px;
+    overflow: hidden;
+  }
+
+  & .title {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  & .body {
+    --body-inset: 10px;
+    gap: 8px;
+    padding-block: 8px;
+  }
+
+  & .resetNotices {
+    --notice-padding: 4px var(--body-inset);
+    --notice-leading: 1.28;
   }
 }
 

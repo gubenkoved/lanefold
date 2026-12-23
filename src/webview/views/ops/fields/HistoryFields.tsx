@@ -1,7 +1,14 @@
-import { type MergeStrategy, type Operation, type OperationPlan } from '../../../../shared/operations';
+import {
+  type MergeStrategy,
+  type Operation,
+  type OperationPlan,
+  type ResetMode,
+} from '../../../../shared/operations';
 import { editSheet } from '../../../state/operations';
 import { CheckOption, MergeMore, StopBeforeCommitting, UnrelatedHistories } from '../CommitOptions';
-import { TextField, Choice, Checkbox, type FieldProps } from './controls';
+import { useViewport } from '../../../components/useViewport';
+import { TextField, Choice, ChoiceList, Checkbox, type FieldProps } from './controls';
+import { RESET_MODES } from '../resetModes';
 import { carryCheckout } from '../sheetReview';
 
 const MERGE_STRATEGIES: { value: MergeStrategy; label: string; detail: string }[] = [
@@ -105,6 +112,24 @@ export function CherryPickFields({ operation, plan }: FieldProps<'cherryPick'>) 
       <StopBeforeCommitting operation={operation} />
       <CarryOver operation={operation} plan={plan} what="cherry-pick" />
     </>
+  );
+}
+
+export function ResetFields({ operation }: FieldProps<'reset'>) {
+  // In a small panel the list would push what the mode risks out of view: one row of buttons there.
+  const roomy = useViewport('(min-width: 600px) and (min-height: 440px)');
+  const change = (mode: ResetMode) => {
+    if (mode !== operation.mode) editSheet({ ...operation, mode });
+  };
+  return roomy ? (
+    <ChoiceList label="Mode" value={operation.mode} options={RESET_MODES} onChange={change} />
+  ) : (
+    <Choice
+      label="Mode"
+      value={operation.mode}
+      options={RESET_MODES.map((mode) => ({ ...mode, title: mode.detail }))}
+      onChange={change}
+    />
   );
 }
 

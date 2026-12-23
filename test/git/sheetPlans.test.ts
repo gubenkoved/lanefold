@@ -91,12 +91,12 @@ describe('what review sheets say (real git)', () => {
     });
     expect(await h.ops.plan({ kind: 'reset', to: c.one, mode: 'mixed' })).toMatchObject({
       title: 'Reset main to “one”',
-      resetTarget: '“one”',
+      summary: `Move main back by 2 commits, to ${c.one.slice(0, 8)}.`,
       action: 'Reset main',
     });
     expect(await h.ops.plan({ kind: 'reset', to: 'feature', mode: 'keep' })).toMatchObject({
       title: 'Reset main to feature',
-      resetTarget: 'feature',
+      summary: expect.stringMatching(/^Move main to [0-9a-f]{8} “feature work”\.$/),
     });
     await test.write('file-1.txt', 'staged\n');
     await test.git('add', 'file-1.txt');

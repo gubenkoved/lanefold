@@ -9,6 +9,7 @@ import type { Operation } from '../../../shared/operations';
 import { filePaths, revisions, validateRefName } from '../../git/args';
 import { readBranchSettings, readSettingsOfBranches } from '../../repo/branchSettings';
 import { readConfiguredRemotes, remoteBranchFor } from '../../repo/remotes';
+import type { Repository } from '../../repo/repository';
 import { readWorktrees } from '../../repo/worktrees';
 import { summarizePaths } from '../../util/wording';
 import { regularBlobs } from '../checkoutReview';
@@ -30,8 +31,10 @@ import {
   plural,
   protectIgnored,
   publishedCommits,
+  quotedSubject,
   resolveCommit,
   short,
+  subjectOf,
   warnIfPublished,
 } from './common';
 import { listOf } from './remotes';
@@ -947,6 +950,21 @@ export async function planReset(ctx: PlanContext, op: Extract<Operation, { kind:
   }
   if (ctx.head.branch) b.changes.push({ ref: `refs/heads/${ctx.head.branch}`, from: head, to: target });
   else b.changes.push({ ref: 'HEAD', from: short(head), to: short(target) });
-  b.resetTarget = await commitName(ctx, target, ctx.head.branch);
-  return `Reset ${name} to ${b.resetTarget}`;
+  const destination = await commitName(ctx, target, ctx.head.branch);
+  if (head) b.summary = await resetSummary(ctx.repo, name, head, target, destination);
+  return `Reset ${name} to ${destination}`;
+}
+
+/** How far a reset moves, and to which commit: its subject too, unless the title names it by that. */
+async function resetSummary(repo: Repository, name: string, head: string, target: string, titled: string) {
+  const [back, forward, subject] = await Promise.all([
+    count(repo, revisions(head, `^${target}`)),
+    count(repo, revisions(target, `^${head}`)),
+    subjectOf(repo, target),
+  ]);
+  const quoted = subject && quotedSubject(subject);
+  const commit = quoted && quoted !== titled ? `${short(target)} ${quoted}` : short(target);
+  if (!back && !forward) return `${name} stays at ${commit}.`;
+  if (back && forward) return `Move ${name} to ${commit}.`;
+  return `Move ${name} ${back ? 'back' : 'forward'} by ${plural(back || forward, 'commit')}, to ${commit}.`;
 }

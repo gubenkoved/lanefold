@@ -1,6 +1,7 @@
 import { useId, type ReactNode } from 'react';
 import { type Operation, type OperationPlan } from '../../../../shared/operations';
 import { Icon } from '../../../components/Icon';
+import { useRadioGroup } from '../../../components/radioGroup';
 import { Segmented } from '../../../components/Segmented';
 import { type FieldError, type FieldErrors } from '../sheetReview';
 import styles from './controls.module.css';
@@ -26,7 +27,7 @@ export function Choice<T extends string>({
 }: {
   label: string;
   value: T;
-  options: readonly { value: T; label: string; detail: string }[];
+  options: readonly { value: T; label: string; detail: string; title?: string }[];
   onChange: (value: T) => void;
   /** What chose the value, when nobody did here (“As git is set to: …”). */
   note?: ReactNode;
@@ -51,6 +52,45 @@ export function Choice<T extends string>({
         {options.find((o) => o.value === value)?.detail}
       </span>
       {note ? <span className={styles.hint}>{note}</span> : null}
+    </div>
+  );
+}
+
+/** One of a few choices, each with what it means beside it, to compare them before choosing. */
+export function ChoiceList<T extends string>({
+  label,
+  value,
+  options,
+  onChange,
+}: {
+  label: string;
+  value: T;
+  options: readonly { value: T; label: string; detail: string }[];
+  onChange: (value: T) => void;
+}) {
+  const id = useId();
+  const radio = useRadioGroup(options, value, onChange);
+  return (
+    <div className={styles.field}>
+      <span className={styles.fieldLabel} id={`${id}-label`}>
+        {label}
+      </span>
+      <div className={styles.list} role="radiogroup" aria-labelledby={`${id}-label`}>
+        {options.map((option, index) => (
+          <button
+            key={option.value}
+            {...radio(index)}
+            aria-labelledby={`${id}-${option.value}`}
+            aria-describedby={`${id}-${option.value}-detail`}
+          >
+            <span className={styles.radio} />
+            <span id={`${id}-${option.value}`}>{option.label}</span>
+            <span id={`${id}-${option.value}-detail`} className={styles.listDetail}>
+              {option.detail}
+            </span>
+          </button>
+        ))}
+      </div>
     </div>
   );
 }

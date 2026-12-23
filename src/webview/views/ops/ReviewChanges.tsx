@@ -3,9 +3,11 @@ import type { StagingChange, PlanNotice } from '../../../shared/operations';
 import { ReviewNotice } from '../../components/ReviewNotice';
 import { useOperations } from '../../state/operations';
 import { CleanList } from './CleanList';
+import { ReviewPaths } from './ReviewDetails';
 import { inlinePath } from '../../components/PathText';
 import { Checkbox } from './fields/controls';
 import styles from './OperationSheet.module.css';
+import preview from './PlanPreview.module.css';
 
 const stagingLabels = { added: 'Newly staged', updated: 'Updated', unstaged: 'No longer staged' };
 
@@ -53,6 +55,13 @@ export function ReviewChanges({ sheet }: { sheet: SheetState }) {
 
 export function ReviewFiles({ sheet, blocked }: { sheet: SheetState; blocked: boolean }) {
   const { plan } = sheet;
+  if (plan?.resetFiles?.length)
+    return (
+      <section className={preview.section}>
+        <h3 className={preview.sectionTitle}>Files to replace ({plan.resetFiles.length})</h3>
+        <ReviewPaths paths={plan.resetFiles} />
+      </section>
+    );
   // People need the list before deciding whether to delete local work.
   return plan?.clean && (!blocked || sheet.operation.kind === 'removeWorktree') ? (
     <>

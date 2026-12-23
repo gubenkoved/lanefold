@@ -97,6 +97,7 @@ test('Reset keeps the mode and action still while the updated plan is pending an
     await expect(sheet).toContainText('Checking the Hard reset');
     await expect(sheet).not.toContainText('will no longer be on any branch');
     await expect(sheet).not.toContainText('Undo restores');
+    await expect(sheet).not.toContainText('git reset');
   });
   await expect(run).toBeEnabled();
   await expect(hard).toBeFocused();
@@ -106,12 +107,16 @@ test('Reset keeps the mode and action still while the updated plan is pending an
   const band = await warning.boundingBox();
   const text = await warning.locator(':scope > div').boundingBox();
   expect(text!.y - band!.y).toBeCloseTo(band!.y + band!.height - text!.y - text!.height);
-  await expect(sheet.getByRole('button', { name: 'Git commands and details' })).toBeInViewport({ ratio: 1 });
+  await expect(sheet.getByText('git reset --hard')).toBeInViewport({ ratio: 1 });
+  // Both icons line up with the title above them.
+  const left = async (selector: string) => (await sheet.locator(selector).boundingBox())!.x;
+  expect(await left('[data-level="warning"] > .codicon')).toBeCloseTo(await left('header h2'), 0);
+  expect(await left('[data-level="info"] > .codicon')).toBeCloseTo(await left('header h2'), 0);
   await expect(sheet.locator('[data-level="info"]')).toHaveText('Undo restores the files and branch tip.');
   expect(await position()).toEqual(mixed);
 });
 
-test('Reset previews the files in the way and lists them under Git commands', async ({ page }) => {
+test('Reset previews the files in the way and lists them', async ({ page }) => {
   const repo = copyDemo({ stash: 'including untracked' });
   git(repo, 'checkout', '-q', '-b', 'layout');
   const files = ['chart.ts', 'layout.ts', 'theme.ts', 'widgets.ts', 'zoom.ts'];
@@ -127,31 +132,65 @@ test('Reset previews the files in the way and lists them under Git commands', as
   await sheet.getByRole('radio', { name: 'Hard' }).click();
   await expect(sheet.getByText('Git replaces 5 untracked files.')).toBeInViewport({ ratio: 1 });
   await expect(sheet.getByText('chart.ts, layout.ts and 3 more files.')).toBeInViewport({ ratio: 1 });
-  const toggle = sheet.getByRole('button', { name: 'Git commands and details' });
-  await toggle.click();
   const list = sheet
     .locator('section')
     .filter({ has: page.getByRole('heading', { name: 'Files to replace (5)' }) });
   await expect(list.getByRole('listitem')).toHaveText(files);
-  await toggle.click();
-  await expect(sheet.getByRole('button', { name: /Current branch main, reset to layout/ })).toBeInViewport({
-    ratio: 1,
-  });
+  // Another mode starts from the top again, without the files of the one before.
+  await list.getByRole('listitem').last().scrollIntoViewIfNeeded();
+  await sheet.getByRole('radio', { name: 'Mixed' }).click();
+  await expect(sheet.getByRole('button', { name: 'Mixed reset' })).toBeEnabled();
   await expect(list).toBeHidden();
+  await expect(sheet.getByText('Mode', { exact: true })).toBeInViewport({ ratio: 1 });
 });
 
-test('Reset keeps the published commit warning and the command disclosure visible', async ({ page }) => {
+test('Reset says how far it moves, warns of published commits and shows the command', async ({ page }) => {
   const repo = copyDemo();
+  await page.setViewportSize({ width: 1000, height: 600 });
   await open(page, repo);
   await graphRow(page, 'Update dependencies').click({ button: 'right' });
   await page.getByRole('menuitem', { name: /Reset main to here/ }).click();
   const sheet = page.getByRole('dialog');
+  await expect(sheet.locator('header')).toContainText(/Move main back by 2 commits, to [0-9a-f]{8}\./);
   await sheet.getByRole('radio', { name: 'Hard' }).click();
   await expect(sheet.getByText(/Publishing requires a force push/)).toBeInViewport({ ratio: 1 });
-  await expect(sheet.getByRole('button', { name: 'Git commands and details' })).toBeInViewport({ ratio: 1 });
-  await expect(sheet.getByRole('radiogroup', { name: 'Mode' })).toHaveAccessibleDescription(
-    'Match the target and discard local changes.',
-  );
+  await expect(sheet.getByText('git reset --hard')).toBeInViewport({ ratio: 1 });
+  await expect(sheet.getByText(/make the index and working tree match/)).toBeInViewport({ ratio: 1 });
+});
+
+test('Reset explains every mode at once, and only the chosen one in a small panel', async ({ page }) => {
+  const repo = copyDemo();
+  await page.setViewportSize({ width: 1000, height: 600 });
+  const { sheet, hard } = await openReset(page, repo);
+  const mode = sheet.getByRole('radiogroup', { name: 'Mode' });
+  const details = {
+    Soft: 'Keep your files. Changes from the commits left behind become staged.',
+    Mixed: 'Keep your files. Changes become unstaged.',
+    Keep: 'Update files, stopping if local changes would be overwritten.',
+    Hard: 'Match the target and discard local changes.',
+  };
+  for (const [name, detail] of Object.entries(details)) {
+    const radio = mode.getByRole('radio', { name, exact: true });
+    await expect(radio).toHaveAccessibleDescription(detail);
+    await expect(radio.getByText(detail)).toBeInViewport({ ratio: 1 });
+  }
+  // One tab stop; the arrow keys go through the list, the action with them.
+  await expect(mode.locator('[tabindex="0"]')).toHaveCount(1);
+  await mode.getByRole('radio', { name: 'Mixed' }).focus();
+  await page.keyboard.press('ArrowDown');
+  await expect(mode.getByRole('radio', { name: 'Keep' })).toBeFocused();
+  await expect(sheet.getByRole('button', { name: 'Keep reset' })).toBeEnabled();
+  // Anywhere on a row chooses it.
+  await mode.getByText(details.Hard).click();
+  await expect(hard).toBeChecked();
+  await expect(sheet.getByRole('button', { name: 'Hard reset' })).toBeEnabled();
+
+  // What the mode risks has to stay in view: the list gives way, the choice stays.
+  await page.setViewportSize({ width: 1000, height: 400 });
+  await expect(mode.getByText(details.Soft)).toBeHidden();
+  await expect(hard).toBeChecked();
+  await expect(mode).toHaveAccessibleDescription(details.Hard);
+  await expect(sheet.getByText('Undo restores the files and branch tip.')).toBeInViewport({ ratio: 1 });
 });
 
 test('Reset waits for explicit confirmation after a shortcut during review, even for the same risk', async ({
@@ -184,8 +223,9 @@ test('Reset fits a long branch without putting the Hard choice under the run but
   await expect(sheet.getByText(/1 staged.*1 modified/)).toBeInViewport({ ratio: 1 });
   expect(await hard.boundingBox()).toEqual(modeBox);
   await expect(run).toHaveText('Hard reset');
-  await expect(sheet.getByText('origin/main', { exact: true })).toBeInViewport({ ratio: 1 });
-  await expect(sheet.getByText(longBranch, { exact: true })).toBeInViewport({ ratio: 1 });
+  await expect(sheet.getByRole('heading', { name: `Reset ${longBranch} to origin/main` })).toBeInViewport({
+    ratio: 1,
+  });
   for (const [width, height] of [
     [420, 300],
     [360, 300],
@@ -205,12 +245,13 @@ test('Reset fits a long branch without putting the Hard choice under the run but
     expect(git(repo, 'rev-parse', 'HEAD')).toBe(head);
     expect(git(repo, 'write-tree')).toBe(index);
   }
-  await sheet.getByRole('button', { name: /Current branch/ }).click();
-  await expect(sheet.getByText(longBranch, { exact: true }).first()).toBeInViewport({ ratio: 1 });
-  await sheet.getByRole('button', { name: /Current branch/ }).click();
-  await sheet.getByRole('button', { name: 'Git commands and details' }).click();
-  await expect(sheet.getByText('reset', { exact: true })).toBeInViewport({ ratio: 1 });
-  await expect(sheet).toContainText('reset --hard');
+  // The title is cut there; the whole name and the command are a scroll away.
+  const name = sheet.getByText(`Move ${longBranch} back by 1 commit`);
+  await name.scrollIntoViewIfNeeded();
+  await expect(name).toBeInViewport({ ratio: 1 });
+  const command = sheet.getByText('git reset --hard');
+  await command.scrollIntoViewIfNeeded();
+  await expect(command).toBeInViewport();
   await page.keyboard.press('Escape');
   await expect(sheet).toBeHidden();
 });

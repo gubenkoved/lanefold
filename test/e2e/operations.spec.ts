@@ -192,7 +192,6 @@ test('default reset Undo and Redo restore staging while keeping later edits', as
   await graphRow(page, 'Improve README').click({ button: 'right' });
   await page.getByRole('menuitem', { name: /Reset main to here/ }).click();
   const sheet = page.getByRole('dialog');
-  await sheet.getByRole('button', { name: 'Git commands and details' }).click();
   await expect(sheet).toContainText('reset --mixed');
   await sheet.getByRole('button', { name: 'Mixed reset' }).click();
   const toast = page.getByRole('status');
@@ -220,7 +219,6 @@ test('a hard reset is reviewed with its consequences before running', async ({ p
   await page.getByRole('menuitem', { name: /Reset main to here/ }).click();
   const sheet = page.getByRole('dialog');
   await sheet.getByRole('radio', { name: 'Hard' }).click();
-  // The consequences are visible before expanding the commands.
   await expect(sheet.getByRole('button', { name: 'Hard reset' })).toBeEnabled();
   await expect(sheet).toContainText('will no longer be on any branch');
   const warning = sheet.locator('[data-level="warning"]');
@@ -229,7 +227,6 @@ test('a hard reset is reviewed with its consequences before running', async ({ p
   const guidance = sheet.locator('[data-level="info"]');
   await expect(guidance).toHaveText('Undo restores the files and branch tip.');
   await expect(guidance).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
-  await sheet.getByRole('button', { name: 'Git commands and details' }).click();
   await expect(sheet).toContainText('reset --hard');
   await sheet.getByRole('button', { name: 'Cancel' }).click();
   await expect(sheet).toBeHidden();

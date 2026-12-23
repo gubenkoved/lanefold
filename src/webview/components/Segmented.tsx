@@ -1,4 +1,4 @@
-import { useRef, type KeyboardEvent } from 'react';
+import { useRadioGroup } from './radioGroup';
 import styles from './Segmented.module.css';
 
 export interface SegmentOption<T extends string> {
@@ -53,26 +53,7 @@ export function Segmented<T extends string>({
   className?: string;
   disabled?: boolean;
 }) {
-  const buttons = useRef<(HTMLButtonElement | null)[]>([]);
-  const current = Math.max(
-    0,
-    options.findIndex((option) => option.value === value),
-  );
-  const onKeyDown = (event: KeyboardEvent, index: number) => {
-    const enabled = options.map((_, i) => i).filter((i) => !options[i]!.disabled);
-    const at = enabled.indexOf(index);
-    let next: number | undefined;
-    if (event.key === 'ArrowRight' || event.key === 'ArrowDown') next = enabled[(at + 1) % enabled.length];
-    else if (event.key === 'ArrowLeft' || event.key === 'ArrowUp')
-      next = enabled[(at - 1 + enabled.length) % enabled.length];
-    else if (event.key === 'Home') next = enabled[0];
-    else if (event.key === 'End') next = enabled.at(-1);
-    else return;
-    event.preventDefault();
-    if (next === undefined || next === index) return;
-    onChange(options[next]!.value);
-    buttons.current[next]?.focus();
-  };
+  const radio = useRadioGroup(options, value, onChange);
   return (
     <div
       className={segmentedClass(size, className)}
@@ -85,17 +66,9 @@ export function Segmented<T extends string>({
       {options.map((option, index) => (
         <button
           key={option.value}
-          ref={(element) => {
-            buttons.current[index] = element;
-          }}
-          type="button"
-          role="radio"
-          aria-checked={index === current}
-          tabIndex={index === current ? 0 : -1}
+          {...radio(index)}
           title={option.title}
           disabled={disabled || option.disabled}
-          onClick={() => onChange(option.value)}
-          onKeyDown={(event) => onKeyDown(event, index)}
         >
           {option.label}
         </button>

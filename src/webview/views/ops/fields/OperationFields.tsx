@@ -1,7 +1,7 @@
 import { type Operation } from '../../../../shared/operations';
 import { type FieldContext, type FieldProps } from './controls';
 import { RebaseFields } from './RebaseFields';
-import { CheckoutFields, MergeFields, CherryPickFields, RevertFields } from './HistoryFields';
+import { CheckoutFields, MergeFields, CherryPickFields, ResetFields, RevertFields } from './HistoryFields';
 import { CreateBranchFields, CreateTagFields, RenameBranchFields, DeleteBranchFields } from './BranchFields';
 import {
   FetchFields,
@@ -42,6 +42,8 @@ function renderFields(operation: Operation, props: FieldContext) {
       return <CherryPickFields operation={operation} {...props} />;
     case 'revert':
       return <RevertFields operation={operation} {...props} />;
+    case 'reset':
+      return <ResetFields operation={operation} {...props} />;
     case 'stashBranch':
     case 'createBranch':
       return <CreateBranchFields operation={operation} {...props} />;

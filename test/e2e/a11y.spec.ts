@@ -214,7 +214,7 @@ test.describe('accessibility', () => {
     await audit(page, 'each selected edit to a file');
   });
 
-  test('compact Reset review and its Git commands', async ({ page }) => {
+  test('Reset review, compact and with its list of modes', async ({ page }) => {
     const repo = copyDemo();
     git(
       repo,
@@ -230,8 +230,11 @@ test.describe('accessibility', () => {
     await sheet.getByRole('radio', { name: 'Hard' }).click();
     await expect(sheet.getByRole('button', { name: 'Hard reset' })).toBeEnabled();
     await audit(page, 'hard reset', '[data-operation-sheet]');
-    await sheet.getByRole('button', { name: 'Git commands and details' }).click();
+    await sheet.getByRole('heading', { name: 'Git commands' }).scrollIntoViewIfNeeded();
     await audit(page, 'reset commands', '[data-operation-sheet]');
+    await page.setViewportSize({ width: 1000, height: 600 });
+    await expect(sheet.getByText('Keep your files. Changes become unstaged.')).toBeVisible();
+    await audit(page, 'reset modes', '[data-operation-sheet]');
   });
 
   test('compact log summary and full details', async ({ page }) => {
