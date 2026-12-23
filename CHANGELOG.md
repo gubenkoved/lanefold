@@ -1,5 +1,22 @@
 # Changelog
 
+## 1.5.2
+
+- A fetch now says how far it is. The Fetch button and the remote's section show which
+  remote is being fetched. For a remote fetched for the first time, its section also shows
+  what git is doing, the percentage, the size downloaded and the time taken, instead of
+  going on offering **Fetch**.
+- Adding a remote closes the dialog as soon as the remote is there. Its branches are
+  fetched while you go on looking around.
+- Filtering branches and tags lists the best match first: the branch called just that,
+  then names that start with it. In a remote with hundreds of matches, `master` could be
+  missing from the list.
+- The Reset dialog explains every mode at once, so you can compare them before choosing. It
+  says how far the branch moves and shows the Git commands right away, where a smaller
+  dialog had hidden them behind a link. Its buttons still stay in place as you change the
+  mode.
+- Pointing at a link with an icon underlines its words, not the icon.
+
 ## 1.5.1
 
 - The commit count moved into the search box, which now reads "Search 248 commits". It
