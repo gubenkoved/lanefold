@@ -1,5 +1,26 @@
 # Changelog
 
+## 1.5.0
+
+- **Edit history** now reaches past merges. The commits a merge brought in follow one
+  another in a straight line, and the editor says before you apply whether every file
+  stays the same as now.
+- If a merge changed files itself, beyond joining its two sides, an edit or a rebase
+  used to lose that change. It is now kept as a commit of its own, which you can
+  reword, fold into the commit below or drop. In a quick rebase it is a checkbox.
+- When a commit you squash or fix up undoes all of the one below it, git stops. The
+  history editor now shows this before you apply, and the notice says what
+  **Continue** and **Skip** do.
+- New columns for the graph, off until you switch them on: **Committer**, **Commit
+  date** and **Signature**. Right-click a column heading to choose.
+- The graph can show the start of a commit's description after its subject. Switch it
+  on in **View options**.
+- The **Files** and **Lines** columns take less room. Files is one number, and the lines
+  added and removed each have a thin bar that grows with the change.
+- Clicking a branch while the history is still loading selects it as soon as its commit
+  arrives, instead of saying that it is not in this view.
+- Clicking the button of an open menu closes the menu, instead of opening it again.
+
 ## 1.4.4
 
 - Commit details can now sit below the graph at any width, with the branches still
