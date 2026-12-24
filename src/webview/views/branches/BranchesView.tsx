@@ -81,8 +81,8 @@ const LIST_HEIGHT = 130;
 const MIN_WIDTH = 260;
 const MIN_HEIGHT = 140;
 /** Narrower than this, the author and merged filters share a button; then all filters do. */
-const FOLD_SOME = 1000;
-const FOLD_ALL = 620;
+const FOLD_SOME = 1040;
+const FOLD_ALL = 740;
 
 /** Nothing counted yet: one object, so that what depends on it stays as it is. */
 const NO_COUNTS: BranchStandings['counts'] = {};

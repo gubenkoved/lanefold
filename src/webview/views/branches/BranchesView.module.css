@@ -36,8 +36,9 @@
   display: flex;
   align-items: center;
   gap: 6px;
-  /* It gives way before the filters beside it: those say what is left out. */
-  flex: 1 100 220px;
+  /* It gives way before the filters beside it (even a pixel less cuts a word off there): those
+     say what is left out. */
+  flex: 1 100000 220px;
   min-width: 110px;
   max-width: 340px;
   height: 24px;

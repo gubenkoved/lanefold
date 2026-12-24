@@ -526,21 +526,28 @@ test('says what the list is narrowed to in full, in a panel of any width', async
   const { repo } = setup();
   await open(page, repo);
   const bar = view(page).getByRole('toolbar', { name: 'Find branches' });
-  for (const width of [1440, 1000, 900, 790, 700, 620]) {
-    await page.setViewportSize({ width, height: 420 });
-    await expect(bar.getByRole('button', { name: /^Where: / })).toBeVisible();
-    await expect
-      .poll(() =>
-        bar
-          .locator('button[aria-haspopup="menu"] > span:first-child')
-          .evaluateAll((labels) =>
-            labels
-              .filter((label) => label.scrollWidth > label.clientWidth + 1)
-              .map((label) => label.textContent),
-          ),
-      )
-      .toEqual([]);
-  }
+  const cutOff = () =>
+    bar
+      .locator('button[aria-haspopup] > span:first-child')
+      .evaluateAll((labels) =>
+        labels.filter((label) => label.scrollWidth > label.clientWidth).map((label) => label.textContent),
+      );
+  const check = async (widths: readonly number[]) => {
+    for (const width of widths) {
+      await page.setViewportSize({ width, height: 420 });
+      // With little room, every filter is in one menu.
+      await expect(bar.getByRole('button', { name: /^Where: / })).toHaveCount(width < 740 ? 0 : 1);
+      await expect.poll(cutOff).toEqual([]);
+    }
+  };
+  await check([1440, 1000, 900, 790, 740, 700, 620]);
+  // An age of your own can be long.
+  await page.setViewportSize({ width: 1440, height: 420 });
+  await bar.getByRole('button', { name: /^Latest commit/ }).click();
+  await page.getByRole('dialog').getByRole('combobox').fill('6 months to 2 years');
+  await page.keyboard.press('Enter');
+  await expect(bar.getByRole('button', { name: 'Latest commit: 6 months to 2 years ago' })).toBeVisible();
+  await check([1440, 1000, 900, 790, 740, 700, 620]);
 });
 
 test('compares with another branch than the main one', async ({ page }) => {
