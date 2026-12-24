@@ -4,6 +4,7 @@ import { absoluteTime, relativeLong, relativeTime } from '../../../shared/time';
 import { errorText } from '../../bridge/errorText';
 import { EmptyState } from '../../components/EmptyState';
 import { Icon } from '../../components/Icon';
+import { pointOf, type MenuPoint } from '../../components/Menu';
 import { Splitter, usePersistentSize } from '../../components/Splitter';
 import { toast } from '../../components/Toast';
 import { useHost } from '../../hostContext';
@@ -39,8 +40,8 @@ function stashSubtitle(entry: StashEntry): string | undefined {
   return entry.generated ? `${entry.base.slice(0, 8)} ${baseSubject(entry)}` : undefined;
 }
 
-function stashMenu(entry: StashEntry, x: number, y: number, index: boolean): void {
-  openStashMenu({ x, y }, entry, { index, where: 'stashes' });
+function stashMenu(entry: StashEntry, at: MenuPoint, index: boolean): void {
+  openStashMenu(at, entry, { index, where: 'stashes' });
 }
 
 function StashRow({
@@ -53,7 +54,7 @@ function StashRow({
   entry: StashEntry;
   selected: boolean;
   onSelect: () => void;
-  onMenu: (x: number, y: number) => void;
+  onMenu: (at: MenuPoint) => void;
   onApply: () => void;
 }) {
   const subtitle = stashSubtitle(entry);
@@ -68,7 +69,7 @@ function StashRow({
       onContextMenu={(event) => {
         event.preventDefault();
         onSelect();
-        onMenu(event.clientX, event.clientY);
+        onMenu(pointOf(event));
       }}
       title={`${stashRef(entry)}: ${entry.subject}`}
     >
@@ -371,8 +372,10 @@ export function StashesView({ repoId, active }: StashesViewProps) {
         );
     } else if (event.key === 'Delete') drop(selected);
     else if (event.key === 'ContextMenu' || (event.key === 'F10' && event.shiftKey)) {
-      const rect = document.getElementById(`stash-${selected.sha}`)?.getBoundingClientRect();
-      if (rect) stashMenu(selected, rect.left + 24, rect.bottom, withIndex(selected));
+      const about = document.getElementById(`stash-${selected.sha}`);
+      const rect = about?.getBoundingClientRect();
+      if (about && rect)
+        stashMenu(selected, { x: rect.left + 24, y: rect.bottom, about }, withIndex(selected));
     } else return;
     event.preventDefault();
   };
@@ -441,7 +444,7 @@ export function StashesView({ repoId, active }: StashesViewProps) {
                 select(entry);
                 listRef.current?.focus();
               }}
-              onMenu={(x, y) => stashMenu(entry, x, y, withIndex(entry))}
+              onMenu={(at) => stashMenu(entry, at, withIndex(entry))}
               onApply={() => apply(entry, { index: withIndex(entry) })}
             />
           ))}

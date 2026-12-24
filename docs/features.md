@@ -90,6 +90,9 @@ Everything Lanefold does, by area, followed by its keyboard shortcuts and settin
   that only when it is what stops the merge.
 - An action chosen from a menu with <kbd>Shift</kbd> held is reviewed first, even when it would
   run at once: that is where the options of a cherry-pick or revert of one commit are.
+- While a menu is open, what it acts on stays clear and the rest is tinted: the commit, branch,
+  file or stash, every one selected with it, a name in the graph, a heading, a tab or a button.
+  After a drop, that is what was dropped and the commit it was dropped on.
 - Conflicts name both sides by branch, open in VS Code's merge editor, and are continued, skipped
   or aborted from a banner.
 

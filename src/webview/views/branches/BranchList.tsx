@@ -18,7 +18,7 @@ import type { BranchAuthor, BranchTips } from '../../../shared/branches';
 import type { CommitStats } from '../../../shared/models';
 import { followPointer } from '../../components/followPointer';
 import { Icon } from '../../components/Icon';
-import { openMenu, type MenuAnchor } from '../../components/Menu';
+import { openMenu, pointOf, type MenuAnchor } from '../../components/Menu';
 import { SyncCount } from '../../components/SyncCount';
 import { moveInOrder } from '../../graph/columnOrder';
 import type { StatsWant } from '../../graph/commitStats';
@@ -847,7 +847,8 @@ export function BranchList({
           event.preventDefault();
           const cell = (event.target as Element).closest<HTMLElement>('[data-column]');
           const column = columns.find((one) => one === cell?.dataset.column);
-          openColumnMenu(column, { x: event.clientX, y: event.clientY });
+          const at = pointOf(event);
+          openColumnMenu(column, { ...at, about: cell ?? at.about });
         }}
       >
         {columns.map((column) => {

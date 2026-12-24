@@ -14,7 +14,7 @@ import { create } from 'zustand';
 import type { ChangedFile, FileStatus, TreeEntry } from '../../../shared/models';
 import { errorText } from '../../bridge/errorText';
 import { Icon } from '../../components/Icon';
-import { openMenu, type MenuEntry } from '../../components/Menu';
+import { openMenu, pointOf, type MenuEntry } from '../../components/Menu';
 import { Segmented } from '../../components/Segmented';
 import { toast } from '../../components/Toast';
 import { shortSha } from '../../graph/format';
@@ -444,7 +444,7 @@ export function TreeBrowser({ repoId, sha, base, changed, query, model, scope }:
     if (row.entry.kind === 'submodule') {
       // What a submodule among changes offers: its repository, its history here, its commit.
       const recorded = { from: row.entry.oid, to: row.entry.oid };
-      fileMenu({ ...file, submodule: recorded }, event, () => open(row));
+      fileMenu({ ...file, submodule: recorded }, pointOf(event), () => open(row));
       return;
     }
     const links = fileLinkEntries({ rpc: host.rpc, repoId, model }, file, sha, base);
@@ -457,7 +457,7 @@ export function TreeBrowser({ repoId, sha, base, changed, query, model, scope }:
       base,
       scope,
     ).filter((entry) => entry.kind === 'separator' || ('id' in entry && kept.has(entry.id)));
-    openMenu({ x: event.clientX, y: event.clientY }, [
+    openMenu(pointOf(event), [
       // The row opens the file as of the commit: that comes first, then the file as it is now.
       openAt!,
       openFile!,
@@ -493,7 +493,7 @@ export function TreeBrowser({ repoId, sha, base, changed, query, model, scope }:
   };
 
   const folderMenu = (path: string, event: MouseEvent) =>
-    openMenu({ x: event.clientX, y: event.clientY }, [
+    openMenu(pointOf(event), [
       {
         id: 'history',
         label: 'History of this folder',

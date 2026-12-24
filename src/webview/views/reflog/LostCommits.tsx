@@ -11,7 +11,7 @@ import { errorText } from '../../bridge/errorText';
 import { EmptyState } from '../../components/EmptyState';
 import { FoldedMessage } from '../../components/FoldedMessage';
 import { Icon } from '../../components/Icon';
-import { openMenu, type MenuEntry } from '../../components/Menu';
+import { openMenu, pointOf, type MenuEntry } from '../../components/Menu';
 import { toast } from '../../components/Toast';
 import { shortSha } from '../../graph/format';
 import { useHost } from '../../hostContext';
@@ -448,7 +448,7 @@ export function LostCommitsView({ repoId, lost, onBack }: LostCommitsViewProps) 
                 event.preventDefault();
                 setChosen(commit.sha);
                 openMenu(
-                  { x: event.clientX, y: event.clientY },
+                  pointOf(event),
                   lostMenu(commit, lost.recovered, () => openChanges(host.rpc, repoId, commit)),
                 );
               }}

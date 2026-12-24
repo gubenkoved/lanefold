@@ -19,7 +19,7 @@ import { openReposTab, REPOS_ICON } from '../views/repos/reposTab';
 import { openStats, STATS_ICON } from '../views/stats/statsTab';
 import { DirectionArrow, Icon } from './Icon';
 import { IconButton } from './IconButton';
-import { openMenu, type MenuEntry } from './Menu';
+import { openMenu, pointOf, type MenuEntry, type MenuPoint } from './Menu';
 import { openPicker } from './Picker';
 import { inlinePath, pathLabel } from './PathText';
 import styles from './TabStrip.module.css';
@@ -104,9 +104,9 @@ export function TabStrip() {
   const titles = tabTitles(tabs.tabs, branch);
   const titleOf = (tab: TabModel) => titles.get(tab.id) ?? tab.title;
 
-  const tabMenu = (tab: TabModel, x: number, y: number) => {
+  const tabMenu = (tab: TabModel, at: MenuPoint) => {
     const others = tabs.tabs.filter((t) => t.id !== tab.id);
-    openMenu({ x, y }, [
+    openMenu(at, [
       {
         id: 'rename',
         label: 'Rename',
@@ -187,8 +187,9 @@ export function TabStrip() {
       focusTab(next);
     } else if (event.key === 'ContextMenu' || (event.key === 'F10' && event.shiftKey)) {
       // The tab's menu from the keyboard, under the tab.
-      const rect = event.currentTarget.getBoundingClientRect();
-      tabMenu(tab, rect.left + 8, rect.bottom);
+      const about = event.currentTarget;
+      const rect = about.getBoundingClientRect();
+      tabMenu(tab, { x: rect.left + 8, y: rect.bottom, about });
     } else return;
     event.preventDefault();
   };
@@ -377,7 +378,7 @@ export function TabStrip() {
               onKeyDown={(event) => renaming !== tab.id && onKeyDown(event, tab, index)}
               onContextMenu={(event) => {
                 event.preventDefault();
-                tabMenu(tab, event.clientX, event.clientY);
+                tabMenu(tab, pointOf(event));
               }}
               onDoubleClick={() => tab.kind !== 'console' && setRenaming(tab.id)}
               whileDrag={{ zIndex: 2, opacity: 0.85 }}

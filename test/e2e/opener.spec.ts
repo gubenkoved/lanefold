@@ -177,11 +177,6 @@ test('the button stays clear of the tint while its menu is open', async ({ page 
   await options.click();
   await expect(popup(page)).toHaveCount(0);
   await expect(app).not.toHaveAttribute('style', /--lf-popup-clip/);
-
-  // At a point (a commit's own menu) there is no button to keep clear.
-  await graphRow(page, 'Improve README').click({ button: 'right' });
-  await expect(popup(page)).toHaveCount(1);
-  await clip('none');
 });
 
 test('high contrast marks the open button with an edge', async ({ page }) => {

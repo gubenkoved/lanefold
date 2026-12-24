@@ -32,6 +32,7 @@ import {
   shortTime,
   stringHash,
 } from './format';
+import type { MenuAnchor, MenuPoint } from '../components/Menu';
 import type { StatsWant } from './commitStats';
 import type { LogModel, RowSource } from './logModel';
 import { recentRenames } from './renames';
@@ -44,7 +45,7 @@ import { mark } from '../perf';
 export interface GraphViewCallbacks {
   /** Selection changed (SHAs in row order) and the focused commit. */
   onSelectionChange(shas: readonly string[], focused: string | undefined): void;
-  onContextMenu(row: number, clientX: number, clientY: number): void;
+  onContextMenu(row: number, at: MenuPoint): void;
   /** Double click / Enter on a row. */
   onOpen(row: number): void;
   /**
@@ -62,7 +63,7 @@ export interface GraphViewCallbacks {
   /** The stash pill of a commit was clicked, or its menu asked for (a `contextmenu` event). */
   onStashClick?(sha: string, event: MouseEvent): void;
   /** A branch/tag pill or the selected commits were dropped on a row. */
-  onDrop?(item: DragItem, targetRow: number, clientX: number, clientY: number): void;
+  onDrop?(item: DragItem, targetRow: number, at: MenuPoint): void;
   /**
    * The column headings' menu, opened on a heading (`column`) or on the lanes' (undefined).
    * `visible`: the columns on screen; `dropped`: those a narrow graph leaves out; `compact`: those
@@ -70,7 +71,7 @@ export interface GraphViewCallbacks {
    */
   onColumnsMenu?(
     column: ColumnId | undefined,
-    anchor: Element | { readonly x: number; readonly y: number },
+    anchor: MenuAnchor,
     context: {
       readonly visible: readonly ColumnId[];
       readonly dropped: ReadonlySet<ColumnId>;
@@ -418,6 +419,7 @@ export class GraphView {
     this.rowsLayer.setAttribute('role', 'rowgroup');
     this.ghostLayer = el('div', styles.ghosts!);
     this.scrollbar = el('div', styles.scrollbar!);
+    this.scrollbar.dataset.lfScrollbar = '';
     this.markers = el('canvas', styles.markers!);
     this.thumb = el('div', styles.thumb!);
     this.scrollbar.append(this.markers, this.thumb);
@@ -1612,6 +1614,7 @@ export class GraphView {
     label.textContent = stashed.count === 1 ? 'stash' : `${stashed.count} stashes`;
     pill.append(icon('git-stash'), label);
     pill.title = stashed.title;
+    pill.dataset.lfKey = `stash ${sha}`;
     this.pillTargets.set(pill, { kind: 'stash', stash: stashed });
     pill.addEventListener('click', (event) => this.callbacks.onStashClick?.(sha, event));
     // A right click opens the stash's menu, not its commit's.
@@ -1882,7 +1885,7 @@ export class GraphView {
       const row = this.rowFromEvent(event);
       if (row < 0 || !this.model) return;
       if (!this.selected.has(this.model.sha(row))) this.selectSingle(row);
-      this.callbacks.onContextMenu(row, event.clientX, event.clientY);
+      this.callbacks.onContextMenu(row, this.selectionAt(event.clientX, event.clientY));
     });
 
     this.root.addEventListener('keydown', (event) => this.onKeyDown(event));
@@ -1890,8 +1893,14 @@ export class GraphView {
     // Column headings: a menu of the columns, dragged sideways to move, and keys of their own.
     this.header.addEventListener('contextmenu', (event) => {
       event.preventDefault();
-      const column = (event.target as HTMLElement).closest<HTMLElement>('[data-column]')?.dataset.column;
-      this.openColumnsMenu(isColumnId(column) ? column : undefined, { x: event.clientX, y: event.clientY });
+      const cell = (event.target as HTMLElement).closest<HTMLElement>('[data-column]');
+      const column = cell?.dataset.column;
+      // Beside the headings (over the lanes) the menu is about all of them.
+      this.openColumnsMenu(isColumnId(column) ? column : undefined, {
+        x: event.clientX,
+        y: event.clientY,
+        about: cell ?? this.header,
+      });
     });
     // A click leaves focus where it was (the rows): Tab reaches the headings.
     this.header.addEventListener('mousedown', (event) => event.preventDefault());
@@ -1977,7 +1986,7 @@ export class GraphView {
     if (text) cell.title = text;
   }
 
-  private openColumnsMenu(column: ColumnId | undefined, anchor: Element | { x: number; y: number }): void {
+  private openColumnsMenu(column: ColumnId | undefined, anchor: MenuAnchor): void {
     this.forgetHover();
     this.callbacks.onColumnsMenu?.(column, anchor, {
       visible: this.visible,
@@ -2110,6 +2119,27 @@ export class GraphView {
     if (target) this.columnDrop.style.transform = `translateX(${Math.round(target.x)}px)`;
   }
 
+  /** The commits selected now, for a menu of theirs opened at a point. */
+  private selectionAt(x: number, y: number): MenuPoint {
+    return { x, y, about: this.rowsOf(this.selection) };
+  }
+
+  /**
+   * Finds the rows on screen that show these commits, each time it is asked: a row shows other
+   * commits once it scrolled away, or once the history changed.
+   */
+  private rowsOf(shas: readonly string[]): () => readonly Element[] {
+    const wanted = new Set(shas);
+    return () =>
+      this.slots.flatMap(({ el, row, shownSha }) => (row >= 0 && wanted.has(shownSha) ? [el] : []));
+  }
+
+  /** These rows and the pill of a branch or tag, unless it is in one of them. */
+  private withPill(rows: readonly Element[], ref: RefInfo): readonly Element[] {
+    const pills = this.body.querySelectorAll(`[data-lf-key="${CSS.escape(ref.name)}"]`);
+    return [...rows, ...[...pills].filter((pill) => !rows.some((row) => row.contains(pill)))];
+  }
+
   private rowFromEvent(event: Event): number {
     const target = (event.target as HTMLElement | null)?.closest<HTMLElement>(`.${styles.row}`);
     const row = target?.dataset.row;
@@ -2237,6 +2267,8 @@ export class GraphView {
 
   private wirePill(pill: HTMLElement, ref: RefInfo): void {
     pill.dataset.lfOpener = '';
+    // Pills are drawn anew with their row: an open menu finds its pill again by this.
+    pill.dataset.lfKey = ref.name;
     pill.addEventListener('click', (event) => {
       if (this.suppressClick) {
         this.suppressClick = false;
@@ -2340,7 +2372,14 @@ export class GraphView {
       this.suppressClick = true;
       setTimeout(() => (this.suppressClick = false), 0);
     }
-    if (!cancelled && target >= 0) this.callbacks.onDrop?.(drag.item, target, event.clientX, event.clientY);
+    if (cancelled || target < 0 || !this.model) return;
+    // The menu is about what was dropped (commits, uncommitted changes, a branch or tag) and the
+    // commit it was dropped on.
+    const { item } = drag;
+    const dropped = item.kind === 'commits' ? item.shas : item.kind === 'changes' ? [this.model.sha(0)] : [];
+    const rows = this.rowsOf([...dropped, this.model.sha(target)]);
+    const about = item.kind === 'ref' ? () => this.withPill(rows(), item.ref) : rows;
+    this.callbacks.onDrop?.(item, target, { x: event.clientX, y: event.clientY, about });
   }
 
   private finishDrag(_cancelled: boolean): void {
@@ -2642,7 +2681,7 @@ export class GraphView {
       case 'ContextMenu': {
         if (event.key === 'F10' && !event.shiftKey) return;
         const rect = this.rowRect(this.focusRow);
-        if (rect) this.callbacks.onContextMenu(this.focusRow, rect.left + 48, rect.bottom);
+        if (rect) this.callbacks.onContextMenu(this.focusRow, this.selectionAt(rect.left + 48, rect.bottom));
         break;
       }
       default:

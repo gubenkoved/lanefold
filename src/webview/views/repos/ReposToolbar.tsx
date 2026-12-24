@@ -2,7 +2,7 @@ import type { CSSProperties } from 'react';
 import type { RefScope, ViewConfig } from '../../../shared/models';
 import { Icon } from '../../components/Icon';
 import { IconButton } from '../../components/IconButton';
-import { openMenu, type MenuEntry } from '../../components/Menu';
+import { openMenu, pointOf, type MenuEntry, type MenuPoint } from '../../components/Menu';
 import { segmentedClass } from '../../components/Segmented';
 import { SCOPE_ICONS } from '../../components/TabStrip';
 import { toast } from '../../components/Toast';
@@ -74,7 +74,7 @@ function RepoLegend({
     }
     setHidden(ids);
   };
-  const menu = (store: RepoStore, x: number, y: number) => {
+  const menu = (store: RepoStore, at: MenuPoint) => {
     const entries: MenuEntry[] = [
       { kind: 'title', label: store.name },
       {
@@ -102,7 +102,7 @@ function RepoLegend({
         onSelect: () => useApp.getState().selectRepo(store.id),
       },
     ];
-    openMenu({ x, y }, entries);
+    openMenu(at, entries);
   };
   const listMenu = (anchor: Element) =>
     openMenu(anchor, [
@@ -176,7 +176,7 @@ function RepoChips({
   model: ReposLogModel | undefined;
   kind: ThemeKind;
   onToggle: (store: RepoStore) => void;
-  onMenu: (store: RepoStore, x: number, y: number) => void;
+  onMenu: (store: RepoStore, at: MenuPoint) => void;
 }) {
   return (
     <div className={styles.legend} role="group" aria-label="Repositories in this view">
@@ -227,7 +227,7 @@ function RepoChips({
             onClick={() => onToggle(store)}
             onContextMenu={(event) => {
               event.preventDefault();
-              onMenu(store, event.clientX, event.clientY);
+              onMenu(store, pointOf(event));
             }}
           >
             {content}

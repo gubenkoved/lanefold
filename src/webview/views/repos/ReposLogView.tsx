@@ -371,10 +371,10 @@ export function ReposLogView({ tab, active }: ReposLogViewProps) {
             setPinned(undefined);
             hover.dismiss();
           }}
-          onContextMenu={(row, x, y) => {
+          onContextMenu={(row, at) => {
             hover.dismiss();
             const graph = graphRef.current;
-            if (graph && model) showReposRowMenu({ rpc: host.rpc, model, graph }, row, x, y);
+            if (graph && model) showReposRowMenu({ rpc: host.rpc, model, graph }, row, at);
           }}
           onOpen={onOpen}
           onHover={hover.onHover}

@@ -1,7 +1,14 @@
 import { distinctRefName, type RefInfo, type RefScope, type RemoteInfo } from '../../../shared/models';
 import { errorText } from '../../bridge/errorText';
 import type { HostRpc } from '../../bridge/host';
-import { directionTitle, openMenu, type MenuAnchor, type MenuEntry } from '../../components/Menu';
+import {
+  directionTitle,
+  openMenu,
+  pointOf,
+  type MenuAnchor,
+  type MenuEntry,
+  type MenuPoint,
+} from '../../components/Menu';
 import { openPicker } from '../../components/Picker';
 import { toast } from '../../components/Toast';
 import { isWorkingTreeSha, shortSha } from '../../graph/format';
@@ -287,14 +294,12 @@ function selectionHeading(model: LogModel, selection: readonly string[]): string
 export function showRowMenu(
   context: MenuContext,
   row: number,
-  x: number,
-  y: number,
+  anchor: MenuPoint,
   reviewSelection: (shas: readonly string[]) => void,
 ): void {
   const { rpc, repoId, model, graph } = context;
   const sha = model.sha(row);
   const selection = orderedSelection(context);
-  const anchor = { x, y };
   const patchEntries = (commits: readonly string[]): MenuEntry[] => {
     const what = commits.length === 1 ? 'patch' : `patch of ${commits.length} commits`;
     return [
@@ -913,7 +918,7 @@ export function showRefMenu(
   const anchor =
     event.currentTarget instanceof Element && event.type !== 'contextmenu'
       ? event.currentTarget
-      : { x: event.clientX, y: event.clientY };
+      : pointOf(event);
   const current = model.refs.head.branch;
   const upstream = ref.upstream
     ? model.refs.refs.find((r) => r.kind === 'remote' && r.short === ref.upstream)
@@ -1294,8 +1299,7 @@ export function showDropMenu(
   context: MenuContext,
   item: DragItem,
   targetRow: number,
-  x: number,
-  y: number,
+  anchor: MenuPoint,
 ): void {
   const { model } = context;
   const head = model.refs.head;
@@ -1308,7 +1312,6 @@ export function showDropMenu(
   const branches = (model.refsAt(model.rowOf(targetSha)) ?? []).filter((ref) => ref.kind === 'branch');
   const target = branches.length === 1 ? branches[0]!.name : targetSha;
   const targetLabel = branches.length === 1 ? branches[0]!.short : shortSha(targetSha);
-  const anchor = { x, y };
 
   // A drop that can do nothing there says why in a toast (and offers what would work) rather
   // than opening a menu of greyed-out items.

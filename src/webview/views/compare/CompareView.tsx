@@ -154,15 +154,11 @@ function SidePane({
           graphRef={graphRef}
           label={title}
           onSelectionChange={(shas) => onSelect(shas)}
-          onContextMenu={(row, x, y) =>
+          onContextMenu={(row, at) =>
             model &&
             graphRef.current &&
-            showRowMenu(
-              { rpc: host.rpc, repoId, model, graph: graphRef.current, remotes },
-              row,
-              x,
-              y,
-              (shas) => onSelect(shas, true),
+            showRowMenu({ rpc: host.rpc, repoId, model, graph: graphRef.current, remotes }, row, at, (shas) =>
+              onSelect(shas, true),
             )
           }
           onRefClick={(ref, event) =>

@@ -157,15 +157,15 @@ export function TouchedFiles({
           files={data.files}
           expansion={expansion}
           onOpen={expansion.toggle}
-          onContextMenu={(file, event) =>
+          onContextMenu={(file, at) =>
             fileMenu(
               file,
-              event,
+              at,
               () => {
                 const list = entries(file);
                 if (list.length === 1) open(list[0]!);
                 else
-                  openMenu({ x: event.clientX, y: event.clientY }, [
+                  openMenu(at, [
                     { kind: 'header', label: `${file.path} changed in` },
                     ...list.map((edit) => ({
                       id: edit.target,

@@ -1,13 +1,12 @@
 import type { ChangedFile } from '../../../shared/models';
 import { errorText } from '../../bridge/errorText';
-import { openMenu, type MenuEntry } from '../../components/Menu';
+import { openMenu, type MenuEntry, type MenuPoint } from '../../components/Menu';
 import { toast } from '../../components/Toast';
 import { shortSha } from '../../graph/format';
 import { runOperation } from '../../state/operations';
 import { hostRpc } from '../../state/store';
 import type { LinkEntries } from './codeLinks';
 import { diffTitle } from './diffActions';
-import type { MenuPoint } from './FileList';
 import { openFileHistoryTab } from './logMenus';
 import { copyWithToast } from './parts';
 import { submoduleName } from './submodules';
@@ -54,17 +53,17 @@ export function openFileEntry(repoId: string, path: string, gone?: string): Menu
  */
 export function fileMenu(
   file: ChangedFile,
-  event: MenuPoint,
+  at: MenuPoint,
   open: () => void,
   extra: readonly MenuEntry[] = [],
   scope?: FileMenuScope,
   links?: LinkEntries,
 ): void {
   if (file.submodule) {
-    submoduleFileMenu(file, event, open);
+    submoduleFileMenu(file, at, open);
     return;
   }
-  openMenu({ x: event.clientX, y: event.clientY }, [
+  openMenu(at, [
     openChangesEntry(open),
     ...extra,
     { kind: 'separator' },
@@ -115,11 +114,11 @@ export function fileHistoryEntries(
  * A submodule among changes: its commits (opened in its own repository), its history here and
  * the commit it records. Contents-based actions (restore, revert a change) do not apply.
  */
-function submoduleFileMenu(file: ChangedFile, event: MenuPoint, open: () => void): void {
+function submoduleFileMenu(file: ChangedFile, at: MenuPoint, open: () => void): void {
   const { from, to } = file.submodule!;
   const name = submoduleName(file.path);
   const moved = !!from && !!to && from !== to;
-  openMenu({ x: event.clientX, y: event.clientY }, [
+  openMenu(at, [
     {
       id: 'open',
       label: moved ? `Show the commits in ${name}` : `Open ${name} in Lanefold`,

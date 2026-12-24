@@ -10,6 +10,7 @@ import type { RefInfo } from '../../../shared/models';
 import { displayRev } from '../../../shared/oid';
 import type { MergeChange, RewriteEntry, RewriteStep } from '../../../shared/rewrite';
 import { Icon } from '../../components/Icon';
+import { pointOf } from '../../components/Menu';
 import { relativeTime, shortSha } from '../../graph/format';
 import type { LogModel } from '../../graph/logModel';
 import { editMessage, select, shownSha, type PlanRow, type RewriteSession } from '../../state/rewrite';
@@ -155,7 +156,7 @@ export const PlanRowItem = memo(function PlanRowItem({
       }}
       onContextMenu={(event) => {
         event.preventDefault();
-        openActionMenu({ x: event.clientX, y: event.clientY }, entry.sha);
+        openActionMenu(pointOf(event), entry.sha);
       }}
     >
       <span
@@ -391,7 +392,7 @@ function ActionChip({ entry }: { entry: RewriteEntry }) {
     <span
       className={styles.chip}
       data-chip
-      data-lf-opener
+      data-lf-opener="row"
       data-action={entry.action}
       title={`${info.hint} — click to change`}
       onClick={(event) => openActionMenu(event.currentTarget, entry.sha)}

@@ -23,7 +23,7 @@ import { FoldedMessage } from '../../components/FoldedMessage';
 import { Icon } from '../../components/Icon';
 import { IconButton } from '../../components/IconButton';
 import { usePanelSize } from '../../components/usePanelSize';
-import { openMenu, type MenuEntry } from '../../components/Menu';
+import { openMenu, pointOf, type MenuEntry } from '../../components/Menu';
 import { Splitter } from '../../components/Splitter';
 import { toast } from '../../components/Toast';
 import { shortSha } from '../../graph/format';
@@ -179,7 +179,7 @@ function Differences({ repoId, old, now }: { repoId: string; old: PairedCommit; 
     file.old && file.new ? 'changed differently' : file.old ? 'only before' : 'only after';
   const menu = (file: RewriteFile, event: MouseEvent) => {
     event.preventDefault();
-    openMenu({ x: event.clientX, y: event.clientY }, [
+    openMenu(pointOf(event), [
       {
         id: 'open',
         label: 'Open its change before and after',
@@ -662,7 +662,7 @@ export function RewriteCompare({
                     onContextMenu={(event) => {
                       event.preventDefault();
                       setSelectedKey(pairKey(pair));
-                      openMenu({ x: event.clientX, y: event.clientY }, pairMenu(repoId, pair));
+                      openMenu(pointOf(event), pairMenu(repoId, pair));
                     }}
                   >
                     <span className={styles.status}>

@@ -13,6 +13,7 @@ import {
 import { create } from 'zustand';
 import type { ChangedFile, FileStatus, SubmoduleChange } from '../../../shared/models';
 import { Icon } from '../../components/Icon';
+import { pointOf, type MenuPoint } from '../../components/Menu';
 import { shortSha } from '../../graph/format';
 import styles from './FileList.module.css';
 import { inlinePath, pathLabel } from '../../components/PathText';
@@ -246,16 +247,13 @@ class RowLayout {
   }
 }
 
-/** Where a file's menu opens: at the pointer, or, from the keyboard, at the file's row. */
-export interface MenuPoint {
-  readonly clientX: number;
-  readonly clientY: number;
-}
-
 export interface FileListProps {
   readonly files: readonly ChangedFile[];
   readonly onOpen: (file: ChangedFile) => void;
-  /** Opens the file's menu (a right click, or the menu key and Shift+F10 on its row). */
+  /**
+   * Opens the file's menu: at the pointer (a right click), or at the file's row (the menu key and
+   * Shift+F10).
+   */
   readonly onContextMenu?: (file: ChangedFile, at: MenuPoint) => void;
   /** A path shared by separate edits has no single status, rename or diffstat. */
   readonly pathsOnly?: boolean;
@@ -344,7 +342,8 @@ const FileRow = memo(function FileRow({
       onContextMenu={(event) => {
         if (!props.onContextMenu) return;
         event.preventDefault();
-        props.onContextMenu(file, event);
+        // About all of its row: its button, and the actions beside it.
+        props.onContextMenu(file, { ...pointOf(event), about: event.currentTarget.parentElement! });
       }}
       title={pathLabel(
         !props.pathsOnly && file.oldPath ? `${file.path} (renamed from ${file.oldPath})` : file.path,
@@ -625,7 +624,7 @@ export function FileList(props: FileListProps) {
       if (row.kind !== 'file' || !props.onContextMenu) return;
       event.preventDefault();
       const rect = target.getBoundingClientRect();
-      props.onContextMenu(row.file, { clientX: rect.left + 24, clientY: rect.bottom });
+      props.onContextMenu(row.file, { x: rect.left + 24, y: rect.bottom, about: target.parentElement! });
       return;
     }
     let next: number | undefined;

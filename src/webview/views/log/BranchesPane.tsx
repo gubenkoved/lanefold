@@ -3,7 +3,14 @@ import type { RefInfo, StashEntry, ViewConfig, WorktreeInfo } from '../../../sha
 import { tagOnlyHere } from '../../../shared/tagMarks';
 import { absoluteTime, relativeTime } from '../../../shared/time';
 import { Icon } from '../../components/Icon';
-import { openMenu, type MenuEntry } from '../../components/Menu';
+import {
+  NOWHERE,
+  openMenu,
+  pointOf,
+  type MenuAnchor,
+  type MenuEntry,
+  type MenuPoint,
+} from '../../components/Menu';
 import { SyncCount } from '../../components/SyncCount';
 import type { LogModel } from '../../graph/logModel';
 import { useHost } from '../../hostContext';
@@ -149,8 +156,8 @@ function folderName(path: string): string {
   return path.replace(/[\\/]+$/, '').replace(/^.*[\\/]/, '');
 }
 
-function worktreeMenu(repoId: string, tree: WorktreeInfo, x: number, y: number, open: () => void): void {
-  openMenu({ x, y }, [
+function worktreeMenu(repoId: string, tree: WorktreeInfo, at: MenuPoint, open: () => void): void {
+  openMenu(at, [
     { kind: 'title', label: tree.branch ? `Worktree of ${tree.branch}` : 'Worktree' },
     {
       id: 'open',
@@ -336,10 +343,10 @@ export function BranchesPane({
     const push = info.pushUrls?.join(' · ') ?? info.pushUrl;
     return [remote, info.url ?? 'no URL', push ? `pushes to ${push}` : ''].filter(Boolean).join(' · ');
   };
-  const remoteMenu = (remote: string, anchor: Element | { x: number; y: number }) =>
+  const remoteMenu = (remote: string, anchor: MenuAnchor) =>
     showRemoteMenu(anchor, repoId, remote, configuredRemotes ?? [], refs);
   /** The Branches section's: a new branch, and deleting the branches whose upstream is gone. */
-  const branchesMenu = (anchor: Element | { x: number; y: number }) =>
+  const branchesMenu = (anchor: MenuAnchor) =>
     openMenu(anchor, [
       { kind: 'title', label: 'Branches' },
       {
@@ -358,7 +365,7 @@ export function BranchesPane({
     ]);
 
   /** The Tags section's: every tag of the remotes, and every tag here to a remote. */
-  const tagsMenu = (anchor: Element | { x: number; y: number }) => {
+  const tagsMenu = (anchor: MenuAnchor) => {
     const remotes = (configuredRemotes ?? []).map((remote) => remote.name);
     const pushTo = remotes.includes('origin') ? 'origin' : remotes[0];
     openMenu(anchor, [
@@ -508,7 +515,7 @@ export function BranchesPane({
     fromKeyboard = false,
   ) => {
     const place = fromKeyboard ? rowElement(row) : null;
-    const where = place ?? { x: at.clientX, y: at.clientY };
+    const where = place ?? pointOf(at);
     const targets = actsOn(row);
     setFocus(row.id);
     tagHover.leave();
@@ -537,7 +544,7 @@ export function BranchesPane({
   const rowElement = (row: Row) => document.getElementById(`branch-row-${row.id}`);
 
   /** A stash's menu, as it is everywhere, with the way to the Stashes tab. */
-  const stashMenu = (stash: StashEntry, anchor: Element | { x: number; y: number }) =>
+  const stashMenu = (stash: StashEntry, anchor: MenuAnchor) =>
     openStashMenu(anchor, stash, { index: restoresIndex(stash, head?.sha), where: 'branches' });
 
   const moveFocus = (index: number, choosing = false) => {
@@ -602,7 +609,7 @@ export function BranchesPane({
       rowMenu(row, { currentTarget: element, clientX: rect?.left ?? 0, clientY: rect?.bottom ?? 0 }, true);
     } else if (row.type === 'stash' && menuKey) {
       // From the keyboard, at the row (its first entry active).
-      stashMenu(row.stash, rowElement(row) ?? { x: 0, y: 0 });
+      stashMenu(row.stash, rowElement(row) ?? NOWHERE);
     } else if (row.type === 'stash' && event.key === 'Delete') {
       dropStash(row.stash);
     } else if (row.type === 'ref' && event.key === 'F2' && row.ref.kind === 'branch') {
@@ -628,7 +635,7 @@ export function BranchesPane({
       menuKey
     ) {
       // From the keyboard, at the row (its first entry active).
-      const anchor = rowElement(row) ?? { x: 0, y: 0 };
+      const anchor = rowElement(row) ?? NOWHERE;
       if (row.remote !== undefined) remoteMenu(row.remote, anchor);
       else if (row.id === 'tags') tagsMenu(anchor);
       else branchesMenu(anchor);
@@ -767,7 +774,7 @@ export function BranchesPane({
                 onMenu={(event) => {
                   setFocus(row.id);
                   choose(row);
-                  stashMenu(row.stash, { x: event.clientX, y: event.clientY });
+                  stashMenu(row.stash, pointOf(event));
                 }}
               />
             );
@@ -875,7 +882,7 @@ export function BranchesPane({
                   ? (event) => {
                       event.preventDefault();
                       setFocus(row.id);
-                      const at = { x: event.clientX, y: event.clientY };
+                      const at = pointOf(event);
                       if (remote !== undefined) remoteMenu(remote, at);
                       else if (row.id === 'tags') tagsMenu(at);
                       else branchesMenu(at);
@@ -998,7 +1005,7 @@ export function BranchesPane({
                   onDoubleClick={() => !tree.current && openFolder(tree.path)}
                   onContextMenu={(event) => {
                     event.preventDefault();
-                    worktreeMenu(repoId, tree, event.clientX, event.clientY, () => openFolder(tree.path));
+                    worktreeMenu(repoId, tree, pointOf(event), () => openFolder(tree.path));
                   }}
                 >
                   <Icon name={tree.main ? 'root-folder' : 'folder'} className={styles.refIcon} />

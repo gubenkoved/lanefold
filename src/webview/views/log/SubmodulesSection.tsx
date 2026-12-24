@@ -2,7 +2,7 @@ import { useId, useState, type KeyboardEvent } from 'react';
 import type { SubmoduleInfo } from '../../../shared/models';
 import { Icon } from '../../components/Icon';
 import { inlinePath, pathLabel } from '../../components/PathText';
-import type { MenuAnchor } from '../../components/Menu';
+import { NOWHERE, pointOf, type MenuAnchor } from '../../components/Menu';
 import { useHost } from '../../hostContext';
 import { useQuery, useRepoVersion } from '../../state/queries';
 import {
@@ -46,7 +46,7 @@ export function SubmodulesSection({ repoId, collapsed, onToggle }: SubmodulesSec
   const count = collapsed ? 1 : list.length + 1;
   const focused = focus === undefined ? undefined : Math.min(focus, count - 1);
   const idOf = (index: number) => `${prefix}-submodule-${index}`;
-  const anchorOf = (index: number): MenuAnchor => document.getElementById(idOf(index)) ?? { x: 0, y: 0 };
+  const anchorOf = (index: number): MenuAnchor => document.getElementById(idOf(index)) ?? NOWHERE;
   const menu = (index: number, anchor: MenuAnchor) => {
     setFocus(index);
     if (index === 0) showSubmodulesMenu(list, anchor);
@@ -100,7 +100,7 @@ export function SubmodulesSection({ repoId, collapsed, onToggle }: SubmodulesSec
         }}
         onContextMenu={(event) => {
           event.preventDefault();
-          menu(0, { x: event.clientX, y: event.clientY });
+          menu(0, pointOf(event));
         }}
       >
         <Icon name={collapsed ? 'chevron-right' : 'chevron-down'} className={paneStyles.chevron} />
@@ -139,7 +139,7 @@ export function SubmodulesSection({ repoId, collapsed, onToggle }: SubmodulesSec
               onDoubleClick={() => openOrInitialize(repoId, submodule)}
               onContextMenu={(event) => {
                 event.preventDefault();
-                menu(index + 1, { x: event.clientX, y: event.clientY });
+                menu(index + 1, pointOf(event));
               }}
             >
               <Icon name="file-submodule" className={paneStyles.refIcon} />

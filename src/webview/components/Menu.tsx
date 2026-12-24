@@ -73,7 +73,31 @@ export function directionTitle(from: string, to: string): MenuEntry {
   return { kind: 'title', label: `${from} to ${to}`, direction: { from, to } };
 }
 
-export type MenuAnchor = Element | { readonly x: number; readonly y: number };
+/** A point to open a menu at (a right click's: see `pointOf`), and what the menu is about. */
+export interface MenuPoint {
+  readonly x: number;
+  readonly y: number;
+  /**
+   * What the menu acts on, which stays clear of the tint (see `useOpener`): an element (a row among
+   * those chosen stands for all of them), or what finds the elements each time it is asked.
+   */
+  readonly about: Element | (() => readonly Element[]) | undefined;
+}
+
+export type MenuAnchor = Element | MenuPoint;
+
+/** For a menu from the keyboard whose row is not on screen. */
+export const NOWHERE: MenuPoint = { x: 0, y: 0, about: undefined };
+
+/** The point of a right click, for the menu of the element that handles it. */
+export function pointOf(event: {
+  readonly currentTarget: EventTarget | null;
+  readonly clientX: number;
+  readonly clientY: number;
+}): MenuPoint {
+  const { currentTarget, clientX, clientY } = event;
+  return { x: clientX, y: clientY, about: currentTarget instanceof Element ? currentTarget : undefined };
+}
 
 interface MenuState {
   readonly open: boolean;

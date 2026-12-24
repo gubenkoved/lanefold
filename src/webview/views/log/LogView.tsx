@@ -2,6 +2,7 @@ import { AnimatePresence } from 'motion/react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { distinctRefName, type RefInfo, type ViewConfig } from '../../../shared/models';
 import { IconButton } from '../../components/IconButton';
+import { pointOf } from '../../components/Menu';
 import { Splitter, usePersistentSize } from '../../components/Splitter';
 import { toast } from '../../components/Toast';
 import { isWorkingTreeSha } from '../../graph/format';
@@ -601,11 +602,11 @@ export function LogView({ tab, repoId, active }: LogViewProps) {
               setPinned(undefined);
               hover.dismiss();
             }}
-            onContextMenu={(row, x, y) => {
+            onContextMenu={(row, at) => {
               hover.dismiss();
               const ctx = context();
               if (ctx)
-                showRowMenu(ctx, row, x, y, (shas) => {
+                showRowMenu(ctx, row, at, (shas) => {
                   setSelection({ shas, review: true });
                   setPinned(undefined);
                   setDetailsOpen(true);
@@ -635,13 +636,12 @@ export function LogView({ tab, repoId, active }: LogViewProps) {
               const there = stashesAt?.get(sha);
               if (!there?.length) return;
               // A click opens the newest of them in the Stashes tab; a right click, their menu.
-              if (event.type === 'contextmenu')
-                openStashesMenu({ x: event.clientX, y: event.clientY }, there, source?.refs.head.sha);
+              if (event.type === 'contextmenu') openStashesMenu(pointOf(event), there, source?.refs.head.sha);
               else showStash(there[0]!);
             }}
-            onDrop={(item, row, x, y) => {
+            onDrop={(item, row, at) => {
               const ctx = context();
-              if (ctx) showDropMenu(ctx, item, row, x, y);
+              if (ctx) showDropMenu(ctx, item, row, at);
             }}
           />
         </div>

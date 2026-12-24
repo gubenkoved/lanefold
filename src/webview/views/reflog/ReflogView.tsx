@@ -6,7 +6,7 @@ import { EmptyState } from '../../components/EmptyState';
 import { FoldedMessage } from '../../components/FoldedMessage';
 import { ReviewNotice } from '../../components/ReviewNotice';
 import { Icon } from '../../components/Icon';
-import { openMenu, type MenuEntry } from '../../components/Menu';
+import { openMenu, pointOf, type MenuEntry } from '../../components/Menu';
 import { openPicker, type PickerItem } from '../../components/Picker';
 import { toast } from '../../components/Toast';
 import { shortSha } from '../../graph/format';
@@ -535,10 +535,7 @@ export function ReflogView({ tab, repoId, active }: ReflogViewProps) {
               onContextMenu={(event) => {
                 event.preventDefault();
                 setSelection({ key: entryKey(entry), index: entry.index });
-                openMenu(
-                  { x: event.clientX, y: event.clientY },
-                  entryActions(repoId, entry, head, branches.get(entry.index)),
-                );
+                openMenu(pointOf(event), entryActions(repoId, entry, head, branches.get(entry.index)));
               }}
               title={`${source.name}@{${entry.index}}: ${reflogMessage(entry)}`}
             >

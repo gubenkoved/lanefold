@@ -16,7 +16,7 @@ import { errorText } from '../../bridge/errorText';
 import { EmptyState } from '../../components/EmptyState';
 import { Icon } from '../../components/Icon';
 import { IconButton } from '../../components/IconButton';
-import { openMenu, type MenuAnchor, type MenuEntry } from '../../components/Menu';
+import { openMenu, pointOf, type MenuAnchor, type MenuEntry } from '../../components/Menu';
 import { openPicker, type PickerItem } from '../../components/Picker';
 import { Splitter, usePersistentSize } from '../../components/Splitter';
 import { usePanelSize } from '../../components/usePanelSize';
@@ -408,8 +408,7 @@ export function BranchesView({ tab, repoId, active }: BranchesViewProps) {
   ) => {
     const item = some[0];
     if (!item || !snapshot) return;
-    if (item.unfetched)
-      return openMenu({ x: event.clientX, y: event.clientY }, unfetchedEntries(repoId, some, fetching));
+    if (item.unfetched) return openMenu(pointOf(event), unfetchedEntries(repoId, some, fetching));
     const refs: RefsContext = {
       repoId,
       all: snapshot.refs,
@@ -429,7 +428,7 @@ export function BranchesView({ tab, repoId, active }: BranchesViewProps) {
       return;
     }
     openMenu(
-      { x: event.clientX, y: event.clientY },
+      pointOf(event),
       refsEntries(refs, some.map(refOfItem), undefined, { remove: 'Delete' }, some.flatMap(refsOfItem)),
     );
   };
@@ -458,10 +457,9 @@ export function BranchesView({ tab, repoId, active }: BranchesViewProps) {
     const line = lines[at];
     const item = line && 'item' in line ? line.item : undefined;
     const row = () => {
-      const rect = (
-        document.getElementById(rowId(focusedId ?? '')) ?? event.currentTarget
-      ).getBoundingClientRect();
-      return { x: rect.left + 24, y: rect.bottom };
+      const element = document.getElementById(rowId(focusedId ?? ''));
+      const rect = (element ?? event.currentTarget).getBoundingClientRect();
+      return { x: rect.left + 24, y: rect.bottom, about: element ?? undefined };
     };
     const move = (to: number, back = to < at) => {
       const target = Math.max(0, Math.min(lines.length - 1, to));
@@ -519,9 +517,14 @@ export function BranchesView({ tab, repoId, active }: BranchesViewProps) {
       case 'F10':
       case 'ContextMenu': {
         if (event.key === 'F10' && !event.shiftKey) return false;
-        const { x, y } = row();
+        const { x, y, about } = row();
         const some = chosenItems.length > 0 ? chosenItems : item ? [item] : [];
-        openItemsMenu(some, { currentTarget: null, clientX: x, clientY: y });
+        openItemsMenu(some, {
+          type: 'contextmenu',
+          currentTarget: about ?? null,
+          clientX: x,
+          clientY: y,
+        });
         return true;
       }
       default:

@@ -1,7 +1,7 @@
 import type { RefInfo } from '../../../shared/models';
 import { errorText } from '../../bridge/errorText';
 import type { HostRpc } from '../../bridge/host';
-import { openMenu, type MenuEntry } from '../../components/Menu';
+import { openMenu, pointOf, type MenuEntry, type MenuPoint } from '../../components/Menu';
 import { toast } from '../../components/Toast';
 import { shortSha } from '../../graph/format';
 import type { GraphView } from '../../graph/GraphView';
@@ -82,12 +82,11 @@ function patchEntries(rpc: HostRpc, repoId: string, commits: readonly string[]):
  * The menu of commits in the log of several repositories. Everything here only reads; changing
  * a repository (check out, merge, rebase…) happens in its own log, which "Show in" opens.
  */
-export function showReposRowMenu(context: ReposMenuContext, row: number, x: number, y: number): void {
+export function showReposRowMenu(context: ReposMenuContext, row: number, anchor: MenuPoint): void {
   const { rpc, model, graph } = context;
   const sha = model.sha(row);
   const source = model.sourceAt(row);
   if (!source) return;
-  const anchor = { x, y };
   // The selection, newest first, with each commit's repository.
   const selection = graph.selection
     .map((selected) => ({ sha: selected, row: model.rowOf(selected) }))
@@ -274,7 +273,7 @@ export function showReposRefMenu(
   const anchor =
     event.currentTarget instanceof Element && event.type !== 'contextmenu'
       ? event.currentTarget
-      : { x: event.clientX, y: event.clientY };
+      : pointOf(event);
   openMenu(anchor, [
     { kind: 'title', label: `${KIND_LABEL[ref.kind]} ${ref.short} · ${source.name}` },
     {

@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { CodeHost } from '../../src/shared/codeHosts';
 import type { ChangedFile, RefInfo, RemoteInfo, StashEntry } from '../../src/shared/models';
 import type { OpState } from '../../src/shared/operations';
-import type { MenuEntry } from '../../src/webview/components/Menu';
+import type { MenuEntry, MenuPoint } from '../../src/webview/components/Menu';
 import type { MenuContext } from '../../src/webview/views/log/logMenus';
 import type { ReposMenuContext } from '../../src/webview/views/repos/reposMenus';
 import { buildTopology, fakeOid, type CommitSpec } from '../unit/graph-helpers';
@@ -27,6 +27,9 @@ const ALLOWED: Readonly<Record<string, string>> = {
 
 let opened: readonly MenuEntry[] | undefined;
 let hosts: readonly CodeHost[] = [];
+/** Where the menus open: nobody looks. */
+const POINT: MenuPoint = { x: 0, y: 0, about: undefined };
+
 vi.mock('../../src/webview/components/Menu', async (original) => ({
   ...(await original<object>()),
   openMenu: (_anchor: unknown, entries: readonly MenuEntry[]) => void (opened = entries),
@@ -229,7 +232,7 @@ beforeAll(async () => {
           const show = (menu: string, row: number, selection: readonly string[]) => {
             const at = context(['origin'], refs, { detached, staged, selection });
             const which = `${HISTORY[row]![0]}${row === 0 ? ' (checked out)' : ''}`;
-            count(menu, `${which}, ${state}`, () => showRowMenu(at, row, 0, 0, () => undefined));
+            count(menu, `${which}, ${state}`, () => showRowMenu(at, row, POINT, () => undefined));
           };
           for (const [row, sha] of shas.entries()) {
             show('commit', row, [sha]);
@@ -246,7 +249,7 @@ beforeAll(async () => {
   // Commits in the log of several repositories.
   for (const row of shas.keys())
     count('commit of several repositories', HISTORY[row]![0], () =>
-      showReposRowMenu(context([], refs) as unknown as ReposMenuContext, row, 0, 0),
+      showReposRowMenu(context([], refs) as unknown as ReposMenuContext, row, POINT),
     );
 
   // An untracked file, by where it is and whether it has an extension.
@@ -271,9 +274,7 @@ beforeAll(async () => {
     untracked: false,
     time: 0,
   });
-  count('stashes', 'two on a commit', () =>
-    openStashesMenu({ x: 0, y: 0 }, [stash(0), stash(1)], fakeOid('m3')),
-  );
+  count('stashes', 'two on a commit', () => openStashesMenu(POINT, [stash(0), stash(1)], fakeOid('m3')));
 });
 
 /** The states a submenu holds that few actions in, a few of them. */

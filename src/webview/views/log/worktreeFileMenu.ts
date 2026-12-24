@@ -1,7 +1,6 @@
 import type { ChangedFile } from '../../../shared/models';
-import { openMenu, type MenuEntry } from '../../components/Menu';
+import { openMenu, type MenuEntry, type MenuPoint } from '../../components/Menu';
 import { runOperation } from '../../state/operations';
-import type { MenuPoint } from './FileList';
 import { fileHistoryEntries, fileMenu, openChangesEntry, openFileEntry } from './fileMenus';
 import { ignoreEntry, stopTrackingEntry } from './ignoreMenu';
 
@@ -19,14 +18,13 @@ export function worktreeFileMenu(
   repoId: string,
   file: ChangedFile,
   group: ChangeGroup,
-  event: MenuPoint,
+  anchor: MenuPoint,
   open: () => void,
   actions: WorktreeFileActions,
 ): void {
-  if (file.submodule) return fileMenu(file, event, open);
+  if (file.submodule) return fileMenu(file, anchor, open);
 
   const { path } = file;
-  const anchor = { x: event.clientX, y: event.clientY };
   const title: MenuEntry = { kind: 'title', label: path };
   const navigation = [
     openChangesEntry(open),

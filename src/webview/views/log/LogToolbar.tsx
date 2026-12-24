@@ -2,7 +2,7 @@ import { useEffect, useId, useState, type RefObject } from 'react';
 import { followedPath, type RefScope, type ViewConfig } from '../../../shared/models';
 import { Icon } from '../../components/Icon';
 import { IconButton } from '../../components/IconButton';
-import { openMenu, type MenuEntry } from '../../components/Menu';
+import { openMenu, pointOf, type MenuEntry } from '../../components/Menu';
 import { openPicker } from '../../components/Picker';
 import { segmentedClass } from '../../components/Segmented';
 import { SCOPE_ICONS } from '../../components/TabStrip';
@@ -557,7 +557,7 @@ export function DetailsButton({
       onClick={onToggle}
       onContextMenu={(event) => {
         event.preventDefault();
-        openMenu({ x: event.clientX, y: event.clientY }, [
+        openMenu(pointOf(event), [
           { kind: 'header', label: 'Details pane' },
           ...placementEntries(undefined, of),
         ]);
