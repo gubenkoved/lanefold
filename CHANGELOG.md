@@ -1,5 +1,20 @@
 # Changelog
 
+## 1.7.4
+
+- Select several branches that are not fetched in the Branches view, and fetch them in one go:
+  once, or from now on. Click with Ctrl or Shift, press Ctrl+A, or use **Select all** on their
+  line. What was fetched stays selected, ready to show, compare or delete, and a branch that
+  the remote no longer has does not stop the others. A selection holds branches that are here
+  or branches that are not fetched, never both.
+- When you choose branches to fetch from now on, the form says which are new and how many come
+  with the fetch. If you chose all the branches that start alike, it offers one pattern for
+  them, such as `alice/*`.
+- The number of branches found includes those that are not fetched.
+- While a menu is open, what it acts on stays clear and the rest is dimmed: the commit, branch,
+  file or stash you right-clicked, everything selected with it, a name in the graph, a heading
+  or a tab. Until now only a button that opened a menu did.
+
 ## 1.7.3
 
 - A commit's pop-up stays out of the way: it opens only when the pointer rests on the commit's
