@@ -435,13 +435,12 @@ describe('several branches that are not fetched (real git)', () => {
     await run({ kind: 'chooseFetched', remote: 'origin', mode: 'except', patterns: ['bot/*'] });
     const main = (await origin.git('rev-parse', 'main')).trim();
     const names = Array.from({ length: 3000 }, (_, n) => `bot/a-rather-long-name-for-a-branch-${n}`);
-    for (let at = 0; at < names.length; at += 1000)
-      await origin.git(
-        'fetch',
-        '-q',
-        '.',
-        ...names.slice(at, at + 1000).map((name) => `${main}:refs/heads/${name}`),
-      );
+    // (On stdin: Windows takes no command line this long.)
+    await origin.runner.run({
+      cwd: origin.path,
+      args: ['update-ref', '--stdin'],
+      stdin: names.map((name) => `create refs/heads/${name} ${main}\n`).join(''),
+    });
     const result = await run(fetch({ remote: 'origin', names }));
     expect(result.message).toBe('Fetched 3,000 branches from origin.');
     expect(await here('origin')).toHaveLength(3000 + 2);
