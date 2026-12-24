@@ -4,7 +4,7 @@ A Git client for VS Code built around the commit graph. Lanefold shows the git c
 operation before it runs, can undo every change it makes, and lets you edit history by dragging
 commits.
 
-![Lanefold in VS Code: the commit graph beside the branches pane, and a hunk of the uncommitted changes ready to stage](https://gist.githubusercontent.com/gubenkoved/66fff765499dc9a41fddfc132bbf5861/raw/hero.png)
+![Lanefold in VS Code: the commit graph beside the branches pane, and a hunk of the uncommitted changes ready to stage](https://gist.githubusercontent.com/gubenkoved/66fff765499dc9a41fddfc132bbf5861/raw/hero-1.7.1.png)
 
 ## Edit history by hand
 
@@ -12,7 +12,7 @@ Reorder, squash, fix up, reword, drop and split commits in an interactive rebase
 mouse or the keyboard. Every arrangement is tried first: the editor says whether it applies cleanly
 or where it would conflict, before anything runs.
 
-![Five commits tidied into three: a "wip" commit fixed up with F, a typo fix dropped onto the commit it fixes, a better message, then Apply](https://gist.githubusercontent.com/gubenkoved/66fff765499dc9a41fddfc132bbf5861/raw/history-editor.gif)
+![Five commits tidied into three: a "wip" commit fixed up with F, a typo fix dropped onto the commit it fixes, a better message, then Apply](https://gist.githubusercontent.com/gubenkoved/66fff765499dc9a41fddfc132bbf5861/raw/history-editor-1.7.1.gif)
 
 ## Review first, undo after
 
@@ -20,14 +20,14 @@ Before an operation runs, its review shows the git commands with every flag expl
 that move, the commits left behind and the conflicts to expect. Afterwards, Undo puts everything
 back, rebases and hard resets included, and uncommitted work is saved first.
 
-![A hard reset reviewed (what it leaves behind and discards, and the command), run, then undone: the commits and the uncommitted changes come back](https://gist.githubusercontent.com/gubenkoved/66fff765499dc9a41fddfc132bbf5861/raw/review-undo.gif)
+![A hard reset reviewed (what it leaves behind and discards, and the command), run, then undone: the commits and the uncommitted changes come back](https://gist.githubusercontent.com/gubenkoved/66fff765499dc9a41fddfc132bbf5861/raw/review-undo-1.7.1.gif)
 
 ## Drag and drop
 
 Drop a branch onto another to merge or rebase it, commits onto HEAD to cherry-pick them, and staged
 changes onto an earlier commit to amend it.
 
-![Staged changes dropped onto an earlier commit amend it, after a review; then a branch dropped onto main merges it](https://gist.githubusercontent.com/gubenkoved/66fff765499dc9a41fddfc132bbf5861/raw/drag-drop.gif)
+![Staged changes dropped onto an earlier commit amend it, after a review; then a branch dropped onto main merges it](https://gist.githubusercontent.com/gubenkoved/66fff765499dc9a41fddfc132bbf5861/raw/drag-drop-1.7.1.gif)
 
 ## Everything else
 
