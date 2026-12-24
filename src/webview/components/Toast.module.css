@@ -15,12 +15,13 @@
 }
 
 .toast {
+  position: relative;
   display: flex;
   align-items: center;
   gap: var(--lf-2);
   max-width: 100%;
   padding: 6px 6px 6px 10px;
-  border-radius: var(--lf-radius);
+  border-radius: var(--lf-radius-lg);
   background: var(--vscode-notifications-background, var(--lf-bg-overlay));
   color: var(--vscode-notifications-foreground, var(--lf-fg));
   box-shadow: var(--lf-shadow-3);
@@ -31,18 +32,71 @@
 
 .icon {
   flex: 0 0 auto;
+  color: var(--tone);
 }
 
-.info .icon {
-  color: var(--lf-info);
+.info {
+  --tone: var(--lf-info);
 }
 
-.success .icon {
-  color: var(--lf-success);
+.success {
+  --tone: var(--lf-success);
 }
 
-.error .icon {
-  color: var(--lf-error);
+.error {
+  --tone: var(--lf-error);
+}
+
+/*
+ * The time left, as a line in place of the toast's bottom edge, over its border and the hairline
+ * around that (a pixel each). At the corners it follows the curve and fades out up the sides.
+ */
+.edge {
+  position: absolute;
+  inset: -2px;
+  border-radius: calc(var(--lf-radius-lg) + 1px);
+  pointer-events: none;
+  mask-image: linear-gradient(to top, #000 22%, transparent 78%);
+}
+
+/*
+ * The part that is left: a mask as wide as the line, its soft end, and nothing after it, which
+ * moves from the first (0%: all of the line shows) to the last (100%: none does).
+ */
+.timeLeft {
+  position: absolute;
+  inset: 0;
+  border: 2px solid var(--tone);
+  border-radius: inherit;
+  mask: linear-gradient(90deg, #000 calc(50% - 12px), transparent calc(50% + 12px)) no-repeat;
+  mask-size: calc(200% + 24px) 100%;
+  mask-position: calc((1 - var(--left)) * 100%) 0;
+}
+
+.timeLeft[data-time-left='running'] {
+  animation: run-out var(--ms) linear forwards;
+}
+
+@keyframes run-out {
+  to {
+    mask-position: 100% 0;
+  }
+}
+
+/* It is an extra, all motion: with less of that there is none. */
+:root:not([data-motion='full']) .edge {
+  display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .edge {
+    display: none;
+  }
+}
+
+/* Beside a contrast border, two pixels are lost. */
+:global(body:is(.vscode-high-contrast, .vscode-high-contrast-light)) .timeLeft {
+  border-width: 3px;
 }
 
 .text {
@@ -112,7 +166,7 @@
   height: 22px;
   padding: 0 8px;
   border: none;
-  border-radius: var(--lf-radius-sm);
+  border-radius: var(--lf-radius);
   background: var(--lf-primary-bg);
   color: var(--lf-primary-fg);
   font-size: var(--lf-text-sm);
@@ -128,7 +182,7 @@
   height: 22px;
   padding: 0 8px;
   border: none;
-  border-radius: var(--lf-radius-sm);
+  border-radius: var(--lf-radius);
   background: var(--lf-secondary-bg);
   color: var(--lf-secondary-fg);
   font-size: var(--lf-text-sm);
@@ -147,7 +201,7 @@
   height: 22px;
   flex: 0 0 auto;
   border: none;
-  border-radius: var(--lf-radius-sm);
+  border-radius: var(--lf-radius);
   background: transparent;
   color: var(--lf-fg-muted);
 }

@@ -71,6 +71,9 @@ Everything Lanefold does, by area, followed by its keyboard shortcuts and settin
   without touching the working tree.
 - Undo and Redo for every operation that changes the repository, rebases included. Uncommitted
   work that an operation could lose is saved first and restored exactly.
+- The message after an operation shows how long it stays, with its Undo: a line along its bottom
+  edge runs out with the time, and waits while you point at the message. With reduced motion
+  there is no line.
 - Checkout stops if switching would overwrite ignored files. When creating a branch,
   uncheck **Switch to the new branch** to stay on the current branch and keep your local files.
 - Uncommitted changes that are in the way of a checkout, revert or cherry-pick can be carried

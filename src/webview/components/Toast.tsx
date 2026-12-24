@@ -1,5 +1,5 @@
 import { AnimatePresence, motion, useIsPresent } from 'motion/react';
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import { create } from 'zustand';
 import type { OperationChange } from '../../shared/operations';
 import { DirectionArrow, Icon } from './Icon';
@@ -21,46 +21,51 @@ interface ToastEntry {
   readonly group?: string;
   /** A suggestion that only makes sense while this repository stays active. */
   readonly repoId?: string;
+  /** Its time left (ms) when its clock last started or stopped, and the most it has had. */
+  readonly left: number;
+  readonly full: number;
 }
 
 interface ToastState {
   readonly toasts: readonly ToastEntry[];
+  /** The pointer or focus is on a toast: all of them wait. */
+  readonly paused: boolean;
 }
 
-const useToasts = create<ToastState>(() => ({ toasts: [] }));
+const useToasts = create<ToastState>(() => ({ toasts: [], paused: false }));
 let nextId = 1;
 
-/** Each toast's time left; all of them wait while the pointer or focus is on a toast. */
-const timers = new Map<
-  number,
-  { handle?: ReturnType<typeof setTimeout>; remaining: number; started: number }
->();
-let paused = false;
+/** The least time to return to an action after hover or focus ends. */
+const KEEP_MS = 5000;
 
-function schedule(id: number): void {
-  const timer = timers.get(id);
-  if (!timer) return;
-  timer.started = Date.now();
-  timer.handle = setTimeout(() => dismiss(id), timer.remaining);
+/** The running clocks of the toasts. */
+const timers = new Map<number, { handle: ReturnType<typeof setTimeout>; started: number }>();
+
+function start({ id, left }: ToastEntry): void {
+  timers.set(id, { handle: setTimeout(() => dismiss(id), left), started: Date.now() });
 }
 
 function pause(): void {
+  const { toasts, paused } = useToasts.getState();
   if (paused) return;
-  paused = true;
-  for (const timer of timers.values()) {
-    clearTimeout(timer.handle);
-    timer.remaining -= Date.now() - timer.started;
-  }
+  const now = Date.now();
+  useToasts.setState({
+    paused: true,
+    toasts: toasts.map((entry) => {
+      const timer = timers.get(entry.id);
+      clearTimeout(timer?.handle);
+      // What it will have when it goes on, so its line shows that at once.
+      const left = Math.max(entry.left - (timer ? now - timer.started : 0), KEEP_MS);
+      return { ...entry, left, full: Math.max(entry.full, left) };
+    }),
+  });
 }
 
 function resume(): void {
+  const { toasts, paused } = useToasts.getState();
   if (!paused) return;
-  paused = false;
-  for (const [id, timer] of timers) {
-    // Leave at least five seconds to return to an action after hover or focus ends.
-    timer.remaining = Math.max(timer.remaining, 5000);
-    schedule(id);
-  }
+  useToasts.setState({ paused: false });
+  toasts.forEach(start);
 }
 
 /** Shows a transient message at the bottom of the view. */
@@ -77,10 +82,13 @@ export function toast(
     repoId?: string;
   } = {},
 ): void {
-  const id = nextId++;
+  const { paused } = useToasts.getState();
+  const kind = options.kind ?? 'info';
+  const duration = options.durationMs ?? (kind === 'error' ? 7000 : 2600);
+  const left = paused ? Math.max(duration, KEEP_MS) : duration;
   const entry: ToastEntry = {
-    id,
-    kind: options.kind ?? 'info',
+    id: nextId++,
+    kind,
     message,
     detail: options.detail,
     changes: options.changes,
@@ -88,14 +96,14 @@ export function toast(
     secondary: options.secondary,
     group: options.group,
     repoId: options.repoId,
+    left,
+    full: left,
   };
   // At most three at a time; the newest replaces the oldest (and any older one of its group).
   useToasts.setState(({ toasts }) => ({
     toasts: [...toasts.filter((t) => !entry.group || t.group !== entry.group).slice(-2), entry],
   }));
-  const duration = options.durationMs ?? (entry.kind === 'error' ? 7000 : 2600);
-  timers.set(id, { remaining: duration, started: Date.now() });
-  if (!paused) schedule(id);
+  if (!paused) start(entry);
 }
 
 export function dismissInactiveRepoToasts(activeRepoId: string | undefined): void {
@@ -107,9 +115,11 @@ export function dismissInactiveRepoToasts(activeRepoId: string | undefined): voi
 function dismiss(id: number): void {
   clearTimeout(timers.get(id)?.handle);
   timers.delete(id);
-  // The toast under the pointer may be the one going away (its action was clicked).
-  if (timers.size === 0) paused = false;
-  useToasts.setState(({ toasts }) => ({ toasts: toasts.filter((t) => t.id !== id) }));
+  useToasts.setState(({ toasts, paused }) => {
+    const rest = toasts.filter((t) => t.id !== id);
+    // The toast under the pointer may be the one going away (its action was clicked).
+    return { toasts: rest, paused: paused && rest.length > 0 };
+  });
 }
 
 const ICONS: Record<ToastKind, string> = { info: 'info', success: 'pass', error: 'error' };
@@ -157,7 +167,29 @@ function Change({ change }: { change: OperationChange }) {
   );
 }
 
-function ToastItem({ entry }: { entry: ToastEntry }) {
+/**
+ * The line along a toast's bottom edge: how much of its time is left. It runs out toward the left
+ * as the toast goes, and waits, with the time the toast will have, while the toasts wait. Only
+ * with full motion (see the styles).
+ */
+function TimeLeft({ entry, paused }: { entry: ToastEntry; paused: boolean }) {
+  return (
+    <span className={styles.edge} aria-hidden="true">
+      <span
+        data-time-left={paused ? 'waiting' : 'running'}
+        className={styles.timeLeft}
+        style={
+          {
+            '--left': entry.left / entry.full,
+            '--ms': `${entry.left}ms`,
+          } as CSSProperties
+        }
+      />
+    </span>
+  );
+}
+
+function ToastItem({ entry, paused }: { entry: ToastEntry; paused: boolean }) {
   // A toast on its way out is neither clickable nor announced.
   const present = useIsPresent();
   return (
@@ -229,21 +261,24 @@ function ToastItem({ entry }: { entry: ToastEntry }) {
       <button type="button" className={styles.close} aria-label="Dismiss" onClick={() => dismiss(entry.id)}>
         <Icon name="close" />
       </button>
+      <TimeLeft entry={entry} paused={paused} />
     </motion.div>
   );
 }
 
 /** Renders active toasts. Mount once at the app root. */
 export function ToastHost() {
-  const toasts = useToasts((state) => state.toasts);
+  const { toasts, paused } = useToasts();
   const hostRef = useRef<HTMLDivElement>(null);
   const [bottom, setBottom] = useState(MARGIN);
   const showing = toasts.length > 0;
+  const shown = toasts.map((entry) => entry.id).join();
 
-  // Placed when one appears, and kept in place while they show.
+  // Placed when one appears, and kept in place while they show. Not when they only start or stop
+  // waiting: the pointer is on one then (see below).
   useLayoutEffect(() => {
-    if (showing && hostRef.current) setBottom(bottomOffset(hostRef.current));
-  }, [toasts, showing]);
+    if (shown && hostRef.current) setBottom(bottomOffset(hostRef.current));
+  }, [shown]);
   useEffect(() => {
     if (!showing) return;
     const place = () => {
@@ -280,7 +315,7 @@ export function ToastHost() {
     >
       <AnimatePresence initial={false}>
         {toasts.map((entry) => (
-          <ToastItem key={entry.id} entry={entry} />
+          <ToastItem key={entry.id} entry={entry} paused={paused} />
         ))}
       </AnimatePresence>
     </div>
