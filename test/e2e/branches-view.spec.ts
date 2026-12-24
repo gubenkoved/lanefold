@@ -595,6 +595,11 @@ test('leaves branches out of what is fetched, and finds them again on the remote
     .getByRole('option', { name: /^Look among the branches of origin/ })
     .click();
   await expect(list(page).getByText('2 branches on origin, not fetched here')).toBeVisible();
+  await expect(
+    view(page)
+      .getByRole('status')
+      .filter({ hasText: /^2 found$/ }),
+  ).toBeVisible();
   await row(page, 'bot/two').click();
   await expect(details(page)).toContainText('On origin, not fetched here');
   await details(page).getByRole('button', { name: 'Fetch it once' }).click();

@@ -326,6 +326,7 @@ export function BranchesView({ tab, repoId, active }: BranchesViewProps) {
     [byName, narrowed, unchecked, only, askedOf, all, searched],
   );
   const lines = useMemo(() => linesOf(items, unfetched), [items, unfetched]);
+  const away = useMemo(() => unfetched.flatMap((group) => group.items), [unfetched]);
   const filtered =
     deferred.text.trim() !== '' ||
     limitsWhere(deferred, sourceIds) ||
@@ -879,7 +880,7 @@ export function BranchesView({ tab, repoId, active }: BranchesViewProps) {
           />
           {filtered ? (
             <span className={styles.found} role="status">
-              {items.length.toLocaleString()}
+              {(items.length + away.length).toLocaleString()}
               <span className="visually-hidden"> found</span>
             </span>
           ) : null}
