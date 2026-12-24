@@ -740,6 +740,13 @@ export class Backend implements Disposable {
         this.data(repoId).standings.read(checkRev(base), signal),
       'branches.count': ({ repoId, base, tips }, { signal }) =>
         this.data(repoId).standings.count(checkRev(base), checkObjectIds(tips, COUNT_LIMIT), signal),
+      'branches.changes': ({ repoId, base, tips, lines }, { signal }) =>
+        this.data(repoId).branchChanges.read(
+          checkObjectId(base),
+          checkObjectIds(tips, COUNT_LIMIT),
+          lines === true,
+          signal,
+        ),
       'repo.remotes': ({ repoId }) => this.data(repoId).remotes({ shared: true }),
       'remote.fetched': async ({ repoId, remote }) => {
         const read = await readFetched(this.repo(repoId), String(remote));

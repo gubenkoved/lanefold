@@ -171,13 +171,18 @@ Everything Lanefold does, by area, followed by its keyboard shortcuts and settin
   current branch or of chosen ones. The toolbar says how many are hidden and brings them back.
 - A Branches view, from **New view** or **Show Branches**, for finding one branch among thousands:
   - Search by name, best match first, and narrow the list by the age and the author of the latest
-    commit, and by whether a branch is merged. Sort by any column.
+    commit, and by whether a branch is merged. Sort by name, remote, author, date or commits ahead.
   - Check off what to list branches from: local ones and each remote. **Only** at the end of a row
     leaves out the rest. **Local only** lists branches that are on no remote, and **Remote only**
     those with no local branch.
   - See how far each branch is ahead of and behind the main branch, which is what the remote calls
     its default. Compare with any other branch instead.
   - Its details pane says more of the branch or branches selected. The button at the right hides it.
+  - Drag a column heading to move the column, and the edge between two headings to resize it.
+    Double-click the edge to fit the text. The latest commit has the room the other columns leave.
+  - Three columns are off until you switch them on: where a branch is on a remote with what is left to
+    push and pull, and the files and the lines it changes since it left the branch compared with. Files
+    and lines are read only while their column shows, and only for the branches in view.
   - **View options** says which columns show, what the branches are compared with, and whether
     the details go beside or below the list.
   - Select one branch, several or everything found to show them in the graph, compare them, delete
@@ -319,6 +324,7 @@ the one used last, brought forward. The panel opens only when there is neither.
 | Branches       | <kbd>Shift</kbd>+<kbd>↑</kbd> <kbd>↓</kbd> select several, <kbd>Ctrl</kbd>+<kbd>A</kbd> select all listed, <kbd>Esc</kbd> select none, <kbd>Shift</kbd>+<kbd>F10</kbd> menu                                                      |
 | Branches view  | <kbd>Enter</kbd> show in the graph (one that is not fetched: fetch it), <kbd>Shift</kbd>+<kbd>↑</kbd> <kbd>↓</kbd> select several, <kbd>Ctrl</kbd>+<kbd>A</kbd> select everything found, <kbd>Shift</kbd>+<kbd>F10</kbd> menu    |
 | Column heading | <kbd>←</kbd> <kbd>→</kbd> the next heading, <kbd>Alt</kbd>+<kbd>←</kbd> <kbd>→</kbd> move the column, <kbd>Shift</kbd>+<kbd>F10</kbd> menu, <kbd>↓</kbd> back to the commits                                                     |
+| Column heading | In the Branches view: <kbd>Shift</kbd>+<kbd>←</kbd> <kbd>→</kbd> resize the column                                                                                                                                               |
 | Changed files  | <kbd>↑</kbd> <kbd>↓</kbd> move, <kbd>→</kbd> <kbd>←</kbd> show or hide a file's changes, <kbd>Shift</kbd>+<kbd>F10</kbd> menu                                                                                                    |
 | Tabs           | <kbd>Alt</kbd>+<kbd>←</kbd> <kbd>→</kbd> move, <kbd>F2</kbd> rename, <kbd>Delete</kbd> close                                                                                                                                     |
 | Git Console    | <kbd>Enter</kbd> run the typed command, <kbd>↑</kbd> <kbd>↓</kbd> the commands typed before                                                                                                                                      |

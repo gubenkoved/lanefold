@@ -85,6 +85,14 @@ export function refsOfItem(item: BranchItem): RefInfo[] {
   return [item.local, item.tracking].filter((ref) => ref !== undefined);
 }
 
+/**
+ * Where it is on a remote, in the fewest words: the remote, or the branch there when that has
+ * another name or is gone. Undefined for one that is only here.
+ */
+export function placeOnRemote({ local, remote }: BranchItem): string | undefined {
+  return remote ?? (local?.upstreamTarget ? local.upstream : undefined);
+}
+
 /** The ref that stands for it: the local branch, if it is here. */
 export function refOfItem(item: BranchItem): RefInfo {
   return (item.local ?? item.tracking)!;
@@ -262,7 +270,7 @@ export function ageOf(date: number, now: number): Age {
   return AGES.find((age) => days < age.days)?.id ?? 'old';
 }
 
-export type SortKey = 'name' | 'author' | 'date' | 'standing';
+export type SortKey = 'name' | 'remote' | 'author' | 'date' | 'standing';
 export interface Sort {
   readonly key: SortKey;
   /** The other way round: Z first, the oldest first, the fewest commits first. */
@@ -402,6 +410,16 @@ function sorted(
   }
   const by: Record<SortKey, (a: BranchItem, b: BranchItem) => number> = {
     name: (a, b) => names.compare(a.name, b.name),
+    // The most to push first, then the most to pull, then by where they are; last, those only here.
+    remote: (a, b) => {
+      const [x, y] = [placeOnRemote(a), placeOnRemote(b)];
+      return (
+        (b.local?.ahead ?? 0) - (a.local?.ahead ?? 0) ||
+        (b.local?.behind ?? 0) - (a.local?.behind ?? 0) ||
+        Number(x === undefined) - Number(y === undefined) ||
+        names.compare(x ?? '', y ?? '')
+      );
+    },
     author: (a, b) => names.compare(authorOf(a, tips)?.name ?? '', authorOf(b, tips)?.name ?? ''),
     date: latest,
     // The most commits of its own first, then the closest to the base.

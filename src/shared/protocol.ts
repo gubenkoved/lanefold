@@ -307,6 +307,18 @@ export interface HostApi {
     base: string;
     tips: readonly string[];
   }): Readonly<Record<string, BranchStanding>>;
+  /**
+   * How much branches change since they left `base` (their commits, and the one compared with), for
+   * the Files and Lines columns of the Branches view: as the commit's counts, `sha` being the
+   * branch's. Git reads each branch by itself, and with `lines` its files' contents too: it is asked
+   * for those on screen, and cancelling stops it. A branch with no commit in common is left out.
+   */
+  'branches.changes'(params: {
+    repoId: string;
+    base: string;
+    tips: readonly string[];
+    lines?: boolean;
+  }): readonly CommitStats[];
   /** The repository's remotes, fetched or not (URLs with credentials hidden). */
   'repo.remotes'(params: { repoId: string }): readonly RemoteInfo[];
   /** Which of a remote's branches are fetched, as its settings say. */

@@ -56,10 +56,25 @@ export const LINES_BATCH_FILES = 1500;
 /** The graph must show the same rows for this long before git is asked (scrolling asks nothing). */
 export const SETTLE_MS = 70;
 
+/** How much is asked for at a time. */
+export interface StatsLimits {
+  /** Commits per request for files, and for lines at most. */
+  readonly files: number;
+  readonly lines: number;
+  /** Requests of each kind at a time. */
+  readonly parallel: number;
+}
+
+const GRAPH_LIMITS: StatsLimits = { files: FILES_BATCH, lines: LINES_BATCH, parallel: 1 };
+
 interface Request {
   readonly shas: readonly string[];
   readonly controller: AbortController;
 }
+
+/** The commits being read (those of a request that was stopped are not). */
+const askedIn = (requests: ReadonlySet<Request>) =>
+  new Set([...requests].flatMap(({ shas, controller }) => (controller.signal.aborted ? [] : shas)));
 
 /** Loads the counts of the commits a graph shows; see the file's comment. */
 export class CommitStatsLoader {
@@ -67,9 +82,9 @@ export class CommitStatsLoader {
   private wanted: readonly string[] = [];
   private near = 0;
   private tier: StatsWant = 'none';
-  /** The request in flight for files, and the one for lines. */
-  private files: Request | undefined;
-  private lines: Request | undefined;
+  /** The requests in flight for files, and those for lines. */
+  private readonly files = new Set<Request>();
+  private readonly lines = new Set<Request>();
   /** Commits a read left out or failed on: not asked for again until the graph shows other rows. */
   private readonly failed = new Set<string>();
   private timer: ReturnType<typeof setTimeout> | undefined;
@@ -80,6 +95,7 @@ export class CommitStatsLoader {
     private readonly fetch: FetchStats,
     /** New counts arrived. */
     private readonly onChange: () => void,
+    private readonly limits: StatsLimits = GRAPH_LIMITS,
   ) {}
 
   /**
@@ -109,42 +125,48 @@ export class CommitStatsLoader {
   private pump(): void {
     if (this.disposed) return;
     const wanted = new Set(this.wanted);
-    for (const request of [this.files, this.lines]) {
-      if (request && !request.shas.some((sha) => wanted.has(sha))) request.controller.abort();
-    }
+    const serves = (request: Request) => request.shas.some((sha) => wanted.has(sha));
+    for (const request of this.files) if (!serves(request)) request.controller.abort();
+    for (const request of this.lines)
+      if (this.tier !== 'lines' || !serves(request)) request.controller.abort();
     if (this.tier === 'none') return;
-    if (!this.files) {
+    while (this.files.size < this.limits.parallel) {
+      const asked = askedIn(this.files);
       const batch: string[] = [];
       for (const sha of this.wanted) {
-        if (this.cache.has(sha) || this.failed.has(sha)) continue;
+        if (this.cache.has(sha) || this.failed.has(sha) || asked.has(sha)) continue;
         batch.push(sha);
-        if (batch.length >= FILES_BATCH) break;
+        if (batch.length >= this.limits.files) break;
       }
-      if (batch.length > 0) this.files = this.start(batch, false);
+      if (batch.length === 0) break;
+      this.start(batch, false);
     }
-    if (this.tier === 'lines' && !this.lines) {
+    while (this.tier === 'lines' && this.lines.size < this.limits.parallel) {
+      const asked = askedIn(this.lines);
       const batch: string[] = [];
       let weight = 0;
       for (let i = 0; i < Math.min(this.near, this.wanted.length); i++) {
         const sha = this.wanted[i]!;
         const stats = this.cache.get(sha);
         // Its files are counted first: they say how much there is to read.
-        if (!stats || stats.lines || this.failed.has(sha)) continue;
+        if (!stats || stats.lines || this.failed.has(sha) || asked.has(sha)) continue;
         const files = stats.added + stats.modified + stats.removed;
         if (batch.length > 0 && weight + files > LINES_BATCH_FILES) break;
         batch.push(sha);
         weight += files;
-        if (batch.length >= LINES_BATCH) break;
+        if (batch.length >= this.limits.lines) break;
       }
-      if (batch.length > 0) this.lines = this.start(batch, true);
+      if (batch.length === 0) break;
+      this.start(batch, true);
     }
   }
 
-  private start(shas: readonly string[], lines: boolean): Request {
+  private start(shas: readonly string[], lines: boolean): void {
     const request: Request = { shas, controller: new AbortController() };
+    const running = lines ? this.lines : this.files;
+    running.add(request);
     const done = (found: readonly CommitStats[] | undefined) => {
-      if (lines && this.lines === request) this.lines = undefined;
-      if (!lines && this.files === request) this.files = undefined;
+      running.delete(request);
       if (this.disposed) return;
       if (found) {
         for (const stats of found) remember(this.cache, stats);
@@ -162,13 +184,11 @@ export class CommitStatsLoader {
       this.pump();
     };
     this.fetch(shas, lines, request.controller.signal).then(done, () => done(undefined));
-    return request;
   }
 
   dispose(): void {
     this.disposed = true;
     if (this.timer) clearTimeout(this.timer);
-    this.files?.controller.abort();
-    this.lines?.controller.abort();
+    for (const request of [...this.files, ...this.lines]) request.controller.abort();
   }
 }

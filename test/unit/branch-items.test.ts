@@ -16,6 +16,7 @@ import {
   markedName,
   nextSort,
   NO_FILTER,
+  placeOnRemote,
   standingsOf,
   stopsAt,
   toggleOnly,
@@ -229,6 +230,35 @@ describe('finding branches', () => {
     const both = find(refs, { merged: 'own', age: 'year' }, undefined, more);
     expect(names(both)).toEqual(['b']);
     expect(both.merged).toEqual({ merged: 0, own: 1 });
+  });
+
+  it('sorts by the remote: what is left to push, then to pull, and last what is only here', () => {
+    const on = (short: string, more: Partial<RefInfo> = {}) =>
+      local(short, {
+        upstream: `origin/${short}`,
+        upstreamTarget: { remote: 'origin', branch: short },
+        ...more,
+      });
+    const refs = [
+      local('alone'),
+      // It pulls from a branch here.
+      local('stacked', { upstream: 'alone' }),
+      on('gone', { gone: true }),
+      on('pull', { behind: 4 }),
+      remote('origin/pull'),
+      on('push', { ahead: 2 }),
+      remote('origin/push'),
+      remote('fork/there'),
+    ];
+    const { items } = find(refs, {}, { key: 'remote' });
+    expect(items.map((item) => [item.name, placeOnRemote(item)])).toEqual([
+      ['push', 'origin'],
+      ['pull', 'origin'],
+      ['there', 'fork'],
+      ['gone', 'origin/gone'],
+      ['alone', undefined],
+      ['stacked', undefined],
+    ]);
   });
 
   it('sorts by a column, the other way round, and back', () => {

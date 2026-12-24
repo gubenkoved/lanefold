@@ -32,5 +32,5 @@ export interface BranchStandings {
   readonly merged?: readonly string[];
 }
 
-/** The most branches `branches.count` counts for in one request. */
+/** The most branches `branches.count` and `branches.changes` count for in one request. */
 export const COUNT_LIMIT = 100;

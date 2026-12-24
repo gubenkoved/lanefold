@@ -6,6 +6,7 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
   type KeyboardEvent,
   type MouseEvent,
 } from 'react';
@@ -19,6 +20,7 @@ import { openMenu, type MenuAnchor, type MenuEntry } from '../../components/Menu
 import { openPicker, type PickerItem } from '../../components/Picker';
 import { Splitter, usePersistentSize } from '../../components/Splitter';
 import { usePanelSize } from '../../components/usePanelSize';
+import type { StatsWant } from '../../graph/commitStats';
 import { LogModel } from '../../graph/logModel';
 import { useHost } from '../../hostContext';
 import { fitPane, placementEntries, useStacked } from '../../state/detailsPlacement';
@@ -66,7 +68,8 @@ import {
   type Unfetched,
   type Where,
 } from './branchItems';
-import { branchColumnEntries, useBranchColumns } from './branchColumns';
+import { BranchChanges } from './branchChanges';
+import { branchColumnEntries, fitBranchColumns, resetColumnsEntry, useBranchColumns } from './branchColumns';
 import { BranchList, rowId, type BranchListHandle } from './BranchList';
 import { branches, sourceName, whereText } from './branchText';
 import styles from './BranchesView.module.css';
@@ -81,6 +84,10 @@ const FOLD_ALL = 620;
 
 /** Nothing counted yet: one object, so that what depends on it stays as it is. */
 const NO_COUNTS: BranchStandings['counts'] = {};
+
+// Without a branch to compare with there is nothing to follow.
+const NEVER = () => () => undefined;
+const ZERO = () => 0;
 
 export interface BranchesViewProps {
   readonly tab: TabModel;
@@ -228,6 +235,21 @@ export function BranchesView({ tab, repoId, active }: BranchesViewProps) {
     },
     [rpc, repoId, base, standings],
   );
+  // What each changes since it left the base: read for those in sight, while its columns show.
+  const changes = useMemo(
+    () => (base === undefined ? undefined : new BranchChanges(rpc, repoId)),
+    [rpc, repoId, base],
+  );
+  useSyncExternalStore(changes?.subscribe ?? NEVER, changes?.snapshot ?? ZERO);
+  useEffect(() => () => changes?.stop(), [changes]);
+  const comparedWith = standings?.base;
+  const wantChanges = useCallback(
+    (tips: readonly string[], near: number, want: StatsWant) => {
+      if (comparedWith === undefined) return;
+      changes?.want(comparedWith, active ? tips : [], near, active ? want : 'none');
+    },
+    [changes, comparedWith, active],
+  );
   const chooseBase = (anchor: MenuAnchor) => {
     if (!snapshot) return;
     const items: PickerItem[] = refPickerItems(snapshot, { includeHead: true });
@@ -253,11 +275,10 @@ export function BranchesView({ tab, repoId, active }: BranchesViewProps) {
   const [filter, setFilter] = useState<BranchFilter>(NO_FILTER);
   const [sort, setSort] = useState<Sort>();
   const deferred = useDeferredValue(filter);
-  const hiddenColumns = useBranchColumns((state) => state.hidden);
+  const columns = useBranchColumns((state) => state.columns);
   // Not by what the list does not show, nor by what git could not count for all of them.
   const order =
-    sort &&
-    (hiddenColumns.some((column) => column === sort.key) || (sort.key === 'standing' && standings?.merged))
+    sort && (columns.hidden.includes(sort.key) || (sort.key === 'standing' && standings?.merged))
       ? undefined
       : sort;
   const found = useMemo(
@@ -698,7 +719,9 @@ export function BranchesView({ tab, repoId, active }: BranchesViewProps) {
   const listWidth = detailsOpen && !stacked ? body.width - pane.size : body.width;
   const viewOptions = (anchor: Element) =>
     openMenu(anchor, [
-      ...branchColumnEntries(listWidth),
+      ...branchColumnEntries(fitBranchColumns(columns, listWidth).shown),
+      { kind: 'separator' },
+      resetColumnsEntry(),
       { kind: 'separator' },
       { kind: 'header', label: 'Ahead and behind' },
       {
@@ -897,8 +920,7 @@ export function BranchesView({ tab, repoId, active }: BranchesViewProps) {
           comparing={base !== undefined && !standings && !standingsQuery.error}
           onChooseBase={chooseBase}
           showRemotes={sources.length > 2}
-          hidden={hiddenColumns}
-          onHeadMenu={(at) => openMenu(at, branchColumnEntries(listWidth))}
+          columns={columns}
           sort={order}
           canSortByStanding={!!standings && !standings.merged}
           onSort={(key) => setSort((last) => nextSort(last, key))}
@@ -911,6 +933,8 @@ export function BranchesView({ tab, repoId, active }: BranchesViewProps) {
           onMenu={onRowMenu}
           onKey={onKey}
           onVisible={standings?.merged ? countInSight : undefined}
+          changes={changes}
+          onWant={wantChanges}
           empty={
             all.length === 0 ? (
               <EmptyState

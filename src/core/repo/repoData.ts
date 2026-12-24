@@ -40,6 +40,7 @@ import {
   type RefObject,
 } from '../parsers/refs';
 import { parseStatus, summarizeStatus, type StatusResult } from '../parsers/status';
+import { BranchChangesReader } from './branchChanges';
 import { BranchStandingsReader } from './branchStandings';
 import { markUnfetched } from './fetchChoice';
 import { RemoteTags } from './remoteTags';
@@ -94,6 +95,8 @@ export class RepoData {
   readonly earlierNames: EarlierNames;
   /** How branches stand against one of them. */
   readonly standings: BranchStandingsReader;
+  /** How much branches change since they left the one they are compared with. */
+  readonly branchChanges: BranchChangesReader;
   /** What the remotes have of tags, as last read (shared by worktrees: given, then not disposed). */
   readonly remoteTags: RemoteTags;
   private readonly ownsRemoteTags: boolean;
@@ -104,6 +107,7 @@ export class RepoData {
   ) {
     this.earlierNames = new EarlierNames(repo);
     this.standings = new BranchStandingsReader(repo);
+    this.branchChanges = new BranchChangesReader(repo);
     this.remoteTags = remoteTags ?? new RemoteTags();
     this.ownsRemoteTags = !remoteTags;
   }
@@ -611,6 +615,7 @@ export class RepoData {
     this.reader = undefined;
     this.metaCache.clear();
     this.statsCache.clear();
+    this.branchChanges.dispose();
     if (this.ownsRemoteTags) this.remoteTags.dispose();
   }
 }

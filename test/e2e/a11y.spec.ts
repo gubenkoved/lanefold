@@ -707,6 +707,18 @@ test.describe('accessibility', () => {
     await rows.filter({ hasText: 'main' }).first().click();
     await audit(page, 'the Branches view, one branch chosen');
     await auditContrast(view, 'the Branches view, one branch chosen');
+    // Every column there is, with a branch chosen that has something in each.
+    const size = page.viewportSize()!;
+    await page.setViewportSize({ width: 1900, height: size.height });
+    for (const name of ['Remote', 'Files changed', 'Lines changed']) {
+      await view.getByRole('button', { name: 'View options' }).click();
+      await page.getByRole('menuitemcheckbox', { name }).click();
+    }
+    await expect(rows.filter({ hasText: 'feature/search' })).toHaveAccessibleName(/lines? added/);
+    await rows.filter({ hasText: 'feature/search' }).click();
+    await audit(page, 'the Branches view, every column');
+    await auditContrast(view, 'the Branches view, every column');
+    await page.setViewportSize(size);
     await view.getByRole('button', { name: 'Where: All sources' }).click();
     await page.getByRole('menuitemcheckbox', { name: /^origin/ }).hover();
     await audit(page, 'the sources to list branches from');

@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import { dirname, join } from 'node:path';
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import { DEMO_REMOTE, harnessUrl } from './paths';
 import { copyDemo, git, graphRow } from './support';
 
@@ -119,15 +119,15 @@ test('View options says which columns show, and where the details go', async ({ 
   await open(page, repo);
   const options = () => view(page).getByRole('button', { name: 'View options' }).click();
   const heading = (name: RegExp) => view(page).getByRole('button', { name });
-  const nameWidth = async () => (await row(page, 'main').locator('> span').first().boundingBox())!.width;
+  const commitWidth = async () => (await row(page, 'main').locator('> span').nth(1).boundingBox())!.width;
 
   await expect(heading(/^Sort by author/)).toBeVisible();
-  const before = await nameWidth();
+  const before = await commitWidth();
   await options();
   await page.getByRole('menuitemcheckbox', { name: 'Author' }).click();
   await expect(heading(/^Sort by author/)).toHaveCount(0);
-  // The other columns take its room.
-  expect(await nameWidth()).toBeGreaterThan(before);
+  // The latest commit has its room.
+  expect(await commitWidth()).toBeGreaterThan(before);
 
   // The headings' own menu has the columns too, and the choice is remembered.
   await heading(/^Sort by date/).click({ button: 'right' });
@@ -147,6 +147,178 @@ test('View options says which columns show, and where the details go', async ({ 
   await options();
   await page.getByRole('menuitem', { name: /^Compare with another branch/ }).click();
   await expect(page.getByRole('combobox')).toBeFocused();
+});
+
+/** The headings, in the order they are in on screen. */
+const headings = (page: Page) => view(page).getByRole('toolbar', { name: 'Columns' });
+const headingOrder = (page: Page) =>
+  headings(page)
+    .locator('[data-column]')
+    .evaluateAll((cells) => cells.map((cell) => cell.getAttribute('data-column')));
+const cell = (page: Page, column: string) => headings(page).locator(`[data-column='${column}']`);
+const widthOf = async (page: Page, column: string) => (await cell(page, column).boundingBox())!.width;
+const edge = (page: Page, column: string) =>
+  headings(page).getByRole('separator', { name: `Width of ${column}`, exact: true });
+
+async function dragBy(page: Page, target: Locator, dx: number, release = true): Promise<void> {
+  const box = (await target.boundingBox())!;
+  const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x + dx / 2, y, { steps: 4 });
+  await page.mouse.move(x + dx, y, { steps: 4 });
+  if (release) await page.mouse.up();
+}
+
+test('columns are moved by dragging, from the keyboard and from the menu, and stay so', async ({ page }) => {
+  const { repo } = setup();
+  await page.setViewportSize({ width: 1800, height: 760 });
+  await open(page, repo);
+  const usual = ['name', 'subject', 'author', 'date', 'standing', 'sha'];
+  await expect.poll(() => headingOrder(page)).toEqual(usual);
+
+  // Dragged to the left of the author, without sorting by it.
+  const from = (await cell(page, 'date').boundingBox())!;
+  const to = (await cell(page, 'author').boundingBox())!;
+  await dragBy(page, cell(page, 'date').getByRole('button'), to.x - from.x - from.width / 2 + 10);
+  const moved = ['name', 'subject', 'date', 'author', 'standing', 'sha'];
+  await expect.poll(() => headingOrder(page)).toEqual(moved);
+  await expect(page.getByRole('button', { name: 'Sort by date (now)' })).toBeVisible();
+  // The rows follow.
+  const cells = row(page, 'main').locator('> span');
+  await expect(cells.nth(3)).toContainText('Carol Chen');
+
+  // Escape takes a drag back.
+  await dragBy(page, cell(page, 'name').getByRole('button'), 700, false);
+  await page.keyboard.press('Escape');
+  await page.mouse.up();
+  expect(await headingOrder(page)).toEqual(moved);
+
+  // A drag ends without sorting, and the next key sorts.
+  await dragBy(page, cell(page, 'subject').getByRole('button'), 20);
+  const author = page.getByRole('button', { name: /^Sort by author/ });
+  await author.focus();
+  await page.keyboard.press('Enter');
+  await expect(author).toHaveAccessibleName('Sort by author (now)');
+
+  // From the keyboard, the heading keeps the focus.
+  await page.keyboard.press('Alt+ArrowLeft');
+  await expect
+    .poll(() => headingOrder(page))
+    .toEqual(usual.toSpliced(3, 1).toSpliced(2, 1, 'author', 'date'));
+  await expect(author).toBeFocused();
+  await page.keyboard.press('ArrowLeft');
+  await expect(page.getByRole('button', { name: 'Latest commit', exact: true })).toBeFocused();
+
+  await page.reload();
+  await expect(row(page, 'main')).toBeVisible();
+  expect(await headingOrder(page)).toEqual(usual);
+  await cell(page, 'sha').click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'Move Commit hash left' }).click();
+  await expect
+    .poll(() => headingOrder(page))
+    .toEqual(['name', 'subject', 'author', 'date', 'sha', 'standing']);
+  await cell(page, 'sha').click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'Reset columns' }).click();
+  await expect.poll(() => headingOrder(page)).toEqual(usual);
+});
+
+test('columns are resized at their edges, and the latest commit has the room that is left', async ({
+  page,
+}) => {
+  const { repo } = setup();
+  await page.setViewportSize({ width: 1800, height: 760 });
+  await open(page, repo);
+  const [name, subject, author] = [
+    await widthOf(page, 'name'),
+    await widthOf(page, 'subject'),
+    await widthOf(page, 'author'),
+  ];
+  await dragBy(page, edge(page, 'Branch'), -80);
+  await expect.poll(() => widthOf(page, 'name')).toBeCloseTo(name - 80, 0);
+  expect(await widthOf(page, 'subject')).toBeCloseTo(subject + 80, 0);
+  // Past the latest commit, the column after the edge.
+  await dragBy(page, edge(page, 'Author'), -40);
+  await expect.poll(() => widthOf(page, 'author')).toBeCloseTo(author + 40, 0);
+  expect(await widthOf(page, 'name')).toBeCloseTo(name - 80, 0);
+
+  // A drag taken back.
+  await dragBy(page, edge(page, 'Author'), 60, false);
+  await expect.poll(() => widthOf(page, 'author')).toBeCloseTo(author - 20, 0);
+  await page.keyboard.press('Escape');
+  await page.mouse.up();
+  await expect.poll(() => widthOf(page, 'author')).toBeCloseTo(author + 40, 0);
+
+  // From the keyboard, and as wide as the text with a double-click.
+  await page.getByRole('button', { name: 'Sort by author' }).focus();
+  await page.keyboard.press('Shift+ArrowRight');
+  await expect.poll(() => widthOf(page, 'author')).toBeCloseTo(author + 56, 0);
+  await edge(page, 'Author').dblclick();
+  await expect.poll(() => widthOf(page, 'author')).toBeLessThan(author);
+  const names = row(page, 'main').locator('> span').nth(2).locator('> span').last();
+  expect(await names.evaluate((text) => text.scrollWidth <= text.clientWidth)).toBe(true);
+  const fitted = await widthOf(page, 'author');
+
+  // The widths stay: when the details go, and the next time.
+  await view(page)
+    .getByRole('button', { name: /^Hide details/ })
+    .click();
+  await expect.poll(() => widthOf(page, 'subject')).toBeGreaterThan(subject + 300);
+  expect(await widthOf(page, 'author')).toBeCloseTo(fitted, 0);
+  await page.reload();
+  await expect(row(page, 'main')).toBeVisible();
+  expect(await widthOf(page, 'author')).toBeCloseTo(fitted, 0);
+  expect(await widthOf(page, 'name')).toBeCloseTo(name - 80, 0);
+});
+
+test('files, lines and the remote have columns, counted only while they show', async ({ page }) => {
+  const { repo } = setup();
+  git(repo, 'branch', 'private', 'feature/search');
+  await page.setViewportSize({ width: 1900, height: 760 });
+  await page.addInitScript(() => {
+    const log: string[] = [];
+    Object.assign(globalThis, { asked: log });
+    const parse = JSON.stringify.bind(JSON);
+    JSON.stringify = ((value: unknown, ...rest: never[]) => {
+      const { method, params } = (value ?? {}) as { method?: string; params?: { lines?: boolean } };
+      if (method === 'branches.changes') log.push(params?.lines ? 'lines' : 'files');
+      return parse(value, ...rest);
+    }) as typeof JSON.stringify;
+  });
+  await open(page, repo);
+  const asked = () => page.evaluate(() => (globalThis as unknown as { asked: string[] }).asked);
+  const show = async (name: string) => {
+    await view(page).getByRole('button', { name: 'View options' }).click();
+    await page.getByRole('menuitemcheckbox', { name }).click();
+  };
+  const at = async (name: string, column: string) =>
+    row(page, name)
+      .locator('> span')
+      .nth((await headingOrder(page)).indexOf(column));
+  // The hash shows from the start; nothing is counted for columns that do not.
+  await expect(await at('main', 'sha')).toHaveText(git(repo, 'rev-parse', '--short=8', 'main'));
+  await expect(row(page, 'feature/search')).toHaveAccessibleName(/3 commits of its own/);
+  expect(await asked()).toEqual([]);
+
+  const [files] = git(repo, 'diff', '--shortstat', 'origin/main...feature/search').match(/\d+/)!;
+  await show('Files changed');
+  await expect(await at('feature/search', 'files')).toHaveText(files);
+  expect([...new Set(await asked())]).toEqual(['files']);
+  // Nothing to say of one that is merged, or of the branch compared with.
+  await expect(await at('old/idea', 'files')).toHaveText('');
+
+  await show('Lines changed');
+  await expect(await at('feature/search', 'lines')).toHaveText(/^\+\d/);
+  await expect(row(page, 'feature/search')).toHaveAccessibleName(/\d+ lines? added/);
+
+  await show('Remote');
+  await expect(await at('private', 'remote')).toHaveText('Only here');
+  await expect(await at('main', 'remote')).toHaveText(/^origin1/);
+  // What the column says, the name does not say again.
+  await expect((await at('main', 'name')).locator('[data-sync]')).toHaveCount(0);
+  await view(page).getByRole('button', { name: 'Sort by remote' }).click();
+  await expect(list(page).getByRole('option').first()).toHaveAccessibleName(/to push/);
+  await expect(list(page).getByRole('option').last()).toHaveAccessibleName(/tracks no remote branch/);
 });
 
 test('lists the branches of the sources checked, with several remotes', async ({ page }) => {

@@ -4,6 +4,8 @@
  * columnMenus.ts.
  */
 
+import { completeOrder, moveInOrder, shiftInOrder } from './columnOrder';
+
 /** A column of the graph after the lanes. */
 export type ColumnId =
   | 'message'
@@ -159,12 +161,8 @@ export function parseColumns(value: unknown): GraphColumns {
   const { order, hidden, description } = value as Partial<Record<keyof GraphColumns, unknown>>;
   if (!Array.isArray(order)) return DEFAULT_COLUMNS;
   const named = order.filter((id, index): id is ColumnId => isColumnId(id) && order.indexOf(id) === index);
-  const all = [...named];
-  COLUMN_IDS.forEach((id, index) => {
-    if (!all.includes(id)) all.splice(index === 0 ? 0 : all.indexOf(COLUMN_IDS[index - 1]!) + 1, 0, id);
-  });
   return {
-    order: all,
+    order: completeOrder(named, COLUMN_IDS),
     hidden: COLUMN_IDS.filter(
       (id) =>
         id !== 'message' &&
@@ -209,12 +207,8 @@ export function toggleDescription(columns: GraphColumns): GraphColumns {
 
 /** Moves a column to just before another one (`before` undefined: to the end). */
 export function moveColumn(columns: GraphColumns, id: ColumnId, before: ColumnId | undefined): GraphColumns {
-  if (id === before) return columns;
-  const rest = columns.order.filter((other) => other !== id);
-  const at = before === undefined ? rest.length : rest.indexOf(before);
-  if (at < 0) return columns;
-  const order = [...rest.slice(0, at), id, ...rest.slice(at)];
-  return order.every((other, index) => other === columns.order[index]) ? columns : { ...columns, order };
+  const order = moveInOrder(columns.order, id, before);
+  return order === columns.order ? columns : { ...columns, order };
 }
 
 /**
@@ -227,13 +221,8 @@ export function shiftColumn(
   direction: -1 | 1,
   visible: readonly ColumnId[],
 ): GraphColumns | undefined {
-  const index = visible.indexOf(id);
-  const neighbour = index < 0 ? undefined : visible[index + direction];
-  if (!neighbour) return undefined;
-  if (direction < 0) return moveColumn(columns, id, neighbour);
-  // To the right: before whatever follows the neighbour (columns switched off keep their places).
-  const rest = columns.order.filter((other) => other !== id);
-  return moveColumn(columns, id, rest[rest.indexOf(neighbour) + 1]);
+  const order = shiftInOrder(columns.order, id, direction, visible);
+  return order && (order === columns.order ? columns : { ...columns, order });
 }
 
 /**

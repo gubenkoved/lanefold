@@ -174,7 +174,6 @@
 }
 
 .scroller {
-  container: branch-list / inline-size;
   flex: 1 1 0;
   min-width: 0;
   min-height: 0;
@@ -182,18 +181,10 @@
   overflow-y: auto;
 }
 
-/*
- * The columns, each with its width: none for one that is left out, by choice or in a narrow list
- * (see branchColumns.ts, which knows from which width on each shows).
- */
+/* The columns on screen, each with its width: see fitBranchColumns. */
 .head,
 .row {
-  --name: minmax(140px, 37fr);
-  --subject: minmax(0, 23fr);
-  --author: minmax(0, 15fr);
-  --date: minmax(84px, 11fr);
-  --standing: minmax(132px, 14fr);
-  grid-template-columns: var(--name) var(--subject) var(--author) var(--date) var(--standing);
+  grid-template-columns: var(--lf-columns);
 }
 
 .head {
@@ -205,6 +196,13 @@
   padding-left: 6px;
   border-bottom: 1px solid var(--lf-hairline);
   background: var(--lf-bg);
+}
+
+.headCell {
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-width: 0;
 }
 
 .heading {
@@ -236,7 +234,7 @@
   font-size: 12px;
 }
 
-button.heading:hover,
+.heading:hover,
 .heading[aria-pressed='true'] {
   color: var(--lf-fg);
 }
@@ -250,12 +248,86 @@ button.heading:hover,
   text-transform: none;
 }
 
-.headSubject,
-.headAuthor,
-.headStanding {
-  display: flex;
-  align-items: center;
-  min-width: 0;
+/* Over the numbers of its column. */
+.headCell[data-column='files'] {
+  justify-content: flex-end;
+}
+
+.headCell[data-column='lines'] {
+  justify-content: center;
+}
+
+/* The heading being dragged rides above the others; a line shows where it would go. */
+.headCell[data-held] {
+  z-index: 3;
+  border-radius: var(--lf-radius-sm);
+  background: var(--lf-bg-muted);
+  box-shadow: var(--lf-shadow-2);
+}
+
+.scroller[data-dragging='heading'],
+.scroller[data-dragging='heading'] .heading {
+  cursor: grabbing;
+}
+
+.scroller[data-dragging='edge'],
+.scroller[data-dragging='edge'] :is(.heading, .headAction, .row) {
+  cursor: col-resize;
+}
+
+/* Rows under a drag are not pointed at. */
+.scroller[data-dragging] .rows {
+  pointer-events: none;
+}
+
+/* Between two columns: a hairline once the headings are pointed at, to drag. */
+.edge {
+  position: absolute;
+  top: 0;
+  right: -5px;
+  bottom: 0;
+  z-index: 2;
+  width: 9px;
+  cursor: col-resize;
+  touch-action: none;
+}
+
+.edge::after {
+  content: '';
+  position: absolute;
+  top: 6px;
+  bottom: 6px;
+  left: 4px;
+  width: 1px;
+  background: var(--lf-fg-muted);
+  opacity: 0;
+}
+
+.head:hover .edge::after {
+  opacity: 0.5;
+}
+
+.scroller:not([data-dragging]) .edge:hover::after {
+  top: 3px;
+  bottom: 3px;
+  left: 3px;
+  width: 2px;
+  background: var(--lf-focus);
+  opacity: 1;
+}
+
+.scroller[data-dragging] .edge::after {
+  opacity: 0;
+}
+
+/* As high as the list, over its rows. */
+.line {
+  position: absolute;
+  top: 0;
+  z-index: 4;
+  width: 2px;
+  background: var(--lf-focus);
+  pointer-events: none;
 }
 
 .headAction {
@@ -473,7 +545,97 @@ button.heading:hover,
   font-variant-numeric: tabular-nums;
 }
 
-.row[aria-selected='true'] :is(.date, .standing, .kind, .both, .prefix) {
+.remote {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  overflow: hidden;
+  color: var(--lf-fg-muted);
+  font-size: var(--lf-text-sm);
+}
+
+.place {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sha {
+  overflow: hidden;
+  color: var(--lf-fg-muted);
+  font-family: var(--lf-mono);
+  font-size: var(--lf-text-xs);
+}
+
+/* How many files and lines a branch changes, drawn as in the graph's columns of the same names. */
+.files,
+.lines {
+  display: flex;
+  align-items: center;
+  align-self: stretch;
+  justify-content: flex-end;
+  overflow: hidden;
+  font-size: var(--lf-text-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+.lines {
+  justify-content: center;
+  gap: 4px;
+}
+
+.count {
+  position: relative;
+  flex: 0 0 38px;
+  line-height: 18px;
+}
+
+.countAdded {
+  color: var(--lf-added-text);
+  text-align: right;
+}
+
+.countRemoved {
+  color: var(--lf-deleted-text);
+}
+
+/* A bar from the middle outwards (see linesBarWidth). */
+.count::after {
+  content: '';
+  position: absolute;
+  bottom: -1px;
+  width: var(--lf-bar, 0);
+  height: 2px;
+}
+
+.countAdded::after {
+  right: 0;
+  background: var(--lf-added);
+}
+
+.countRemoved::after {
+  left: 0;
+  background: var(--lf-deleted);
+}
+
+.countNone {
+  color: var(--lf-fg-muted);
+}
+
+/* Until they are read. */
+:is(.files, .lines)[data-loading]::after {
+  content: '';
+  flex: 0 0 24px;
+  height: 10px;
+  border-radius: 4px;
+  background: var(--lf-bg-muted);
+}
+
+.lines[data-loading]::after {
+  flex-basis: 60px;
+}
+
+.row[aria-selected='true'] :is(.date, .standing, .kind, .both, .prefix, .remote, .sha, .countNone) {
   color: var(--lf-fg-muted-selected);
 }
 
@@ -516,67 +678,8 @@ button.heading:hover,
   text-align: center;
 }
 
-@container branch-list (max-width: 760px) {
-  .head,
-  .row {
-    --name: minmax(140px, 40fr);
-    --subject: minmax(0, 24fr);
-    --author: 34px;
-    --date: minmax(84px, 14fr);
-    --standing: minmax(132px, 18fr);
-  }
-
-  .authorName,
-  .headAuthor .headingText {
-    display: none;
-  }
-}
-
-@container branch-list (max-width: 560px) {
-  .head,
-  .row {
-    --name: minmax(0, 1fr);
-    --subject: ;
-    --author: ;
-    --date: 92px;
-    --standing: 128px;
-  }
-
-  .subject,
-  .author,
-  .headSubject,
-  .headAuthor {
-    display: none;
-  }
-}
-
-@container branch-list (max-width: 330px) {
-  .head,
-  .row {
-    --date: 84px;
-    --standing: ;
-  }
-
-  .standing,
-  .headStanding {
-    display: none;
-  }
-}
-
-.scroller[data-hidden~='subject'] :is(.head, .row) {
-  --subject: ;
-}
-
-.scroller[data-hidden~='author'] :is(.head, .row) {
-  --author: ;
-}
-
-.scroller[data-hidden~='date'] :is(.head, .row) {
-  --date: ;
-}
-
-.scroller[data-hidden~='standing'] :is(.head, .row) {
-  --standing: ;
+.scroller[data-avatars] :is(.authorName, .headCell[data-column='author'] .headingText) {
+  display: none;
 }
 
 /* With no column for it, at the end of the name. */
