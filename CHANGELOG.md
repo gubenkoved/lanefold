@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.7.2
+
+- Messages show how long they stay: a line along the bottom edge runs out with the time. While
+  you point at a message, the line fills up again and waits, and the message then stays at least
+  five more seconds.
+
 ## 1.7.1
 
 - Move and resize the columns of the Branches view: drag a heading, or the edge between two
