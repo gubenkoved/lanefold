@@ -71,15 +71,32 @@
   mask: linear-gradient(90deg, #000 calc(50% - 12px), transparent calc(50% + 12px)) no-repeat;
   mask-size: calc(200% + 24px) 100%;
   mask-position: calc((1 - var(--left)) * 100%) 0;
+  animation: fill-up var(--lf-dur-4) var(--lf-ease-in-out);
+  animation-composition: add;
 }
 
+/* The line may still be filling up when its time goes on: that ends on top of this. */
 .timeLeft[data-time-left='running'] {
-  animation: run-out var(--ms) linear forwards;
+  animation:
+    run-out var(--ms) linear forwards,
+    fill-up var(--lf-dur-4) var(--lf-ease-in-out);
+  animation-composition: replace, add;
 }
 
 @keyframes run-out {
   to {
     mask-position: 100% 0;
+  }
+}
+
+/* From where the line was: what it has gained is taken off, less and less of it. */
+@keyframes fill-up {
+  from {
+    mask-position: calc(var(--gained) * 100%) 0;
+  }
+
+  to {
+    mask-position: 0% 0;
   }
 }
 

@@ -24,6 +24,9 @@ interface ToastEntry {
   /** Its time left (ms) when its clock last started or stopped, and the most it has had. */
   readonly left: number;
   readonly full: number;
+  /** When its line last began to fill up (0: not yet), and the part of the line that was missing. */
+  readonly filledAt: number;
+  readonly gained: number;
 }
 
 interface ToastState {
@@ -37,6 +40,9 @@ let nextId = 1;
 
 /** The least time to return to an action after hover or focus ends. */
 const KEEP_MS = 5000;
+
+/** How long a line takes to fill up (`--lf-dur-4`, in the styles). */
+const FILL_MS = 360;
 
 /** The running clocks of the toasts. */
 const timers = new Map<number, { handle: ReturnType<typeof setTimeout>; started: number }>();
@@ -54,9 +60,13 @@ function pause(): void {
     toasts: toasts.map((entry) => {
       const timer = timers.get(entry.id);
       clearTimeout(timer?.handle);
-      // What it will have when it goes on, so its line shows that at once.
-      const left = Math.max(entry.left - (timer ? now - timer.started : 0), KEEP_MS);
-      return { ...entry, left, full: Math.max(entry.full, left) };
+      const had = entry.left - (timer ? now - timer.started : 0);
+      // What it will have when it goes on: its line fills up to that right away.
+      const left = Math.max(had, KEEP_MS);
+      const full = Math.max(entry.full, left);
+      // The pointer only slipped off and came back: the line is still filling up, and goes on.
+      if (now - entry.filledAt < FILL_MS) return { ...entry, left, full };
+      return { ...entry, left, full, filledAt: now, gained: left / full - had / entry.full };
     }),
   });
 }
@@ -98,6 +108,8 @@ export function toast(
     repoId: options.repoId,
     left,
     full: left,
+    filledAt: 0,
+    gained: 0,
   };
   // At most three at a time; the newest replaces the oldest (and any older one of its group).
   useToasts.setState(({ toasts }) => ({
@@ -169,19 +181,22 @@ function Change({ change }: { change: OperationChange }) {
 
 /**
  * The line along a toast's bottom edge: how much of its time is left. It runs out toward the left
- * as the toast goes, and waits, with the time the toast will have, while the toasts wait. Only
- * with full motion (see the styles).
+ * as the toast goes. While the toasts wait, it fills up to the time the toast will have, and
+ * waits too. Only with full motion (see the styles).
  */
 function TimeLeft({ entry, paused }: { entry: ToastEntry; paused: boolean }) {
   return (
     <span className={styles.edge} aria-hidden="true">
       <span
+        // A new one each time, so that it fills up again.
+        key={entry.filledAt}
         data-time-left={paused ? 'waiting' : 'running'}
         className={styles.timeLeft}
         style={
           {
             '--left': entry.left / entry.full,
             '--ms': `${entry.left}ms`,
+            '--gained': entry.gained,
           } as CSSProperties
         }
       />

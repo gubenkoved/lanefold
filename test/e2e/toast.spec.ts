@@ -22,7 +22,8 @@ function line(toast: Locator): Promise<{ part: number; ms: number }> {
     const style = getComputedStyle(element);
     return {
       part: 1 - parseFloat(style.maskPosition!) / 100,
-      ms: style.animationName === 'none' ? 0 : parseFloat(style.animationDuration!) * 1000,
+      // It comes before the animation that fills the line up.
+      ms: style.animationName!.includes('run-out') ? parseFloat(style.animationDuration!) * 1000 : 0,
     };
   });
 }
@@ -68,6 +69,70 @@ test('pointing at a toast fills its line and holds it; it goes on when the point
   await expect.poll(async () => (await line(toast)).ms).toBe(5000);
   await expect.poll(async () => (await line(toast)).part).toBeLessThan(0.9);
   await expect(toast).toBeHidden();
+});
+
+/** Holds the animation that fills a line up as soon as it starts, to look at any moment of it. */
+async function holdFilling(page: Page): Promise<(toast: Locator, at: number | 'end') => Promise<void>> {
+  interface Filling {
+    readonly animationName: string;
+    readonly effect: { getComputedTiming(): { readonly duration: number } };
+    currentTime: number;
+    pause(): void;
+    finish(): void;
+  }
+  await page.evaluate(() => {
+    const { document } = globalThis as unknown as {
+      document: {
+        addEventListener(
+          type: 'animationstart',
+          listener: (event: { animationName: string; target: { getAnimations(): Filling[] } }) => void,
+        ): void;
+      };
+    };
+    document.addEventListener('animationstart', ({ animationName, target }) => {
+      if (!animationName.includes('fill-up')) return;
+      target
+        .getAnimations()
+        .find((animation) => animation.animationName === animationName)
+        ?.pause();
+    });
+  });
+  return (toast, at) =>
+    toast.locator('[data-time-left]').evaluate((element, at) => {
+      const filling = (element as unknown as { getAnimations(): Filling[] })
+        .getAnimations()
+        .find(({ animationName }) => animationName.includes('fill-up'))!;
+      if (at === 'end') filling.finish();
+      else filling.currentTime = at * filling.effect.getComputedTiming().duration;
+    }, at);
+}
+
+test('the line fills up from where it was, also when the pointer leaves meanwhile', async ({ page }) => {
+  await page.goto(harnessUrl());
+  const toast = await copyHash(page);
+  // The one of a new toast has nothing to fill up.
+  await expect.poll(async () => (await line(toast)).part).toBeLessThan(0.7);
+  const fillingAt = await holdFilling(page);
+  await toast.hover();
+  await expect(toast.locator('[data-time-left="waiting"]')).toBeVisible();
+
+  await fillingAt(toast, 0);
+  const { part: before } = await line(toast);
+  expect(before).toBeGreaterThan(0);
+  expect(before).toBeLessThan(0.7);
+  await fillingAt(toast, 0.5);
+  const { part: meanwhile } = await line(toast);
+  expect(meanwhile).toBeGreaterThan(before);
+  expect(meanwhile).toBeLessThan(1);
+
+  // It goes on filling up while the time runs, and does not start again.
+  await page.mouse.move(5, 5);
+  await expect.poll(async () => (await line(toast)).ms).toBe(5000);
+  const { part: running } = await line(toast);
+  expect(running).toBeLessThanOrEqual(meanwhile);
+  expect(running).toBeGreaterThan(before - 0.3);
+  await fillingAt(toast, 'end');
+  expect((await line(toast)).part).toBeGreaterThan(meanwhile);
 });
 
 test('with less motion there is no line', async ({ page }) => {
