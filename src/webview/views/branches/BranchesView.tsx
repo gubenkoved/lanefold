@@ -26,7 +26,7 @@ import { useHost } from '../../hostContext';
 import { fitPane, placementEntries, useStacked } from '../../state/detailsPlacement';
 import { useFavoriteRefs } from '../../state/favorites';
 import { useBranchesSearch } from '../../state/branchesSearch';
-import { chooseFetched, fetchAndSwitch, fetchFromNowOn, fetchOnce } from '../../state/fetchChoice';
+import { chooseFetched, fetchFromNowOn, fetchOnce } from '../../state/fetchChoice';
 import { useQuery, useRepoVersion } from '../../state/queries';
 import { useRemotes } from '../../state/remotes';
 import { showInLog, useApp } from '../../state/store';
@@ -35,16 +35,25 @@ import { useFocusWhenShown } from '../../state/viewFocus';
 import { showRefMenu } from '../log/logMenus';
 import { DetailsButton } from '../log/LogToolbar';
 import { useElementWidth, usePersistentFlag } from '../log/LogView';
-import { ActionButton, copyWithToast, ErrorLine, LoadingLine } from '../log/parts';
+import { ActionButton, ErrorLine, LoadingLine } from '../log/parts';
 import { favoriteEntry } from '../log/refDisplay';
 import { deleteRefsEntries, fetchEntries, refsEntries, type RefsContext } from '../log/refsMenu';
 import { customRevision, refPickerItems } from '../refItems';
 import { agesOf, isOfAge, USUAL_AGES, type Age } from './ages';
-import { OneBranch, Overview, SeveralBranches, UnfetchedBranch, type DetailsContext } from './BranchDetails';
+import {
+  OneBranch,
+  Overview,
+  SeveralBranches,
+  SeveralUnfetched,
+  UnfetchedBranch,
+  type DetailsContext,
+} from './BranchDetails';
 import {
   authorOf,
   branchItems,
   branchSources,
+  byRemote,
+  extendedTo,
   findBranches,
   findUnfetched,
   idsBetween,
@@ -58,6 +67,7 @@ import {
   NO_FILTER,
   refOfItem,
   refsOfItem,
+  sameKind,
   standingsOf,
   stopsAt,
   toggleOnly,
@@ -65,6 +75,7 @@ import {
   unfetchedItems,
   type BranchFilter,
   type BranchItem,
+  type Line,
   type Merged,
   type Sort,
   type Unfetched,
@@ -74,6 +85,7 @@ import { BranchChanges } from './branchChanges';
 import { branchColumnEntries, fitBranchColumns, resetColumnsEntry, useBranchColumns } from './branchColumns';
 import { BranchList, rowId, type BranchListHandle } from './BranchList';
 import { authorsText, branches, MERGED_TEXT, sourceName, whereText } from './branchText';
+import { unfetchedEntries, type FetchActions } from './unfetchedMenu';
 import styles from './BranchesView.module.css';
 
 const LIST_WIDTH = 420;
@@ -122,42 +134,6 @@ function useNarrowed(repoId: string, remotes: readonly string[], active: boolean
   const [last, setLast] = useState(data);
   if (data && data !== last) setLast(data);
   return data ?? last ?? NONE;
-}
-
-/** What can be done with a branch that is not fetched. */
-function unfetchedEntries(repoId: string, { name, remote = '' }: BranchItem): MenuEntry[] {
-  return [
-    { kind: 'title', label: `${remote}/${name}` },
-    {
-      id: 'fetch-switch',
-      label: 'Fetch and switch to it',
-      icon: 'arrow-swap',
-      hint: `Fetch it from now on, then git switch -c ${name} --track ${remote}/${name}`,
-      onSelect: () => fetchAndSwitch(repoId, remote, name),
-    },
-    {
-      id: 'fetch-once',
-      label: 'Fetch it once',
-      icon: 'repo-fetch',
-      shortcut: 'Enter',
-      hint: `git fetch ${remote} ${name}`,
-      onSelect: () => fetchOnce(repoId, remote, name),
-    },
-    {
-      id: 'fetch-from-now-on',
-      label: 'Fetch it from now on…',
-      icon: 'repo-fetch',
-      hint: 'Every fetch brings it, like those chosen already.',
-      onSelect: () => fetchFromNowOn(repoId, remote, [name]),
-    },
-    { kind: 'separator' },
-    {
-      id: 'copy',
-      label: 'Copy name',
-      icon: 'copy',
-      onSelect: () => void copyWithToast(name, 'name'),
-    },
-  ];
 }
 
 /** Every branch, here and on the remotes: to find some of them, and act on one or on many. */
@@ -359,35 +335,53 @@ export function BranchesView({ tab, repoId, active }: BranchesViewProps) {
   const [chosenIds, setChosenIds] = useState<ReadonlySet<string>>(new Set());
   const [focusedId, setFocusedId] = useState<string>();
   const [anchorId, setAnchorId] = useState<string>();
-  // What is chosen is always in the list: what a filter hides, no action reaches.
-  const chosenItems = useMemo(
-    () =>
-      chosenIds.size === 0
-        ? []
-        : lines.flatMap((line) => ('item' in line && chosenIds.has(line.id) ? [line.item] : [])),
-    [lines, chosenIds],
-  );
+  /** All of them are being fetched: those that came stay chosen, without any that did not. */
+  const [bringing, setBringing] = useState(false);
+  // What is chosen is always in the list: what a filter hides, no action reaches. And it is of one
+  // kind: once some of it is fetched, the others are what is left to act on.
+  const chosenItems = useMemo(() => {
+    if (chosenIds.size === 0) return [];
+    const [here, others] = [items, away].map((some) => some.filter((item) => chosenIds.has(item.id)));
+    return here!.length > 0 && (bringing || others!.length === 0) ? here! : others!;
+  }, [items, away, chosenIds, bringing]);
   const chosen = useMemo(() => new Set(chosenItems.map((item) => item.id)), [chosenItems]);
   const choose = (ids: Iterable<string>, focus?: string, anchor = focus) => {
     setChosenIds(new Set(ids));
+    setBringing(false);
     if (focus !== undefined) setFocusedId(focus);
     setAnchorId(anchor);
   };
-  const extendTo = (id: string, keep: boolean) => {
-    const from = items.some((item) => item.id === anchorId) ? anchorId : undefined;
-    choose([...(keep ? fetchedChosen() : []), ...idsBetween(items, from, id)], id, from ?? id);
+  /** What is chosen, if this can be chosen with it: else a new selection starts. */
+  const chosenLike = (item: BranchItem) =>
+    chosenItems[0] && sameKind(chosenItems[0], item) ? chosenItems.map(({ id }) => id) : [];
+  const extendTo = (item: BranchItem, keep: boolean) => {
+    const those = item.unfetched ? away : items;
+    const from = those.some(({ id }) => id === anchorId) ? anchorId : undefined;
+    choose(
+      [...(keep ? chosenLike(item) : []), ...idsBetween(those, from, item.id)],
+      item.id,
+      from ?? item.id,
+    );
   };
-  /** One that is not fetched is chosen alone: what can be done with the others needs commits. */
-  const fetchedChosen = () => chosenItems.flatMap((item) => (item.unfetched ? [] : [item.id]));
+  const toggle = (item: BranchItem) => {
+    const next = new Set(chosenLike(item));
+    if (!next.delete(item.id)) next.add(item.id);
+    choose(next, item.id);
+  };
   const press = (item: BranchItem, event: MouseEvent) => {
     const add = event.ctrlKey || event.metaKey;
-    if (item.unfetched) choose([item.id], item.id);
-    else if (event.shiftKey) extendTo(item.id, add);
-    else if (add) {
-      const next = new Set(fetchedChosen());
-      if (!next.delete(item.id)) next.add(item.id);
-      choose(next, item.id);
-    } else choose([item.id], item.id);
+    if (event.shiftKey) extendTo(item, add);
+    else if (add) toggle(item);
+    else choose([item.id], item.id);
+    list.current?.focus();
+  };
+  /** Chooses all of these; the first of them is in sight, unless one that is has the focus. */
+  const chooseAll = (some: readonly BranchItem[]) => {
+    const focused = some.some(({ id }) => id === focusedId) ? focusedId : some[0]?.id;
+    choose(
+      some.map(({ id }) => id),
+      focused,
+    );
     list.current?.focus();
   };
 
@@ -398,6 +392,16 @@ export function BranchesView({ tab, repoId, active }: BranchesViewProps) {
     if (snapshot) made.setRefs(snapshot);
     return made;
   }, [rpc, repoId, snapshot]);
+  const fetching: FetchActions = {
+    once: (some) => {
+      setBringing(true);
+      fetchOnce(repoId, byRemote(some), look);
+    },
+    fromNowOn: (group) => {
+      setBringing(group.names.length === chosenItems.length);
+      fetchFromNowOn(repoId, group, askedOf[group.remote]?.names);
+    },
+  };
   const openItemsMenu = (
     some: readonly BranchItem[],
     event: Parameters<typeof showRefMenu>[2] & { readonly clientX: number; readonly clientY: number },
@@ -405,7 +409,7 @@ export function BranchesView({ tab, repoId, active }: BranchesViewProps) {
     const item = some[0];
     if (!item || !snapshot) return;
     if (item.unfetched)
-      return openMenu({ x: event.clientX, y: event.clientY }, unfetchedEntries(repoId, item));
+      return openMenu({ x: event.clientX, y: event.clientY }, unfetchedEntries(repoId, some, fetching));
     const refs: RefsContext = {
       repoId,
       all: snapshot.refs,
@@ -439,8 +443,16 @@ export function BranchesView({ tab, repoId, active }: BranchesViewProps) {
     if (entries.length === 1 && !entries[0]!.disabled) entries[0]!.onSelect();
     else if (entries.length > 0) openMenu(anchor, entries);
   };
-  const open = (item: BranchItem) =>
-    item.unfetched ? fetchOnce(repoId, item.remote!, item.name) : showInLog(repoId, item.tip);
+  const open = (item: BranchItem) => {
+    if (item.unfetched) fetching.once(chosen.has(item.id) ? chosenItems : [item]);
+    else showInLog(repoId, item.tip);
+  };
+  /** All of the kind that is chosen, or in focus; else those that are here, if there are any. */
+  const kindAt = (line: Line | undefined) => {
+    const like = chosenItems[0] ?? (line && 'item' in line ? line.item : undefined);
+    const isAway = like ? like.unfetched : line && away.length > 0;
+    return isAway || items.length === 0 ? away : items;
+  };
   const onKey = (event: KeyboardEvent<HTMLElement>, page: number): boolean => {
     const at = lines.findIndex((line) => line.id === focusedId);
     const line = lines[at];
@@ -453,14 +465,17 @@ export function BranchesView({ tab, repoId, active }: BranchesViewProps) {
     };
     const move = (to: number, back = to < at) => {
       const target = Math.max(0, Math.min(lines.length - 1, to));
+      if (event.shiftKey && item) {
+        const end = extendedTo(lines, at, target);
+        if (end) extendTo(end, false);
+        return;
+      }
       // Past a line that is only waiting, further on (or back, at the end of the list).
       const next =
         (back ? lines.slice(0, target + 1).findLast(stopsAt) : lines.slice(target).find(stopsAt)) ??
         lines.slice(0, target).findLast(stopsAt);
       if (!next) return;
-      if (!('item' in next)) choose([], next.id);
-      else if (event.shiftKey && !next.item.unfetched) extendTo(next.id, false);
-      else choose([next.id], next.id);
+      choose('item' in next ? [next.id] : [], next.id);
     };
     switch (event.key) {
       case 'ArrowDown':
@@ -487,20 +502,12 @@ export function BranchesView({ tab, repoId, active }: BranchesViewProps) {
         return true;
       case ' ':
         if (line && 'unfetched' in line) look(line.unfetched.remote);
-        else if (item?.unfetched) choose(chosen.has(item.id) ? [] : [item.id], item.id);
-        else if (item) {
-          const next = new Set(fetchedChosen());
-          if (!next.delete(item.id)) next.add(item.id);
-          choose(next, item.id);
-        }
+        else if (item) toggle(item);
         return true;
       case 'a':
       case 'A':
         if (!event.ctrlKey && !event.metaKey) return false;
-        choose(
-          items.map((item) => item.id),
-          focusedId ?? items[0]?.id,
-        );
+        chooseAll(kindAt(line));
         return true;
       case 'Escape':
         if (chosen.size === 0) return false;
@@ -521,6 +528,7 @@ export function BranchesView({ tab, repoId, active }: BranchesViewProps) {
         return false;
     }
   };
+  const selectAway = (remote: string) => chooseAll(away.filter((item) => item.remote === remote));
   // The rows are drawn again only when they change: what they call stays the same function.
   const handlers = useRef({ press, onMenu });
   useLayoutEffect(() => {
@@ -540,7 +548,10 @@ export function BranchesView({ tab, repoId, active }: BranchesViewProps) {
     },
     [repoId],
   );
-  const onFetch = useCallback((item: BranchItem) => fetchOnce(repoId, item.remote!, item.name), [repoId]);
+  const onFetch = useCallback(
+    (item: BranchItem) => fetchOnce(repoId, byRemote([item]), look),
+    [repoId, look],
+  );
 
   // ---- layout -------------------------------------------------------------------------------
 
@@ -809,11 +820,8 @@ export function BranchesView({ tab, repoId, active }: BranchesViewProps) {
     narrowed,
     now,
   };
-  const selectAll = () => {
-    choose(
-      items.map((item) => item.id),
-      items[0]?.id,
-    );
+  const clear = () => {
+    choose([]);
     list.current?.focus();
   };
   const details =
@@ -824,22 +832,24 @@ export function BranchesView({ tab, repoId, active }: BranchesViewProps) {
         total={all.length}
         filtered={filtered}
         filter={filter}
+        away={away}
         onFilter={change}
-        onSelectAll={selectAll}
+        onSelectAll={chooseAll}
       />
-    ) : chosenItems[0]!.unfetched ? (
-      <UnfetchedBranch repoId={repoId} item={chosenItems[0]!} />
     ) : chosenItems.length === 1 ? (
-      <OneBranch key={chosenItems[0]!.id} context={context} item={chosenItems[0]!} />
+      chosenItems[0]!.unfetched ? (
+        <UnfetchedBranch repoId={repoId} item={chosenItems[0]!} fetching={fetching} />
+      ) : (
+        <OneBranch key={chosenItems[0]!.id} context={context} item={chosenItems[0]!} />
+      )
+    ) : chosenItems[0]!.unfetched ? (
+      <SeveralUnfetched items={chosenItems} fetching={fetching} onClear={clear} />
     ) : (
       <SeveralBranches
         context={context}
         items={chosenItems}
         total={(remote) => all.filter((item) => item.remote === remote).length}
-        onClear={() => {
-          choose([]);
-          list.current?.focus();
-        }}
+        onClear={clear}
       />
     );
 
@@ -974,6 +984,7 @@ export function BranchesView({ tab, repoId, active }: BranchesViewProps) {
           onOpen={onOpen}
           onFetch={onFetch}
           onLook={look}
+          onSelectAway={selectAway}
           onMenu={onRowMenu}
           onKey={onKey}
           onVisible={standings?.merged ? countInSight : undefined}

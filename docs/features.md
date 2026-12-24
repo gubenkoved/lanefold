@@ -202,6 +202,11 @@ Everything Lanefold does, by area, followed by its keyboard shortcuts and settin
   - **Stop fetching…** in the menu of a remote branch, several or a folder leaves out just those.
   - The Branches view also looks among the branches that are not fetched, and fetches one once,
     from now on, or to switch to it.
+  - Select several that are not fetched, or all of them, to fetch them in one go: once, or from now
+    on. A selection holds branches that are here or branches that are not, never both. What was
+    fetched stays selected, and one that the remote no longer has does not stop the others.
+  - The form says how many come with the fetch, and offers a pattern such as `alice/*` when the names
+    chosen are all the branches it stands for.
 - Stashes show where they were made: the branches pane lists them with message, branch and age,
   and the commit a stash was made on carries a stash pill in the graph. Both have the stash's menu.
 - Fetch, pull and push, with results in plain words. Force pushes, and deleting or renaming
@@ -330,7 +335,7 @@ the one used last, brought forward. The panel opens only when there is neither.
 | History editor | <kbd>P</kbd> pick, <kbd>R</kbd> reword, <kbd>E</kbd> edit, <kbd>I</kbd> split, <kbd>S</kbd> squash, <kbd>F</kbd> fixup, <kbd>D</kbd> drop, <kbd>Alt</kbd>+<kbd>↑</kbd> <kbd>↓</kbd> move, <kbd>Ctrl</kbd>+<kbd>Enter</kbd> apply |
 | Branches       | <kbd>Space</kbd> show or hide in the view, <kbd>Enter</kbd> go to the commit (a stash: the one it was made on), <kbd>F2</kbd> rename, <kbd>Delete</kbd> delete (a stash: drop)                                                   |
 | Branches       | <kbd>Shift</kbd>+<kbd>↑</kbd> <kbd>↓</kbd> select several, <kbd>Ctrl</kbd>+<kbd>A</kbd> select all listed, <kbd>Esc</kbd> select none, <kbd>Shift</kbd>+<kbd>F10</kbd> menu                                                      |
-| Branches view  | <kbd>Enter</kbd> show in the graph (one that is not fetched: fetch it), <kbd>Shift</kbd>+<kbd>↑</kbd> <kbd>↓</kbd> select several, <kbd>Ctrl</kbd>+<kbd>A</kbd> select everything found, <kbd>Shift</kbd>+<kbd>F10</kbd> menu    |
+| Branches view  | <kbd>Enter</kbd> show in the graph (not fetched: fetch those selected), <kbd>Shift</kbd>+<kbd>↑</kbd> <kbd>↓</kbd> select several, <kbd>Ctrl</kbd>+<kbd>A</kbd> select all of a kind, <kbd>Shift</kbd>+<kbd>F10</kbd> menu       |
 | Column heading | <kbd>←</kbd> <kbd>→</kbd> the next heading, <kbd>Alt</kbd>+<kbd>←</kbd> <kbd>→</kbd> move the column, <kbd>Shift</kbd>+<kbd>F10</kbd> menu, <kbd>↓</kbd> back to the commits                                                     |
 | Column heading | In the Branches view: <kbd>Shift</kbd>+<kbd>←</kbd> <kbd>→</kbd> resize the column                                                                                                                                               |
 | Changed files  | <kbd>↑</kbd> <kbd>↓</kbd> move, <kbd>→</kbd> <kbd>←</kbd> show or hide a file's changes, <kbd>Shift</kbd>+<kbd>F10</kbd> menu                                                                                                    |

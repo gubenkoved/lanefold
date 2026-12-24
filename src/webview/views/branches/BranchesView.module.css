@@ -482,6 +482,26 @@
   font-size: 14px;
 }
 
+.unfetched > .selectAll {
+  display: inline-flex;
+  align-items: center;
+  flex: 0 0 auto;
+  gap: 5px;
+  margin-left: auto;
+  padding: 1px 6px;
+  border-radius: var(--lf-radius-xs);
+  color: var(--lf-link);
+  cursor: pointer;
+}
+
+.unfetched > .selectAll:hover {
+  background: var(--lf-hover);
+}
+
+.selectAll + .again {
+  margin-left: 0;
+}
+
 .unfetched:hover > .again {
   color: var(--lf-fg);
 }

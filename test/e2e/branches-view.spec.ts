@@ -682,3 +682,224 @@ test('the branches pane hands a long search over, and folders can stop being fet
   await expect(sheet).toBeHidden();
   expect(refs(repo, 'refs/remotes/origin/wx/')).toEqual([]);
 });
+
+/**
+ * As `setup`, with six branches of Carol's on origin. One of them is fetched, with main: the others
+ * are found once origin is asked.
+ */
+function setupAway(): { repo: string; origin: string } {
+  const { repo, origin } = setup();
+  for (const name of ['plan', 'add-tiles', 'fix-login', 'old-map', 'try-wind', 'use-cache'])
+    git(origin, 'branch', `carol/${name}`, 'main');
+  git(repo, 'remote', 'set-branches', 'origin', 'main', 'carol/plan');
+  git(repo, 'fetch', '-q', '--prune', 'origin');
+  return { repo, origin };
+}
+
+async function findAway(page: Page, remote = 'origin'): Promise<void> {
+  await search(page).fill('carol');
+  await list(page)
+    .getByRole('option', { name: new RegExp(`^Look among the branches of ${remote} `) })
+    .click();
+  await expect(list(page).getByText(`5 branches on ${remote}, not fetched here`)).toBeVisible();
+}
+
+const selected = (page: Page) => list(page).getByRole('option', { selected: true });
+const isSelected = (page: Page, names: string[]) =>
+  expect
+    .poll(async () =>
+      (await selected(page).evaluateAll((rows) => rows.map((one) => one.getAttribute('aria-label')))).map(
+        (name) => name?.split(',')[0],
+      ),
+    )
+    .toEqual(names);
+const carol = (...names: string[]) => names.map((name) => `carol/${name}`);
+const toast = (page: Page, text: string) => page.getByRole('status').filter({ hasText: text });
+
+test('selects branches that are not fetched, apart from those that are, and fetches them in one go', async ({
+  page,
+}) => {
+  const { repo } = setupAway();
+  await open(page, repo);
+  await findAway(page);
+  // Everything listed counts.
+  await expect(
+    view(page)
+      .getByRole('status')
+      .filter({ hasText: /^6 found$/ }),
+  ).toBeVisible();
+  await expect(details(page).getByRole('heading', { name: '6 branches found' })).toBeVisible();
+  await expect(details(page)).toContainText('1 here, 5 on origin and not fetched');
+
+  await row(page, 'carol/add-tiles').click();
+  await row(page, 'carol/old-map').click({ modifiers: ['ControlOrMeta'] });
+  await isSelected(page, carol('add-tiles', 'old-map'));
+  await expect(details(page).getByRole('heading', { name: '2 branches selected' })).toBeVisible();
+  await expect(details(page)).toContainText('On origin, not fetched here');
+  await row(page, 'carol/old-map').click({ modifiers: ['ControlOrMeta'] });
+  await isSelected(page, carol('add-tiles'));
+  await row(page, 'carol/try-wind').click({ modifiers: ['Shift'] });
+  await isSelected(page, carol('old-map', 'try-wind'));
+  // One of the other kind starts a new selection, either way.
+  await row(page, 'carol/plan').click({ modifiers: ['ControlOrMeta'] });
+  await isSelected(page, carol('plan'));
+  await row(page, 'carol/fix-login').click({ modifiers: ['Shift'] });
+  await isSelected(page, carol('fix-login'));
+
+  // From the keyboard, a selection goes no further than its kind.
+  await page.keyboard.press('Shift+ArrowDown');
+  await isSelected(page, carol('fix-login', 'old-map'));
+  await page.keyboard.press('Shift+Home');
+  await isSelected(page, carol('add-tiles', 'fix-login'));
+  await page.keyboard.press('Shift+ArrowUp');
+  await isSelected(page, carol('add-tiles', 'fix-login'));
+  await page.keyboard.press('ControlOrMeta+a');
+  await isSelected(page, carol('add-tiles', 'fix-login', 'old-map', 'try-wind', 'use-cache'));
+  await row(page, 'carol/plan').click();
+  await page.keyboard.press('ControlOrMeta+a');
+  await isSelected(page, carol('plan'));
+  await list(page).getByText('Select all 5').click();
+  await expect(details(page).getByRole('heading', { name: '5 branches selected' })).toBeVisible();
+
+  const before = git(repo, 'config', '--get-all', 'remote.origin.fetch');
+  await details(page).getByRole('button', { name: 'Fetch these once' }).click();
+  await expect(toast(page, 'Fetched 5 branches from origin')).toBeVisible();
+  expect(refs(repo, 'refs/remotes/origin/carol/')).toHaveLength(6);
+  expect(git(repo, 'config', '--get-all', 'remote.origin.fetch')).toBe(before);
+  // They stay selected: now there is more to do with them.
+  await expect(list(page).getByText(/not fetched here$/)).toHaveCount(0);
+  await expect(selected(page)).toHaveCount(5);
+  await expect(details(page).getByRole('heading', { name: '5 branches selected' })).toBeVisible();
+  await expect(details(page).getByRole('button', { name: 'Show in graph' })).toBeEnabled();
+});
+
+test('the menu of several that are not fetched says how many, and Enter fetches them all', async ({
+  page,
+}) => {
+  const { repo, origin } = setupAway();
+  await open(page, repo);
+  await findAway(page);
+  await row(page, 'carol/add-tiles').click();
+  await page.keyboard.press('Shift+End');
+  await page.keyboard.press('Shift+ArrowUp');
+  await isSelected(page, carol('add-tiles', 'fix-login', 'old-map', 'try-wind'));
+  await page.keyboard.press('Shift+F10');
+  const menu = page.getByRole('menu');
+  await expect(menu).toContainText('4 branches');
+  await expect(menu.getByRole('menuitem')).toHaveText([
+    /^Fetch these once/,
+    /^Fetch these from now on…/,
+    /^Copy 4 names/,
+  ]);
+  await menu.getByRole('menuitem', { name: 'Copy 4 names' }).click();
+  await expect(toast(page, '4 names')).toBeVisible();
+  // On one of them, for all of them; on another, for that one.
+  await row(page, 'carol/old-map').click({ button: 'right' });
+  await expect(menu).toContainText('4 branches');
+  await page.keyboard.press('Escape');
+  await row(page, 'carol/use-cache').click({ button: 'right' });
+  await expect(menu.getByRole('menuitem', { name: 'Fetch and switch to it' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await isSelected(page, carol('use-cache'));
+
+  // One was deleted there meanwhile: the others come, and it leaves the list.
+  git(origin, 'branch', '-D', 'carol/old-map');
+  await page.keyboard.press('Shift+ArrowUp');
+  await page.keyboard.press('Shift+ArrowUp');
+  await isSelected(page, carol('old-map', 'try-wind', 'use-cache'));
+  await page.keyboard.press('Enter');
+  const said = toast(page, 'Fetched 2 branches from origin');
+  await expect(said).toBeVisible();
+  await expect(said).toContainText('origin no longer has carol/old-map');
+  await isSelected(page, carol('try-wind', 'use-cache'));
+  await expect(list(page).getByText('2 branches on origin, not fetched here')).toBeVisible();
+  await expect(row(page, 'carol/old-map')).toHaveCount(0);
+});
+
+test('fetches many from now on: how many come, one command, and the pattern they share', async ({ page }) => {
+  const { repo, origin } = setupAway();
+  await open(page, repo);
+  await findAway(page);
+  await list(page).getByText('Select all 5').click();
+  await details(page).getByRole('button', { name: 'Fetch these from now on…' }).click();
+  const sheet = page.getByRole('dialog', { name: 'Branches to fetch from origin' });
+  const names = sheet.getByRole('list', { name: 'Fetched' });
+  await expect(names.getByText('new', { exact: true })).toHaveCount(5);
+  await expect(sheet).toContainText('change this list again');
+  await expect(sheet).toContainText('5 come with this fetch');
+  // What is here stays, also what no fetch brings (bot/one and the others).
+  await expect(sheet).not.toContainText('leave this repository');
+  await expect(sheet).toContainText('remote set-branches --add origin');
+  await expect(sheet).not.toContainText('config --add');
+  // The only other one that fits is here already.
+  await expect(sheet).toContainText('With these, every branch that starts with carol/ is here');
+  await sheet.getByRole('button', { name: 'Fetch carol/* instead' }).click();
+  await expect(names).toContainText('carol/*');
+  await expect(names).toContainText('6 branches');
+  await expect(names).not.toContainText('carol/old-map');
+  await expect(sheet).toContainText('5 come with this fetch');
+  await sheet.getByRole('button', { name: 'List the names instead' }).click();
+  await expect(names).toContainText('carol/old-map');
+  await sheet.getByRole('button', { name: 'Fetch carol/* instead' }).click();
+  await sheet.getByRole('button', { name: 'Fetch 5' }).click();
+  await expect(sheet).toBeHidden();
+  await expect(selected(page)).toHaveCount(5);
+  expect(refs(repo, 'refs/remotes/origin/carol/')).toHaveLength(6);
+  expect(git(repo, 'config', '--get-all', 'remote.origin.fetch').split('\n')).toContain(
+    '+refs/heads/carol/*:refs/remotes/origin/carol/*',
+  );
+  git(origin, 'branch', 'carol/next', 'main');
+  git(repo, 'fetch', '-q', 'origin');
+  expect(refs(repo, 'refs/remotes/origin/carol/')).toContain('origin/carol/next');
+});
+
+test('selects branches that are not fetched across remotes', async ({ page }) => {
+  const { repo, origin } = setupAway();
+  const fork = join(dirname(repo), 'fork.git');
+  execFileSync('git', ['clone', '-q', '--bare', origin, fork]);
+  git(repo, 'remote', 'add', '-t', 'main', 'fork', fork);
+  git(repo, 'fetch', '-q', 'fork');
+  git(fork, 'branch', '-D', 'carol/plan');
+  await open(page, repo);
+  await findAway(page);
+  await findAway(page, 'fork');
+  await row(page, 'fork/carol/try-wind').click();
+  // Past the line between them.
+  await page.keyboard.press('Shift+ArrowDown');
+  await page.keyboard.press('Shift+ArrowDown');
+  await expect(details(page).getByRole('heading', { name: '3 branches selected' })).toBeVisible();
+  await expect(details(page)).toContainText('On fork and origin, not fetched here');
+  await expect(details(page).getByRole('button', { name: 'Fetch 2 of fork from now on…' })).toBeVisible();
+  await expect(details(page).getByRole('button', { name: 'Fetch 1 of origin from now on…' })).toBeVisible();
+  await details(page).getByRole('button', { name: 'Fetch these once' }).click();
+  await expect(toast(page, 'Fetched 3 branches: 2 from fork and 1 from origin')).toBeVisible();
+  await expect(selected(page)).toHaveCount(3);
+  expect(refs(repo, 'refs/remotes/fork/carol/')).toHaveLength(2);
+});
+
+test('selects and fetches thousands of branches at once', async ({ page }) => {
+  const { repo, origin } = setupAway();
+  const main = git(origin, 'rev-parse', 'main').trim();
+  execFileSync('git', ['-C', origin, 'update-ref', '--stdin'], {
+    input: Array.from({ length: 3000 }, (_, n) => `create refs/heads/import/${n} ${main}\n`).join(''),
+  });
+  await open(page, repo);
+  await search(page).fill('import/');
+  await list(page)
+    .getByRole('option', { name: /^Look among the branches of origin / })
+    .click();
+  await list(page).getByText('Select all 3,000').click();
+  await expect(details(page).getByRole('heading', { name: '3,000 branches selected' })).toBeVisible();
+  // Too many names for the settings, and the pattern that stands for all of them is offered.
+  await details(page).getByRole('button', { name: 'Fetch these from now on…' }).click();
+  const sheet = page.getByRole('dialog', { name: 'Branches to fetch from origin' });
+  await expect(sheet.getByRole('button', { name: 'Fetch import/* instead' })).toBeVisible();
+  await expect(sheet).toContainText('That is 3,001 names, and git reads them all at every fetch');
+  await sheet.getByRole('button', { name: 'Fetch import/* instead' }).click();
+  await expect(sheet.getByRole('button', { name: /^Fetch 3,000$/ })).toBeEnabled();
+  await sheet.getByRole('button', { name: 'Cancel' }).click();
+  await details(page).getByRole('button', { name: 'Fetch these once' }).click();
+  await expect(toast(page, 'Fetched 3,000 branches from origin')).toBeVisible();
+  await expect(details(page).getByRole('heading', { name: '3,000 branches selected' })).toBeVisible();
+  expect(refs(repo, 'refs/remotes/origin/import/')).toHaveLength(3000);
+});

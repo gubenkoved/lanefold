@@ -5,7 +5,7 @@ import { Icon } from '../../components/Icon';
 import { openMenu } from '../../components/Menu';
 import { absoluteTime, relativeLong, relativeTime } from '../../graph/format';
 import { useHost } from '../../hostContext';
-import { fetchAndSwitch, fetchFromNowOn, fetchOnce, fetchOnly, stopFetching } from '../../state/fetchChoice';
+import { fetchAndSwitch, fetchOnly, stopFetching } from '../../state/fetchChoice';
 import { runOperation } from '../../state/operations';
 import { useQuery } from '../../state/queries';
 import { showInLog } from '../../state/store';
@@ -16,6 +16,7 @@ import { refNames } from '../log/viewRefs';
 import { AGE_PARTS, isOfAge } from './ages';
 import {
   authorOf,
+  byRemote,
   isBase,
   refOfItem,
   refsOfItem,
@@ -24,7 +25,16 @@ import {
   type FoundBranches,
   type Standing,
 } from './branchItems';
-import { branches, graphTitle, many, MERGED_TEXT, standingText, whereabouts } from './branchText';
+import {
+  branches,
+  graphTitle,
+  many,
+  MERGED_TEXT,
+  remotesText,
+  standingText,
+  whereabouts,
+} from './branchText';
+import { copyNames, everyFetchBrings, fromNowOnLabel, ONCE_HINT, type FetchActions } from './unfetchedMenu';
 import styles from './BranchesView.module.css';
 
 /** A branch's own commits listed at first sight; the graph shows them all. */
@@ -113,6 +123,7 @@ export function Overview({
   total,
   filtered,
   filter,
+  away,
   onFilter,
   onSelectAll,
 }: {
@@ -121,31 +132,55 @@ export function Overview({
   total: number;
   filtered: boolean;
   filter: BranchFilter;
+  /** The branches found beside those that are here: on a remote, and not fetched. */
+  away: readonly BranchItem[];
   onFilter: (next: Partial<BranchFilter>) => void;
-  onSelectAll: () => void;
+  onSelectAll: (items: readonly BranchItem[]) => void;
 }) {
   const { base, baseLabel, baseError, remotes, narrowed, now } = context;
   const count = found.items.length;
+  const both = count > 0 && away.length > 0;
+  const awayFrom = remotesText(byRemote(away).map(({ remote }) => remote));
   const compared = found.merged.merged + found.merged.own;
   return (
     <>
       <div className={styles.summary}>
-        <h2>{filtered ? `${branches(count)} found` : branches(count)}</h2>
+        <h2>{filtered ? `${branches(count + away.length)} found` : branches(count)}</h2>
         <p>
-          {filtered
-            ? `of ${total.toLocaleString()}`
-            : remotes.length === 0
-              ? 'All of them local'
-              : `Local, and on ${remotes.length <= 2 ? remotes.join(' and ') : `${remotes.length} remotes`}`}
+          {both
+            ? `${count.toLocaleString()} here, ${away.length.toLocaleString()} on ${awayFrom} and not fetched`
+            : away.length > 0
+              ? `On ${awayFrom}, not fetched here`
+              : filtered
+                ? `of ${total.toLocaleString()}`
+                : remotes.length === 0
+                  ? 'All of them local'
+                  : `Local, and on ${remotesText(remotes)}`}
         </p>
-        {count > 0 ? (
+        {count + away.length > 0 ? (
           <div className={styles.actions}>
-            <ActionButton
-              icon="check-all"
-              label={`Select all ${count.toLocaleString()}`}
-              title="Select every branch listed (Ctrl+A)"
-              onClick={onSelectAll}
-            />
+            {count > 0 ? (
+              <ActionButton
+                icon="check-all"
+                label={
+                  both ? `Select the ${count.toLocaleString()} here` : `Select all ${count.toLocaleString()}`
+                }
+                title={both ? 'Select those that are here' : 'Select every branch listed (Ctrl+A)'}
+                onClick={() => onSelectAll(found.items)}
+              />
+            ) : null}
+            {away.length > 0 ? (
+              <ActionButton
+                icon="check-all"
+                label={
+                  both
+                    ? `Select the ${away.length.toLocaleString()} not fetched`
+                    : `Select all ${away.length.toLocaleString()}`
+                }
+                title={both ? 'Select those that are not fetched' : 'Select every branch listed (Ctrl+A)'}
+                onClick={() => onSelectAll(away)}
+              />
+            ) : null}
           </div>
         ) : null}
       </div>
@@ -157,40 +192,50 @@ export function Overview({
           </p>
         </Section>
       ) : null}
-      <Section title="Latest commit">
-        {AGE_PARTS.map((age) => {
-          const on = filter.age?.label === age.label;
-          return (
-            <Bar
-              key={age.label}
-              label={age.label}
-              count={found.dates.filter(isOfAge(age, now)).length}
-              total={found.dates.length}
-              on={on}
-              onPick={() => onFilter({ age: on ? undefined : age })}
-            />
-          );
-        })}
-      </Section>
-      {base === undefined ? null : (
-        <Section title={<span className={styles.sectionBase}>Compared with {baseLabel}</span>}>
-          {baseError ? (
-            <ErrorLine error={baseError} />
-          ) : compared === 0 && filter.merged === undefined && count > 1 ? (
-            <LoadingLine text={`Comparing with ${baseLabel}…`} />
-          ) : (
-            (['merged', 'own'] as const).map((state) => (
-              <Bar
-                key={state}
-                label={MERGED_TEXT[state]}
-                count={found.merged[state]}
-                total={compared}
-                on={filter.merged === state}
-                onPick={() => onFilter({ merged: filter.merged === state ? undefined : state })}
-              />
-            ))
-          )}
+      {count === 0 && away.length > 0 ? (
+        <Section title="Not fetched here">
+          <p className={styles.note}>
+            Their commits, authors and dates are known once they are fetched: one, or all that you select.
+          </p>
         </Section>
+      ) : (
+        <>
+          <Section title={both ? `Latest commit, of the ${count.toLocaleString()} here` : 'Latest commit'}>
+            {AGE_PARTS.map((age) => {
+              const on = filter.age?.label === age.label;
+              return (
+                <Bar
+                  key={age.label}
+                  label={age.label}
+                  count={found.dates.filter(isOfAge(age, now)).length}
+                  total={found.dates.length}
+                  on={on}
+                  onPick={() => onFilter({ age: on ? undefined : age })}
+                />
+              );
+            })}
+          </Section>
+          {base === undefined ? null : (
+            <Section title={<span className={styles.sectionBase}>Compared with {baseLabel}</span>}>
+              {baseError ? (
+                <ErrorLine error={baseError} />
+              ) : compared === 0 && filter.merged === undefined && count > 1 ? (
+                <LoadingLine text={`Comparing with ${baseLabel}…`} />
+              ) : (
+                (['merged', 'own'] as const).map((state) => (
+                  <Bar
+                    key={state}
+                    label={MERGED_TEXT[state]}
+                    count={found.merged[state]}
+                    total={compared}
+                    on={filter.merged === state}
+                    onPick={() => onFilter({ merged: filter.merged === state ? undefined : state })}
+                  />
+                ))
+              )}
+            </Section>
+          )}
+        </>
       )}
     </>
   );
@@ -248,7 +293,15 @@ function OwnCommits({
 }
 
 /** A branch of a remote that is not fetched: nothing but its name is known here. */
-export function UnfetchedBranch({ repoId, item }: { repoId: string; item: BranchItem }) {
+export function UnfetchedBranch({
+  repoId,
+  item,
+  fetching,
+}: {
+  repoId: string;
+  item: BranchItem;
+  fetching: FetchActions;
+}) {
   const { name } = item;
   const remote = item.remote!;
   return (
@@ -268,7 +321,7 @@ export function UnfetchedBranch({ repoId, item }: { repoId: string; item: Branch
             icon="repo-fetch"
             label="Fetch it once"
             title={`git fetch ${remote} ${name}`}
-            onClick={() => fetchOnce(repoId, remote, name)}
+            onClick={() => fetching.once([item])}
           />
         </div>
       </div>
@@ -277,10 +330,61 @@ export function UnfetchedBranch({ repoId, item }: { repoId: string; item: Branch
           <ActionButton
             icon="repo-fetch"
             label="Fetch it from now on…"
-            onClick={() => fetchFromNowOn(repoId, remote, [name])}
+            onClick={() => fetching.fromNowOn({ remote, names: [name] })}
           />
         </Choice>
         <p className={styles.note}>Its commits, author and date are known once it is fetched.</p>
+      </Section>
+    </>
+  );
+}
+
+/** Several branches that are not fetched, of one remote or more. */
+export function SeveralUnfetched({
+  items,
+  fetching,
+  onClear,
+}: {
+  items: readonly BranchItem[];
+  fetching: FetchActions;
+  onClear: () => void;
+}) {
+  const groups = byRemote(items);
+  return (
+    <>
+      <div className={styles.summary}>
+        <h2>{branches(items.length)} selected</h2>
+        <p>On {remotesText(groups.map(({ remote }) => remote))}, not fetched here</p>
+        <div className={styles.actions}>
+          <ActionButton
+            icon="repo-fetch"
+            label="Fetch these once"
+            primary
+            title={ONCE_HINT}
+            onClick={() => fetching.once(items)}
+          />
+          <ActionButton
+            icon="copy"
+            label="Copy names"
+            title={`Copy ${items.length.toLocaleString()} names, one a line`}
+            onClick={() => copyNames(items)}
+          />
+          <ActionButton icon="close" label="Clear" title="Select none (Escape)" onClick={onClear} />
+        </div>
+      </div>
+      <Section title="From now on">
+        {groups.map((group) => (
+          <Choice key={group.remote} note={everyFetchBrings(group)}>
+            <ActionButton
+              icon="repo-fetch"
+              label={fromNowOnLabel(group, items.length)}
+              onClick={() => fetching.fromNowOn(group)}
+            />
+          </Choice>
+        ))}
+        <p className={styles.note}>
+          Their commits, authors and dates are known once they are fetched. They stay selected.
+        </p>
       </Section>
     </>
   );

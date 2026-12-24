@@ -1,4 +1,5 @@
 import type { BranchAuthor, BranchStandings, BranchTips } from '../../../shared/branches';
+import type { BranchesOf } from '../../../shared/fetchChoice';
 import type { RefInfo, RefsSnapshot } from '../../../shared/models';
 import { remoteOfName } from '../log/upstreams';
 import { isOfAge, type Age } from './ages';
@@ -455,6 +456,42 @@ export function markedName(
 }
 
 // ---- choosing several -----------------------------------------------------------------------
+
+/*
+ * Branches are chosen together with others of their kind: those that are here, or those that are not
+ * fetched. Next to nothing can be done with both.
+ */
+
+export const sameKind = (a: BranchItem, b: BranchItem) => !a.unfetched === !b.unfetched;
+
+/** The names of branches that are on remotes, by remote. */
+export function byRemote(items: readonly BranchItem[]): BranchesOf[] {
+  const names = new Map<string, string[]>();
+  for (const { remote, name } of items) {
+    if (remote === undefined) continue;
+    const some = names.get(remote);
+    if (some) some.push(name);
+    else names.set(remote, [name]);
+  }
+  return [...names].map(([remote, some]) => ({ remote, names: some }));
+}
+
+/**
+ * Where a key that goes to line `to` takes the end of a selection that is at line `at`: past the
+ * lines between, and no further than the branches of its kind go (undefined: it is there already).
+ */
+export function extendedTo(lines: readonly Line[], at: number, to: number): BranchItem | undefined {
+  const line = lines[at];
+  if (!line || !('item' in line)) return undefined;
+  const fits = (other: Line) => 'item' in other && sameKind(other.item, line.item);
+  const next =
+    to < at
+      ? (lines.slice(to, at).find(fits) ?? lines.slice(0, to).findLast(fits))
+      : to > at
+        ? (lines.slice(at + 1, to + 1).findLast(fits) ?? lines.slice(to + 1).find(fits))
+        : undefined;
+  return next && 'item' in next ? next.item : undefined;
+}
 
 /** The branches from one to another in the list, whichever comes first (without the first: one). */
 export function idsBetween(items: readonly BranchItem[], from: string | undefined, to: string): string[] {

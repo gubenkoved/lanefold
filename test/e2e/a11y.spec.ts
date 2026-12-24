@@ -2,12 +2,12 @@ import axe, { type AxeResults, type RunOptions } from 'axe-core';
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { chmodSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import type { ThemeSnapshot } from '../../src/shared/protocol';
 import { lowContrast } from './contrast';
 import { OWN_CHANGE, withMerge } from './mergeFixture';
-import { DEMO_REPO, harnessUrl } from './paths';
+import { DEMO_REMOTE, DEMO_REPO, harnessUrl } from './paths';
 import { rewriteSearchBranch } from './rewriteFixture';
 import { signedDemo } from './signing';
 import { copyDemo, debugUrl, git, graphRow } from './support';
@@ -316,6 +316,42 @@ test.describe('accessibility', () => {
     await audit(page, 'compact history comparison');
     await editor.getByRole('button', { name: 'Details' }).click();
     await audit(page, 'compact plan details');
+  });
+
+  test('branches that are not fetched: several selected, their menu and the form', async ({ page }) => {
+    const repo = copyDemo();
+    const origin = join(dirname(repo), 'origin.git');
+    git(repo, 'clone', '-q', '--bare', DEMO_REMOTE, origin);
+    for (let n = 0; n < 8; n++) git(origin, 'branch', `import/part-${n}`, 'main');
+    git(repo, 'remote', 'set-url', 'origin', origin);
+    git(repo, 'remote', 'set-branches', 'origin', 'main', 'import/part-0');
+    git(repo, 'fetch', '-q', 'origin');
+    await page.goto(harnessUrl({ repo, theme }));
+    await page.getByRole('button', { name: 'New view' }).click();
+    await page.getByRole('menuitem', { name: 'Branches', exact: true }).click();
+    const view = page.getByRole('tabpanel');
+    await view.getByRole('textbox', { name: 'Search the branches by name' }).fill('import');
+    await view.getByRole('option', { name: /^Look among the branches of origin / }).click();
+    await expect(view.getByText('7 branches on origin, not fetched here')).toBeVisible();
+    await audit(page, 'branches here and not fetched');
+    await auditContrast(view, 'branches here and not fetched');
+    await view.getByText('Select all 7').click();
+    await audit(page, 'several that are not fetched');
+    await auditContrast(view, 'several that are not fetched');
+    await page.keyboard.press('Shift+F10');
+    await expect(page.getByRole('menu')).toBeVisible();
+    await audit(page, 'menu of several that are not fetched');
+    await page.keyboard.press('Escape');
+    await view.getByRole('button', { name: 'Fetch these from now on…' }).click();
+    const sheet = page.locator('[data-operation-sheet]');
+    await expect(sheet).toContainText('7 come with this fetch');
+    await audit(page, 'form for many more to fetch', '[data-operation-sheet]');
+    await auditContrast(sheet, 'form for many more to fetch');
+    await sheet.getByRole('button', { name: 'Fetch import/part-* instead' }).click();
+    await expect(sheet.getByRole('button', { name: 'List the names instead' })).toBeVisible();
+    // (The sheet is faded until the plan for it is there.)
+    await expect(sheet).toContainText("remote set-branches origin main 'import/part-*'");
+    await auditContrast(sheet, 'form with the pattern they share');
   });
 
   test('merges laid out in a straight line: the quick rebase and the history editor', async ({ page }) => {

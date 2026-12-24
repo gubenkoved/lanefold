@@ -9,6 +9,10 @@ export const branches = (n: number) => many(n, 'branch', 'branches');
 
 export const sourceName = ({ remote }: SourceCount) => remote ?? 'Local';
 
+/** Remotes by name, or how many there are: "origin and fork", "3 remotes". */
+export const remotesText = (remotes: readonly string[]) =>
+  remotes.length <= 2 ? remotes.join(' and ') : `${remotes.length} remotes`;
+
 /** Where a filter lists branches from: "All sources", "Local, origin", "3 of 6 sources". */
 export function whereText({ unchecked, only }: Where, sources: readonly SourceCount[]): string {
   if (only === 'local') return 'Local only';

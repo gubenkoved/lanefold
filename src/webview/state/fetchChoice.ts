@@ -1,4 +1,4 @@
-import type { FetchChoice } from '../../shared/fetchChoice';
+import type { BranchesOf, FetchChoice } from '../../shared/fetchChoice';
 import { folded, withBranches, withoutBranches } from '../../shared/fetchChoice';
 import { errorText } from '../bridge/errorText';
 import { toast } from '../components/Toast';
@@ -14,17 +14,21 @@ import { hostRpc } from './store';
 async function choose(
   repoId: string,
   remote: string,
-  change: (choice: FetchChoice, all: readonly string[]) => FetchChoice = (choice) => choice,
+  change: (choice: FetchChoice, here: readonly string[]) => FetchChoice = (choice) => choice,
+  wanted?: readonly string[],
 ): Promise<void> {
   try {
     const [{ choice }, { refs }] = await Promise.all([
       hostRpc().call('remote.fetched', { repoId, remote }),
       hostRpc().call('repo.refs', { repoId }),
     ]);
-    const all = refs
+    const here = refs
       .filter((ref) => ref.kind === 'remote' && ref.remote === remote)
       .map((ref) => ref.short.slice(remote.length + 1));
-    await runOperation({ kind: 'chooseFetched', remote, ...change(choice, all) }, { review: true, repoId });
+    await runOperation(
+      { kind: 'chooseFetched', remote, ...(wanted ? { wanted } : {}), ...change(choice, here) },
+      { review: true, repoId },
+    );
   } catch (error) {
     toast(`Could not read what is fetched from ${remote}`, { kind: 'error', detail: errorText(error) });
   }
@@ -37,22 +41,58 @@ export function chooseFetched(repoId: string, remote: string): void {
 
 /** No longer fetching some of a remote's branches (names, or patterns such as "bot/*"). */
 export function stopFetching(repoId: string, remote: string, branches: readonly string[]): void {
-  void choose(repoId, remote, (choice, all) => withoutBranches(choice, folded(branches, all)));
+  void choose(repoId, remote, (choice, here) => withoutBranches(choice, folded(branches, here)));
 }
 
 /** Fetching some of a remote's branches and no others. */
 export function fetchOnly(repoId: string, remote: string, branches: readonly string[]): void {
-  void choose(repoId, remote, (_, all) => ({ mode: 'only', patterns: folded(branches, all), except: [] }));
+  void choose(repoId, remote, (_, here) => ({
+    mode: 'only',
+    patterns: folded(branches, here),
+    except: [],
+  }));
 }
 
-/** Fetching branches from now on that the remote's fetches leave out. */
-export function fetchFromNowOn(repoId: string, remote: string, branches: readonly string[]): void {
-  void choose(repoId, remote, (choice) => withBranches(choice, branches));
+/**
+ * Fetching branches from now on that the remote's fetches leave out. `all`: every branch it has, as
+ * it said when it was asked.
+ */
+export function fetchFromNowOn(
+  repoId: string,
+  { remote, names }: BranchesOf,
+  all: readonly string[] | undefined,
+): void {
+  void choose(repoId, remote, (choice) => withBranches(choice, names, all), names);
 }
 
-/** Fetching one branch as it is now; later fetches leave it out as before. */
-export function fetchOnce(repoId: string, remote: string, branch: string): void {
-  void runOperation({ kind: 'fetch', remote, branch }, { repoId });
+/**
+ * Fetching branches as they are now, all in one go; later fetches leave them out as before.
+ * `onGone` is told of each remote that no longer has some of them.
+ */
+export function fetchOnce(
+  repoId: string,
+  branches: readonly BranchesOf[],
+  onGone: (remote: string) => void,
+): void {
+  const [first] = branches;
+  // (Just one that is gone is a fetch that failed, and says so.)
+  if (branches.length === 1 && first!.names.length === 1)
+    return void runOperation({ kind: 'fetch', remote: first!.remote, branch: first!.names[0]! }, { repoId });
+  const tellGone = async () => {
+    const { refs } = await hostRpc().call('repo.refs', { repoId });
+    const here = new Set(refs.map((ref) => ref.name));
+    for (const { remote, names } of branches)
+      if (names.some((name) => !here.has(`refs/remotes/${remote}/${name}`))) onGone(remote);
+  };
+  void runOperation(
+    { kind: 'fetch', branches },
+    {
+      repoId,
+      onDone: ({ status }) => {
+        if (status === 'done') void tellGone().catch(() => undefined);
+      },
+    },
+  );
 }
 
 /**

@@ -422,12 +422,14 @@ function UnfetchedLine({
   count,
   focused,
   onLook,
+  onSelectAll,
 }: {
   unfetched: Unfetched;
   index: number;
   count: number;
   focused: boolean;
   onLook: (remote: string) => void;
+  onSelectAll: (remote: string) => void;
 }) {
   const canLook = state !== 'asking';
   return (
@@ -472,6 +474,20 @@ function UnfetchedLine({
                 ? `No branch that ${remote} has beyond these fits`
                 : `${many(items.length, 'branch', 'branches')} on ${remote}, not fetched here`}
       </span>
+      {/* Not a button, nor in the line's name: from the keyboard, Ctrl+A does it. */}
+      {items.length > 1 ? (
+        <span
+          className={styles.selectAll}
+          title="Select them (Ctrl+A)"
+          aria-hidden="true"
+          onClick={(event) => {
+            event.stopPropagation();
+            onSelectAll(remote);
+          }}
+        >
+          <Icon name="check-all" /> Select all {items.length.toLocaleString()}
+        </span>
+      ) : null}
       {state === 'known' ? <Icon name="refresh" className={styles.again} /> : null}
     </div>
   );
@@ -509,6 +525,8 @@ export interface BranchListProps {
   /** Fetches a branch that is not here; asks a remote for all it has. */
   readonly onFetch: (item: BranchItem) => void;
   readonly onLook: (remote: string) => void;
+  /** Selects the branches of a remote that are listed and not fetched. */
+  readonly onSelectAway: (remote: string) => void;
   readonly onMenu: (item: BranchItem, event: MouseEvent<HTMLElement>) => void;
   /** A key pressed in the list; true when it did something. `page`: rows in sight. */
   readonly onKey: (event: KeyboardEvent<HTMLElement>, page: number) => boolean;
@@ -561,6 +579,7 @@ export function BranchList({
   onOpen,
   onFetch,
   onLook,
+  onSelectAway,
   onMenu,
   onKey,
   onVisible,
@@ -919,6 +938,7 @@ export function BranchList({
                   count={lines.length}
                   focused={line.id === focused}
                   onLook={onLook}
+                  onSelectAll={onSelectAway}
                 />
               );
             const { item } = line;

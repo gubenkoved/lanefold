@@ -3,6 +3,8 @@ import type { RefInfo } from '../../src/shared/models';
 import {
   branchItems,
   branchSources,
+  byRemote,
+  extendedTo,
   findBranches,
   findUnfetched,
   idsBetween,
@@ -16,6 +18,7 @@ import {
   nextSort,
   NO_FILTER,
   placeOnRemote,
+  sameKind,
   standingsOf,
   stopsAt,
   toggleOnly,
@@ -383,5 +386,28 @@ describe('branches a remote has that are not fetched', () => {
     expect((['ask', 'asking', 'known', 'failed'] as const).map((state) => stopsAt(lines(state)[2]!))).toEqual(
       [true, false, true, true],
     );
+  });
+
+  it('are chosen with others of their kind, past the lines between and no further', () => {
+    const away = (name: string, ...names: string[]) => ({
+      remote: name,
+      state: 'known' as const,
+      items: unfetchedItems(name, names, []),
+    });
+    // 0 main, 1 fork/bot/a; 2 the line of origin, 3 a, 4 b, 5 c; 6 the line of fork, 7 d, 8 e.
+    const lines = linesOf(here, [away('origin', 'a', 'b', 'c'), away('fork', 'd', 'e')]);
+    const to = (at: number, target: number) => extendedTo(lines, at, target)?.name;
+    expect([to(3, 4), to(5, 6), to(3, 8), to(4, 7)]).toEqual(['b', 'd', 'e', 'd']);
+    expect([to(4, 3), to(7, 6), to(8, 0), to(5, 1)]).toEqual(['a', 'c', 'a', 'a']);
+    // At the edges of its kind, and from a line that is no branch.
+    expect([to(3, 2), to(8, 8), to(1, 2), to(2, 3)]).toEqual([undefined, undefined, undefined, undefined]);
+    expect([to(0, 5), to(1, 0)]).toEqual(['bot/a', 'main']);
+    const items = lines.flatMap((line) => ('item' in line ? [line.item] : []));
+    expect(sameKind(items[0]!, items[1]!)).toBe(true);
+    expect(sameKind(items[1]!, items[2]!)).toBe(false);
+    expect(byRemote(items.slice(1))).toEqual([
+      { remote: 'fork', names: ['bot/a', 'd', 'e'] },
+      { remote: 'origin', names: ['a', 'b', 'c'] },
+    ]);
   });
 });
