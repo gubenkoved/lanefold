@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { RefInfo } from '../../src/shared/models';
 import {
-  ageOf,
   branchItems,
   branchSources,
   findBranches,
@@ -27,7 +26,8 @@ import {
   type Sort,
   type Where,
 } from '../../src/webview/views/branches/branchItems';
-import { whereText } from '../../src/webview/views/branches/branchText';
+import { AGE_PARTS, isOfAge, type Age } from '../../src/webview/views/branches/ages';
+import { authorsText, whereText } from '../../src/webview/views/branches/branchText';
 
 const DAY = 86_400;
 const NOW = 2_000 * DAY;
@@ -206,7 +206,8 @@ describe('finding branches', () => {
     });
   });
 
-  it('counts the ages and merged branches the other filters leave', () => {
+  it('counts what each filter could choose of what the others leave', () => {
+    const ages = (dates: readonly number[]) => AGE_PARTS.map((age) => dates.filter(isOfAge(age, NOW)).length);
     const refs = [
       remote('origin/main', at(0)),
       remote('origin/a', at(2)),
@@ -220,16 +221,49 @@ describe('finding branches', () => {
     });
     const more = { standing, base: 'origin/main' };
     const all = find(refs, {}, undefined, more);
-    expect(all.ages).toEqual({ month: 2, year: 1, three: 1, old: 1 });
+    expect(ages(all.dates)).toEqual([2, 1, 1, 1]);
     // The one compared with is neither.
-    expect(all.merged).toEqual({ merged: 2, own: 2 });
+    expect(all.merged).toEqual({ any: 5, merged: 2, own: 2 });
     const merged = find(refs, { merged: 'merged' }, undefined, more);
     expect(names(merged)).toEqual(['a', 'c']);
-    expect(merged.ages).toEqual({ month: 1, year: 0, three: 1, old: 0 });
-    expect(merged.merged).toEqual({ merged: 2, own: 2 });
-    const both = find(refs, { merged: 'own', age: 'year' }, undefined, more);
+    expect(ages(merged.dates)).toEqual([1, 0, 1, 0]);
+    expect(merged.merged).toEqual({ any: 5, merged: 2, own: 2 });
+    const both = find(refs, { merged: 'own', age: AGE_PARTS[1] }, undefined, more);
     expect(names(both)).toEqual(['b']);
-    expect(both.merged).toEqual({ merged: 0, own: 1 });
+    expect(both.merged).toEqual({ any: 1, merged: 0, own: 1 });
+  });
+
+  it('finds what several authors made last, or everyone but them', () => {
+    const refs = ['a', 'b', 'c', 'd', 'e'].map((name, days) => remote(`origin/${name}`, at(days * 20)));
+    const more = {
+      tips: {
+        authors: ['Ada', 'Bob', 'Cy'].map((name) => ({ name, email: `${name}@x` })),
+        // (Not known yet of e.)
+        commits: { 'origin/a': [0, ''], 'origin/b': [1, ''], 'origin/c': [2, ''], 'origin/d': [0, ''] },
+      } as const,
+    };
+    const by = (authors: string[], exceptAuthors?: boolean, age?: Age) =>
+      find(refs, { authors, exceptAuthors, age }, undefined, more);
+    expect(names(by(['Ada']))).toEqual(['a', 'd']);
+    expect(names(by(['Ada', 'Cy']))).toEqual(['a', 'c', 'd']);
+    expect(names(by(['Ada', 'Cy'], true))).toEqual(['b', 'e']);
+    expect(names(by([], true))).toEqual(['a', 'b', 'c', 'd', 'e']);
+    // How many each has does not depend on who is chosen, but on what else is asked for.
+    expect([...by(['Bob']).authors]).toEqual([
+      ['Ada', 2],
+      ['Bob', 1],
+      ['Cy', 1],
+    ]);
+    expect([...by(['Bob'], false, AGE_PARTS[0]).authors]).toEqual([
+      ['Ada', 1],
+      ['Bob', 1],
+    ]);
+    const say = (authors: string[], exceptAuthors?: boolean) => authorsText({ authors, exceptAuthors });
+    expect(say([])).toBe('Any author');
+    expect(say(['Ada', 'Cy'])).toBe('Ada, Cy');
+    expect(say(['Ada'], true)).toBe('Not Ada');
+    expect(say(['Ada', 'Bob', 'Cy'])).toBe('3 authors');
+    expect(say(['Ada', 'Bob', 'Cy'], true)).toBe('All but 3 authors');
   });
 
   it('sorts by the remote: what is left to push, then to pull, and last what is only here', () => {
@@ -286,16 +320,7 @@ describe('finding branches', () => {
     expect(by('date', true)).toEqual(['r1.9', 'B', 'r1.10']);
     expect(by('author')).toEqual(['r1.9', 'r1.10', 'B']);
     expect(by('standing')).toEqual(['B', 'r1.9', 'r1.10']);
-    expect(names(find(refs, { author: 'Al' }, undefined, more))).toEqual(['r1.9']);
-  });
-
-  it('knows an age by whole days', () => {
-    expect(ageOf(NOW - 29 * DAY, NOW)).toBe('month');
-    expect(ageOf(NOW - 30 * DAY, NOW)).toBe('year');
-    expect(ageOf(NOW - 365 * DAY, NOW)).toBe('three');
-    expect(ageOf(NOW - 1095 * DAY, NOW)).toBe('old');
-    // A clock ahead of this one.
-    expect(ageOf(NOW + DAY, NOW)).toBe('month');
+    expect(names(find(refs, { authors: ['Al'] }, undefined, more))).toEqual(['r1.9']);
   });
 
   it('says what is merged where git cannot count for all', () => {

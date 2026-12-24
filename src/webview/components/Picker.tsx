@@ -13,19 +13,36 @@ export interface PickerItem {
   readonly description?: string;
   readonly icon?: string;
   readonly group?: string;
+  /** How many there are of what it stands for, at the end of the row. */
+  readonly count?: number;
+  /** The first of another part of the list: a line sets it apart. */
+  readonly apart?: boolean;
+  /** Where each check counts at once: it stands for none checked, and unchecks them all. */
+  readonly none?: boolean;
 }
 
 export interface PickerOptions {
   readonly title?: string;
   readonly placeholder?: string;
+  /** What the search box starts with (default: the magnifier). */
+  readonly icon?: string;
   readonly items: readonly PickerItem[];
-  /** Several items can be checked and applied at once. */
-  readonly multi?: boolean;
+  /**
+   * Several items can be checked, and applied together. `live`: each check counts at once
+   * (`onPick` has all that are checked then), and the picker stays open for more.
+   */
+  readonly multi?: boolean | 'live';
   readonly selected?: readonly string[];
+  /** With `live`: turns what is checked around, to everything but that. */
+  readonly except?: { readonly label: string; readonly on: boolean };
+  /** What the typed text can mean, listed before the items it matches. */
+  readonly suggest?: (text: string) => readonly PickerItem[];
+  /** Said when nothing fits what was typed. */
+  readonly empty?: string;
   /** Offers the typed text itself as a choice (e.g. a commit hash or a glob). */
   readonly custom?: (text: string) => PickerItem | undefined;
   readonly applyLabel?: string;
-  readonly onPick: (values: readonly string[]) => void;
+  readonly onPick: (values: readonly string[], except: boolean) => void;
 }
 
 interface PickerState {
@@ -96,20 +113,36 @@ function PickerPanel({ anchor, options }: { anchor: MenuAnchor; options: PickerO
   const inputRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const [query, setQuery] = useState('');
-  const [active, setActive] = useState(0);
+  const live = options.multi === 'live';
+  /** A check mark says what is chosen now; what is still to be applied has circles. */
+  const marks = live || (!options.multi && options.selected !== undefined);
+  const [active, setActive] = useState(() =>
+    marks && !live
+      ? Math.max(
+          0,
+          options.items.findIndex(({ value }) => options.selected!.includes(value)),
+        )
+      : 0,
+  );
   const [checked, setChecked] = useState<ReadonlySet<string>>(() => new Set(options.selected ?? []));
+  const [except, setExcept] = useState(options.except?.on ?? false);
   const [position, setPosition] = useState<{ x: number; y: number } | undefined>();
   useOpener(anchor);
 
   const visible = useMemo(() => {
     const words = query.toLowerCase().split(/\s+/).filter(Boolean);
     const matches = options.items
+      .filter((item) => !item.none || words.length === 0)
       .map((item, index) => ({ item, index, score: score(item, words) }))
       .filter((entry) => entry.score > 0);
     // Keep the given order (groups) unless searching; then best matches first.
     if (words.length > 0) matches.sort((a, b) => b.score - a.score || a.index - b.index);
     const custom = query.trim() ? options.custom?.(query.trim()) : undefined;
-    const items = matches.map((entry) => entry.item);
+    const meant = query.trim() ? (options.suggest?.(query.trim()) ?? []) : [];
+    const items = [
+      ...meant,
+      ...matches.flatMap(({ item }) => (meant.some(({ value }) => value === item.value) ? [] : [item])),
+    ];
     // A branch and a tag can have the same label but different qualified values.
     // Do not add a third, ambiguous revision for the exact text of that label.
     if (custom && !items.some((item) => item.value === custom.value || item.label === custom.value))
@@ -220,7 +253,22 @@ function PickerPanel({ anchor, options }: { anchor: MenuAnchor; options: PickerO
     listRef.current?.querySelector('[data-active="true"]')?.scrollIntoView({ block: 'nearest' });
   }, [active]);
 
+  /** What is checked now counts at once. */
+  const update = (next: ReadonlySet<string>, turned: boolean) => {
+    // Everything but nothing is everything: then it is not turned around.
+    const around = turned && next.size > 0;
+    setChecked(next);
+    setExcept(around);
+    options.onPick([...next], around);
+  };
+  const only = (item: PickerItem) => update(new Set(item.none ? [] : [item.value]), false);
   const choose = (item: PickerItem) => {
+    if (live) {
+      const next = new Set(item.none ? [] : checked);
+      if (!item.none && !next.delete(item.value)) next.add(item.value);
+      update(next, except);
+      return;
+    }
     if (options.multi) {
       setChecked((current) => {
         const next = new Set(current);
@@ -231,12 +279,13 @@ function PickerPanel({ anchor, options }: { anchor: MenuAnchor; options: PickerO
       return;
     }
     closePicker();
-    options.onPick([item.value]);
+    options.onPick([item.value], false);
   };
   const apply = () => {
     closePicker();
-    options.onPick([...checked]);
+    options.onPick([...checked], false);
   };
+  const isChecked = (item: PickerItem) => (item.none ? checked.size === 0 : checked.has(item.value));
 
   // A group header above the first item of each group (not while searching: results mix).
   const headers = visible.map((item, index) =>
@@ -266,7 +315,7 @@ function PickerPanel({ anchor, options }: { anchor: MenuAnchor; options: PickerO
     >
       {options.title ? <div className={styles.title}>{options.title}</div> : null}
       <label className={styles.search}>
-        <Icon name="search" />
+        <Icon name={options.icon ?? 'search'} />
         <input
           ref={inputRef}
           value={query}
@@ -291,8 +340,11 @@ function PickerPanel({ anchor, options }: { anchor: MenuAnchor; options: PickerO
             else if (event.key === 'PageDown') setActive((i) => Math.max(0, Math.min(last, i + PAGE)));
             else if (event.key === 'PageUp') setActive((i) => Math.max(0, i - PAGE));
             else if (event.key === 'Enter') {
-              if (options.multi && (event.ctrlKey || event.metaKey)) apply();
-              else if (visible[active]) choose(visible[active]);
+              const item = visible[active];
+              const second = event.ctrlKey || event.metaKey;
+              if (second && options.multi && !live) apply();
+              else if (item && second && live) only(item);
+              else if (item) choose(item);
             } else return;
             event.preventDefault();
             event.stopPropagation();
@@ -305,21 +357,23 @@ function PickerPanel({ anchor, options }: { anchor: MenuAnchor; options: PickerO
         className={styles.list}
         role="listbox"
         aria-label={options.title ?? 'Choices'}
-        aria-multiselectable={options.multi}
+        aria-multiselectable={!!options.multi}
       >
-        {visible.length === 0 ? <div className={styles.empty}>No matches</div> : null}
+        {visible.length === 0 ? <div className={styles.empty}>{options.empty ?? 'No matches'}</div> : null}
         {visible.map((item, index) => {
           const header = headers[index];
           return (
             <div key={`${item.group ?? ''}:${item.value}`} role="presentation">
               {header ? <div className={styles.group}>{header}</div> : null}
+              {item.apart && !query ? <div className={styles.line} /> : null}
               <button
                 type="button"
                 role="option"
                 id={`lf-picker-option-${index}`}
                 // The list is driven from the search box: its items are not Tab stops.
                 tabIndex={-1}
-                aria-selected={options.multi ? checked.has(item.value) : index === active}
+                aria-selected={options.multi || marks ? isChecked(item) : index === active}
+                aria-keyshortcuts={live && !item.none ? 'Control+Enter' : undefined}
                 className={styles.item}
                 data-active={index === active}
                 onPointerMove={() => setActive(index)}
@@ -327,7 +381,9 @@ function PickerPanel({ anchor, options }: { anchor: MenuAnchor; options: PickerO
                 onMouseDown={(event) => event.preventDefault()}
                 onClick={() => choose(item)}
               >
-                {options.multi ? (
+                {marks ? (
+                  <span className={styles.mark}>{isChecked(item) ? <Icon name="check" /> : null}</span>
+                ) : options.multi ? (
                   <Icon
                     name={checked.has(item.value) ? 'pass-filled' : 'circle-large-outline'}
                     className={styles.check}
@@ -336,12 +392,43 @@ function PickerPanel({ anchor, options }: { anchor: MenuAnchor; options: PickerO
                 {item.icon ? <Icon name={item.icon} className={styles.icon} /> : null}
                 <span className={styles.label}>{item.label}</span>
                 {item.description ? <span className={styles.description}>{item.description}</span> : null}
+                {live && !item.none && index === active ? (
+                  // Not a button: it is in one. From the keyboard, Ctrl+Enter does it.
+                  <span
+                    aria-hidden
+                    className={styles.only}
+                    title={`Only ${item.label} (Ctrl+Enter)`}
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      only(item);
+                    }}
+                  >
+                    Only
+                  </span>
+                ) : item.count === undefined ? null : (
+                  <span className={styles.count}>{item.count.toLocaleString()}</span>
+                )}
               </button>
             </div>
           );
         })}
       </div>
-      {options.multi ? (
+      {live && options.except ? (
+        <div className={styles.except}>
+          <button
+            type="button"
+            role="checkbox"
+            aria-checked={except}
+            className={styles.item}
+            disabled={checked.size === 0}
+            onMouseDown={(event) => event.preventDefault()}
+            onClick={() => update(checked, !except)}
+          >
+            <span className={styles.mark}>{except ? <Icon name="check" /> : null}</span>
+            <span className={styles.label}>{options.except.label}</span>
+          </button>
+        </div>
+      ) : options.multi && !live ? (
         <div className={styles.footer}>
           <span className={styles.selectedCount}>{checked.size} selected</span>
           <button

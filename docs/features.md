@@ -170,8 +170,11 @@ Everything Lanefold does, by area, followed by its keyboard shortcuts and settin
 - The eye beside a branch or folder shows or hides it in the view, or adds it to a view of the
   current branch or of chosen ones. The toolbar says how many are hidden and brings them back.
 - A Branches view, from **New view** or **Show Branches**, for finding one branch among thousands:
-  - Search by name, best match first, and narrow the list by the age and the author of the latest
-    commit, and by whether a branch is merged. Sort by name, remote, author, date or commits ahead.
+  - Search by name, best match first. Sort by name, remote, author, date or commits ahead.
+  - Narrow the list by the age of the latest commit: pick one, or type your own, such as
+    `45 days`, `over 2y`, `2024`, `Mar 2025` or `3 to 6 months`.
+  - Check off one author or several, or list the branches of everyone but them. Show only merged
+    branches, or only those that are not.
   - Check off what to list branches from: local ones and each remote. **Only** at the end of a row
     leaves out the rest. **Local only** lists branches that are on no remote, and **Remote only**
     those with no local branch.

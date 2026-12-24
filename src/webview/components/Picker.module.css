@@ -112,6 +112,18 @@
   color: inherit;
 }
 
+/* The place of a check mark: names line up with and without one. */
+.mark {
+  display: inline-flex;
+  flex: 0 0 16px;
+}
+
+.line {
+  height: 1px;
+  margin: 4px 8px;
+  background: var(--lf-hairline);
+}
+
 .label {
   min-width: 0;
   overflow: hidden;
@@ -128,9 +140,59 @@
   text-align: right;
 }
 
+/* Before a count, it belongs to the name. */
+.description:has(+ .count),
+.description:has(+ .only) {
+  text-align: left;
+}
+
+.count,
+.only {
+  flex: 0 0 auto;
+  margin-left: auto;
+  padding-left: 8px;
+  font-size: var(--lf-text-xs);
+  font-variant-numeric: tabular-nums;
+}
+
+.count {
+  color: var(--lf-fg-muted);
+}
+
+/* As tall as the row, so that it is easy to hit. */
+.only {
+  height: 24px;
+  margin-right: -8px;
+  padding-right: 8px;
+  line-height: 24px;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+
 .item[data-active='true'] .description {
   color: inherit;
   opacity: 0.8;
+}
+
+.item[data-active='true'] .count {
+  color: inherit;
+}
+
+/* Turns the list around: it is not one of its choices, and stays while they scroll. */
+.except {
+  flex-shrink: 0;
+  padding: 4px;
+  border-top: 1px solid var(--lf-hairline);
+}
+
+.except .item:hover:not(:disabled) {
+  background: var(--lf-hover);
+}
+
+.except .item:disabled {
+  color: var(--lf-disabled-fg);
+  cursor: default;
 }
 
 .empty {

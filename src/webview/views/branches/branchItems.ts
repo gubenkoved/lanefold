@@ -1,6 +1,7 @@
 import type { BranchAuthor, BranchStandings, BranchTips } from '../../../shared/branches';
 import type { RefInfo, RefsSnapshot } from '../../../shared/models';
 import { remoteOfName } from '../log/upstreams';
+import { isOfAge, type Age } from './ages';
 
 /** The branches the Branches view lists: finding, filtering, counting and sorting them. */
 
@@ -173,7 +174,6 @@ export function branchSources(items: readonly BranchItem[], remotes: readonly st
   }));
 }
 
-export type Age = 'month' | 'year' | 'three' | 'old';
 export type Merged = 'merged' | 'own';
 
 export interface BranchFilter {
@@ -183,12 +183,14 @@ export interface BranchFilter {
   /** Only local branches that are on no remote, or only those of a remote with no local branch. */
   readonly only?: 'local' | 'remote';
   readonly age?: Age;
-  /** The name of who made the latest commit. */
-  readonly author?: string;
+  /** The names of those who made the latest commit (none: anyone). */
+  readonly authors: readonly string[];
+  /** Everyone but these authors. */
+  readonly exceptAuthors?: boolean;
   readonly merged?: Merged;
 }
 
-export const NO_FILTER: BranchFilter = { text: '', unchecked: [] };
+export const NO_FILTER: BranchFilter = { text: '', unchecked: [], authors: [] };
 
 /** What a filter says of where branches are. */
 export type Where = Pick<BranchFilter, 'unchecked' | 'only'>;
@@ -256,20 +258,6 @@ function isWhere(where: Where, all: readonly BranchItem[]): (item: BranchItem) =
     !item.local && !names.has(item.name) && !tracked.has(item.tracking?.short) && checked(item);
 }
 
-const DAY = 86_400;
-/** Ages by the days since the latest commit, the last one without an end. */
-export const AGES: readonly { readonly id: Age; readonly label: string; readonly days: number }[] = [
-  { id: 'month', label: 'Past month', days: 30 },
-  { id: 'year', label: '1 to 12 months ago', days: 365 },
-  { id: 'three', label: '1 to 3 years ago', days: 3 * 365 },
-  { id: 'old', label: 'Over 3 years ago', days: Infinity },
-];
-
-export function ageOf(date: number, now: number): Age {
-  const days = (now - date) / DAY;
-  return AGES.find((age) => days < age.days)?.id ?? 'old';
-}
-
 export type SortKey = 'name' | 'remote' | 'author' | 'date' | 'standing';
 export interface Sort {
   readonly key: SortKey;
@@ -313,12 +301,16 @@ export interface FoundBranches {
   readonly items: readonly BranchItem[];
   /** What was searched for, in lower case. */
   readonly words: readonly string[];
-  /**
-   * How many there are of each age, and merged or not: of those every other filter finds, so
-   * that the choice made among them does not hide the rest.
+  /*
+   * What there is to choose from in each filter, of the branches that every other filter finds: the
+   * choice made in it does not hide the rest.
    */
-  readonly ages: Readonly<Record<Age, number>>;
-  readonly merged: Readonly<Record<Merged, number>>;
+  /** When the latest commits were made, for how many are of an age. */
+  readonly dates: readonly number[];
+  /** How many there are by each author. */
+  readonly authors: ReadonlyMap<string, number>;
+  /** How many are merged and not, and all of them (with those that are neither, or not known yet). */
+  readonly merged: Readonly<Record<Merged | 'any', number>>;
 }
 
 const names = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
@@ -376,23 +368,30 @@ export function findBranches(
   facts: BranchFacts,
 ): FoundBranches {
   const words = wordsOf(filter.text);
-  const ages = { month: 0, year: 0, three: 0, old: 0 };
-  const merged = { merged: 0, own: 0 };
+  const dates: number[] = [];
+  const authors = new Map<string, number>();
+  const merged = { any: 0, merged: 0, own: 0 };
+  const isAged = isOfAge(filter.age, facts.now);
+  const chosen = new Set(filter.authors);
   const matches = nameMatches(words);
   const placed = isWhere(filter, all);
   const items = all.filter((item) => {
     if (!matches(item) || !placed(item)) return false;
-    if (filter.author !== undefined && authorOf(item, facts.tips)?.name !== filter.author) return false;
-    const age = ageOf(item.date, facts.now);
+    const author = authorOf(item, facts.tips)?.name;
     const standing = isBase(item, facts.base) ? undefined : facts.standing(item.tip);
     const state = standing && (standing.merged ? 'merged' : 'own');
-    const aged = filter.age === undefined || filter.age === age;
+    const aged = isAged(item.date);
+    const by = chosen.size === 0 || (author !== undefined && chosen.has(author)) !== !!filter.exceptAuthors;
     const stated = filter.merged === undefined || filter.merged === state;
-    if (stated) ages[age]++;
-    if (aged && state) merged[state]++;
-    return aged && stated;
+    if (by && stated) dates.push(item.date);
+    if (aged && stated && author !== undefined) authors.set(author, (authors.get(author) ?? 0) + 1);
+    if (aged && by) {
+      merged.any++;
+      if (state) merged[state]++;
+    }
+    return aged && by && stated;
   });
-  return { items: sorted(items, words, sort, facts), words, ages, merged };
+  return { items: sorted(items, words, sort, facts), words, dates, authors, merged };
 }
 
 function sorted(

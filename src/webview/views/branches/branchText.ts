@@ -1,5 +1,5 @@
 import type { RefInfo } from '../../../shared/models';
-import type { BranchItem, SourceCount, Where } from './branchItems';
+import type { BranchFilter, BranchItem, SourceCount, Where } from './branchItems';
 
 /** What the Branches view says of branches, in words. */
 
@@ -22,6 +22,18 @@ export function whereText({ unchecked, only }: Where, sources: readonly SourceCo
       : `${checked.length} of ${all.length} ${only ? 'remotes' : 'sources'}`;
   return only ? `${from}, remote only` : from;
 }
+
+/** Whose branches a filter lists: "Any author", "Ada, Bob", "3 authors", "All but 3 authors". */
+export function authorsText({
+  authors,
+  exceptAuthors,
+}: Pick<BranchFilter, 'authors' | 'exceptAuthors'>): string {
+  if (authors.length === 0) return 'Any author';
+  if (authors.length > 2) return `${exceptAuthors ? 'All but ' : ''}${many(authors.length, 'author')}`;
+  return `${exceptAuthors ? 'Not ' : ''}${authors.join(', ')}`;
+}
+
+export const MERGED_TEXT = { merged: 'Merged', own: 'Not merged' } as const;
 
 /** The most branches a view of their own is called by their names. */
 const NAMED = 2;

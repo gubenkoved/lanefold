@@ -39,9 +39,10 @@ import { ActionButton, copyWithToast, ErrorLine, LoadingLine } from '../log/part
 import { favoriteEntry } from '../log/refDisplay';
 import { deleteRefsEntries, fetchEntries, refsEntries, type RefsContext } from '../log/refsMenu';
 import { customRevision, refPickerItems } from '../refItems';
+import { agesOf, isOfAge, USUAL_AGES, type Age } from './ages';
 import { OneBranch, Overview, SeveralBranches, UnfetchedBranch, type DetailsContext } from './BranchDetails';
 import {
-  AGES,
+  authorOf,
   branchItems,
   branchSources,
   findBranches,
@@ -64,6 +65,7 @@ import {
   unfetchedItems,
   type BranchFilter,
   type BranchItem,
+  type Merged,
   type Sort,
   type Unfetched,
   type Where,
@@ -71,7 +73,7 @@ import {
 import { BranchChanges } from './branchChanges';
 import { branchColumnEntries, fitBranchColumns, resetColumnsEntry, useBranchColumns } from './branchColumns';
 import { BranchList, rowId, type BranchListHandle } from './BranchList';
-import { branches, sourceName, whereText } from './branchText';
+import { authorsText, branches, MERGED_TEXT, sourceName, whereText } from './branchText';
 import styles from './BranchesView.module.css';
 
 const LIST_WIDTH = 420;
@@ -305,8 +307,8 @@ export function BranchesView({ tab, repoId, active }: BranchesViewProps) {
     },
     [rpc, repoId],
   );
-  const { text: searched, unchecked, only, age: aged, author: by, merged: state } = deferred;
-  const byName = searched.trim() !== '' && aged === undefined && by === undefined && state === undefined;
+  const { text: searched, unchecked, only, age: aged, authors: by, merged: state } = deferred;
+  const byName = searched.trim() !== '' && aged === undefined && by.length === 0 && state === undefined;
   const unfetched = useMemo(
     () =>
       (byName ? narrowed : [])
@@ -328,7 +330,7 @@ export function BranchesView({ tab, repoId, active }: BranchesViewProps) {
     deferred.text.trim() !== '' ||
     limitsWhere(deferred, sourceIds) ||
     deferred.age !== undefined ||
-    deferred.author !== undefined ||
+    deferred.authors.length > 0 ||
     deferred.merged !== undefined;
   const list = useRef<BranchListHandle>(null);
   const search = useRef<HTMLInputElement>(null);
@@ -570,14 +572,6 @@ export function BranchesView({ tab, repoId, active }: BranchesViewProps) {
 
   // ---- filters ------------------------------------------------------------------------------
 
-  const age = AGES.find(({ id }) => id === filter.age);
-  const mergedLabel = { merged: `Merged into ${baseLabel}`, own: `Not merged into ${baseLabel}` };
-  const option = (id: string, label: string, checked: boolean, next: Partial<BranchFilter>): MenuEntry => ({
-    id,
-    label,
-    checked,
-    onSelect: () => change(next),
-  });
   const whereSet = limitsWhere(filter, sourceIds);
   /** What to list branches from, checked off one after another: the menu stays open. */
   const whereEntries = (): (() => MenuEntry[]) => {
@@ -627,58 +621,102 @@ export function BranchesView({ tab, repoId, active }: BranchesViewProps) {
       ];
     };
   };
-  const ageEntries = [
-    option('age-any', 'Any age', filter.age === undefined, { age: undefined }),
-    ...AGES.map(({ id, label }) => option(`age-${id}`, label, filter.age === id, { age: id })),
-  ];
-  const mergedEntries =
-    base === undefined
-      ? []
-      : [
-          option('merged-any', 'Merged or not', filter.merged === undefined, { merged: undefined }),
-          option('merged', mergedLabel.merged, filter.merged === 'merged', { merged: 'merged' }),
-          option('own', mergedLabel.own, filter.merged === 'own', { merged: 'own' }),
-        ];
-  const pickAuthor = (anchor: MenuAnchor) => {
-    const byName = new Map<string, number>();
+  const pickAge = (anchor: MenuAnchor) => {
+    const count = (age?: Age) => found.dates.filter(isOfAge(age, now)).length;
+    const listed = new Map<string, Age>();
+    const item = (age: Age): PickerItem => {
+      listed.set(age.label, age);
+      return { value: age.label, label: age.label, count: count(age) };
+    };
+    // One of your own stays in the list while it is set.
+    const own = filter.age && !USUAL_AGES.flat().some(({ label }) => label === filter.age!.label);
+    const offered = [...(own ? [[filter.age!]] : []), ...USUAL_AGES];
+    openPicker(anchor, {
+      title: 'Latest commit',
+      placeholder: '6 months, 2y, 2024, Mar 2025',
+      icon: 'history',
+      items: [
+        { value: '', label: 'Any age', count: count() },
+        ...offered.flatMap((part) => part.map((age, index) => ({ ...item(age), apart: index === 0 }))),
+      ],
+      selected: [filter.age?.label ?? ''],
+      suggest: (text) => agesOf(text, now).map(item),
+      empty: 'Try 6 months, over 2 years, 2024, Mar 2025 or 3 to 6 months.',
+      onPick: ([label = '']) => change({ age: listed.get(label) }),
+    });
+  };
+  const pickAuthors = (anchor: MenuAnchor) => {
+    const total = new Map<string, number>(filter.authors.map((name) => [name, 0]));
     for (const item of all) {
-      const commit = tips?.commits[item.tip];
-      const name = commit && tips.authors[commit[0]]?.name;
-      if (name !== undefined) byName.set(name, (byName.get(name) ?? 0) + 1);
+      const name = authorOf(item, tips)?.name;
+      if (name !== undefined) total.set(name, (total.get(name) ?? 0) + 1);
     }
     const mine = tips?.authors.find((author) => author.email === tips.self)?.name;
-    const authors = [...byName].toSorted(
-      ([a, m], [b, n]) => Number(b === mine) - Number(a === mine) || n - m || a.localeCompare(b),
+    const count = (name: string) => found.authors.get(name) ?? 0;
+    // Those checked first, then you, then those with the most of what the other filters find.
+    const order = (name: string) => (filter.authors.includes(name) ? 0 : name === mine ? 1 : 2);
+    const authors = [...total].toSorted(
+      ([a, m], [b, n]) => order(a) - order(b) || count(b) - count(a) || n - m || a.localeCompare(b),
     );
     openPicker(anchor, {
       title: 'Latest commit by',
       placeholder: 'Name',
       items: [
-        { value: '', label: 'Any author', icon: 'organization' },
-        ...authors.map(([name, n]) => ({
+        { value: '', label: 'Any author', icon: 'organization', none: true },
+        ...authors.map(([name]) => ({
           value: name,
           label: name,
-          description: `${branches(n)}${name === mine ? ', you' : ''}`,
+          description: name === mine ? 'you' : undefined,
           icon: 'account',
+          count: count(name),
         })),
       ],
-      onPick: ([name]) => name !== undefined && change({ author: name || undefined }),
+      multi: 'live',
+      selected: filter.authors,
+      except: { label: 'Everyone but these', on: !!filter.exceptAuthors },
+      empty: 'No such author',
+      onPick: (names, except) => change({ authors: names, exceptAuthors: except }),
     });
   };
-  const authorEntry = (anchor: MenuAnchor): MenuEntry => ({
-    id: 'author',
-    label: filter.author === undefined ? 'Author…' : `Author: ${filter.author}…`,
-    icon: 'account',
-    onSelect: () => pickAuthor(anchor),
+  const mergedEntries = (anchor: Element): MenuEntry[] => {
+    if (base === undefined) return [];
+    const option = (id: string, label: string, state: Merged | undefined): MenuEntry => ({
+      id,
+      label,
+      checked: filter.merged === state,
+      count: found.merged[state ?? 'any'],
+      onSelect: () => change({ merged: state }),
+    });
+    return [
+      { kind: 'header', label: `Compared with ${baseLabel}` },
+      option('merged-any', 'Any status', undefined),
+      option('merged', MERGED_TEXT.merged, 'merged'),
+      option('own', MERGED_TEXT.own, 'own'),
+      { kind: 'separator' },
+      compareEntry(anchor),
+    ];
+  };
+  const compareEntry = (anchor: Element, hint?: string): MenuEntry => ({
+    id: 'compare-with',
+    label: 'Compare with another branch…',
+    icon: 'git-compare',
+    hint,
+    onSelect: () => chooseBase(anchor),
   });
-  const button = (label: string, set: boolean, name: string, open: (anchor: Element) => void) => (
+  const button = (
+    label: string,
+    set: boolean,
+    name: string,
+    open: (anchor: Element) => void,
+    popup: 'menu' | 'dialog' = 'menu',
+  ) => (
     <button
       type="button"
       className={styles.filter}
       data-set={set}
-      aria-haspopup="menu"
-      aria-label={`${name}: ${label}`}
-      title={`${name}: ${label}`}
+      aria-haspopup={popup}
+      aria-label={label.startsWith(name) ? label : `${name}: ${label}`}
+      title={label.startsWith(name) ? label : `${name}: ${label}`}
       onClick={(event) => open(event.currentTarget)}
     >
       <span>{label}</span>
@@ -688,7 +726,7 @@ export function BranchesView({ tab, repoId, active }: BranchesViewProps) {
   const foldAll = rootWidth > 0 && rootWidth < FOLD_ALL;
   const foldSome = rootWidth > 0 && rootWidth < FOLD_SOME;
   const folded =
-    Number(filter.author !== undefined) +
+    Number(filter.authors.length > 0) +
     Number(filter.merged !== undefined) +
     (foldAll ? Number(whereSet) + Number(filter.age !== undefined) : 0);
   const openFolded = (anchor: Element) => {
@@ -698,14 +736,26 @@ export function BranchesView({ tab, repoId, active }: BranchesViewProps) {
         ? [
             ...(remotes.length > 0 ? where() : []),
             { kind: 'header', label: 'Latest commit' } as const,
-            ...ageEntries,
+            {
+              id: 'age',
+              label: 'Age…',
+              icon: 'history',
+              value: filter.age?.label,
+              onSelect: () => pickAge(anchor),
+            },
           ]
         : []),
-      ...(mergedEntries.length > 0 ? [{ kind: 'header', label: 'Merged' } as const, ...mergedEntries] : []),
-      { kind: 'separator' },
-      authorEntry(anchor),
+      {
+        id: 'author',
+        label: 'Author…',
+        icon: 'account',
+        value: filter.authors.length > 0 ? authorsText(filter) : undefined,
+        onSelect: () => pickAuthors(anchor),
+      },
+      ...mergedEntries(anchor),
       ...(filtered
         ? [
+            { kind: 'separator' } as const,
             {
               id: 'clear',
               label: 'Clear all filters',
@@ -724,13 +774,7 @@ export function BranchesView({ tab, repoId, active }: BranchesViewProps) {
       resetColumnsEntry(),
       { kind: 'separator' },
       { kind: 'header', label: 'Ahead and behind' },
-      {
-        id: 'compare-with',
-        label: 'Compare with another branch…',
-        icon: 'git-compare',
-        hint: base === undefined ? undefined : `Now with ${baseLabel}`,
-        onSelect: () => chooseBase(anchor),
-      },
+      compareEntry(anchor, base === undefined ? undefined : `Now with ${baseLabel}`),
       { kind: 'separator' },
       { kind: 'header', label: 'Details pane' },
       ...placementEntries(undefined, 'list'),
@@ -762,6 +806,7 @@ export function BranchesView({ tab, repoId, active }: BranchesViewProps) {
     baseLabel,
     baseError: standingsQuery.error,
     narrowed,
+    now,
   };
   const selectAll = () => {
     choose(
@@ -860,9 +905,7 @@ export function BranchesView({ tab, repoId, active }: BranchesViewProps) {
                   openMenu(anchor, whereEntries()),
                 )
               : null}
-            {button(age?.label ?? 'Any age', !!age, 'Latest commit', (anchor) =>
-              openMenu(anchor, ageEntries),
-            )}
+            {button(filter.age?.label ?? 'Any age', !!filter.age, 'Latest commit', pickAge, 'dialog')}
           </>
         )}
         {foldSome || foldAll ? (
@@ -874,14 +917,14 @@ export function BranchesView({ tab, repoId, active }: BranchesViewProps) {
           )
         ) : (
           <>
-            {button(filter.author ?? 'Any author', filter.author !== undefined, 'Author', pickAuthor)}
+            {button(authorsText(filter), filter.authors.length > 0, 'Author', pickAuthors, 'dialog')}
             {base === undefined
               ? null
               : button(
-                  filter.merged ? mergedLabel[filter.merged] : 'Merged or not',
+                  filter.merged ? MERGED_TEXT[filter.merged] : 'Any status',
                   filter.merged !== undefined,
-                  'Merged',
-                  (anchor) => openMenu(anchor, mergedEntries),
+                  `Status compared with ${baseLabel}`,
+                  (anchor) => openMenu(anchor, mergedEntries(anchor)),
                 )}
           </>
         )}
@@ -980,6 +1023,6 @@ const CLEARED: BranchFilter = {
   ...NO_FILTER,
   only: undefined,
   age: undefined,
-  author: undefined,
+  exceptAuthors: undefined,
   merged: undefined,
 };

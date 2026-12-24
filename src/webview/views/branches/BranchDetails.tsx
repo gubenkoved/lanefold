@@ -13,8 +13,8 @@ import { openCompareTab, openRefsTab } from '../log/logMenus';
 import { ActionButton, ErrorLine, LoadingLine } from '../log/parts';
 import { deleteRefsEntries } from '../log/refsMenu';
 import { refNames } from '../log/viewRefs';
+import { AGE_PARTS, isOfAge } from './ages';
 import {
-  AGES,
   authorOf,
   isBase,
   refOfItem,
@@ -24,7 +24,7 @@ import {
   type FoundBranches,
   type Standing,
 } from './branchItems';
-import { branches, graphTitle, many, standingText, whereabouts } from './branchText';
+import { branches, graphTitle, many, MERGED_TEXT, standingText, whereabouts } from './branchText';
 import styles from './BranchesView.module.css';
 
 /** A branch's own commits listed at first sight; the graph shows them all. */
@@ -45,6 +45,8 @@ export interface DetailsContext {
   readonly baseError: string | undefined;
   /** The remotes that have branches which are not fetched here. */
   readonly narrowed: readonly string[];
+  /** When the branches were read, in seconds: ages are counted from it. */
+  readonly now: number;
 }
 
 function Section({ title, children }: { title: ReactNode; children: ReactNode }) {
@@ -122,9 +124,8 @@ export function Overview({
   onFilter: (next: Partial<BranchFilter>) => void;
   onSelectAll: () => void;
 }) {
-  const { base, baseLabel, baseError, remotes, narrowed } = context;
+  const { base, baseLabel, baseError, remotes, narrowed, now } = context;
   const count = found.items.length;
-  const ages = Object.values(found.ages).reduce((sum, n) => sum + n, 0);
   const compared = found.merged.merged + found.merged.own;
   return (
     <>
@@ -157,19 +158,22 @@ export function Overview({
         </Section>
       ) : null}
       <Section title="Latest commit">
-        {AGES.map(({ id, label }) => (
-          <Bar
-            key={id}
-            label={label}
-            count={found.ages[id]}
-            total={ages}
-            on={filter.age === id}
-            onPick={() => onFilter({ age: filter.age === id ? undefined : id })}
-          />
-        ))}
+        {AGE_PARTS.map((age) => {
+          const on = filter.age?.label === age.label;
+          return (
+            <Bar
+              key={age.label}
+              label={age.label}
+              count={found.dates.filter(isOfAge(age, now)).length}
+              total={found.dates.length}
+              on={on}
+              onPick={() => onFilter({ age: on ? undefined : age })}
+            />
+          );
+        })}
       </Section>
       {base === undefined ? null : (
-        <Section title="Merged or not">
+        <Section title={<span className={styles.sectionBase}>Compared with {baseLabel}</span>}>
           {baseError ? (
             <ErrorLine error={baseError} />
           ) : compared === 0 && filter.merged === undefined && count > 1 ? (
@@ -178,7 +182,7 @@ export function Overview({
             (['merged', 'own'] as const).map((state) => (
               <Bar
                 key={state}
-                label={state === 'merged' ? `Merged into ${baseLabel}` : 'Not merged'}
+                label={MERGED_TEXT[state]}
                 count={found.merged[state]}
                 total={compared}
                 on={filter.merged === state}

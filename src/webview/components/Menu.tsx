@@ -40,6 +40,8 @@ export type MenuEntry =
       readonly stays?: boolean;
       /** How many there are of what it stands for, at the end of the row. */
       readonly count?: number;
+      /** What it is set to now, at the end of the row. */
+      readonly value?: string;
       /** A second action, in place of the count while the item is active (Ctrl+Enter). */
       readonly aside?: { readonly label: string; readonly title: string; readonly onSelect: () => void };
       /** A color the label starts with (what the item stands for, e.g. a repository's). */
@@ -463,6 +465,8 @@ function MenuPanel({ entries, reference, placement, keyboard, onBack }: PanelPro
                     </span>
                   ) : entry.count !== undefined ? (
                     entry.count.toLocaleString()
+                  ) : entry.value !== undefined ? (
+                    <span className={styles.value}>{entry.value}</span>
                   ) : typeof entry.shortcut === 'object' ? (
                     <ArrowKey {...entry.shortcut} />
                   ) : (

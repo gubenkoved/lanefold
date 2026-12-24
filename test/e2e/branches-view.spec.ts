@@ -60,12 +60,165 @@ test('finds branches by name, best match first, and says how each stands', async
 
   // A filter: merged into main.
   await search(page).fill('');
-  await view(page)
-    .getByRole('button', { name: /Merged or not/ })
-    .click();
-  await page.getByRole('menuitemcheckbox', { name: 'Merged into main', exact: true }).click();
+  await view(page).getByRole('button', { name: 'Status compared with main: Any status' }).click();
+  await page.getByRole('menuitemcheckbox', { name: /^Merged/ }).click();
   await expect(row(page, 'old/idea')).toBeVisible();
   await expect(row(page, 'feature/search')).toHaveCount(0);
+  await expect(view(page).getByRole('button', { name: 'Status compared with main: Merged' })).toBeVisible();
+  // With no branch chosen, the details have the same filter, in the same words.
+  await list(page).press('Escape');
+  await details(page)
+    .getByRole('button', { name: /^Not merged/ })
+    .click();
+  await expect(row(page, 'feature/search')).toBeVisible();
+  await expect(row(page, 'old/idea')).toHaveCount(0);
+});
+
+/** Branches of the remote whose latest commit is so many days old, by someone, all named aged/…. */
+function addAged(
+  repo: string,
+  origin: string,
+  aged: readonly [name: string, author: string, days: number][],
+) {
+  for (const [name, author, days] of aged) {
+    const date = `${Math.floor(Date.now() / 1000) - days * 86_400} +0000`;
+    const who = {
+      GIT_AUTHOR_NAME: author,
+      GIT_AUTHOR_EMAIL: `${author.split(' ')[0]!.toLowerCase()}@nimbus.dev`,
+    };
+    const sha = execFileSync('git', ['-C', origin, 'commit-tree', 'main^{tree}', '-p', 'main', '-m', name], {
+      encoding: 'utf8',
+      env: {
+        ...process.env,
+        ...who,
+        GIT_AUTHOR_DATE: date,
+        GIT_COMMITTER_NAME: author,
+        GIT_COMMITTER_EMAIL: who.GIT_AUTHOR_EMAIL,
+        GIT_COMMITTER_DATE: date,
+      },
+    }).trim();
+    git(origin, 'update-ref', `refs/heads/aged/${name}`, sha);
+  }
+  git(repo, 'fetch', '-q', 'origin');
+}
+
+/** Those of them that are listed, in order. */
+const listed = (page: Page) =>
+  list(page)
+    .getByRole('option')
+    .evaluateAll((rows) => rows.map((one) => one.getAttribute('aria-label')!.split(',')[0]!.slice(5)));
+
+test('filters by an age that is picked, or typed', async ({ page }) => {
+  const { repo, origin } = setup();
+  addAged(repo, origin, [
+    ['week', 'Nia Nolan', 3],
+    ['spring', 'Nia Nolan', 100],
+    ['winter', 'Nia Nolan', 200],
+    ['ancient', 'Nia Nolan', 1500],
+  ]);
+  await open(page, repo);
+  await search(page).fill('aged/');
+  await expect.poll(() => listed(page)).toEqual(['week', 'spring', 'winter', 'ancient']);
+
+  const button = view(page).getByRole('button', { name: /^Latest commit: / });
+  const picker = page.getByRole('dialog', { name: 'Latest commit' });
+  const text = picker.getByRole('combobox');
+  const option = (name: string) => picker.getByRole('option', { name, exact: true });
+  await button.click();
+  await expect(option('Any age 4')).toHaveAttribute('aria-selected', 'true');
+  await option('Over 6 months ago 2').click();
+  await expect(picker).toBeHidden();
+  await expect.poll(() => listed(page)).toEqual(['winter', 'ancient']);
+  await expect(button).toHaveAccessibleName('Latest commit: Over 6 months ago');
+
+  // One of your own: how many it finds shows before it is chosen, and it stays in the list.
+  await button.click();
+  await text.fill('3-7m');
+  await expect(option('3 to 7 months ago 2')).toBeVisible();
+  await text.press('Enter');
+  await expect.poll(() => listed(page)).toEqual(['spring', 'winter']);
+  await expect(button).toHaveAccessibleName('Latest commit: 3 to 7 months ago');
+  await button.click();
+  await expect(option('3 to 7 months ago 2')).toHaveAttribute('aria-selected', 'true');
+  await text.fill('45');
+  await text.press('ArrowDown');
+  await text.press('Enter');
+  await expect(button).toHaveAccessibleName('Latest commit: Over 45 days ago');
+  await expect.poll(() => listed(page)).toEqual(['spring', 'winter', 'ancient']);
+
+  // What is no age changes nothing.
+  await button.click();
+  await text.fill('soon');
+  await expect(picker).toContainText('Try 6 months');
+  await text.press('Enter');
+  await expect(picker).toBeVisible();
+  await text.fill('any');
+  await text.press('Enter');
+  await expect(button).toHaveAccessibleName('Latest commit: Any age');
+  await expect.poll(() => listed(page)).toHaveLength(4);
+});
+
+test('filters by several authors, one after another, or by everyone but them', async ({ page }) => {
+  const { repo, origin } = setup();
+  addAged(repo, origin, [
+    ['one', 'Nia Nolan', 1],
+    ['two', 'Omar Ortiz', 2],
+    ['three', 'Pia Pope', 3],
+    ['four', 'Omar Ortiz', 400],
+  ]);
+  await open(page, repo);
+  await search(page).fill('aged/');
+  await expect.poll(() => listed(page)).toEqual(['one', 'two', 'three', 'four']);
+
+  const button = view(page).getByRole('button', { name: /^Author: / });
+  const picker = page.getByRole('dialog', { name: 'Latest commit by' });
+  const text = picker.getByRole('combobox');
+  const option = (name: string | RegExp) => picker.getByRole('option', { name });
+  const except = picker.getByRole('checkbox', { name: 'Everyone but these' });
+  await button.click();
+  await expect(option('Any author')).toHaveAttribute('aria-selected', 'true');
+  await expect(except).toBeDisabled();
+  // Each counts at once, and the list stays for more.
+  await option(/^Omar Ortiz/).click();
+  await expect.poll(() => listed(page)).toEqual(['two', 'four']);
+  await text.fill('nia');
+  await text.press('Enter');
+  await expect.poll(() => listed(page)).toEqual(['one', 'two', 'four']);
+  await expect(button).toHaveAccessibleName('Author: Omar Ortiz, Nia Nolan');
+  await except.click();
+  await expect.poll(() => listed(page)).toEqual(['three']);
+  await expect(button).toHaveAccessibleName('Author: Not Omar Ortiz, Nia Nolan');
+  // Only one, whatever was checked before.
+  await text.fill('pia');
+  await text.press('ControlOrMeta+Enter');
+  await expect(button).toHaveAccessibleName('Author: Pia Pope');
+  await text.fill('');
+  await option(/^Omar Ortiz/).hover();
+  await option(/^Omar Ortiz/)
+    .getByText('Only')
+    .click();
+  await expect.poll(() => listed(page)).toEqual(['two', 'four']);
+  await text.press('Escape');
+  await expect(picker).toBeHidden();
+  await expect(button).toBeFocused();
+
+  // In a narrow panel, the filters are in one menu that says what each is set to.
+  await page.setViewportSize({ width: 560, height: 760 });
+  await view(page).getByRole('button', { name: 'Filters: 1' }).click();
+  await page.getByRole('menuitem', { name: 'Age…' }).click();
+  await page.getByRole('dialog', { name: 'Latest commit' }).getByRole('combobox').fill('1y');
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  await expect.poll(() => listed(page)).toEqual(['four']);
+  await view(page).getByRole('button', { name: 'Filters: 2' }).click();
+  await expect(page.getByRole('menuitem', { name: 'Age…' })).toContainText('Over a year ago');
+  await page.getByRole('menuitem', { name: 'Author…' }).click();
+  await option('Any author').click();
+  await expect(option('Any author')).toHaveAttribute('aria-selected', 'true');
+  await text.press('Escape');
+  await view(page).getByRole('button', { name: 'Filters: 1' }).click();
+  await page.getByRole('menuitem', { name: 'Clear all filters' }).click();
+  await expect(row(page, 'main')).toBeVisible();
 });
 
 test('selects several, and deletes them on the remote after a review', async ({ page }) => {

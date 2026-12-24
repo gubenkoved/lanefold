@@ -161,7 +161,6 @@ function Selection({ range, ...props }: DetailsPaneProps & { range: SelectionRan
                     description: shortSha(value),
                     icon: 'git-commit',
                   })),
-                selected: [sha],
                 onPick: ([value]) => {
                   if (value) pair(first ? value : from, first ? to : value);
                 },

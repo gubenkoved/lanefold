@@ -119,6 +119,14 @@
   color: inherit;
 }
 
+.value {
+  display: block;
+  max-width: 160px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 /* A second action at the end of a row: as tall as the row, so that it is easy to hit. */
 .aside {
   display: inline-flex;
