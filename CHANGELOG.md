@@ -1,5 +1,21 @@
 # Changelog
 
+## 1.7.1
+
+- Move and resize the columns of the Branches view: drag a heading, or the edge between two
+  headings. A double-click on the edge fits the column to its text, and the latest commit
+  takes the room that is left. The headings' menu can do it too, and **Reset columns** brings
+  the usual layout back.
+- The Branches view has more columns. The commit's hash is on, where there is room for it.
+  Switch on the others in **View options**: where a branch is on a remote with what is left to
+  push and pull, and how many files and lines it changes. Files and lines are counted only
+  while their column shows.
+- Filter branches by any age: pick one, or type your own, such as `45 days`, `over 2y`, `2024`,
+  `Mar 2025` or `3 to 6 months`. Each choice says how many branches it finds.
+- Filter branches by several authors at once, or list the branches of everyone but them.
+- The filter for merged branches now reads "Any status", "Merged" and "Not merged", and says
+  which branch the others are compared with.
+
 ## 1.7.0
 
 - A new **Branches** view, from the **+** button or **Show Branches** in the Command
