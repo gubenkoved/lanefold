@@ -4,6 +4,7 @@
  * values, no objects opened). And why talking to a remote failed, plainly.
  */
 
+import type { BranchesOf } from '../../shared/fetchChoice';
 import type { Operation, OperationPlan, RefState } from '../../shared/operations';
 import { outputLines, type GitError } from '../git/errors';
 import { remoteNames } from '../git/queries';
@@ -116,6 +117,31 @@ async function countCommits(
   return result.exitCode === 0 ? Number(result.stdout.trim()) || 0 : 0;
 }
 
+/** Which of the branches asked for are here now, and which a remote turned out not to have. */
+function branchesMessage(asked: readonly BranchesOf[], after: SyncRefs): string {
+  const isHere = (remote: string) => (name: string) => after.has(`refs/remotes/${remote}/${name}`);
+  const came = asked
+    .map(({ remote, names }) => ({ remote, names: names.filter(isHere(remote)) }))
+    .filter(({ names }) => names.length > 0);
+  const total = came.reduce((sum, { names }) => sum + names.length, 0);
+  const count = (n: number) => n.toLocaleString('en-US');
+  const [first] = came;
+  const gone = asked.flatMap(({ remote, names }) => {
+    const missing = names.filter((name) => !isHere(remote)(name));
+    return missing.length > 0 ? [`${remote} no longer has ${listOf(missing, 3)}.`] : [];
+  });
+  const fetched = !first
+    ? []
+    : total === 1
+      ? [`Fetched ${first.remote}/${first.names[0]!}.`]
+      : came.length === 1
+        ? [`Fetched ${count(total)} branches from ${first.remote}.`]
+        : [
+            `Fetched ${count(total)} branches: ${listOf(came.map(({ remote, names }) => `${count(names.length)} from ${remote}`))}.`,
+          ];
+  return [...fetched, ...gone].join(' ');
+}
+
 /** The remote branches a fetch brought, per remote, and the tags. */
 async function fetchMessage(
   repo: Repository,
@@ -129,6 +155,7 @@ async function fetchMessage(
     const [was, now] = [before, after].map((refs) => refs.get(`refs/remotes/${name}`));
     return now !== undefined && now === was ? `${name} is up to date.` : `Fetched ${name}.`;
   }
+  if (operation.kind === 'fetch' && operation.branches) return branchesMessage(operation.branches, after);
   // The plan fetches one remote (named last) or every one (--all).
   const target = plan.commands[0]?.args.at(-1);
   const one = target && target !== '--all' ? target : undefined;

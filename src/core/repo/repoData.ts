@@ -42,6 +42,7 @@ import {
 import { parseStatus, summarizeStatus, type StatusResult } from '../parsers/status';
 import { BranchChangesReader } from './branchChanges';
 import { BranchStandingsReader } from './branchStandings';
+import { parseRemoteBranches, remoteBranchesArgs } from './clone';
 import { markUnfetched } from './fetchChoice';
 import { RemoteTags } from './remoteTags';
 import { readConfiguredRemotes, readRemotes } from './remotes';
@@ -100,6 +101,8 @@ export class RepoData {
   /** What the remotes have of tags, as last read (shared by worktrees: given, then not disposed). */
   readonly remoteTags: RemoteTags;
   private readonly ownsRemoteTags: boolean;
+  /** The branches each remote had when it was last asked for all of them, by its name. */
+  readonly remoteBranches = new Map<string, readonly string[]>();
 
   constructor(
     readonly repo: Repository,
@@ -141,6 +144,19 @@ export class RepoData {
   /** The configured remotes; `shared` as for {@link status}. */
   remotes(read: { shared?: boolean } = {}): Promise<RemoteInfo[]> {
     return read.shared ? this.shared('remotes', () => readRemotes(this.repo)) : readRemotes(this.repo);
+  }
+
+  /** Asks a remote which branches it has now, fetched here or not. */
+  async askForBranches(remote: string): Promise<readonly string[]> {
+    const configured = (await readConfiguredRemotes(this.repo)).some(({ name }) => name === remote);
+    if (!configured) throw new Error(`There is no remote named ${remote}.`);
+    const { stdout } = await this.repo.git(remoteBranchesArgs(remote), {
+      readOnly: true,
+      label: `Branches of ${remote}`,
+    });
+    const names = parseRemoteBranches(stdout);
+    this.remoteBranches.set(remote, names);
+    return names;
   }
 
   private async readRefs(): Promise<RefsSnapshot> {

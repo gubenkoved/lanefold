@@ -343,6 +343,7 @@ export class RepoOperations {
         rebaseScript: this.options.rebaseScript,
         worktreeChanges: () => this.data.worktreeChanges(),
         remoteTags: this.data.remoteTags,
+        remoteBranches: this.data.remoteBranches,
         stop: opState.kind ? this.stop : undefined,
         started: await this.startedHere(opState),
       },

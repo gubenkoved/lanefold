@@ -1,5 +1,5 @@
 import { useId, useMemo, useState } from 'react';
-import { matcher, patternError, type FetchChoice } from '../../../../shared/fetchChoice';
+import { matcher, patternError, type FetchChoice, type SharedPattern } from '../../../../shared/fetchChoice';
 import { Icon } from '../../../components/Icon';
 import { useViewport } from '../../../components/useViewport';
 import { useHost } from '../../../hostContext';
@@ -14,25 +14,40 @@ const SHOWN = 5;
 
 const branches = (n: number) => `${n.toLocaleString()} ${n === 1 ? 'branch' : 'branches'}`;
 
+/** Whether it is one branch that is not here yet, of the `away` it brings. */
+const isNewName = (name: string, away = 0) => away > 0 && !name.includes('*');
+
 function Row({
   name,
   except,
   count,
+  away = 0,
   onRemove,
 }: {
   name: string;
   except?: boolean;
+  /** How many branches it takes of those here (undefined: not known yet), and of the others. */
   count?: number;
+  away?: number;
   onRemove: () => void;
 }) {
+  const isNew = isNewName(name, away);
   return (
     <li className={styles.row}>
       <span className={styles.name} title={name}>
         {except ? <span className={styles.but}>but not </span> : null}
         <code>{name}</code>
       </span>
-      <span className={styles.count}>
-        {count === 0 ? 'none yet' : count === undefined || !name.includes('*') ? null : branches(count)}
+      <span className={isNew ? styles.new : styles.count}>
+        {isNew
+          ? 'new'
+          : count === undefined
+            ? null
+            : count + away === 0
+              ? 'none yet'
+              : name.includes('*')
+                ? branches(count + away)
+                : null}
       </span>
       <button
         type="button"
@@ -79,6 +94,26 @@ export function FetchChoiceFields({ operation, plan, errors, repoId }: FieldProp
   }, [here, patterns, operation.except]);
 
   const preview = plan?.fetched;
+  const away = preview?.away;
+  /** The names that the plan on screen was made for: of others, the count is not known yet. */
+  const planned = useMemo(
+    () =>
+      new Set(
+        plan?.operation.kind === 'chooseFetched'
+          ? [...plan.operation.patterns, ...(plan.operation.except ?? [])]
+          : [],
+      ),
+    [plan],
+  );
+  /** The names that a pattern stands for now, to list them again. */
+  const [folded, setFolded] = useState<{ pattern: string; names: readonly string[] }>();
+  const isFolded = folded && patterns.includes(folded.pattern);
+  const shared = away?.pattern;
+  const fold = ({ pattern }: SharedPattern) => {
+    const takes = matcher([pattern]);
+    setFolded({ pattern, names: patterns });
+    edit({ patterns: [...patterns.filter((name) => !takes(name)), pattern] });
+  };
   const edit = (next: Partial<FetchChoice>) => editSheet({ ...operation, ...next });
   const typed = text.trim();
   const typedError = typed === '' ? undefined : patternError(typed);
@@ -126,9 +161,14 @@ export function FetchChoiceFields({ operation, plan, errors, repoId }: FieldProp
     ...(mode === 'only' ? except.map((name) => ({ name, except: true })) : []),
   ];
   const shown = all || rows.length <= SHOWN + 1 ? rows : rows.slice(0, SHOWN);
+  const newInRest = rows
+    .slice(shown.length)
+    .filter((row) => isNewName(row.name, away?.taken[row.name])).length;
   const kept = preview?.kept ?? [];
   const pulled = kept.filter((name) => name !== preview?.main).length;
   const total = preview ? preview.stay + preview.leave : 0;
+  const come = away?.come ?? 0;
+  const share = (part: number) => `${Math.max(part > 0 ? 1 : 0, (100 * part) / (total + come))}%`;
   const error = errors.patterns;
   return (
     <>
@@ -161,7 +201,8 @@ export function FetchChoiceFields({ operation, plan, errors, repoId }: FieldProp
                   key={`${row.except}:${row.name}`}
                   name={row.name}
                   except={row.except}
-                  count={here && counts.get(row.name)}
+                  count={here && planned.has(row.name) ? counts.get(row.name) : undefined}
+                  away={away?.taken[row.name]}
                   onRemove={() =>
                     row.except
                       ? edit({ except: except.filter((name) => name !== row.name) })
@@ -174,9 +215,37 @@ export function FetchChoiceFields({ operation, plan, errors, repoId }: FieldProp
                   <button type="button" className={controls.more} onClick={() => setAll(true)}>
                     <Icon name="chevron-right" /> {(rows.length - shown.length).toLocaleString()} more
                   </button>
+                  {newInRest > 0 ? (
+                    <span className={styles.new}>{newInRest.toLocaleString()} new</span>
+                  ) : null}
                 </li>
               ) : null}
             </ul>
+            {mode === 'only' && isFolded ? (
+              <div className={styles.offer}>
+                <Icon name="lightbulb" />
+                <span>A new branch that fits {folded.pattern} comes too</span>
+                <button
+                  type="button"
+                  className={controls.more}
+                  onClick={() => edit({ patterns: folded.names })}
+                >
+                  List the names instead
+                </button>
+              </div>
+            ) : mode === 'only' && shared ? (
+              <div className={styles.offer}>
+                <Icon name="lightbulb" />
+                <span>
+                  {shared.all
+                    ? `These are all the branches that start with ${shared.pattern.slice(0, -1)}`
+                    : `With these, every branch that starts with ${shared.pattern.slice(0, -1)} is here`}
+                </span>
+                <button type="button" className={controls.more} onClick={() => fold(shared)}>
+                  Fetch {shared.pattern} instead
+                </button>
+              </div>
+            ) : null}
             <div className={styles.add}>
               <input
                 id={id}
@@ -216,16 +285,23 @@ export function FetchChoiceFields({ operation, plan, errors, repoId }: FieldProp
           ) : null}
         </div>
       )}
-      {preview && total > 0 ? (
+      {preview && total + come > 0 ? (
         <div className={styles.outcome}>
           <div className={styles.track} aria-hidden="true">
-            <span style={{ width: `${Math.max(preview.stay > 0 ? 1 : 0, (100 * preview.stay) / total)}%` }} />
+            <span style={{ width: share(preview.stay) }} />
+            {come > 0 ? <span className={styles.come} style={{ width: share(come) }} /> : null}
           </div>
           <div className={styles.legend}>
             <span>
-              <strong>{preview.stay.toLocaleString()}</strong> of {total.toLocaleString()}{' '}
+              <strong>{preview.stay.toLocaleString()}</strong>
+              {come > 0 && preview.leave === 0 ? '' : ` of ${total.toLocaleString()}`}{' '}
               {preview.stay === 1 ? 'stays' : 'stay'} here
             </span>
+            {come > 0 ? (
+              <span>
+                <strong>{come.toLocaleString()}</strong> {come === 1 ? 'comes' : 'come'} with this fetch
+              </span>
+            ) : null}
             {preview.leave > 0 ? (
               <span className={styles.leave}>
                 <strong>{preview.leave.toLocaleString()}</strong> {preview.leave === 1 ? 'leaves' : 'leave'}{' '}

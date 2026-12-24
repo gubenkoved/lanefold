@@ -1,7 +1,5 @@
 import { parseRebaseMemory, rebaseMemoryKey } from '../../shared/rebaseMemory';
-import { parseRemoteBranches, remoteBranchesArgs } from '../repo/clone';
 import { readFetched } from '../repo/fetchChoice';
-import { readConfiguredRemotes } from '../repo/remotes';
 import { branchRevision, readRebaseTargets, type RebaseTargets } from '../repo/branchChoices';
 import { readFile, stat } from 'node:fs/promises';
 import { resolve } from 'node:path';
@@ -753,16 +751,7 @@ export class Backend implements Disposable {
         if (!read) throw new Error(`There is no remote named ${String(remote)}.`);
         return read.fetched;
       },
-      'remote.branches': async ({ repoId, remote }) => {
-        const repo = this.repo(repoId);
-        const configured = (await readConfiguredRemotes(repo)).some(({ name }) => name === remote);
-        if (!configured) throw new Error(`There is no remote named ${String(remote)}.`);
-        const { stdout } = await repo.git(remoteBranchesArgs(remote), {
-          readOnly: true,
-          label: `Branches of ${remote}`,
-        });
-        return parseRemoteBranches(stdout);
-      },
+      'remote.branches': ({ repoId, remote }) => this.data(repoId).askForBranches(String(remote)),
       'repo.pullSetting': async ({ repoId, branch }) =>
         (await readPullSettings(this.repo(repoId), checkRefName(branch))).configured,
       'repo.codeHosts': ({ repoId }) => readCodeHosts(this.repo(repoId), platform.getSettings().links),

@@ -3,7 +3,7 @@
  * anything runs, and what the journal records so every operation can be undone.
  */
 
-import type { FetchChoice, FetchChoicePreview } from './fetchChoice';
+import type { BranchesOf, FetchChoice, FetchChoicePreview } from './fetchChoice';
 import type { LineSelection } from './hunks';
 import type { FileList, MergeChange, RebaseSetup, RebaseStart, ReplayOptions, RewriteEntry } from './rewrite';
 
@@ -295,6 +295,11 @@ export type Operation =
       readonly branch?: string;
       /** With `branch`: fetches bring it from now on, where the choice of what they bring allows. */
       readonly keep?: boolean;
+      /**
+       * Several branches instead, of one remote or more: also those that its fetches leave out. One
+       * that a remote no longer has does not stop the others.
+       */
+      readonly branches?: readonly BranchesOf[];
     }
   /**
    * Bring the current branch up to date with its upstream. Without `mode`, as git is set to
@@ -426,7 +431,15 @@ export type Operation =
    * Which of a remote's branches this repository fetches and keeps a copy of (see FetchChoice);
    * the copies of the others leave it. Nothing changes on the remote.
    */
-  | ({ readonly kind: 'chooseFetched'; readonly remote: string } & FetchChoice)
+  | ({
+      readonly kind: 'chooseFetched';
+      readonly remote: string;
+      /**
+       * To fetch these as well, and leave the rest as it is: the copies of branches fetched once
+       * stay, and the review says what still leaves out any of these.
+       */
+      readonly wanted?: readonly string[];
+    } & FetchChoice)
   /**
    * At a history edit's stop on a commit to split, when it is still whole (git got there outside
    * Lanefold, or stopped on a conflict first): put its changes back in the working tree,

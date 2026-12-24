@@ -31,6 +31,14 @@ export function lasting(name: string): string {
   return `${name.slice(0, at)}*${name.slice(at)}`;
 }
 
+/**
+ * The refspec that fetches one branch and is no error once the remote no longer has it, when just
+ * its name would stop the whole fetch: that takes a pattern (see {@link lasting}). This one fits no
+ * other branch: its "*" stands for nothing, inside "heads".
+ */
+export const refspecIfThere = (branch: string, destination: string) =>
+  `+refs/h*eads/${branch}:${destination}*`;
+
 /** The name or pattern that the settings keep as `source`. */
 function chosenAs(source: string): string {
   const name = source.replace('*', '');

@@ -13,6 +13,7 @@ describe('choosing what to fetch (real git)', () => {
   let origin: TestRepo;
   let local: TestRepo;
   let repo: Repository;
+  let data: RepoData;
   let ops: RepoOperations;
   let run: OpsHarness['run'];
   let dispose: OpsHarness['dispose'];
@@ -28,7 +29,7 @@ describe('choosing what to fetch (real git)', () => {
     await local.git('push', '-q', '-u', 'origin', 'main', ...BRANCHES);
     for (const branch of BRANCHES) if (branch !== 'feature/login') await local.git('branch', '-D', branch);
     await local.git('remote', 'set-head', 'origin', 'main');
-    ({ repo, ops, run, dispose } = await openOps(local));
+    ({ repo, data, ops, run, dispose } = await openOps(local));
   });
 
   afterEach(async () => {
@@ -36,7 +37,11 @@ describe('choosing what to fetch (real git)', () => {
     await origin.dispose();
   });
 
-  const choose = (choice: FetchChoice): Operation => ({ kind: 'chooseFetched', remote: 'origin', ...choice });
+  const choose = (choice: FetchChoice & { wanted?: readonly string[] }): Operation => ({
+    kind: 'chooseFetched',
+    remote: 'origin',
+    ...choice,
+  });
   const here = async () =>
     (await local.git('for-each-ref', '--format=%(refname:lstrip=3)', 'refs/remotes/origin'))
       .split('\n')
@@ -129,6 +134,74 @@ describe('choosing what to fetch (real git)', () => {
     expect(await here()).toEqual(['bot/one', 'feature/login', 'main', 'release/2']);
     await run(choose({ mode: 'except', patterns: ['bot/*'] }));
     expect(await here()).toEqual(['feature/login', 'feature/search', 'main', 'release/1', 'release/2']);
+  });
+
+  it('brings many in addition with one command, and says how many come', async () => {
+    await run(choose({ mode: 'only', patterns: ['release/2'] }));
+    const more = ['bot/one', 'bot/two', 'feature/search'];
+    const only = choose({ mode: 'only', patterns: ['release/2', ...more], wanted: more });
+    // Not known until the remote was asked for all it has.
+    expect((await ops.plan(only)).fetched!.away).toBeUndefined();
+    await data.askForBranches('origin');
+    const plan = await ops.plan(only);
+    expect(plan.commands.map(({ args }) => args)).toEqual([
+      ['remote', 'set-branches', '--add', 'origin', ...more.map(lasting)],
+      ['fetch', 'origin'],
+    ]);
+    expect(plan.commands[0]!.explanation).toBe('Fetch these as well from now on.');
+    expect(plan.fetched!.away).toEqual({
+      come: 3,
+      taken: { 'bot/one': 1, 'bot/two': 1, 'feature/search': 1 },
+    });
+    expect(plan.action).toBe('Fetch 3');
+    expect((await ops.execute(plan.id)).status).toBe('done');
+    expect(await here()).toEqual([...more, 'feature/login', 'main', 'release/2'].toSorted());
+    expect((await readFetched(repo, 'origin'))!.fetched.choice.patterns).toEqual(['release/2', ...more]);
+  });
+
+  it('leaves what is set by hand, and what was fetched once, when it only adds', async () => {
+    await local.git('remote', 'set-branches', 'origin', 'main', 'feature/login');
+    await local.git('update-ref', '-d', 'refs/remotes/origin/bot/two');
+    const add = { mode: 'only', patterns: ['bot/two'] } as const;
+    const plan = await ops.plan(choose({ ...add, wanted: ['bot/two'] }));
+    expect(plan.fetched).toMatchObject({ stay: 6, leave: 0 });
+    expect(plan.commands.map(({ args }) => args.join(' '))).toEqual([
+      `remote set-branches --add origin ${lasting('bot/two')}`,
+      'fetch origin',
+    ]);
+    expect((await ops.execute(plan.id)).status).toBe('done');
+    expect(await here()).toHaveLength(7);
+    // Choosing anew drops what the choice leaves out.
+    expect((await ops.plan(choose(add))).fetched).toMatchObject({ stay: 3, leave: 4 });
+  });
+
+  it('offers the pattern that takes just the branches chosen', async () => {
+    await run(choose({ mode: 'only', patterns: ['release/2'] }));
+    await data.askForBranches('origin');
+    const pattern = async (...patterns: string[]) =>
+      (await ops.plan(choose({ mode: 'only', patterns }))).fetched!.away!.pattern;
+    expect(await pattern('bot/one', 'bot/two')).toEqual({ pattern: 'bot/*', all: true });
+    // The other one that fits is here already.
+    await origin.git('branch', 'release/3', 'main');
+    await data.askForBranches('origin');
+    expect(await pattern('release/1', 'release/3')).toEqual({ pattern: 'release/*', all: false });
+    // Others fit it that were not chosen, or nothing is common to them.
+    expect(await pattern('release/2', 'bot/one')).toBeUndefined();
+    expect(await pattern('bot/one', 'feature/search')).toBeUndefined();
+    const taken = await ops.plan(choose({ mode: 'only', patterns: ['bot/*'] }));
+    expect(taken.fetched!.away).toEqual({ come: 2, taken: { 'bot/*': 2 } });
+  });
+
+  it('says what a pattern still leaves out of the branches asked for', async () => {
+    await run(choose({ mode: 'except', patterns: ['bot/*', 'release/1'] }));
+    const asked = (patterns: string[], ...wanted: string[]) =>
+      ops.plan(choose({ mode: 'except', patterns, wanted }));
+    const none = await asked(['bot/*', 'release/1'], 'bot/one');
+    expect(none.blocked).toBe(true);
+    expect(said(none)).toBe('bot/* leaves out bot/one: take it off the list to fetch it.');
+    const some = await asked(['bot/*'], 'bot/one', 'bot/two', 'release/1');
+    expect(some.blocked).toBeFalsy();
+    expect(said(some)).toContain('bot/* leaves out bot/one and bot/two: take it off the list to fetch them.');
   });
 
   it('refuses what makes no choice', async () => {
@@ -257,5 +330,136 @@ describe('a branch that is not fetched (real git)', () => {
     expect(result.status).not.toBe('done');
     const plan = await ops.plan({ kind: 'fetch', remote: 'origin', branch: '--upload-pack=x' });
     expect(plan.blocked).toBe(true);
+  });
+});
+
+describe('several branches that are not fetched (real git)', () => {
+  let origin: TestRepo;
+  let fork: TestRepo;
+  let local: TestRepo;
+  let ops: RepoOperations;
+  let run: OpsHarness['run'];
+  let dispose: OpsHarness['dispose'];
+  const BRANCHES = ['bot/one', 'bot/two', 'dev', '2026/10/11'];
+
+  /** origin and fork have main and BRANCHES; here: main, and only that is fetched. */
+  beforeEach(async () => {
+    origin = await TestRepo.create({ bare: true });
+    fork = await TestRepo.create({ bare: true });
+    local = await TestRepo.create();
+    await local.commits('one');
+    for (const branch of BRANCHES) await local.branch(branch);
+    await local.addRemote('origin', origin);
+    await local.addRemote('fork', fork);
+    for (const remote of ['origin', 'fork']) {
+      await local.git('remote', 'set-branches', remote, 'main');
+      await local.git('push', '-q', remote, 'main', ...BRANCHES);
+    }
+    for (const branch of BRANCHES) await local.git('branch', '-D', branch);
+    for (const ref of (await local.git('for-each-ref', '--format=%(refname)', 'refs/remotes')).split('\n'))
+      if (ref && !ref.endsWith('/main')) await local.git('update-ref', '-d', ref);
+    ({ ops, run, dispose } = await openOps(local));
+  });
+
+  afterEach(async () => {
+    await dispose();
+    await origin.dispose();
+    await fork.dispose();
+  });
+
+  const here = async (remote: string) =>
+    (await local.git('for-each-ref', '--format=%(refname:lstrip=3)', `refs/remotes/${remote}`))
+      .split('\n')
+      .filter((name) => name && name !== 'main' && name !== 'HEAD');
+  const fetch = (...branches: { remote: string; names: string[] }[]): Operation => ({
+    kind: 'fetch',
+    branches,
+  });
+
+  it('are fetched once, with one command, and stay while later fetches leave them out', async () => {
+    // Short names, and those without a word, as well.
+    const plan = await ops.plan(fetch({ remote: 'origin', names: BRANCHES }));
+    expect(plan.title).toBe('Fetch 4 branches from origin');
+    expect(plan.commands.map(({ args }) => args)).toEqual([['fetch', '--stdin', 'origin']]);
+    expect(plan.commands[0]!.explanation).toBe(
+      'Download these 4 branches of origin (bot/one, bot/two and 2 more) this once: later fetches leave them out, and they stay here as they are now.',
+    );
+    const before = await local.git('config', '--get-all', 'remote.origin.fetch');
+    expect(await ops.execute(plan.id)).toMatchObject({
+      status: 'done',
+      message: 'Fetched 4 branches from origin.',
+    });
+    expect(await here('origin')).toEqual(BRANCHES.toSorted());
+    expect(await local.git('config', '--get-all', 'remote.origin.fetch')).toBe(before);
+    await local.git('fetch', '-q', '--prune', 'origin');
+    expect(await here('origin')).toEqual(BRANCHES.toSorted());
+  });
+
+  it('come without the ones deleted meanwhile, which it names', async () => {
+    await origin.git('branch', '-D', 'dev', 'bot/two');
+    const some = await run(fetch({ remote: 'origin', names: ['bot/one', 'dev', 'bot/two', '2026/10/11'] }));
+    expect(some).toMatchObject({
+      status: 'done',
+      message: 'Fetched 2 branches from origin. origin no longer has dev and bot/two.',
+    });
+    expect(await here('origin')).toEqual(['2026/10/11', 'bot/one']);
+    const none = await run(fetch({ remote: 'origin', names: ['dev'] }));
+    expect(none).toMatchObject({ status: 'done', message: 'origin no longer has dev.' });
+    // Another whose name only starts so does not come in its place.
+    await origin.git('branch', 'develop', 'main');
+    await run(fetch({ remote: 'origin', names: ['dev'] }));
+    expect(await here('origin')).toEqual(['2026/10/11', 'bot/one']);
+  });
+
+  it('come from several remotes, each in one go', async () => {
+    const both = fetch(
+      { remote: 'origin', names: ['bot/one', 'bot/two'] },
+      { remote: 'fork', names: ['dev'] },
+    );
+    const plan = await ops.plan(both);
+    expect(plan.commands.map(({ args }) => args.join(' '))).toEqual([
+      'fetch --stdin origin',
+      'fetch --stdin fork',
+    ]);
+    expect((await ops.execute(plan.id)).message).toBe('Fetched 3 branches: 2 from origin and 1 from fork.');
+    expect(await here('origin')).toEqual(['bot/one', 'bot/two']);
+    expect(await here('fork')).toEqual(['dev']);
+    // The second one cannot be reached: the first is said to be done.
+    await local.git('remote', 'set-url', 'fork', `${fork.path}-gone`);
+    const failed = await run(both);
+    expect(failed.status).toBe('failed');
+    expect(failed.message).toMatch(/^Fetched from origin\. /);
+  });
+
+  it('come where a pattern leaves them out, and in any number', async () => {
+    await run({ kind: 'chooseFetched', remote: 'origin', mode: 'except', patterns: ['bot/*'] });
+    const main = (await origin.git('rev-parse', 'main')).trim();
+    const names = Array.from({ length: 3000 }, (_, n) => `bot/a-rather-long-name-for-a-branch-${n}`);
+    for (let at = 0; at < names.length; at += 1000)
+      await origin.git(
+        'fetch',
+        '-q',
+        '.',
+        ...names.slice(at, at + 1000).map((name) => `${main}:refs/heads/${name}`),
+      );
+    const result = await run(fetch({ remote: 'origin', names }));
+    expect(result.message).toBe('Fetched 3,000 branches from origin.');
+    expect(await here('origin')).toHaveLength(3000 + 2);
+  });
+
+  it('are refused when a name or a remote cannot be', async () => {
+    const why = async (operation: Operation) => {
+      const plan = await ops.plan(operation);
+      expect(plan.blocked).toBe(true);
+      return plan.notices.map(({ text }) => text).join('\n');
+    };
+    expect(await why(fetch({ remote: 'origin', names: ['a b'] }))).toMatch(/^a b: /);
+    expect(await why(fetch({ remote: 'origin', names: ['x\n+refs/heads/main:refs/heads/main'] }))).toMatch(
+      /^x\n/,
+    );
+    expect(await why(fetch({ remote: '--upload-pack=x', names: ['dev'] }))).toContain(
+      'There is no remote named',
+    );
+    expect(await why(fetch())).toBe('Select the branches to fetch.');
   });
 });

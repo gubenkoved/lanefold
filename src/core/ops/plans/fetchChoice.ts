@@ -3,13 +3,16 @@ import {
   matcher,
   MAX_FETCH_PATTERNS,
   patternError,
+  sharedPattern,
   withBranches,
+  type BranchesAway,
+  type BranchesOf,
   type FetchChoice,
 } from '../../../shared/fetchChoice';
 import type { Operation } from '../../../shared/operations';
 import { validateRefName } from '../../git/args';
-import { lasting, readFetched, refspecsOf } from '../../repo/fetchChoice';
-import { remoteBranchesOf, remoteBranchFor, trackingRefFor } from '../../repo/remotes';
+import { choiceOf, lasting, readFetched, refspecIfThere, refspecsOf } from '../../repo/fetchChoice';
+import { readConfiguredRemotes, remoteBranchesOf, remoteBranchFor, trackingRefFor } from '../../repo/remotes';
 import { plural } from '../../util/wording';
 import type { PlanBuilder, PlanContext } from '../planner';
 import { listOf } from './remotes';
@@ -45,6 +48,36 @@ function choiceError({ patterns, except = [] }: FetchChoice): string | undefined
   return count > MAX_FETCH_PATTERNS
     ? `That is ${count.toLocaleString('en-US')} names, and git reads them all at every fetch: use patterns such as release/*, up to ${MAX_FETCH_PATTERNS.toLocaleString('en-US')} in all.`
     : undefined;
+}
+
+/** The branches a remote has that are not here, against a choice with what is fetched anyway. */
+function awayOf(
+  names: readonly string[],
+  here: ReadonlySet<string>,
+  choice: FetchChoice,
+  listed: readonly string[],
+  fetched: boolean,
+): BranchesAway {
+  const away = names.filter((name) => !here.has(name));
+  const isAway = new Set(away);
+  const taken = listed.flatMap((pattern) => {
+    const count = pattern.includes('*')
+      ? away.filter(matcher([pattern])).length
+      : Number(isAway.has(pattern));
+    return count > 0 ? [[pattern, count] as const] : [];
+  });
+  return {
+    come: fetched ? away.filter(fetches(choice)).length : 0,
+    taken: Object.fromEntries(taken),
+    pattern:
+      choice.mode === 'only'
+        ? sharedPattern(
+            listed.filter((name) => isAway.has(name)),
+            names,
+            (name) => here.has(name),
+          )
+        : undefined,
+  };
 }
 
 /**
@@ -100,10 +133,29 @@ export async function planChooseFetched(
       b.block(`${main} is the main branch of ${name}: it cannot be left out.`, { field: 'patterns' });
   }
 
-  const specs = refspecsOf(name, choice, main === undefined ? [] : [main]);
+  // Fetching some more changes nothing else: names set by hand stay as they are, and so do copies
+  // of branches that are left out already (fetched once).
+  const adds = op.wanted !== undefined;
+  const plain = (branch: string) => `+refs/heads/${branch}:refs/remotes/${name}/${branch}`;
+  const asSet = adds ? choice.patterns.filter((branch) => remote.fetch.includes(plain(branch))) : [];
+  const specs = refspecsOf(name, choice, main === undefined ? asSet : [main, ...asSet]);
   const next = { ...remote, fetch: [...specs, ...others] };
   const here = remoteBranchesOf(ctx.refs.refs, name, now.remotes);
-  const leaving = here.filter((ref) => !remoteBranchFor(ref, [next]));
+  const leaving = here.filter(
+    (ref) => !remoteBranchFor(ref, [next]) && (!adds || remoteBranchFor(ref, [remote])),
+  );
+  /** More is fetched than before: brought right away. */
+  const more = widens(now.current, choice);
+  const names = ctx.remoteBranches?.get(name);
+  const away =
+    names &&
+    awayOf(
+      names,
+      new Set(here.map((ref) => ref.slice(`refs/remotes/${name}/`.length))),
+      choice,
+      asked.patterns,
+      more,
+    );
   const cutOff = mode === 'except' ? pulling.filter(({ from }) => !has(from)) : [];
   b.fetchPreview = {
     kept,
@@ -112,16 +164,27 @@ export async function planChooseFetched(
     stay: here.length - leaving.length,
     leave: leaving.length,
     cutOff: cutOff.map(({ branch }) => branch),
+    away,
   };
   const before = new Set(remote.fetch);
   const after = new Set(next.fetch);
   const added = next.fetch.filter((spec) => !before.has(spec));
   const removed = remote.fetch.filter((spec) => !after.has(spec));
   if (b.blocked) return title;
+  // Asked for, and left out by a pattern all the same: git has no way to say "but not this one".
+  const left = strings(op.wanted).filter((branch) => !has(branch));
+  const by = (mode === 'except' ? asked.patterns : asked.except!).filter((pattern) =>
+    left.some(matcher([pattern])),
+  );
+  const leftOut =
+    by.length === 0
+      ? undefined
+      : `${listOf(by)} ${by.length === 1 ? 'leaves' : 'leave'} out ${listOf(left, 3)}: take ${by.length === 1 ? 'it' : 'them'} off the list to fetch ${left.length === 1 ? 'it' : 'them'}.`;
   if (added.length + removed.length + leaving.length === 0) {
-    b.block('This is what is fetched already.', { missing: true });
+    b.block(leftOut ?? 'This is what is fetched already.', { missing: true });
     return title;
   }
+  if (leftOut) b.notice('info', leftOut);
 
   // ---- the settings ---------------------------------------------------------------------------
   const key = `remote.${name}.fetch`;
@@ -133,22 +196,34 @@ export async function planChooseFetched(
       );
   };
   const outOf = (branch: string) => `Leave ${branch} out when fetching from ${name}.`;
-  if (removed.length === 0) leaveOut(added, outOf);
-  else {
-    const brought = specs
+  /** All at once (or as many as fit on a command line); `add`: with what is fetched already. */
+  const bring = (some: readonly string[], explanation: string, add = false) => {
+    const brought = some
       .filter((spec) => !spec.startsWith('^'))
       .map((spec) => spec.slice('+refs/heads/'.length, spec.indexOf(':')));
+    if (brought.length === 0) return;
     const inside = mode === 'only' && brought.some((source) => !choice.patterns.includes(source));
     inGroups(brought).forEach((group, index) =>
       b.command(
-        ['remote', 'set-branches', ...(index > 0 ? ['--add'] : []), name, ...group],
-        mode === 'only'
-          ? index > 0
-            ? 'And these.'
-            : `Fetch only these from now on${kept.length > 0 ? ', with the main branch and those your local branches pull from' : ''}.`
-          : `Fetch every branch of ${name}, new ones too.`,
+        ['remote', 'set-branches', ...(add || index > 0 ? ['--add'] : []), name, ...group],
+        index > 0 ? 'And these.' : explanation,
         inside && index === 0 ? [['*', insideAName(name)]] : [],
       ),
+    );
+  };
+  if (removed.length === 0) {
+    const several = added.filter((spec) => !spec.startsWith('^')).length > 1;
+    bring(added, `Fetch ${several ? 'these' : 'this one'} as well from now on.`, true);
+    leaveOut(
+      added.filter((spec) => spec.startsWith('^')),
+      outOf,
+    );
+  } else {
+    bring(
+      specs,
+      mode === 'only'
+        ? `Fetch only these from now on${kept.length > 0 ? ', with the main branch and those your local branches pull from' : ''}.`
+        : `Fetch every branch of ${name}, new ones too.`,
     );
     leaveOut(
       next.fetch.filter((spec) => spec.startsWith('^') || others.includes(spec)),
@@ -172,9 +247,7 @@ export async function planChooseFetched(
       [['--stdin', 'reads the names to remove, one a line']],
     );
   }
-  // More is fetched than before: brought right away.
-  if (widens(now.current, choice))
-    b.command(['fetch', name], `Download the branches that are chosen now and are not here yet.`);
+  if (more) b.command(['fetch', name], `Download the branches that are chosen now and are not here yet.`);
 
   if (cutOff.length > 0)
     b.notice(
@@ -185,7 +258,9 @@ export async function planChooseFetched(
   if (mode !== 'all')
     b.notice(
       'info',
-      'To take this back, choose All branches again: Undo does not cover settings. One that is left out can still be fetched by itself, from the Branches view.',
+      adds
+        ? 'To take this back, change this list again with Choose what to fetch: Undo does not cover settings.'
+        : 'To take this back, choose All branches again: Undo does not cover settings. One that is left out can still be fetched by itself, from the Branches view.',
     );
   const stay = here.length - leaving.length;
   b.action =
@@ -193,7 +268,9 @@ export async function planChooseFetched(
       ? `Leave out ${leaving.length.toLocaleString('en-US')}`
       : mode === 'all'
         ? 'Fetch all'
-        : 'Save';
+        : away?.come
+          ? `Fetch ${away.come.toLocaleString('en-US')}`
+          : 'Save';
   b.doneMessage =
     leaving.length > 0
       ? `${plural(leaving.length, 'branch', 'branches')} left this repository, ${stay.toLocaleString('en-US')} ${stay === 1 ? 'stays' : 'stay'}.`
@@ -259,5 +336,65 @@ export async function planFetchBranch(
       ? `Download the branch ${branch} of ${name}.`
       : `Download the branch ${branch} of ${name} this once: later fetches leave it out, and it stays here as it is now.`,
   );
+  return title;
+}
+
+/**
+ * Fetches several branches of one remote or more, each remote's in one command: also those that its
+ * fetches leave out, which stay as they were then. The command reads them on stdin, as there can be
+ * any number, and passes over those that the remote no longer has.
+ */
+export async function planFetchBranches(
+  ctx: PlanContext,
+  asked: readonly BranchesOf[],
+  b: PlanBuilder,
+): Promise<string> {
+  const groups = asked
+    .map(({ remote, names }) => ({ remote: String(remote), names: [...new Set(strings(names))] }))
+    .filter(({ names }) => names.length > 0);
+  const total = groups.reduce((sum, { names }) => sum + names.length, 0);
+  const title = `Fetch ${plural(total, 'branch', 'branches')}${groups.length === 1 ? ` from ${groups[0]!.remote}` : ''}`;
+  if (total === 0) b.block('Select the branches to fetch.', { final: true });
+  const remotes = await readConfiguredRemotes(ctx.repo);
+  for (const [index, { remote: name, names }] of groups.entries()) {
+    const remote = name.startsWith('-') ? undefined : remotes.find((one) => one.name === name);
+    if (!remote) {
+      b.block(`There is no remote named ${name}.`, { final: true });
+      continue;
+    }
+    const wrong = names.find((branch) => validateRefName(branch) !== undefined);
+    if (wrong !== undefined) {
+      b.block(`${wrong}: ${validateRefName(wrong)!.replace(/^Name\b/, 'A branch name')}.`, { final: true });
+      continue;
+    }
+    const later = names.filter(fetches(choiceOf(remote).choice)).length;
+    const one = names.length === 1;
+    const what = one ? `the branch ${names[0]!}` : `these ${names.length.toLocaleString('en-US')} branches`;
+    const list = one ? '' : ` (${listOf(names, 2)})`;
+    const [it, stays, is] = one ? ['it', 'it stays', 'it is'] : ['them', 'they stay', 'they are'];
+    if (index > 0)
+      b.doneFirst[b.commands.length] =
+        `Fetched from ${listOf(groups.slice(0, index).map(({ remote }) => remote))}`;
+    b.stdin = {
+      ...b.stdin,
+      [b.commands.length]: Buffer.from(
+        names
+          .map((branch) => {
+            const to = trackingRefFor(remote, `refs/heads/${branch}`) ?? `refs/remotes/${name}/${branch}`;
+            return `${refspecIfThere(branch, to)}\n`;
+          })
+          .join(''),
+      ),
+    };
+    b.command(
+      ['fetch', '--stdin', name],
+      later === names.length
+        ? `Download ${what} of ${name}${list}.`
+        : later === 0
+          ? `Download ${what} of ${name}${list} this once: later fetches leave ${it} out, and ${stays} here as ${is} now.`
+          : `Download ${what} of ${name}${list}. Later fetches leave ${(names.length - later).toLocaleString('en-US')} of them out, which stay here as they are now.`,
+      [['--stdin', `reads the branches, one a line, and passes over any that ${name} no longer has`]],
+    );
+  }
   return title;
 }

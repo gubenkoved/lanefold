@@ -4,6 +4,7 @@ import {
   folded,
   fetches,
   patternError,
+  sharedPattern,
   withBranches,
   withoutBranches,
   type FetchChoice,
@@ -44,6 +45,34 @@ describe('choosing what to fetch', () => {
     expect(
       withBranches({ mode: 'only', patterns: ['release/*'], except: ['release/1'] }, ['release/1', 'dev']),
     ).toEqual({ mode: 'only', patterns: ['release/*', 'dev'], except: [] });
+  });
+
+  it('takes a pattern back when all it leaves out is taken in', () => {
+    const all = ['bot/a', 'bot/b', 'main', 'wx/1'];
+    const left: FetchChoice = { mode: 'except', patterns: ['bot/*', 'wx/1'] };
+    expect(withBranches(left, ['bot/a', 'bot/b'], all).patterns).toEqual(['wx/1']);
+    // Not when it leaves out others too, nor when what the remote has is not known.
+    expect(withBranches(left, ['bot/a'], all).patterns).toEqual(['bot/*', 'wx/1']);
+    expect(withBranches(left, ['bot/a', 'bot/b']).patterns).toEqual(['bot/*', 'wx/1']);
+    expect(
+      withBranches({ mode: 'only', patterns: ['main'], except: ['bot/*'] }, ['bot/a', 'bot/b'], all),
+    ).toEqual({ mode: 'only', patterns: ['main', 'bot/a', 'bot/b'], except: [] });
+  });
+
+  it('finds the pattern that takes just these names', () => {
+    const all = ['carol/fix-1', 'carol/fix-2', 'carol/new', 'WX-1', 'WX-2', 'main', 'old'];
+    const none = () => false;
+    const of = (...names: string[]) => sharedPattern(names, all, none);
+    expect(of('carol/fix-1', 'carol/fix-2', 'carol/new')).toEqual({ pattern: 'carol/*', all: true });
+    expect(of('carol/fix-1', 'carol/fix-2')).toEqual({ pattern: 'carol/fix-*', all: true });
+    expect(of('WX-1', 'WX-2')).toEqual({ pattern: 'WX-*', all: true });
+    expect(of('carol/fix-1', 'carol/new')).toBeUndefined();
+    expect(sharedPattern(['carol/fix-1', 'carol/new'], all, (name) => name === 'carol/fix-2')).toEqual({
+      pattern: 'carol/*',
+      all: false,
+    });
+    expect(of('carol/new')).toBeUndefined();
+    expect(of('main', 'old')).toBeUndefined();
   });
 
   it('names a folder picked whole by its pattern', () => {

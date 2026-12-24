@@ -12,6 +12,12 @@ export interface FetchChoice {
   readonly except?: readonly string[];
 }
 
+/** Branches of a remote, by their names there. */
+export interface BranchesOf {
+  readonly remote: string;
+  readonly names: readonly string[];
+}
+
 /** What a remote's fetches bring, as its settings say. */
 export interface FetchedBranches {
   readonly choice: FetchChoice;
@@ -33,6 +39,25 @@ export interface FetchChoicePreview extends Omit<FetchedBranches, 'choice'> {
   readonly leave: number;
   /** Local branches that would have nothing to pull from any more. */
   readonly cutOff: readonly string[];
+  /** What the remote has that is not here yet: known once it was asked for all its branches. */
+  readonly away?: BranchesAway;
+}
+
+/** The branches of a remote that are not here yet, as they stand to a choice of what to fetch. */
+export interface BranchesAway {
+  /** How many come with the fetch that follows (none does when nothing more is chosen). */
+  readonly come: number;
+  /** How many each name or pattern that is listed takes (left out here: those that take none). */
+  readonly taken: Readonly<Record<string, number>>;
+  /** What says the same as the names listed, in one. */
+  readonly pattern?: SharedPattern;
+}
+
+/** A pattern in place of the names it takes. */
+export interface SharedPattern {
+  readonly pattern: string;
+  /** They are all the branches that fit it (or else the others are here already). */
+  readonly all: boolean;
 }
 
 /** The most names and patterns a choice lists: git keeps, and reads, one setting for each. */
@@ -94,9 +119,22 @@ export function withoutBranches(choice: FetchChoice, branches: readonly string[]
   };
 }
 
-/** The choice that fetches these branches as well. */
-export function withBranches(choice: FetchChoice, branches: readonly string[]): FetchChoice {
-  const left = (names: readonly string[]) => names.filter((name) => !branches.includes(name));
+/**
+ * The choice that fetches these branches as well. `all`: every branch the remote has, where that is
+ * known. A pattern that leaves out these and no others is taken back; one that leaves out more stays.
+ */
+export function withBranches(
+  choice: FetchChoice,
+  branches: readonly string[],
+  all: readonly string[] = [],
+): FetchChoice {
+  const taken = new Set(branches);
+  const isTaken = (pattern: string) => {
+    if (taken.has(pattern)) return true;
+    const those = pattern.includes('*') ? all.filter(matcher([pattern])) : [];
+    return those.length > 0 && those.every((name) => taken.has(name));
+  };
+  const left = (names: readonly string[]) => names.filter((name) => !isTaken(name));
   if (choice.mode === 'all') return choice;
   if (choice.mode === 'except') return { ...choice, patterns: left(choice.patterns) };
   const except = left(choice.except ?? []);
@@ -131,4 +169,26 @@ export function folded(picked: readonly string[], all: readonly string[]): strin
     return name;
   };
   return unique(picked.map(whole));
+}
+
+/** Where a name can be cut for a pattern: after a part of it. */
+const PARTS = ['/', '-', '_', '.'];
+
+/**
+ * The pattern that says the same as these names in one ("carol/*"): what they all start with, when
+ * no other branch does (`all`: every one there is), or only such as are `here` already.
+ */
+export function sharedPattern(
+  names: readonly string[],
+  all: readonly string[],
+  here: (name: string) => boolean,
+): SharedPattern | undefined {
+  if (names.length < 2) return undefined;
+  let start = names[0]!;
+  for (const name of names) while (!name.startsWith(start)) start = start.slice(0, -1);
+  start = start.slice(0, Math.max(...PARTS.map((part) => start.lastIndexOf(part))) + 1);
+  if (start === '') return undefined;
+  const picked = new Set(names);
+  const others = all.filter((name) => name.startsWith(start) && !picked.has(name));
+  return others.every(here) ? { pattern: `${start}*`, all: others.length === 0 } : undefined;
 }

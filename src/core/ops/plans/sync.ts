@@ -31,7 +31,7 @@ import {
   short,
   warnIfPublished,
 } from './common';
-import { planFetchBranch } from './fetchChoice';
+import { planFetchBranch, planFetchBranches } from './fetchChoice';
 import { commitsOnlyOn, listOf } from './remotes';
 
 /** A tracking ref must resolve to just one server branch before it can guide a pull or a lease. */
@@ -88,6 +88,7 @@ async function syncSettings(repo: Repository, branch: RefInfo, b: PlanBuilder, u
 }
 
 export async function planFetch(ctx: PlanContext, op: Extract<Operation, { kind: 'fetch' }>, b: PlanBuilder) {
+  if (op.branches !== undefined) return planFetchBranches(ctx, op.branches, b);
   if (op.branch !== undefined) return planFetchBranch(ctx, op, b);
   const remotes = await remoteNames(ctx.repo);
   if (remotes.length > 1) b.fetchRemotes = remotes;

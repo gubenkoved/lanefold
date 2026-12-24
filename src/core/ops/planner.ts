@@ -104,6 +104,8 @@ export interface PlanContext {
   readonly worktreeChanges: () => Promise<WorktreeChanges>;
   /** What the remotes have of tags, as Lanefold last read it (none known when absent). */
   readonly remoteTags?: RemoteTags;
+  /** The branches each remote had when it was last asked for all of them, by its name. */
+  readonly remoteBranches?: ReadonlyMap<string, readonly string[]>;
   /** What git left when the operation in progress stopped (if Lanefold ran it). */
   readonly stop?: StopRecord;
   /** The operation Lanefold started that git stopped in (a history edit, a pull…). */
