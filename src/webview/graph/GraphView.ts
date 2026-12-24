@@ -47,8 +47,11 @@ export interface GraphViewCallbacks {
   onContextMenu(row: number, clientX: number, clientY: number): void;
   /** Double click / Enter on a row. */
   onOpen(row: number): void;
-  /** Pointer rests on a row; undefined: the card shown for the hover goes. */
-  onHover(row: number | undefined, rect: DOMRect | undefined): void;
+  /**
+   * Pointer rests on a commit (its message or the graph), at `point`; undefined: the card shown for
+   * the hover goes.
+   */
+  onHover(row: number | undefined, point: DOMRect | undefined): void;
   onRefClick?(ref: RefInfo, event: MouseEvent): void;
   /**
    * Pointer rests on a pill, on `row`: a view that shows cards by pills takes it. Its pills then
@@ -152,6 +155,11 @@ const SIGNATURE_UNCHECKED = 'Signed, not checked yet';
 
 /** How long a card stays once the pointer has left what it is about (it may be on its way to the card). */
 const CARD_GRACE_MS = 300;
+/** How long the pointer has to be still on something for its card, and how far a still one strays (px). */
+const REST_MS = 500;
+const REST_PX = 3;
+/** How far beside a commit's words the pointer is still on them (px). */
+const WORDS_MARGIN = 4;
 
 export interface Highlight {
   readonly shas: ReadonlySet<string>;
@@ -296,14 +304,27 @@ export class GraphView {
   private readonly idPrefix = `lf-graph-${++graphCounter}`;
   private activeDescendant = '';
   private hoverRow = -1;
-  /** The pill the pointer is on, in the hovered row (see pillKey). */
-  private hoverPill: string | undefined;
+  /**
+   * What the pointer is on that has a card: a row's commit, or a pill on it (see pillKey), and where
+   * it came to rest there. Kept when the card is dismissed: it does not come back before the pointer
+   * has been elsewhere.
+   */
+  private resting:
+    | { readonly row: number; readonly pill: string | undefined; readonly x: number; readonly y: number }
+    | undefined;
   /** What each pill stands for (pills are made anew whenever their row is filled). */
   private readonly pillTargets = new WeakMap<Element, PillTarget>();
   private hoverTimer: ReturnType<typeof setTimeout> | undefined;
   private repositionHover = false;
-  /** What the view was last asked to show a card for: a row, and on it a pill. */
-  private shown: { readonly row: number; readonly pill: string | undefined } | undefined;
+  /**
+   * What the view was last asked to show a card for: a row, and on it a pill, or for its commit where
+   * the pointer was (from the window's left edge, and from the row's top).
+   */
+  private shown:
+    | { readonly row: number; readonly pill: string | undefined; readonly x: number; readonly y: number }
+    | undefined;
+  /** Measures a commit's words (see onCommit). */
+  private words: Range | undefined;
   /** The pointer is on that card (see holdCard). */
   private onCard = false;
   private closeTimer: ReturnType<typeof setTimeout> | undefined;
@@ -920,7 +941,7 @@ export class GraphView {
     // Fitting the columns can replace or collapse pills. Resolve the source on the new rows.
     if (this.repositionHover) {
       this.repositionHover = false;
-      if (this.shown) this.placeHover(this.shown.row, this.shown.pill);
+      if (this.shown) this.placeHover();
     }
     this.paint(model, first, last, transitionT);
     this.renderScrollbar(model);
@@ -2169,8 +2190,32 @@ export class GraphView {
       this.onCard = false;
     }
     const row = this.rowFromEvent(event);
-    const pill = this.cards ? (event.target as HTMLElement).closest(`.${styles.pill}`) : null;
-    this.setHover(row, (pill && this.pillTargets.get(pill)) ?? undefined);
+    const element = this.cards ? (event.target as HTMLElement).closest(`.${styles.pill}`) : null;
+    const pill = (element && this.pillTargets.get(element)) ?? undefined;
+    this.setHover(row, pill || this.onCommit(row, event.clientX) ? event : undefined, pill);
+  }
+
+  /**
+   * Whether `x` is where `row` shows its commit: on the graph, or on the words of its message. The
+   * room beside the words and the other columns have no card, so there the pointer is left alone.
+   */
+  private onCommit(row: number, x: number): boolean {
+    const slot = this.slots.find((candidate) => candidate.row === row && !candidate.el.hidden);
+    if (!slot) return false;
+    const graph = slot.graph.getBoundingClientRect();
+    if (x >= graph.left && x < graph.right) return true;
+    const { bottom } = slot.el.getBoundingClientRect();
+    const words = (this.words ??= document.createRange());
+    return [slot.subject, slot.description].some((element) => {
+      const box = element.getBoundingClientRect();
+      // Not shown, or without room beside the subject (see .description).
+      if (!box.width || box.top >= bottom - 1) return false;
+      words.selectNodeContents(element);
+      const text = words.getBoundingClientRect();
+      const left = Math.max(text.left, box.left);
+      const right = Math.min(text.right, box.right);
+      return right > left && x >= left - WORDS_MARGIN && x < right + WORDS_MARGIN;
+    });
   }
 
   private applyAutoScroll(): void {
@@ -2344,46 +2389,71 @@ export class GraphView {
   }
 
   /**
-   * The pointer is on `row` (none: -1, it left the rows), and there on `pill`, if on one. What it
-   * rests on gets its card; the card shown meanwhile stays until then, so that the pointer can
-   * cross other rows on its way to it. Once the pointer has left the rows or the card, the card
-   * goes in a moment, unless the pointer is back on it or on what it is about (the rows it covers
-   * are then within reach again).
+   * The pointer is on `row` (none: -1, it left the rows), `at` a place that has a card: the commit's
+   * (see onCommit), or that of `pill`. The card shows once the pointer is still there, not while it
+   * passes. Once the pointer has left what a card is about, the card goes in a moment, unless the
+   * pointer is on it by then, or back.
    */
-  private setHover(row: number, pill?: PillTarget): void {
-    const key = pill && pillKey(pill);
-    if (row === this.hoverRow && key === this.hoverPill) return;
+  private setHover(row: number, at?: { clientX: number; clientY: number }, pill?: PillTarget): void {
     if (row !== this.hoverRow) this.invalidate();
     this.hoverRow = row;
-    this.hoverPill = key;
-    clearTimeout(this.hoverTimer);
-    this.hoverTimer = undefined;
-    if (row < 0) {
+    if (row < 0 || !at) {
+      this.stopResting();
       this.closeLater();
       return;
     }
+    const key = pill && pillKey(pill);
+    const { resting } = this;
+    if (resting?.row === row && resting.pill === key) {
+      // Its card shows, or was dismissed, or is about to show.
+      if (this.hoverTimer === undefined) {
+        clearTimeout(this.closeTimer);
+        this.closeTimer = undefined;
+        return;
+      }
+      if (Math.hypot(at.clientX - resting.x, at.clientY - resting.y) < REST_PX) return;
+    }
+    clearTimeout(this.hoverTimer);
+    this.hoverTimer = undefined;
+    this.resting = { row, pill: key, x: at.clientX, y: at.clientY };
     // Back on what the card is about: it stays as it is.
     if (this.shown?.row === row && this.shown.pill === key) {
       clearTimeout(this.closeTimer);
       this.closeTimer = undefined;
       return;
     }
-    this.hoverTimer = setTimeout(() => this.showHover(row, pill), pill ? 500 : 650);
+    this.closeLater();
+    this.hoverTimer = setTimeout(() => this.showHover(), REST_MS);
   }
 
-  /** The pointer has rested on `row` (and `pill`): the view is asked for its card. */
-  private showHover(row: number, pill: PillTarget | undefined): void {
+  /** The pointer is on nothing that has a card. */
+  private stopResting(): void {
+    clearTimeout(this.hoverTimer);
     this.hoverTimer = undefined;
-    if (this.hoverRow !== row || this.dragSelect || this.drag?.active) return;
+    this.resting = undefined;
+  }
+
+  /** The pointer has rested on something: the view is asked for its card. */
+  private showHover(): void {
+    this.hoverTimer = undefined;
+    const { resting } = this;
+    if (!resting || this.dragSelect || this.drag?.active) return;
+    const { row, pill, x, y } = resting;
     // Selected rows already show their details in the side pane.
-    if (!pill && this.model && this.selected.has(this.model.sha(row))) {
+    if (pill === undefined && this.model && this.selected.has(this.model.sha(row))) {
       this.closeCard();
       return;
     }
-    this.placeHover(row, pill && pillKey(pill));
+    const rect = this.rowRect(row);
+    if (!rect) return this.forgetHover();
+    this.shown = { row, pill, x, y: y - rect.top };
+    this.placeHover();
   }
 
-  private placeHover(row: number, pill: string | undefined): void {
+  /** Tells the view where the card that shows goes: by its pill, or where the pointer was. */
+  private placeHover(): void {
+    if (!this.shown) return;
+    const { row, pill, x, y } = this.shown;
     const top = row * this.rowHeight - this.scrollTop;
     if (top >= this.viewportHeight || top + this.rowHeight <= 0 || !this.viewportHeight)
       return this.forgetHover();
@@ -2391,13 +2461,11 @@ export class GraphView {
       const element = this.pillElement(row, pill);
       const target = element && this.pillTargets.get(element);
       if (!element || !target) return this.forgetHover();
-      this.shown = { row, pill };
       this.callbacks.onPillHover?.(target, row, element.getBoundingClientRect());
     } else {
       const rect = this.rowRect(row);
       if (!rect) return this.forgetHover();
-      this.shown = { row, pill };
-      this.callbacks.onHover(row, rect);
+      this.callbacks.onHover(row, new DOMRect(Math.min(x, rect.right), rect.top + y, 0, 0));
     }
   }
 
@@ -2425,7 +2493,7 @@ export class GraphView {
     this.dismissHover();
     if (this.hoverRow >= 0) this.invalidate();
     this.hoverRow = -1;
-    this.hoverPill = undefined;
+    this.resting = undefined;
   }
 
   /** Takes away the card that shows, if one does. */

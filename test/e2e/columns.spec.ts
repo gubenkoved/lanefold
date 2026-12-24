@@ -1,7 +1,7 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { harnessUrl } from './paths';
 import { signedDemo } from './signing';
-import { copyDemo, git, graphRow, pauseRpc, setAnimations } from './support';
+import { copyDemo, git, graphRow, hoverCommit, pauseRpc, setAnimations } from './support';
 
 // Wide enough for every column beside the branches and details panes.
 test.use({ viewport: { width: 1600, height: 560 } });
@@ -378,7 +378,7 @@ test('the committer and the commit date are off, and show who made a commit wher
   await expect(graphRow(page, 'Update dependencies').getByText('Bob Builder')).toHaveCount(1);
 
   // The commit's card says both in full.
-  await row.hover();
+  await hoverCommit(page, 'Apply the patch from Dan');
   await expect(page.getByRole('tooltip')).toContainText('committed by Bob Builder');
 
   // Kept for next time; without the author's date, the commit's own is still named.
@@ -426,7 +426,7 @@ test('the signature column checks the signed commits in view once it is switched
   await graphRow(page, 'Sign the release notes').click();
   await good.hover();
   await expect(good).toHaveAttribute('title', /^Signed by releases@aurora\.dev\. The signature is good\./);
-  await graphRow(page, 'Rewrite the notes after signing').hover();
+  await hoverCommit(page, 'Rewrite the notes after signing');
   await expect(page.getByRole('tooltip')).toContainText('Bad signature: the commit does not match it');
 
   // Another key in the settings: the verdicts are asked for again.

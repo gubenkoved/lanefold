@@ -1,6 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { harnessUrl } from './paths';
-import { copyDemo, debugUrl, graphRow } from './support';
+import { copyDemo, debugUrl, graphRow, hoverCommit } from './support';
 
 const clear = 'rgba(0, 0, 0, 0)';
 const half = / \/ 0\.5\)$/;
@@ -56,7 +56,7 @@ test('hover leaves history clear, then the menu, review and target picker tint i
   await page.goto(harnessUrl({ repo: copyDemo({ stash: true }), theme: 'light-modern' }));
   const app = page.locator('[data-host]');
   const row = graphRow(page, 'Show recent searches');
-  await row.getByText('Show recent searches', { exact: true }).hover();
+  await hoverCommit(page, 'Show recent searches');
   await expect(page.getByRole('tooltip')).toBeVisible();
   expect(await tint(app)).toBe(clear);
 

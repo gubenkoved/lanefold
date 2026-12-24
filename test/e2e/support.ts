@@ -79,6 +79,12 @@ export function graphRow(page: Page, text: string | RegExp): Locator {
   return graphRows(page).filter({ hasText: text }).first();
 }
 
+/** Rests the pointer on the words of a commit's message, which its card opens on (not on the room beside them). */
+export async function hoverCommit(page: Page, subject: string): Promise<void> {
+  const words = graphRow(page, subject).getByText(subject, { exact: true });
+  await words.hover({ position: { x: 12, y: 8 } });
+}
+
 /** Drags a commit's row (by its subject, not a pill on it) onto another row. */
 export async function drag(page: Page, from: string, to: string): Promise<void> {
   const start = (await graphRow(page, from).locator('[class*="subject"]').boundingBox())!;

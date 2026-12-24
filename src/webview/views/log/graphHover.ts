@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent } from 'react';
 import type { GraphView, PillTarget } from '../../graph/GraphView';
 
-/** What the pointer rests on in the graph: a row, and on it a pill (whose card shows, not the commit's). */
+/** What the pointer rests on in the graph: a row's commit, or a pill on it (whose card shows instead). */
 export interface HoverTarget {
   readonly row: number;
+  /** The pill's bounds, or the point where the pointer rests on the commit. */
   readonly rect: DOMRect;
   readonly pill?: PillTarget;
 }

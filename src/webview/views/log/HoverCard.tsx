@@ -1,4 +1,3 @@
-import { useMemo } from 'react';
 import type { CommitDetails } from '../../../shared/models';
 import { useGraphColumns } from '../../graph/columnMenus';
 import { absoluteTime, committedByOther, isWorkingTreeSha, relativeLong, shortSha } from '../../graph/format';
@@ -14,7 +13,7 @@ import styles from './HoverCard.module.css';
 
 const BODY_LINES = 8;
 
-/** Commit summary shown while the pointer rests on a graph row. */
+/** Commit summary shown while the pointer rests on a commit's message, or on the graph beside it. */
 export function HoverCard({
   repoId,
   model,
@@ -39,12 +38,8 @@ export function HoverCard({
 
   const off = useGraphColumns((state) => state.columns.hidden);
 
-  const { rect } = target;
-  const anchor = useMemo(
-    () => new DOMRect(rect.left + Math.min(72, rect.width / 4), rect.top, 0, rect.height),
-    [rect],
-  );
-  const ref = useCardPosition(anchor, 4);
+  // Beside the pointer, clear of its arrow, with the top edge at the pointer's height.
+  const ref = useCardPosition(target.rect, 16, 'right-start');
 
   if (!sha || !meta || isWorkingTreeSha(sha)) return null;
   const current = details.data?.sha === sha ? details.data : undefined;
