@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.7.3
+
+- A commit's pop-up stays out of the way: it opens only when the pointer rests on the commit's
+  message or on the graph, no longer on the empty part of a row or on the other columns. It
+  opens beside the pointer, at its height.
+- When you point at a message, the line that shows how long it stays fills up smoothly instead
+  of jumping.
+
 ## 1.7.2
 
 - Messages show how long they stay: a line along the bottom edge runs out with the time. While
