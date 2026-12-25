@@ -154,15 +154,29 @@ export interface Bootstrap {
   readonly restoredState?: unknown;
 }
 
-export interface InitState {
+/** The open repositories, as far as they are known. */
+export interface ReposState {
+  readonly repos: readonly RepoSummary[];
+  readonly activeRepoId?: string;
+}
+
+/**
+ * All that a view starts from, in one answer: events that come after it are newer than all of it.
+ * (Asked for in parts, an event between two of them would be undone by the older part.)
+ */
+export interface InitState extends ReposState {
   readonly git?: GitInfo;
   /** Present when git could not be found or is too old. */
   readonly gitError?: string;
-  readonly repos: readonly RepoSummary[];
-  readonly activeRepoId?: string;
+  /** The host still looks for git or for repositories: none so far does not mean there is none. */
+  readonly searching: boolean;
   readonly settings: Settings;
-  /** Persisted tabs of the active repository (saves a round trip at startup). */
+  /** Persisted tabs of the active repository. */
   readonly tabs?: unknown;
+  /** The persisted tab that every repository shows, if there is one. */
+  readonly sharedTab?: unknown;
+  /** The Git Console so far. */
+  readonly consoleEntries: readonly ConsoleEntry[];
 }
 
 /** Host UI actions the webview may request (an allow-list, not arbitrary VS Code commands). */
@@ -192,7 +206,6 @@ export interface HostApi {
   'host.command'(params: { command: HostCommand; args?: unknown }): void;
   'repo.select'(params: { repoId: string }): void;
   'repo.state'(params: { repoId: string }): RepoState;
-  'console.history'(): readonly ConsoleEntry[];
   'console.clear'(): void;
   /**
    * Runs a git command typed in the console (`command`: what follows `git`, as typed) as an
@@ -555,7 +568,9 @@ export interface HostApi {
 
 /** Events the backend pushes to the webview. */
 export interface HostEvents {
-  'repos.changed': { readonly repos: readonly RepoSummary[]; readonly activeRepoId?: string };
+  'repos.changed': ReposState;
+  /** The host started or finished looking for repositories (see `InitState.searching`). */
+  'repos.searching': { readonly searching: boolean };
   'repo.changed': { readonly repoId: string; readonly kinds: readonly RepoChangeKind[] };
   'console.entry': ConsoleEntry;
   'settings.changed': Settings;

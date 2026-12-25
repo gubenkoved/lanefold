@@ -1,4 +1,5 @@
-import { mkdir } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type * as vscode from 'vscode';
@@ -171,6 +172,40 @@ describe('repository discovery in a multi-root workspace', () => {
     closed.fire(gitRepo(test.path));
     expect(registry.active).toBe(repo);
     expect(host.watch).toHaveBeenCalledTimes(1);
+  });
+
+  it('has searched the workspace once the built-in scan is over and what it found is open', async () => {
+    // The folder itself is no repository: only the scan finds the one inside it.
+    const outer = await mkdtemp(join(tmpdir(), 'lanefold-outer-'));
+    try {
+      const inner = join(outer, 'inner');
+      await test.git('init', '-q', inner);
+      host.workspaceFolders = [folder(outer)];
+      const state = new Emitter<'uninitialized' | 'initialized'>();
+      await discovery.start({
+        ...builtin,
+        state: 'uninitialized',
+        onDidChangeState: state.event,
+        repositories: [],
+      });
+      const over = vi.fn();
+      const searched = discovery.searched().then(over);
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      expect(over).not.toHaveBeenCalled();
+      opened.fire(gitRepo(inner));
+      state.fire('initialized');
+      await searched;
+      expect(registry.all.map((repo) => repo.id)).toEqual([inner]);
+    } finally {
+      await rm(outer, { recursive: true, force: true });
+    }
+  });
+
+  it('has searched once its own lookups are over when there is no scan to wait for', async () => {
+    host.workspaceFolders = [folder(test.path)];
+    void discovery.start(builtin);
+    await discovery.searched();
+    expect(registry.active?.id).toBe(test.path);
   });
 
   it.each(['workspace', 'git', 'dispose'])('ignores a pending lookup after %s closes', async (source) => {

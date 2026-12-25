@@ -123,9 +123,11 @@ export class LanefoldApp implements vscode.Disposable {
 
   /** Locates git and discovers repositories, off the activation path; commands wait for it. */
   start(): Promise<void> {
+    this.backend.setSearching(true);
     this.ready = this.locateGit().catch((error: unknown) => {
       this.channel.error(error instanceof Error ? error.message : String(error));
     });
+    void this.ready.then(() => this.discovery?.searched()).then(() => this.backend.setSearching(false));
     return this.ready;
   }
 

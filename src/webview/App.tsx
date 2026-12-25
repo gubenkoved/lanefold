@@ -142,6 +142,7 @@ export function App() {
   const error = useApp((state) => state.error);
   const gitError = useApp((state) => state.gitError);
   const repoCount = useApp((state) => state.repos.length);
+  const searching = useApp((state) => state.searching);
   const motion = useMotionLevel();
   const tint = useApp((state) => state.settings.popupTint);
   const popupTint = Number.isFinite(tint) ? Math.min(100, Math.max(0, tint)) : DEFAULT_SETTINGS.popupTint;
@@ -158,14 +159,15 @@ export function App() {
     </button>
   );
 
+  const waiting = (label: string) => (
+    <div className={styles.waiting}>
+      <Icon name="loading" spin /> {label}
+    </div>
+  );
+
   let content;
-  if (phase === 'connecting') {
-    content = (
-      <div className={styles.connecting}>
-        <Icon name="loading" spin /> Connecting…
-      </div>
-    );
-  } else if (phase === 'error') {
+  if (phase === 'connecting') content = waiting('Connecting…');
+  else if (phase === 'error') {
     content = (
       <EmptyState
         icon="error"
@@ -195,7 +197,8 @@ export function App() {
         }
       />
     );
-  } else if (repoCount === 0) {
+  } else if (repoCount === 0 && searching) content = waiting('Looking for repositories…');
+  else if (repoCount === 0) {
     content = (
       <EmptyState
         title="No repository"

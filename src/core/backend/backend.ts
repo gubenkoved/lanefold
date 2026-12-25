@@ -9,7 +9,7 @@ import { followedPath, viewShowsWorkingTree, type GitInfo, type RepoChangeKind }
 import { ignorePattern } from '../../shared/ignore';
 import { isObjectId } from '../../shared/oid';
 import type { OperationResult } from '../../shared/operations';
-import type { HostApi, HostEvents, WebviewApi, WebviewEvents } from '../../shared/protocol';
+import type { HostApi, HostEvents, ReposState, WebviewApi, WebviewEvents } from '../../shared/protocol';
 import { RpcEndpoint, type Handlers, type RpcTransport } from '../../shared/rpc';
 import type { ConsoleLog } from '../console/consoleLog';
 import { filePaths } from '../git/args';
@@ -126,6 +126,7 @@ export class Backend implements Disposable {
   private readonly store = new DisposableStore();
   private runner: GitRunner | undefined;
   private gitError: string | undefined;
+  private searching = false;
   private readonly logEngine: LogEngine;
   private readonly repoData = new Map<string, RepoData>();
   /** What the remotes have of tags, per repository (its worktrees share it: by common git dir). */
@@ -239,6 +240,16 @@ export class Backend implements Disposable {
     // From now on there is something to fetch with (or no longer).
     this.backgroundFetch.start(runner ? this.options.platform.getSettings().fetchInterval * MINUTE_MS : 0);
     this.broadcast('app.resync', {});
+  }
+
+  /**
+   * Whether the host still looks for git and the workspace's repositories. Views say so
+   * meanwhile, rather than that there is no repository.
+   */
+  setSearching(searching: boolean): void {
+    if (this.searching === searching) return;
+    this.searching = searching;
+    this.broadcast('repos.searching', { searching });
   }
 
   /**
@@ -371,7 +382,7 @@ export class Backend implements Disposable {
     );
   }
 
-  private reposPayload() {
+  private reposPayload(): ReposState {
     return {
       repos: this.options.registry.all.map((repo) => repo.summary()),
       activeRepoId: this.options.registry.active?.id,
@@ -549,8 +560,11 @@ export class Backend implements Disposable {
           git: this.gitInfo(),
           gitError: this.gitError,
           ...repos,
+          searching: this.searching,
           settings: platform.getSettings(),
           tabs: repos.activeRepoId ? platform.storageGet(`ui:tabs:${repos.activeRepoId}`) : undefined,
+          sharedTab: platform.storageGet('ui:tabs:shared'),
+          consoleEntries: console.history(),
         };
       },
 
@@ -559,7 +573,6 @@ export class Backend implements Disposable {
         registry.setActive(repoId);
       },
       'repo.state': async ({ repoId }) => ({ repoId, head: await this.data(repoId).head({ shared: true }) }),
-      'console.history': () => console.history(),
       'console.clear': () => console.clear(),
       'console.run': ({ repoId, command }) => this.runTyped(repoId, command),
       'console.cancel': ({ repoId }) => {

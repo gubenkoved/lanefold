@@ -24,6 +24,8 @@ export class RepoDiscovery implements vscode.Disposable {
   private readonly folders = new Map<string, Folder>();
   private readonly watchers = new Map<string, vscode.Disposable>();
   private readonly disposables: vscode.Disposable[] = [];
+  /** Settles once the built-in Git extension has looked through the workspace. */
+  private builtinScan: Promise<void> = Promise.resolve();
   private disposed = false;
 
   constructor(
@@ -51,8 +53,25 @@ export class RepoDiscovery implements vscode.Disposable {
         builtin.onDidCloseRepository((repo) => this.closeIfUnused(this.release(repo.rootUri.fsPath, 'git'))),
       );
       opened.push(...builtin.repositories.map((repo) => this.track(repo.rootUri.fsPath, 'git')));
+      if (builtin.state !== 'initialized')
+        this.builtinScan = new Promise((resolve) => {
+          this.disposables.push(
+            builtin.onDidChangeState((state) => {
+              if (state === 'initialized') resolve();
+            }),
+          );
+        });
     }
     await Promise.all(opened);
+  }
+
+  /**
+   * Settles once the workspace has been searched. That can be well after {@link start}, which
+   * opens the workspace's own folders: the built-in Git extension finds those inside them.
+   */
+  async searched(): Promise<void> {
+    await this.builtinScan;
+    await Promise.all([...this.folders.values()].map((folder) => folder.opening));
   }
 
   /** Repositories opened by Lanefold itself stay open for this session. */

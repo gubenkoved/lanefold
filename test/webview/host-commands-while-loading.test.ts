@@ -8,6 +8,9 @@ import type * as Store from '../../src/webview/state/store';
  * the moment its script starts: before its first load (app.init) has answered. That is how the
  * first File History in a window reaches the panel it just opened. The command must still land
  * once the view has loaded, not be dropped or replaced by the tabs the load restores.
+ *
+ * The same goes for what the host finds out meanwhile: a repository it opens while the view loads
+ * is newer than the load's answer, which must not take it away again.
  */
 
 type Handler = (payload: unknown) => void;
@@ -46,10 +49,12 @@ function fakeHost() {
 
 /** The view's first load answered: repository `repo` is the active one, its tabs the defaults. */
 function load(host: ReturnType<typeof fakeHost>) {
-  host.answer('app.init', { repos: [], activeRepoId: 'repo', settings: DEFAULT_SETTINGS });
-  host.answer('console.history', []);
+  host.answer('app.init', { ...INIT, activeRepoId: 'repo' });
   host.answer('storage.get', undefined);
 }
+
+/** The load's answer while no repository is open yet. */
+const INIT = { repos: [], searching: true, settings: DEFAULT_SETTINGS, consoleEntries: [] };
 
 /** A fresh store module per test: its state (and the host it talks to) is module-wide. */
 let store: typeof Store;
@@ -131,5 +136,51 @@ describe('a command the host sends while the view is still loading', () => {
     await connected;
     await new Promise((resolve) => setTimeout(resolve, 20));
     expect(store.useApp.getState().tabs.tabs.map((tab) => tab.title)).toEqual(['All', 'HEAD', 'Console']);
+  });
+});
+
+describe('a repository the host finds while the view is still loading', () => {
+  const found = {
+    repos: [{ id: 'repo', root: '/repo', name: 'repo', gitDir: '/repo/.git', commonDir: '/repo/.git' }],
+    activeRepoId: 'repo',
+  };
+  const shown = () => {
+    const { phase, repos, activeRepoId } = store.useApp.getState();
+    return { phase, repos: repos.map((repo) => repo.id), activeRepoId };
+  };
+  const opened = { phase: 'ready', repos: ['repo'], activeRepoId: 'repo' };
+
+  it('stays when it is found right after the load was answered', async () => {
+    const host = fakeHost();
+    const connected = store.connectStore(host.connection);
+    host.answer('app.init', INIT);
+    // The answer has arrived; whatever else the view may have asked for has not.
+    await new Promise((resolve) => setTimeout(resolve));
+    host.send('repos.changed', found);
+    host.answer('console.history', []);
+    host.answer('storage.get', undefined);
+    await connected;
+    expect(shown()).toEqual(opened);
+  });
+
+  it('stays when git was found after the view loaded, and the view loads once more', async () => {
+    const host = fakeHost();
+    const connected = store.connectStore(host.connection);
+    host.answer('app.init', INIT);
+    host.answer('console.history', []);
+    host.answer('storage.get', undefined);
+    await connected;
+    expect(store.useApp.getState()).toMatchObject({ phase: 'ready', repos: [], searching: true });
+
+    host.send('app.resync', {});
+    host.answer('app.init', INIT);
+    await new Promise((resolve) => setTimeout(resolve));
+    host.send('repos.changed', found);
+    host.answer('console.history', []);
+    host.answer('storage.get', undefined);
+    await store.tabsLoaded();
+    expect(shown()).toEqual(opened);
+    host.send('repos.searching', { searching: false });
+    expect(store.useApp.getState().searching).toBe(false);
   });
 });

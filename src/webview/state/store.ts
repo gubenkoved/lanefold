@@ -162,6 +162,8 @@ export interface AppStore {
   readonly gitError?: string;
   readonly repos: readonly RepoSummary[];
   readonly activeRepoId?: string;
+  /** The host still looks for repositories: none so far does not mean there is none. */
+  readonly searching: boolean;
   readonly settings: Settings;
   readonly heads: Readonly<Record<string, HeadInfo>>;
   readonly consoleEntries: readonly ConsoleEntry[];
@@ -203,6 +205,7 @@ export const useApp = create<AppStore>()((set, get) => {
   return {
     phase: 'connecting',
     repos: [],
+    searching: false,
     settings: DEFAULT_SETTINGS,
     heads: {},
     consoleEntries: [],
@@ -360,6 +363,7 @@ export async function connectStore(connection: HostConnection): Promise<void> {
       void refreshHead(activeRepoId);
     }
   });
+  rpc.on('repos.searching', ({ searching }) => useApp.setState({ searching }));
   rpc.on('repo.changed', ({ repoId, kinds }) => {
     if (kinds.includes('head') || kinds.includes('refs')) void refreshHead(repoId);
   });
@@ -396,13 +400,11 @@ export async function connectStore(connection: HostConnection): Promise<void> {
   async function initialize(): Promise<void> {
     mark('init');
     try {
-      const [init, history, shared] = await Promise.all([
-        rpc.call('app.init'),
-        rpc.call('console.history'),
-        rpc.call('storage.get', { key: SHARED_TAB_KEY }).catch(() => undefined),
-      ]);
+      // Nothing else is waited for: what the host says from now on (a repository it found) is
+      // newer, and must not be replaced by this answer afterwards.
+      const init = await rpc.call('app.init');
       if (init.activeRepoId) void refreshHead(init.activeRepoId);
-      adoptSharedTab(shared);
+      adoptSharedTab(init.sharedTab);
       // Views mount once, with the restored tabs (mounting the defaults first would start a
       // log load that is thrown away a moment later).
       const tabs = withSharedTab(restoreTabs(init.tabs) ?? defaultTabs(init.settings.defaultTabs));
@@ -412,8 +414,9 @@ export async function connectStore(connection: HostConnection): Promise<void> {
         gitError: init.gitError,
         repos: init.repos,
         activeRepoId: init.activeRepoId,
+        searching: init.searching,
         settings: init.settings,
-        consoleEntries: history.slice(-MAX_CONSOLE_ENTRIES),
+        consoleEntries: init.consoleEntries.slice(-MAX_CONSOLE_ENTRIES),
         tabs,
         tabsRepoId: init.activeRepoId,
       });
