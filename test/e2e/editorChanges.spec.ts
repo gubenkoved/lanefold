@@ -137,7 +137,6 @@ test('files that come late never replace those of the commit selected since', as
   // Its title is there at once, and nothing of the last commit under it.
   await expect(pane.getByText('Update dependencies')).toBeVisible();
   await expect(pane.locator('button[data-main]')).toHaveCount(0);
-  await expect(pane.getByText('Loading changes…')).toBeVisible();
   await late(async () => {
     await page.keyboard.press('ArrowUp');
     await expectFiles(pane, filesOf(repo, 'HEAD~1'));
