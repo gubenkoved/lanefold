@@ -62,7 +62,7 @@ test('renames a branch on its remote too, after a review; Undo renames it back h
   await expect(sheet).toContainText(
     `git push --force-with-lease=refs/heads/feature/search:${tip} origin --delete refs/heads/feature/search`,
   );
-  await expect(sheet).toContainText('Undo renames the branch back here only, not on origin');
+  await expect(sheet).toContainText('Undo renames it back here, not on origin');
   await sheet.getByRole('button', { name: 'Rename both', exact: true }).click();
   await expect(sheet).toBeHidden();
   const toast = page.getByRole('status');

@@ -49,12 +49,13 @@ export function planRunGit(op: Extract<Operation, { kind: 'runGit' }>, b: PlanBu
   }
   b.command(
     [...typed],
-    'Run the command as it was typed. Undo puts back the branches, tags and files it changes in this repository; what it changes elsewhere (a remote, another folder, git’s settings) stays.',
+    'Run the command as it was typed. Undo does not reach what it changes elsewhere: a remote, another folder, git’s settings.',
   );
   // Whatever it does: the uncommitted changes are saved first, and what it did to them is
   // compared afterwards (a command that changed nothing leaves nothing to undo).
   b.snapshot = true;
   b.exactUndo = true;
+  b.undo = { takes: 'part', text: 'Undo takes back what it changes in this repository' };
   b.env = { ...NO_EDITOR_ENV };
   return typedTitle(typed);
 }

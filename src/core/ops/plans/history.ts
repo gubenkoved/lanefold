@@ -106,8 +106,7 @@ async function changesInTheWayOfPicking(
 const IN_THE_WAY = { readOnly: true, background: true, label: 'Changes in the way' } as const;
 
 /** What the review says of an operation that leaves its result staged instead of committing it. */
-const NOTHING_COMMITTED =
-  'Nothing is committed, and nothing is left in progress. Undo takes the staged changes out again.';
+const NOTHING_COMMITTED = 'Nothing is committed, and nothing is left in progress.';
 
 /** What the confirmation says of an operation that left its result staged, as asked. */
 const STAGED_NOT_COMMITTED = 'The result is staged: commit it yourself when it looks right.';
@@ -211,7 +210,7 @@ function carryPicking(
   );
   b.notice(
     'info',
-    `If git stops on a conflict, your changes wait on the stash list and come back once the ${what} is done or aborted. If they conflict with the result, git leaves conflict markers and keeps them on the stash list too. Undo puts everything back as it is now.`,
+    `If git stops on a conflict, your changes wait on the stash list and come back once the ${what} is done or aborted. If they conflict with the result, git leaves conflict markers and keeps them on the stash list too.`,
   );
 }
 
@@ -399,7 +398,7 @@ async function reviewSquash(
     } else {
       b.notice(
         'warning',
-        `The incoming changes will be staged alongside ${files}. Review everything before committing. Undo restores your original staging.`,
+        `The incoming changes will be staged alongside ${files}. Review everything before committing.`,
       );
     }
   }
@@ -821,10 +820,10 @@ export async function planRebase(
     b.notice(
       'info',
       contained && replay === 0
-        ? `${merges === 1 ? 'The merge leaves' : `The ${merges} merges leave`} the branch. Undo moves ${name} back to ${short(head)}.`
+        ? `${merges === 1 ? 'The merge leaves' : `The ${merges} merges leave`} the branch.`
         : contained && !forced
-          ? `The commits from the first merge on get new hashes. Undo moves ${name} back to ${short(head)}.`
-          : `${replay === 1 ? 'The commit gets a new hash' : `The ${replay} commits get new hashes`}. Undo moves ${name} back to ${short(head)}.`,
+          ? `The commits from the first merge on get new hashes.`
+          : `${replay === 1 ? 'The commit gets a new hash' : `The ${replay} commits get new hashes`}.`,
     );
     if (head) await warnIfPublished(ctx, b, head, onto);
   }
@@ -842,7 +841,7 @@ export async function planRebase(
     b.notice(
       'info',
       updateRefs
-        ? `${names} ${others.length === 1 ? 'moves along with its commit' : 'move along with their commits'}. Undo puts ${others.length === 1 ? 'it' : 'them'} back too.`
+        ? `${names} ${others.length === 1 ? 'moves along with its commit' : 'move along with their commits'}.`
         : `${names} ${others.length === 1 ? 'points' : 'point'} at commits being rebased and will keep pointing at the old ones.`,
     );
   }

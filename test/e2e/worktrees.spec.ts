@@ -140,14 +140,14 @@ test('forgetting a missing worktree keeps the saved branch and all other registr
   await discard.check();
   await expect(forget).toBeEnabled();
   await expect(messages.first()).toHaveAttribute('data-level', 'danger');
-  await expect(messages.locator('strong')).toHaveText([loss, 'Undo cannot restore this worktree.']);
+  await expect(messages.locator('strong')).toHaveText([loss]);
   await expect(messages.nth(1)).toContainText('reconnect it instead.');
   await discard.uncheck();
   await sheet.getByRole('textbox', { name: 'Branch name' }).fill('save/charts');
   await sheet.getByRole('button', { name: 'Create branch first' }).click();
   await expect(forget).toBeEnabled();
-  await expect(messages.first().locator('strong')).toHaveText('Undo cannot restore this worktree.');
-  await expect(messages.first()).toContainText('reconnect it instead.');
+  await expect(messages.first()).toHaveText(/^If you moved the folder .* reconnect it instead\.$/);
+  await expect(sheet).toContainText('Undo cannot take this back');
   await expect(messages.first()).toHaveCSS('border-top-width', '0px');
   await expect(messages.nth(1)).toHaveText(`A branch or tag already contains ${tip.slice(0, 8)}.`);
   await expect(messages.nth(1)).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
@@ -219,18 +219,13 @@ test('the detached worktree review emphasizes the loss and keeps branch guidance
 
 test('narrow reviews keep the actions readable and both keyboard shortcuts working', async ({ page }) => {
   const { repo, folder, tip, sheet, create } = await detachedReview(page);
-  const reminder = sheet.locator('footer kbd').first();
   const cancel = sheet.getByRole('button', { name: 'Cancel' });
-  await expect(reminder).toBeVisible();
   for (const width of [360, 320, 480]) {
     await page.setViewportSize({ width, height: 300 });
     await expect(create).toBeInViewport({ ratio: 1 });
     expect(await create.evaluate((button) => button.scrollHeight - button.clientHeight)).toBe(0);
     await expect(cancel).toBeInViewport({ ratio: 1 });
-    await expect(reminder).toBeHidden();
   }
-  await page.setViewportSize({ width: 720, height: 480 });
-  await expect(reminder).toBeVisible();
   await page.setViewportSize({ width: 360, height: 480 });
   await sheet.getByRole('textbox', { name: 'Branch name' }).fill('save/compact');
   await expect(create).toBeEnabled();
@@ -289,8 +284,8 @@ test('discarding a detached commit is separate from deleting drafts and expires 
   await expect(force).toBeEnabled();
   await expect(sheet.locator('li[data-level] strong')).toHaveText([
     'Removing this worktree could lose 1 commit.',
-    'Undo cannot restore local changes.',
   ]);
+  await expect(sheet).toContainText('Deleting the folder discards');
   git(folder, 'commit', '--allow-empty', '-qm', 'A later change');
   await force.click();
   await expect(sheet).toContainText('could lose 2 commits.');
@@ -409,7 +404,8 @@ test('removes a worktree with changes only once told to delete them too', async 
     .getByRole('checkbox', { name: /^Delete its uncommitted changes and untracked files too/ })
     .check();
   await expect(sheet).toContainText('git worktree remove --force --');
-  await expect(risks).toHaveText(['Undo cannot restore local changes.', 'The folder is deleted.']);
+  await expect(risks).toHaveText(['The folder is deleted.']);
+  await expect(sheet).toContainText('Undo cannot take this back');
   await expect(lost.getByRole('listitem')).toHaveText(['README.mdchanged', 'notes.txtuntracked']);
   await sheet.getByRole('button', { name: 'Force remove' }).click();
   await expect(sheet).toBeHidden();
@@ -440,18 +436,12 @@ test('mixed deletion names submodules even beyond the displayed file list', asyn
   await expect(risks).toHaveText([
     'The folder contains unsaved work.',
     'A submodule is checked out.',
-    'Undo cannot restore ignored files.',
     'The folder is deleted.',
   ]);
   await expect(sheet.getByRole('list', { name: 'What is deleted' })).not.toContainText('libs/charts');
   await consent.check();
   await expect(sheet.getByRole('button', { name: 'Force remove' })).toBeEnabled();
-  await expect(risks).toHaveText([
-    'Undo cannot restore local changes.',
-    'Unpushed submodule commits will be lost.',
-    'Undo cannot restore ignored files.',
-    'The folder is deleted.',
-  ]);
+  await expect(risks).toHaveText(['Unpushed submodule commits will be lost.', 'The folder is deleted.']);
   await expect(sheet.locator('li[data-level]')).toHaveCount(4);
   await expect(sheet).toContainText('the repository at libs/charts');
   await expect(sheet).toContainText('also deletes local.tmp');

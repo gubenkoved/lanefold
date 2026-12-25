@@ -1,3 +1,4 @@
+import { isFinal, type OperationPlan } from '../../../shared/operations';
 import type { SheetState } from '../../state/operationSheet';
 import { AnimatePresence, motion, useIsPresent } from 'motion/react';
 import { useId } from 'react';
@@ -71,9 +72,31 @@ function actionLabel({ operation, plan, stagingChanges }: SheetState) {
   return plan?.action ?? 'Run';
 }
 
+const TAKES_BACK = {
+  all: 'Undo takes this back',
+  none: 'Undo cannot take this back',
+} as const;
+
+/** The one thing to know before the button is pressed: whether it can be taken back. */
+function UndoLine({ plan, id }: { plan: OperationPlan; id: string }) {
+  const { undo } = plan;
+  const final = isFinal(plan);
+  return (
+    <span className={styles.undo} id={id} data-final={final || undefined}>
+      <Icon name={final ? 'warning' : undo.takes === 'all' ? 'discard' : 'info'} />
+      <span>{undo.text ?? (undo.takes === 'none' ? TAKES_BACK.none : TAKES_BACK.all)}</span>
+    </span>
+  );
+}
+
 function ReviewFooter({ sheet, review }: { sheet: SheetState; review: SheetReview }) {
   const { plan } = sheet;
   const present = useIsPresent();
+  const undoId = useId();
+  // A reset has a dialog of its own, which says so under its mode.
+  const reset = sheet.operation.kind === 'reset';
+  const line = !sheet.held && !reset && plan && !plan.blocked ? plan : undefined;
+  const red = plan && (reset ? plan.destructive : isFinal(plan));
   return (
     <footer
       className={styles.footer}
@@ -84,26 +107,34 @@ function ReviewFooter({ sheet, review }: { sheet: SheetState; review: SheetRevie
         <span className={styles.held} role="note">
           <Icon name="warning" /> Not run yet: look over what changed, then run it.
         </span>
-      ) : (
+      ) : line ? (
+        <UndoLine plan={line} id={undoId} />
+      ) : reset ? (
         <span className={styles.keys}>
           <kbd>Esc</kbd> cancel · <kbd>Ctrl</kbd>+<kbd>Enter</kbd> run
         </span>
-      )}
+      ) : null}
       <button
         type="button"
         className={styles.cancel}
         data-cancel
         onClick={closeSheet}
         disabled={!!sheet.running}
-        title={sheet.running ? 'Git is running it: wait for it to finish' : undefined}
+        title={
+          sheet.running ? 'Git is running it: wait for it to finish' : reset ? undefined : 'Cancel (Esc)'
+        }
+        aria-keyshortcuts="Escape"
       >
         Cancel
       </button>
       <button
         type="button"
         data-primary
-        className={[styles.run, plan?.destructive ? styles.danger : ''].join(' ')}
+        className={[styles.run, red ? styles.danger : ''].join(' ')}
         disabled={review.disabled}
+        title={review.disabled || reset ? undefined : `${actionLabel(sheet)} (Ctrl+Enter)`}
+        aria-keyshortcuts="Control+Enter"
+        aria-describedby={line ? undoId : undefined}
         aria-busy={sheet.queued || sheet.running ? true : undefined}
         onClick={() => void confirmSheet()}
       >

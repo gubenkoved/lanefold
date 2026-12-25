@@ -60,7 +60,7 @@ test('discards a file’s changes after review, and Undo brings them back', asyn
 
   const sheet = page.getByRole('dialog');
   await expect(sheet).toContainText('restore --worktree -- src/dashboard.css');
-  await expect(sheet).toContainText('Undo brings them back');
+  await expect(sheet).toContainText('Undo takes this back');
   await sheet.getByRole('button', { name: 'Discard', exact: true }).click();
   await expect(sheet).toBeHidden();
   await expect.poll(() => git(repo, 'status', '--porcelain', '--', 'src/dashboard.css')).toBe('');

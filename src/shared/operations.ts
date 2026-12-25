@@ -522,6 +522,8 @@ export interface OperationPlan {
   readonly notices: readonly PlanNotice[];
   /** Can lose work or rewrite history (always confirmed, unless confirmations are off). */
   readonly destructive: boolean;
+  /** What Undo does with it once it ran. */
+  readonly undo: UndoReach;
   /** Refs the plan expects to move. */
   readonly changes: readonly RefChange[];
   /** Untracked and ignored paths a hard reset would replace, in display order. */
@@ -1067,3 +1069,14 @@ export interface WaitingChanges {
   /** How many files they are in. */
   readonly files: number;
 }
+
+/**
+ * What Undo does with an operation once it ran: takes back all of it, a part (what it changes
+ * elsewhere stays), or nothing. `text` says it where those few words are not enough.
+ */
+export type UndoReach =
+  | { readonly takes: 'all' | 'none'; readonly text?: string }
+  | { readonly takes: 'part'; readonly text: string };
+
+/** What is to be done takes something away that Undo does not bring back. */
+export const isFinal = (plan: OperationPlan): boolean => plan.destructive && plan.undo.takes !== 'all';

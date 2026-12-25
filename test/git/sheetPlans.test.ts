@@ -269,7 +269,7 @@ describe('what review sheets say (real git)', () => {
     expect(carrying.notices).toEqual([
       {
         level: 'info',
-        text: 'Git will stash your changes, switch and reapply them. If edits conflict, the stash stays available. Resolve the conflicts or use Undo.',
+        text: 'Git will stash your changes, switch and reapply them. If edits conflict, the stash stays available.',
       },
     ]);
   });
@@ -345,9 +345,13 @@ describe('what review sheets say (real git)', () => {
       expect(plan.notices).toContainEqual(
         expect.objectContaining({
           level: 'danger',
-          text: 'Deleting feature and origin/feature would leave 1 commit off all branches. Undo restores only the local branch feature.',
+          text: 'Deleting feature and origin/feature would leave 1 commit off all branches.',
         }),
       );
+      expect(plan.undo).toEqual({
+        takes: 'part',
+        text: 'Undo brings feature back here, not on origin',
+      });
     });
 
     it('separates the cause, folder and next step from the conditional commit risk', async () => {
@@ -372,8 +376,7 @@ describe('what review sheets say (real git)', () => {
           },
           {
             level: move ? 'warning' : 'danger',
-            headline: impact,
-            text: `${impact} ${move ? 'Undo moves feature back.' : 'Undo restores the branch.'}`,
+            text: impact,
           },
         ]);
       }
@@ -413,7 +416,7 @@ describe('pulling with a rebase (real git)', () => {
     const plan = await h.ops.plan({ kind: 'pull', mode: 'rebase' });
     expect(plan.destructive).toBe(false);
     expect(plan.notices.map((notice) => notice.text)).toContain(
-      'If new commits come in, your 1 local commit is replayed on top of them and gets a new hash. Undo puts main back.',
+      'If new commits come in, your 1 local commit is replayed on top of them and gets a new hash.',
     );
     expect(plan.changes).toEqual([
       { ref: 'refs/heads/main', from: await local.rev('main'), toNew: 'any new commits' },
@@ -439,7 +442,7 @@ describe('pulling with a rebase (real git)', () => {
     const plan = await h.ops.plan({ kind: 'pull', mode: 'rebase' });
     expect(plan).toMatchObject({ destructive: true, risk: 'Rewrites commits', action: 'Pull' });
     expect(plan.notices.map((notice) => notice.text)).toContain(
-      'Your 1 local commit is replayed on top of the incoming ones and gets a new hash. Undo puts main back.',
+      'Your 1 local commit is replayed on top of the incoming ones and gets a new hash.',
     );
   });
 

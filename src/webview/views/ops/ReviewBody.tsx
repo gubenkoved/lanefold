@@ -1,3 +1,4 @@
+import { isFinal } from '../../../shared/operations';
 import type { SheetState } from '../../state/operationSheet';
 import { ReviewDetails } from './ReviewDetails';
 import { ReviewNotice } from '../../components/ReviewNotice';
@@ -59,7 +60,9 @@ export function ReviewBody({
           </h2>
           {/* A reset says what it risks right under its mode, which changes it. */}
           {plan?.destructive && !reset ? (
-            <span className={styles.badge}>{plan.risk ?? 'Rewrites or discards'}</span>
+            <span className={styles.badge} data-final={isFinal(plan) || undefined}>
+              {plan.risk ?? 'Rewrites or discards'}
+            </span>
           ) : null}
           {sheet.busy && !reset ? <Icon name="loading" spin className={styles.spinner} /> : null}
         </div>
@@ -114,10 +117,10 @@ export function ReviewBody({
           compareAfterSwitch ? (
             <ReviewDetails label="Git commands">
               {!blocked && <PlanEffects plan={plan} />}
-              <PlanCommands plan={plan} blocked={blocked} />
+              <PlanCommands plan={plan} blocked={blocked} said={reset ? undefined : summary} />
             </ReviewDetails>
           ) : (
-            <PlanCommands plan={plan} blocked={blocked} />
+            <PlanCommands plan={plan} blocked={blocked} said={reset ? undefined : summary} />
           )
         ) : null}
         {sheet.error && !reset ? (

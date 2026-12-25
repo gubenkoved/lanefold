@@ -88,9 +88,7 @@ describe('branches on remotes, and upstreams (real git)', () => {
         ],
       ]);
       expect(plan.changes).toEqual([{ ref: 'refs/remotes/origin/feature', from: feature }]);
-      expect(said(plan, 'danger')).toBe(
-        'Everyone who fetches from origin loses feature; Undo cannot bring it back there.',
-      );
+      expect(said(plan, 'danger')).toBe('Everyone who fetches from origin loses feature.');
       // The local branch has its commit; it tracks it.
       expect(said(plan, 'info')).toMatch(/^feature tracks it: afterwards, its upstream shows as gone/);
 
@@ -219,9 +217,7 @@ describe('branches on remotes, and upstreams (real git)', () => {
           'refs/heads/feature',
         ],
       ]);
-      expect(said(plan, 'danger')).toBe(
-        'Everyone who fetches from origin loses these 4 branches; Undo cannot bring them back there.',
-      );
+      expect(said(plan, 'danger')).toBe('Everyone who fetches from origin loses these 4 branches.');
       expect(said(plan, 'info')).toMatch(
         /^There is no remote branch named origin\/nope\.\nfeature tracks one of them: afterwards/,
       );
@@ -343,7 +339,7 @@ describe('branches on remotes, and upstreams (real git)', () => {
         ],
       ]);
       expect(said(plan, 'danger')).toMatch(
-        /^1 commit is only on feature and origin\/feature, and will no longer be on any branch\. Undo brings feature back, but not origin\/feature\./,
+        /^1 commit is only on feature and origin\/feature, and will no longer be on any branch\./,
       );
       expect(await ops.execute(plan.id)).toMatchObject({
         status: 'done',
@@ -458,7 +454,7 @@ describe('branches on remotes, and upstreams (real git)', () => {
       expect(said(plan, 'info')).toBe(
         [
           'As of the last fetch, topic has 1 commit to pull.',
-          'This changes topic’s settings, not its history: Undo cannot take it back. To go back, stop tracking it.',
+          'This changes topic’s settings, not its history. To go back, stop tracking it.',
         ].join('\n'),
       );
       expect(await ops.execute(plan.id)).toMatchObject({

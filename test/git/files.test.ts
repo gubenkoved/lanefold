@@ -45,7 +45,8 @@ describe('per-file actions: restore a version, apply or revert one commit’s ch
     await test.write('a.txt', 'my edits\n');
     const plan = await ops.plan({ kind: 'restoreFiles', source: second, paths: ['a.txt'] });
     expect(plan.destructive).toBe(true);
-    expect(plan.notices.some((n) => /Undo brings them back/.test(n.text))).toBe(true);
+    expect(plan.notices.some((n) => /Lanefold saves a snapshot first/.test(n.text))).toBe(true);
+    expect(plan.undo).toEqual({ takes: 'all' });
     await ops.execute(plan.id);
     expect(await read('a.txt')).toBe('a1\na2\n');
     expect((await ops.undo()).status).toBe('done');

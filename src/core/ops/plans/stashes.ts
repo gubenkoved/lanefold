@@ -73,10 +73,6 @@ export async function planStashBranch(
     );
     await protectIgnored(ctx, b, entry.base);
   }
-  b.notice(
-    'info',
-    `Undo deletes ${where}, goes back to ${from} and puts the stash back where it was on the list.`,
-  );
   if (named) {
     b.changes.push({ ref: 'HEAD', from, to: name });
     b.changes.push({ ref: `refs/heads/${name}`, to: entry.base });
@@ -114,7 +110,7 @@ export async function planStashStore(
     `Put ${short(commit.sha)} back on the stash list, on top (as stash@{0}).`,
     [['-m', 'what the list calls it: the name it had there']],
   );
-  b.notice('info', 'Nothing in the working tree changes. Undo takes it off the list again.');
+  b.notice('info', 'Nothing in the working tree changes.');
   b.stash = { creates: true };
   return `Put ${name} back on the stash list`;
 }

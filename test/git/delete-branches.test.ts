@@ -94,7 +94,7 @@ describe('deleting several branches at once (real git)', () => {
       { flag: '-D', meaning: 'delete even though some of their commits are on no other branch' },
     ]);
     expect(said(plan, 'danger')).toBe(
-      '3 commits of squashed and stacked are on no other branch and will no longer be on any branch. Undo brings the branches back.',
+      '3 commits of squashed and stacked are on no other branch and will no longer be on any branch.',
     );
     expect(said(plan, 'info')).toBe('');
     expect(plan.changes).toEqual([
@@ -203,7 +203,7 @@ describe('deleting several branches at once (real git)', () => {
       ['branch', '-D', '--end-of-options', 'live'],
     ]);
     expect(said(ahead, 'danger')).toBe(
-      '1 commit of live is on no other branch and will no longer be on any branch. Undo brings the branch back.',
+      '1 commit of live is on no other branch and will no longer be on any branch.',
     );
   });
 

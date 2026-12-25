@@ -306,10 +306,10 @@ async function carryChanges(
     b.notice(
       'info',
       untracked.length
-        ? `Git will reapply your edits to ${describePaths(tracked)}. Resolve any conflicts before comparing the saved files, or use Undo.`
+        ? `Git will reapply your edits to ${describePaths(tracked)}. Resolve any conflicts before comparing the saved files.`
         : fits
           ? 'Git will stash your changes, switch and reapply them.'
-          : 'Git will stash your changes, switch and reapply them. If edits conflict, the stash stays available. Resolve the conflicts or use Undo.',
+          : 'Git will stash your changes, switch and reapply them. If edits conflict, the stash stays available.',
     );
 }
 
@@ -517,11 +517,7 @@ export async function planDeleteBranch(
     b.orphaned = orphaned;
     if (elsewhere) {
       const names = target ? `${op.name} and ${target.tracking.short}` : op.name;
-      b.notice(
-        'danger',
-        `Deleting ${names} would leave ${plural(orphaned, 'commit')} off all branches.`,
-        target ? `Undo restores only the local branch ${op.name}.` : 'Undo restores the branch.',
-      );
+      b.notice('danger', `Deleting ${names} would leave ${plural(orphaned, 'commit')} off all branches.`);
     } else {
       const are = orphaned === 1 ? ' is' : 's are';
       b.notice(
@@ -529,14 +525,12 @@ export async function planDeleteBranch(
         target
           ? `${orphaned} commit${are} only on ${op.name} and ${target.tracking.short}, and will no longer be on any branch.`
           : `${orphaned} commit${are} only on ${op.name} and will no longer be on any branch.`,
-        target
-          ? `Undo brings ${op.name} back, but not ${target.tracking.short}.`
-          : 'Undo brings the branch back.',
       );
     }
   }
   b.changes.push({ ref, from: tip });
   if (target) {
+    b.undo = { takes: 'part', text: `Undo brings ${op.name} back here, not on ${target.remote}` };
     deleteOnRemote(b, target, {
       doneFirst: `${op.name} is deleted here (Undo brings it back), but ${target.tracking.short} is not`,
     });
@@ -662,7 +656,6 @@ export async function planDeleteBranches(
     b.notice(
       'danger',
       `${plural(left.size, 'commit')} of ${listOf(leaving)} ${left.size === 1 ? 'is' : 'are'} on no other branch and will no longer be on any branch.`,
-      `Undo brings ${deleted.length === 1 ? 'the branch' : 'the branches'} back.`,
     );
   }
   const remoteBranches = branches.flatMap((branch) => (branch.upstream ? [branch.upstream.short] : []));
@@ -699,8 +692,7 @@ export async function planSetUpstream(
     return title;
   }
   const previous = branch.upstream;
-  const settings = (back: string) =>
-    `This changes ${op.branch}’s settings, not its history: Undo cannot take it back. ${back}`;
+  const settings = (back: string) => `This changes ${op.branch}’s settings, not its history. ${back}`;
   if (op.upstream === undefined) {
     if (!previous) {
       b.block(`${op.branch} has no upstream.`, { final: true });
@@ -818,6 +810,7 @@ async function renameOnRemote(
       'info',
       `${plural(ahead, 'commit')} of ${from} that ${tracking.short} lacks ${ahead === 1 ? 'is' : 'are'} published with it.`,
     );
+  b.undo = { takes: 'part', text: `Undo renames it back here, not on ${target.remote}` };
   deleteOnRemote(b, target, {
     risk: 'Renames it on the remote',
     doneFirst: `${from} is renamed to ${to}, here and on ${remote}, but ${tracking.short} is still there`,
@@ -893,10 +886,9 @@ export async function planMoveBranch(
     if (orphaned > 0) {
       b.risk('Leaves commits behind');
       b.orphaned = orphaned;
-      const undo = `Undo moves ${op.name} back.`;
       const commits = plural(orphaned, 'commit');
-      if (elsewhere) b.notice('warning', `Moving ${op.name} would leave ${commits} off all branches.`, undo);
-      else b.notice('warning', `${commits} will no longer be on any branch.`, undo);
+      if (elsewhere) b.notice('warning', `Moving ${op.name} would leave ${commits} off all branches.`);
+      else b.notice('warning', `${commits} will no longer be on any branch.`);
       await warnIfPublished(ctx, b, tip, target, op.name);
     } else if (await isAncestor(ctx.repo, tip, target)) {
       b.notice('info', `${op.name} moves forward (fast-forward): no commit leaves it.`);

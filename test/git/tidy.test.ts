@@ -238,7 +238,7 @@ describe('ignore, stop tracking and clean (real git)', () => {
       expect(plan.commands[0]!.flags.map((flag) => flag.flag)).toEqual(['--cached']);
       expect(plan.summary).toMatch(/stays on disk/);
       expect(plan.notices.map((notice) => notice.text).join('\n')).toMatch(
-        /staged as deleted[^]*“\/secrets\.env” is added to \.gitignore[^]*Undo tracks it again, and takes the line out of \.gitignore/,
+        /staged as deleted[^]*“\/secrets\.env” is added to \.gitignore/,
       );
       const result = await ops.execute(plan.id);
       expect(result).toMatchObject({
@@ -499,7 +499,7 @@ describe('ignore, stop tracking and clean (real git)', () => {
       expect(plan.commands[0]!.flags.map((flag) => flag.flag)).toEqual(['-f', '-d']);
       expect(plan.summary).toMatch(/2 files and 1 folder/);
       expect(plan.notices.map((notice) => notice.text)).toEqual([
-        'They are deleted from disk. Lanefold saves a snapshot first, so Undo brings them back.',
+        'They are deleted from disk. Lanefold saves a snapshot first.',
       ]);
       const result = await ops.execute(plan.id);
       expect(result).toMatchObject({
@@ -537,7 +537,7 @@ describe('ignore, stop tracking and clean (real git)', () => {
         'scratch.txt',
       ]);
       expect(plan.notices.map((notice) => notice.text)).toEqual([
-        'Ignored files are not saved first (they can be huge): Undo cannot bring those back. It brings back the untracked files only, from a snapshot.',
+        'Ignored files are not saved first (they can be huge).',
       ]);
       expect((await ops.execute(plan.id)).status).toBe('done');
       expect(await status()).toBe(' M a.txt');
@@ -558,7 +558,7 @@ describe('ignore, stop tracking and clean (real git)', () => {
         clean: { entries: ['big.cache', 'node_modules/'], total: 2 },
       });
       expect(plan.notices.map((notice) => notice.text)).toEqual([
-        'Ignored files are not saved first (they can be huge): Undo cannot bring them back.',
+        'Ignored files are not saved first (they can be huge).',
       ]);
       const result = await ops.execute(plan.id);
       expect(result).toMatchObject({ status: 'done', message: 'Deleted 1 file and 1 folder.' });

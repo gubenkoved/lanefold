@@ -174,7 +174,7 @@ export async function noteLeftOut(
   b.orphaned = lost;
   b.notice(
     'warning',
-    `${text} ${lost === leftOut && lost === 1 ? 'It is' : lost === leftOut ? 'They are' : `${lost} of them are`} on no other branch or tag; Undo puts ${name} back.`,
+    `${text} ${lost === leftOut && lost === 1 ? 'It is' : lost === leftOut ? 'They are' : `${lost} of them are`} on no other branch or tag.`,
   );
 }
 
@@ -495,6 +495,6 @@ export async function protectIgnored(
   }
   b.notice(
     'warning',
-    `${ignored.length === 1 ? ignored[0] : plural(ignored.length, 'ignored file')} ${ignored.length === 1 ? 'is ignored here but tracked there, so git replaces it' : 'are tracked there, so git replaces them'}. Lanefold saves ${ignored.length === 1 ? 'it' : 'them'} first, so Undo brings ${ignored.length === 1 ? 'it' : 'them'} back.`,
+    `${ignored.length === 1 ? ignored[0] : plural(ignored.length, 'ignored file')} ${ignored.length === 1 ? 'is ignored here but tracked there, so git replaces it' : 'are tracked there, so git replaces them'}. Lanefold saves ${ignored.length === 1 ? 'it' : 'them'} first.`,
   );
 }

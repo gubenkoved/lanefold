@@ -58,7 +58,7 @@ describe('options of a plain rebase (real git)', () => {
     expect(planned.blocked, texts(planned)).toBeFalsy();
     expect(planned.rebase).toMatchObject({ movable: ['feat1'], options: { updateRefs: true } });
     expect(args(planned)).toContain('--update-refs');
-    expect(texts(planned)).toMatch(/feat1 moves along with its commit\. Undo puts it back too\./);
+    expect(texts(planned)).toMatch(/feat1 moves along with its commit\./);
     expect(planned.changes.map((change) => change.ref)).toEqual(['refs/heads/feat2', 'refs/heads/feat1']);
     const result = await ops.execute(planned.id);
     expect(result, result.message).toMatchObject({ status: 'done' });

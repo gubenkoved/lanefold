@@ -249,7 +249,7 @@ test('discards a hunk after review, and Undo brings it back exactly', async ({ p
   await expect(sheet).toContainText('Take 2 changed lines out of src/forecast.ts on disk');
   await expect(sheet).toContainText('apply --reverse --whitespace=nowarn');
   await expect(sheet).toContainText('Lanefold builds the patch from the selected lines');
-  await expect(sheet).toContainText('Undo brings them back');
+  await expect(sheet).toContainText('Undo takes this back');
   await sheet.getByRole('button', { name: 'Discard', exact: true }).click();
   await expect(sheet).toBeHidden();
 

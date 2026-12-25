@@ -259,8 +259,8 @@ export async function planChooseFetched(
     b.notice(
       'info',
       adds
-        ? 'To take this back, change this list again with Choose what to fetch: Undo does not cover settings.'
-        : 'To take this back, choose All branches again: Undo does not cover settings. One that is left out can still be fetched by itself, from the Branches view.',
+        ? 'To take this back, change this list again with Choose what to fetch.'
+        : 'To take this back, choose All branches again. One that is left out can still be fetched by itself, from the Branches view.',
     );
   const stay = here.length - leaving.length;
   b.action =

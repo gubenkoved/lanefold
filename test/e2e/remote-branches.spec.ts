@@ -90,7 +90,7 @@ test('deletes a branch from its remote, after a review that says Undo cannot bri
   await expect(sheet).toContainText(
     `git push --force-with-lease=refs/heads/review/maps:${tip} origin --delete refs/heads/review/maps`,
   );
-  await expect(sheet).toContainText('Undo cannot bring it back there');
+  await expect(sheet).toContainText('Undo cannot take this back');
   await sheet.getByRole('button', { name: 'Delete from remote', exact: true }).click();
   await expect(sheet).toBeHidden();
   await expect(page.getByRole('status')).toContainText('Deleted review/maps from origin');
@@ -114,7 +114,7 @@ test('deletes several branches from their remote in one push, and says which had
   await page.getByRole('menuitem', { name: 'Delete 2 from origin…' }).click();
   const sheet = page.getByRole('dialog');
   await expect(sheet.getByRole('heading', { name: 'Delete 2 branches from origin' })).toBeVisible();
-  await expect(sheet).toContainText('Undo cannot bring them back there');
+  await expect(sheet).toContainText('Undo cannot take this back');
   await sheet.getByRole('button', { name: 'Delete from remote', exact: true }).click();
   await expect(page.getByRole('alert').or(page.getByRole('status')).first()).toContainText(
     'Deleted 1 branch of 2 from origin. feature/search changed on origin since your last fetch',

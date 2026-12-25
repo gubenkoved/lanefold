@@ -85,7 +85,7 @@ export async function planMoveTag(
     );
     b.notice(
       'info',
-      `${op.name} is an annotated tag: it cannot be pointed elsewhere, so git makes it again at the new commit, with its message and with you as the tagger, as of now. Undo puts the old tag back exactly as it was.`,
+      `${op.name} is an annotated tag: it cannot be pointed elsewhere, so git makes it again at the new commit, with its message and with you as the tagger, as of now.`,
     );
     if (signs) b.notice('info', 'Git is set to sign tags (tag.gpgSign): the new tag is signed as you.');
     else if (details.signed)
@@ -117,7 +117,6 @@ export async function planMoveTag(
       b.notice(
         'warning',
         `${plural(orphaned, 'commit')} ${orphaned === 1 ? 'is' : 'are'} only on ${op.name} and will no longer be on any branch or tag.`,
-        'Undo moves the tag back.',
       );
     }
   }

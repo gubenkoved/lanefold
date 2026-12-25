@@ -148,7 +148,7 @@ test('cleans the working tree after listing what goes; Undo brings the files bac
   await expect(listed).toHaveText(['build/2 files', 'scratch.txt']);
   await expect(sheet).toContainText('clean -f -d');
   await expect(sheet).toContainText('Deletes files');
-  await expect(sheet).toContainText('Lanefold saves a snapshot first, so Undo brings them back');
+  await expect(sheet).toContainText('Undo takes this back');
 
   // With ignored files, it says what Undo cannot do, before anything runs.
   const what = sheet.getByRole('radiogroup', { name: 'Delete' });
@@ -156,14 +156,14 @@ test('cleans the working tree after listing what goes; Undo brings the files bac
   await expect(listed).toHaveText(['big.cache', 'build/2 files', 'scratch.txt']);
   await expect(sheet).toContainText('clean -f -d -x');
   await expect(sheet).toContainText('Deletes ignored files for good');
-  await expect(sheet).toContainText('Undo cannot bring those back');
+  await expect(sheet).toContainText('Undo brings back the untracked files, not the ignored ones');
   await what.getByRole('radio', { name: 'Only ignored files' }).click();
   await expect(listed).toHaveText(['big.cache']);
-  await expect(sheet).toContainText('Undo cannot bring them back');
+  await expect(sheet).toContainText('Undo cannot take this back');
 
   await what.getByRole('radio', { name: 'Untracked files' }).click();
   await expect(listed).toHaveText(['build/2 files', 'scratch.txt']);
-  await expect(sheet).not.toContainText('Undo cannot bring');
+  await expect(sheet).toContainText('Undo takes this back');
   await sheet.getByRole('button', { name: 'Delete files' }).click();
   await expect(sheet).toBeHidden();
   await expect(page.getByRole('status')).toContainText('Cleaned the working tree');

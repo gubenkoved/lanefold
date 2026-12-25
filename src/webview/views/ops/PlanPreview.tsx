@@ -76,7 +76,16 @@ const oneOfMany = (plan: OperationPlan, index: number) =>
   index >= ALIKE_SHOWN &&
   Array.from({ length: ALIKE_SHOWN }, (_, back) => index - back).every((at) => repeats(plan, at));
 
-export function PlanCommands({ plan, blocked }: { plan: OperationPlan; blocked: boolean }) {
+export function PlanCommands({
+  plan,
+  blocked,
+  said = '',
+}: {
+  plan: OperationPlan;
+  blocked: boolean;
+  /** What stands under the title: what it says of a command is not said again here. */
+  said?: string;
+}) {
   const [copied, setCopied] = useState(false);
   const [all, setAll] = useState(false);
   if (plan.commands.length === 0) return null;
@@ -126,7 +135,9 @@ export function PlanCommands({ plan, blocked }: { plan: OperationPlan; blocked: 
               </span>
               <CommandLine args={all ? command.args : command.args.slice(0, ARGS_SHOWN)} wrap placeholders />
             </div>
-            <p className={styles.explanation}>{inlinePath(command.explanation)}</p>
+            {said.includes(command.explanation) ? null : (
+              <p className={styles.explanation}>{inlinePath(command.explanation)}</p>
+            )}
             {command.flags.length > 0 ? (
               <dl className={styles.flags}>
                 {command.flags.map((flag) => (

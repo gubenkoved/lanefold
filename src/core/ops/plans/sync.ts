@@ -127,7 +127,7 @@ export async function planFetch(ctx: PlanContext, op: Extract<Operation, { kind:
   if (op.tags)
     b.notice(
       'info',
-      'The tags it brings are new tags here. One you already have is never replaced: where the remote’s differs, git keeps yours and says so. Undo cannot take a fetch back.',
+      'The tags it brings are new tags here. One you already have is never replaced: where the remote’s differs, git keeps yours and says so.',
     );
   return op.tags ? `Fetch tags from ${target ?? 'all remotes'}` : `Fetch ${target ?? 'all remotes'}`;
 }
@@ -223,17 +223,11 @@ export async function planPull(ctx: PlanContext, op: Extract<Operation, { kind: 
       // Only commits that arrive make the local ones move: as of the last fetch, none might.
       if (outgoing > 0 && incoming > 0) {
         b.risk('Rewrites commits');
-        b.notice(
-          'info',
-          `Y${yours.slice(1)} replayed on top of the incoming ones and ${hashes}. Undo puts ${name} back.`,
-        );
+        b.notice('info', `Y${yours.slice(1)} replayed on top of the incoming ones and ${hashes}.`);
         // Pulled from another branch than its upstream, its own commits may be there already.
         if (source.short !== branch.upstream) await warnIfPublished(ctx, b, head, source.target);
       } else if (outgoing > 0) {
-        b.notice(
-          'info',
-          `If new commits come in, ${yours} replayed on top of them and ${hashes}. Undo puts ${name} back.`,
-        );
+        b.notice('info', `If new commits come in, ${yours} replayed on top of them and ${hashes}.`);
       }
       break;
     }
@@ -635,7 +629,6 @@ export async function planPush(ctx: PlanContext, op: Extract<Operation, { kind: 
   } else if (force) {
     b.notice('info', 'Nothing on the remote would be lost: this is a plain push with a safety check.');
   }
-  if (!b.diverged || force) b.notice('info', 'A push changes the remote, which Undo cannot take back.');
   // Until the branch it goes to is named, there is no saying what moves.
   if (named && !unfetched)
     b.changes.push({
@@ -698,11 +691,7 @@ export async function planPushTag(
       ['--tags', 'all tags under refs/tags'],
     ]);
     if (known) describeTagsSent(ctx, remote, known, b);
-    else
-      b.notice(
-        'info',
-        'A tag that already exists on the remote is not replaced. Undo cannot take back a push.',
-      );
+    else b.notice('info', 'A tag that already exists on the remote is not replaced.');
     return `Push all tags to ${remote}`;
   }
   const ref = `refs/tags/${op.name}`;
@@ -721,7 +710,7 @@ export async function planPushTag(
     b.risk('Replaces it on the remote');
     b.notice(
       'danger',
-      `Everyone who fetched ${op.name} from ${remote} keeps the old one: git does not replace a tag someone already has. Undo cannot take back a push.`,
+      `Everyone who fetched ${op.name} from ${remote} keeps the old one: git does not replace a tag someone already has.`,
     );
     return `Replace tag ${op.name} on ${remote}`;
   }
@@ -732,14 +721,13 @@ export async function planPushTag(
     return title;
   }
   b.command(['push', remote, ref], `Publish the tag ${op.name} on ${remote}.`);
-  b.notice(
-    'info',
-    theirs
-      ? `${remote} has ${op.name} already: there is nothing to send. Undo cannot take back a push.`
-      : known
-        ? 'Undo cannot take back a push.'
-        : 'A tag that already exists on the remote is not replaced. Undo cannot take back a push.',
-  );
+  if (theirs || !known)
+    b.notice(
+      'info',
+      theirs
+        ? `${remote} has ${op.name} already: there is nothing to send.`
+        : 'A tag that already exists on the remote is not replaced.',
+    );
   return `Push tag ${op.name} to ${remote}`;
 }
 
@@ -766,7 +754,7 @@ function describeTagsSent(
   b.notice(
     'info',
     sent.length > 0
-      ? `Sends ${listOf(sent)} to ${remote}${already}. Undo cannot take back a push.`
+      ? `Sends ${listOf(sent)} to ${remote}${already}.`
       : `Every tag here is on ${remote} already: there is nothing to send.`,
   );
   if (kept.length > 0) {
@@ -800,10 +788,7 @@ export async function planDeleteRemoteTag(
   const known = ctx.remoteTags?.current(remote)?.tags;
   if (known && !known.has(op.name))
     b.notice('info', `${remote} did not have ${op.name} when its tags were last read.`);
-  b.notice(
-    'danger',
-    `Everyone who fetches from ${remote} loses the tag; Undo cannot bring it back there. Your local tag stays.`,
-  );
+  b.notice('danger', `Everyone who fetches from ${remote} loses the tag. Your local tag stays.`);
   return `Delete tag ${op.name} from ${remote}`;
 }
 
@@ -918,8 +903,8 @@ export async function remoteDeleteNotices(
   b.notice(
     'danger',
     (renamedTo
-      ? `Everyone who fetches from ${remote} loses ${branch} and gets ${renamedTo} instead; Undo renames the branch back here only, not on ${remote}.`
-      : `Everyone who fetches from ${remote} loses ${branch}; Undo cannot bring it back there.`) +
+      ? `Everyone who fetches from ${remote} loses ${branch} and gets ${renamedTo} instead.`
+      : `Everyone who fetches from ${remote} loses ${branch}.`) +
       (orphaned > 0
         ? ` ${plural(orphaned, 'commit')} ${orphaned === 1 ? 'is' : 'are'} only on it: no branch keeps ${them} after that. To keep ${them}, create a branch at ${tracking.short} first.`
         : ''),
@@ -1062,7 +1047,7 @@ async function remoteDeletesNotices(
   }
   b.notice(
     'danger',
-    `Everyone who fetches from ${remote} loses ${one ? targets[0]!.branch : `these ${targets.length} branches`}; Undo cannot bring ${one ? 'it' : 'them'} back there.` +
+    `Everyone who fetches from ${remote} loses ${one ? targets[0]!.branch : `these ${targets.length} branches`}.` +
       (orphaned > 0
         ? ` ${plural(orphaned, 'commit')} ${orphaned === 1 ? 'is' : 'are'} only on ${one ? 'it' : 'them'}: no branch keeps ${orphaned === 1 ? 'it' : 'them'} after that.`
         : ''),

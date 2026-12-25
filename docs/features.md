@@ -103,7 +103,9 @@ Everything Lanefold does, by area, followed by its keyboard shortcuts and settin
   dragging commits, branches and tags in the graph.
 - A review before each operation: the git commands with an explanation of every flag, the refs
   that move, commits that would be left behind, and conflicts predicted with `git merge-tree`
-  without touching the working tree.
+  without touching the working tree. Beside the buttons it says whether Undo takes the operation
+  back, or what stays. The button is red only for what Undo cannot take back, such as deleting a
+  branch on the remote.
 - Undo and Redo for every operation that changes the repository, rebases included. Uncommitted
   work that an operation could lose is saved first and restored exactly.
 - The message after an operation shows how long it stays, with its Undo: a line along its bottom

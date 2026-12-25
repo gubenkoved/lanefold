@@ -165,7 +165,7 @@ describe('what the remotes have of tags (real git)', () => {
     await h.data.remoteTags.refresh(h.repo);
     const all = await h.ops.plan({ kind: 'pushTag', remote: 'origin' });
     expect(all.notices.map((notice) => notice.text)).toEqual([
-      'Sends v2 to origin; 1 other tag is there already. Undo cannot take back a push.',
+      'Sends v2 to origin; 1 other tag is there already.',
       'origin has another moved: git does not replace it, and the push fails for it. To replace it, use Replace on origin in its menu.',
     ]);
 

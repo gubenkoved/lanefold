@@ -193,7 +193,7 @@ describe('remotes (real git)', () => {
       ['remote', 'add', '--', 'mirror', mirror.path],
       ['fetch', 'mirror'],
     ]);
-    expect(said(plan)).toMatch(/Undo cannot take it back\. Removing mirror does\./);
+    expect(said(plan)).toMatch(/not its history\. Removing mirror does\./);
     const result = await ops.execute(plan.id);
     expect(result).toMatchObject({ status: 'done', message: 'Fetched 1 remote branch.' });
     expect(await local.git('remote')).toBe('mirror\norigin');
@@ -311,7 +311,7 @@ describe('remotes (real git)', () => {
     expect(plan.destructive).toBe(true);
     expect(plan.commands.map((command) => command.args)).toEqual([['remote', 'remove', 'origin']]);
     expect(said(plan, 'danger')).toMatch(
-      /Its 3 remote branches are deleted here: origin\/gone, origin\/main and origin\/topic\. 1 commit is only on them, so no branch here keeps it\. Undo cannot bring them back: to get them back, add it again \(.+\) and fetch\./,
+      /Its 3 remote branches are deleted here: origin\/gone, origin\/main and origin\/topic\. 1 commit is only on them, so no branch here keeps it\. To get them back, add it again \(.+\) and fetch\./,
     );
     expect(said(plan, 'warning')).toBe(
       'main and topic lose their upstream (origin/main, origin/topic): pull needs one again, and the next push sets one.',

@@ -13,6 +13,7 @@ import type { Repository } from '../../repo/repository';
 import { abortBlockers, mergeLeftovers, onlyLeftovers, planLeftovers, stepLeftovers } from '../leftovers';
 import { sequenceTodo, workSinceStop } from '../opState';
 import type { PlanBuilder, PlanContext } from '../planner';
+import { undoOfStop } from '../undoReach';
 import { plural, quotedSubject, short } from './common';
 import { planSplitControl } from './split';
 
@@ -99,6 +100,7 @@ export async function planControl(
   // The operation as the user started it names the stop (and its abort).
   const historyEdit = !!ctx.opState.historyEdit;
   const label = historyEdit ? 'history edit' : ((ctx.started && STARTED[ctx.started.kind]) ?? control.label);
+  b.undo = undoOfStop(ctx, op.kind, label);
   // Stopped at a commit to split: Continue finishes the split (and skipping is refused).
   const split = await planSplitControl(ctx, op, b);
   if (split !== undefined) return split;
@@ -214,6 +216,8 @@ export async function planControl(
     if (!ctx.opState.editStop || ctx.opState.cancelsOut) b.risk('Leaves out a commit');
     if (work) {
       b.risk('Discards changes');
+      if (b.undo.takes === 'all')
+        b.undo = { takes: 'part', text: 'Undo does not bring back the changes made since git stopped' };
       b.notice('warning', `The changes made since git stopped are discarded. ${saved}`);
     }
     const subject = ctx.opState.commitSubject;

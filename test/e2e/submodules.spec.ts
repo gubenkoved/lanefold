@@ -61,7 +61,7 @@ test('lists a submodule at another commit and updates it to the recorded one', a
   await expect(sheet).toContainText(
     `libs/lib’s HEAD moves from ${short(commits[1]!)} to ${short(commits[2]!)}`,
   );
-  await expect(sheet).toContainText('Undo cannot take back');
+  await expect(sheet).toContainText('Undo cannot take this back');
   await sheet.getByRole('button', { name: 'Update', exact: true }).click();
 
   await expect.poll(() => git(join(app, 'libs/lib'), 'rev-parse', 'HEAD')).toBe(commits[2]);

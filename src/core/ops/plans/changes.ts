@@ -163,7 +163,7 @@ export async function planCommit(
   );
   if (op.amend && head) {
     b.risk('Rewrites a commit');
-    b.notice('info', `${short(head)} gets a new hash. Undo puts it back.`);
+    b.notice('info', `${short(head)} gets a new hash.`);
     const [parent] = await parentsOf(ctx.repo, head);
     await warnIfPublished(ctx, b, head, parent);
   }
@@ -226,7 +226,7 @@ export async function planDiscard(
   b.notice(
     'warning',
     `${count === 1 ? 'Its' : 'Their'} uncommitted changes are thrown away.`,
-    'Lanefold saves a snapshot first, so Undo brings them back.',
+    'Lanefold saves a snapshot first.',
   );
   return title;
 }
@@ -280,11 +280,7 @@ export async function planDiscardLines(
   );
   if (changes.staged.some((file) => file.path === path))
     b.notice('info', 'What is staged of it stays as it is.');
-  b.notice(
-    'warning',
-    'Those changes are thrown away.',
-    'Lanefold saves a snapshot first, so Undo brings them back.',
-  );
+  b.notice('warning', 'Those changes are thrown away.', 'Lanefold saves a snapshot first.');
   b.risk('Discards changes');
   b.snapshot = true;
   b.restorePaths = [path];
@@ -346,10 +342,8 @@ export async function planRestoreFiles(
     b.notice(
       'warning',
       `Uncommitted changes to ${overwritten.length === 1 ? overwritten[0] : plural(overwritten.length, 'file')} are replaced.`,
-      'Lanefold saves a snapshot first, so Undo brings them back.',
+      'Lanefold saves a snapshot first.',
     );
-  } else {
-    b.notice('info', 'Undo puts the current version back.');
   }
   b.snapshot = true;
   b.restorePaths = paths;
@@ -424,7 +418,7 @@ export async function planApplyFileChanges(
       : '…made to the working tree and the index.',
     flags: flags.map(([flag, meaning]) => ({ flag, meaning })),
   });
-  b.notice('info', 'Nothing is committed. Undo puts the files back as they are now.');
+  b.notice('info', 'Nothing is committed.');
   b.snapshot = true;
   b.exactUndo = true;
   return title;
@@ -497,7 +491,6 @@ export async function planApplyPatch(
     );
     b.snapshot = true;
     b.exactUndo = true;
-    b.notice('info', 'Undo puts the files back as they are now.');
   }
   b.notice(
     'info',
@@ -593,7 +586,6 @@ export function planStashPush(
       'info',
       `${plural(tree.untracked, 'untracked file')} stay${tree.untracked === 1 ? 's' : ''} in place.`,
     );
-  b.notice('info', 'Undo brings the changes back and removes the stash.');
   b.snapshot = true;
   b.exactUndo = true;
   b.stash = { creates: true };
@@ -638,10 +630,6 @@ export async function planStashApply(
   } else if (head && entry.base !== head) {
     b.conflicts = await predictConflicts(ctx.repo, head, entry.sha, entry.base);
   }
-  b.notice(
-    'info',
-    `Undo puts the working tree back as it is now${op.pop ? ', and the stash back on the list' : ''}.`,
-  );
   b.snapshot = true;
   b.exactUndo = true;
   b.stash = { target: { index: entry.index, sha: entry.sha, subject: entry.subject }, removes: !!op.pop };
@@ -658,7 +646,7 @@ export async function planStashDrop(
   const ref = `stash@{${entry.index}}`;
   b.command(['stash', 'drop', ref], `Remove ${ref} from the stash list.`);
   b.risk('Drops a stash');
-  b.notice('warning', 'Its changes are thrown away. Undo puts the stash back where it was on the list.');
+  b.notice('warning', 'Its changes are thrown away.');
   b.stash = { target: { index: entry.index, sha: entry.sha, subject: entry.subject }, removes: true };
   return `Drop ${stashLabel(entry)}`;
 }

@@ -108,7 +108,7 @@ describe('renaming a branch on its remote too (real git)', () => {
       { ref: 'refs/remotes/origin/feature', from: feature },
     ]);
     expect(said(plan, 'danger')).toBe(
-      'Everyone who fetches from origin loses feature and gets topic instead; Undo renames the branch back here only, not on origin.',
+      'Everyone who fetches from origin loses feature and gets topic instead.',
     );
     expect(said(plan, 'warning')).toBe('');
     expect(said(plan, 'info')).toBe('');

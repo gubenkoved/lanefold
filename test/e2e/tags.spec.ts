@@ -162,7 +162,7 @@ test('dragging a tag onto a commit moves it there after a review, and Undo puts 
   await expect(sheet.getByRole('heading', { name: 'Move tag v1.0.0 to main' })).toBeVisible();
   await expect(sheet).toContainText(`git tag -f -a --cleanup=verbatim -F - v1.0.0 ${target}`);
   await expect(sheet).toContainText(
-    'v1.0.0 is an annotated tag: it cannot be pointed elsewhere, so git makes it again at the new commit, with its message and with you as the tagger, as of now. Undo puts the old tag back exactly as it was.',
+    'v1.0.0 is an annotated tag: it cannot be pointed elsewhere, so git makes it again at the new commit, with its message and with you as the tagger, as of now.',
   );
   await expect(sheet).toContainText(
     'A remote that already has v1.0.0 keeps the old one until the tag is deleted there and pushed again.',

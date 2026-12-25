@@ -51,8 +51,7 @@ export function listOf(items: readonly string[], max = 5): string {
 const CREDENTIALS_NOTICE =
   'This URL holds a password or token: git keeps it as plain text in the repository’s settings (.git/config). Lanefold never shows it, but a credential helper keeps it safer.';
 
-const settingsNotice = (back: string) =>
-  `This changes the repository’s settings, not its history: Undo cannot take it back. ${back}`;
+const settingsNotice = (back: string) => `This changes the repository’s settings, not its history. ${back}`;
 
 /**
  * The remote named `name`, or undefined after blocking the plan. A name configured by hand may
@@ -233,7 +232,7 @@ export async function planRemoveRemote(
         ? ` ${only === 1 ? '1 commit is' : `${only} commits are`} only on ${one ? 'it' : 'them'}, so no branch here keeps ${only === 1 ? 'it' : 'them'}.`
         : '';
     const it = one ? 'it' : 'them';
-    b.notice('danger', `${deleted}${lost} Undo cannot bring ${it} back: to get ${it} back, ${back}.`);
+    b.notice('danger', `${deleted}${lost} To get ${it} back, ${back}.`);
   }
   if (tracking.length > 0) {
     const upstreams = tracking.map((branch) => branch.upstream).join(', ');

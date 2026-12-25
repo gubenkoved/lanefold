@@ -10,7 +10,6 @@ import type {
   FetchProgress,
   JournalEntry,
   Operation,
-  OperationKind,
   OperationPlan,
   OperationResult,
   OpState,
@@ -78,6 +77,7 @@ import { NO_EDITOR_ENV, typedTitle } from './plans/typed';
 import { moveRefs, restageAfterAutostash, stagedEntries } from './refMoves';
 import { diffRefStates, headMoved, readRefState, shortRef } from './refState';
 import { replayTarget, rewrittenBranch } from './rewrote';
+import { JOURNALED } from './undoReach';
 import {
   CARRIED_BACK,
   CARRIED_WAIT,
@@ -168,37 +168,6 @@ function sentences(...parts: readonly (string | undefined)[]): string {
     '',
   );
 }
-
-/** They change the remote or remote-tracking refs, which Undo cannot (and should not) restore. */
-const NOT_JOURNALED = new Set<OperationKind>([
-  'fetch',
-  'push',
-  'pushTag',
-  'deleteRemoteTag',
-  'deleteRemoteBranch',
-  'deleteRemoteBranches',
-  // Bisect walks HEAD over commits to test; stopping it returns to where it started.
-  'bisectStart',
-  'bisectMark',
-  'bisectRun',
-  // Worktrees are folders: Undo cannot sensibly delete or recreate them.
-  'addWorktree',
-  'removeWorktree',
-  // Submodules are repositories of their own (clones, checkouts, their settings).
-  'updateSubmodules',
-  'addSubmodule',
-  'syncSubmodules',
-  'deinitSubmodules',
-  // Git settings, not history.
-  'setIdentity',
-  'setUpstream',
-  // Remotes: settings and remote branches (each plan says how to go back).
-  'addRemote',
-  'renameRemote',
-  'removeRemote',
-  'setRemoteUrl',
-  'chooseFetched',
-]);
 
 export const short = (sha: string | undefined) => (sha ? sha.slice(0, 8) : '∅');
 
@@ -949,8 +918,7 @@ export class RepoOperations {
       );
     // A typed command that started a bisect, or took it a step further, is one of its steps too.
     const bisectStep =
-      NOT_JOURNALED.has(plan.operation.kind) ||
-      (typed && (opState.kind !== 'bisect' || !sameState(before, after)));
+      !JOURNALED[plan.operation.kind] || (typed && (opState.kind !== 'bisect' || !sameState(before, after)));
     if (stateAfter.kind === 'bisect' && bisectStep && !failure) {
       // Bisecting goes on until it is stopped: not an operation that stopped half-way.
       const bisect = stateAfter.bisect;
@@ -1144,7 +1112,7 @@ export class RepoOperations {
         // Failed half-way, and all that git wrote is back: the files are as they were.
         (!(halfDone && halfDone.left.length === 0) &&
           (record.exactUndo ? !sameWorkState(filesBefore, filesAfter) : snapshot !== undefined))) &&
-      !NOT_JOURNALED.has(plan.operation.kind)
+      JOURNALED[plan.operation.kind]
     ) {
       entry = {
         id: randomUUID(),

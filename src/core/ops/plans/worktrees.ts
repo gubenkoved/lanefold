@@ -317,7 +317,7 @@ export async function planRemoveWorktree(
     if (files > 0) {
       const what = localWork(changed, untracked);
       if (op.force) {
-        b.notice('danger', 'Undo cannot restore local changes.', `Deleting the folder discards ${what}.`);
+        b.notice('danger', `Deleting the folder discards ${what}.`);
       } else {
         b.block('The folder contains unsaved work.', {
           detail: `Save ${changed.length ? 'the ' : ''}${what} elsewhere before removing it.`,
@@ -371,7 +371,6 @@ export async function planRemoveWorktree(
     const shown = ignored.slice(0, 5).join(', ');
     b.notice(
       'danger',
-      'Undo cannot restore ignored files.',
       `Removing the folder also deletes ${shown}${ignored.length > 5 ? `, and ${ignored.length - 5} more` : ''}.`,
     );
   }
@@ -408,16 +407,12 @@ async function planForget(
     return;
   }
   if (!(await reviewDetached(ctx, tree, decision, b, checked.identity))) return;
-  b.risk(b.detachedReview ? 'Discards commits' : 'No Undo');
+  b.risk(b.detachedReview ? 'Discards commits' : 'Forgets a worktree');
   b.command(
     ['worktree', 'remove', '--', tree.path],
     'Forget only this worktree. Other worktrees stay registered.',
   );
-  b.notice(
-    'warning',
-    'Undo cannot restore this worktree.',
-    'If you moved the folder or disconnected a drive, reconnect it instead.',
-  );
+  b.notice('warning', 'If you moved the folder or disconnected a drive, reconnect it instead.');
   if (!b.detachedReview) b.notice('info', keptCommits(tree));
   b.recheck = async () => {
     try {

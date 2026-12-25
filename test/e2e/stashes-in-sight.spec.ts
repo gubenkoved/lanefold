@@ -219,7 +219,7 @@ test('a branch from a stash: reviewed with a name, the changes back there, and U
   await sheet.getByRole('textbox', { name: 'Branch name' }).fill('experiment/dashboard');
   await expect(sheet).toContainText('stash branch experiment/dashboard stash@{1}');
   await expect(sheet).toContainText(`new at ${made.slice(0, 8)}`);
-  await expect(sheet).toContainText('Undo deletes experiment/dashboard, goes back to main');
+  await expect(sheet).toContainText('Undo takes this back');
   await create.click();
   await expect(sheet).toBeHidden();
 

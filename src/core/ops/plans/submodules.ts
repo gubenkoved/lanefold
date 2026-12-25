@@ -26,8 +26,7 @@ function listOf(items: readonly string[]): string {
 const be = (n: number) => (n === 1 ? 'is' : 'are');
 const them = (n: number) => (n === 1 ? 'it' : 'them');
 
-const NOT_UNDOABLE =
-  'This changes the submodules themselves (repositories of their own), which Undo cannot take back.';
+const THEIR_OWN = 'This changes the submodules themselves (repositories of their own).';
 
 /** The submodules an operation names (each must be one), or all of them when it names none. */
 async function selectSubmodules(
@@ -239,7 +238,7 @@ export async function planUpdateSubmodules(
       'info',
       `${one.path} is at the recorded commit already; its uncommitted changes stay as they are.`,
     );
-  b.notice('info', NOT_UNDOABLE);
+  b.notice('info', THEIR_OWN);
   return title;
 }
 
@@ -305,10 +304,7 @@ export async function planAddSubmodule(
       'warning',
       'Git refuses to clone a submodule from a local folder unless that is allowed (protocol.file.allow), so it may stop here.',
     );
-  b.notice(
-    'info',
-    `Undo cannot take this back (it clones a repository). To remove it again: git rm -f ${folder || '<folder>'}.`,
-  );
+  b.notice('info', `To remove it again: git rm -f ${folder || '<folder>'}.`);
   return title;
 }
 
@@ -347,7 +343,6 @@ export async function planSyncSubmodules(
       ? 'Fetches and updates then use the URLs in .gitmodules.'
       : 'The settings already have the URLs in .gitmodules: this only resets the submodules’ own origin remotes to them.',
   );
-  b.notice('info', 'This changes settings, which Undo cannot take back.');
   return one ? `Sync the URL of ${one.path}` : 'Sync submodule URLs';
 }
 
@@ -386,7 +381,7 @@ export async function planDeinitSubmodules(
     'info',
     `${one ? 'Its' : 'Their'} repository is kept (in .git/modules): initializing ${them(selected.length)} again brings the files back without cloning.`,
   );
-  b.notice('info', NOT_UNDOABLE);
+  b.notice('info', THEIR_OWN);
   return one ? `Deinitialize ${one.path}` : 'Deinitialize submodules';
 }
 

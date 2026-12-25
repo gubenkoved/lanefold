@@ -8,6 +8,7 @@ import {
   type SplitStep,
 } from '../../rebase/split';
 import type { PlanBuilder, PlanContext } from '../planner';
+import { undoOfStop } from '../undoReach';
 import { describePaths, plural, short } from './common';
 
 /*
@@ -89,6 +90,7 @@ export async function planStartSplit(ctx: PlanContext, b: PlanBuilder): Promise<
     'Then stage part of its changes and commit; repeat as needed. Continue commits whatever is left with the original message and author.',
   );
   b.split = step;
+  b.undo = undoOfStop(ctx, 'startSplit', 'history edit');
   return title;
 }
 
@@ -227,6 +229,7 @@ export function planSplitPart(
   const split = ctx.opState.split;
   if (!split?.opened) return undefined;
   b.duringStop = true;
+  b.undo = undoOfStop(ctx, 'commit', 'history edit');
   if (op.amend) {
     b.block(
       'Amending is not available while splitting a commit: commit the next part instead (and reword it later if needed).',

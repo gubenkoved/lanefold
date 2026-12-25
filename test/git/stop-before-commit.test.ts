@@ -143,9 +143,7 @@ describe('merge, cherry-pick and revert options (real git)', () => {
       ]);
       expect(plan.title).toBe('Cherry-pick 2 commits onto main without committing');
       expect(plan.changes).toEqual([]);
-      expect(texts(plan)).toContain(
-        'Nothing is committed, and nothing is left in progress. Undo takes the staged changes out again.',
-      );
+      expect(texts(plan)).toContain('Nothing is committed, and nothing is left in progress.');
       expect(texts(plan)).toContain('1 file is staged already');
 
       const result = await h.ops.execute(plan.id);

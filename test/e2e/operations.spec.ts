@@ -165,7 +165,7 @@ test('checking out a branch asks what becomes of changes that would conflict the
   await expect(take).toBeFocused();
   await page.keyboard.press('Space');
   await expect(take).toBeChecked();
-  await expect(sheet.locator('li[data-level="info"]')).toContainText('Resolve the conflicts or use Undo.');
+  await expect(sheet.locator('li[data-level="info"]')).toContainText('the stash stays available');
   await expect(summary).toHaveText('Switch to the branch feature/login.');
   await expect(take).toBeFocused();
   await expect(sheet).toContainText('stash push');

@@ -22,6 +22,7 @@ function plan(operation: Operation, args: string[]): OperationPlan {
     commands: [{ args, explanation: '', flags: [] }],
     notices: [],
     destructive: false,
+    undo: { takes: 'all' },
     changes: [],
   };
 }

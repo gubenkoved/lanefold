@@ -8,6 +8,7 @@ import type {
   OperationKind,
   MergePreview,
   OperationPlan,
+  UndoReach,
   OpState,
   PlannedCommand,
   PlanNotice,
@@ -86,6 +87,7 @@ import { planMoveTag } from './plans/tags';
 import type { CleanItem } from './cleanReview';
 import { planClean, planStopTracking } from './plans/tidy';
 import { planAddWorktree, planRemoveWorktree } from './plans/worktrees';
+import { undoReach } from './undoReach';
 import { actionLabel } from './verbs';
 
 /** Everything a planner looks at; read once per plan. */
@@ -235,6 +237,8 @@ export class PlanBuilder {
   readonly notices: PlanNotice[] = [];
   readonly changes: RefChange[] = [];
   destructive = false;
+  /** What Undo does with it, where that is not all of it (see undoReach). */
+  undo: UndoReach | undefined;
   blocked = false;
   snapshot = false;
   orphaned: number | undefined;
@@ -455,6 +459,8 @@ export async function planOperation(ctx: PlanContext, operation: Operation): Pro
     case 'commit':
       title = await planCommit(ctx, operation, b);
       if (operation.pushFrom) {
+        // (The push that follows is an operation of its own.)
+        b.undo = { takes: 'all', text: 'Undo takes back the commit, not the push' };
         const { branch, head } = operation.pushFrom;
         if (branch !== ctx.state.branch || head !== ctx.state.head) {
           b.block('The branch or its tip changed. Check the staged files again.', { final: true });
@@ -612,6 +618,7 @@ export async function planOperation(ctx: PlanContext, operation: Operation): Pro
     commands: shown ?? b.commands,
     notices: b.notices,
     destructive: b.destructive,
+    undo: undoReach(operation.kind, b.undo),
     changes: b.changes,
     orphaned: b.orphaned,
     resetFiles: b.resetFiles,

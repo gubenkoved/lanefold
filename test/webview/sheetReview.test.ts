@@ -22,6 +22,7 @@ function sheet(
       changes: [],
       notices: [],
       destructive: false,
+      undo: { takes: 'all' },
       ...plan,
     },
     ...changes,

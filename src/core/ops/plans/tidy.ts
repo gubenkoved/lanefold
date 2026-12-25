@@ -177,10 +177,6 @@ export async function planStopTracking(
   } else if (!op.ignore) {
     b.notice('info', `${count === 1 ? 'It shows' : 'They show'} up as untracked afterwards.`);
   }
-  b.notice(
-    'info',
-    `Undo tracks ${it} again${adds.length > 0 ? `, and takes ${adds.length === 1 ? 'the line' : 'the lines'} out of ${GITIGNORE}` : ''}.`,
-  );
   b.snapshot = true;
   // The files stay as they are: of the working tree, Undo puts back the ignore file only.
   b.restorePaths = adds.length > 0 ? [GITIGNORE] : [];
@@ -272,16 +268,15 @@ export async function planClean(ctx: PlanContext, op: Extract<Operation, { kind:
     b.risk('Deletes files');
     b.notice(
       'warning',
-      `${total === 1 ? 'It is' : 'They are'} deleted from disk. Lanefold saves a snapshot first, so Undo brings ${total === 1 ? 'it' : 'them'} back.`,
+      `${total === 1 ? 'It is' : 'They are'} deleted from disk. Lanefold saves a snapshot first.`,
     );
   } else {
     b.risk('Deletes ignored files for good');
-    b.notice(
-      'warning',
-      what === 'all'
-        ? 'Ignored files are not saved first (they can be huge): Undo cannot bring those back. It brings back the untracked files only, from a snapshot.'
-        : 'Ignored files are not saved first (they can be huge): Undo cannot bring them back.',
-    );
+    b.notice('warning', 'Ignored files are not saved first (they can be huge).');
+    b.undo =
+      what === 'all' && ctx.workingTree.untracked > 0
+        ? { takes: 'part', text: 'Undo brings back the untracked files, not the ignored ones' }
+        : { takes: 'none' };
   }
   if (what !== 'ignored') {
     b.snapshot = true;

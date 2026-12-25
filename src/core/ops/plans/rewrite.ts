@@ -98,7 +98,7 @@ export async function planAmendInto(
     });
     const [parent] = await parentsOf(ctx.repo, head);
     await warnIfPublished(ctx, b, head, parent);
-    b.notice('info', `Undo brings the changes back as staged. ${keepUnstaged}`.trim());
+    if (keepUnstaged) b.notice('info', keepUnstaged);
     return title;
   }
 
@@ -170,7 +170,7 @@ export async function planAmendInto(
   });
   b.notice(
     'info',
-    `${short(commit)}${later > 0 ? ` and the ${plural(later, 'commit')} after it get new hashes` : ' gets a new hash'}; messages, authors and dates stay. Undo puts ${name} back and the changes back as staged. ${keepUnstaged}`.trim(),
+    `${short(commit)}${later > 0 ? ` and the ${plural(later, 'commit')} after it get new hashes` : ' gets a new hash'}; messages, authors and dates stay. ${keepUnstaged}`.trim(),
   );
   await warnIfPublished(ctx, b, head, parent);
 
@@ -409,9 +409,9 @@ export async function planRewrite(
       'info',
       results === 0
         ? target && from === 0
-          ? `${name} moves to ${label}: ${single ? `its ${merges ? 'merge' : 'commit'} leaves` : `its ${leaving} leave`} the branch. Undo puts ${name} back.`
-          : `${name} ${keep ? `goes back to ${short(keep)}` : 'is left with no commits'}: ${single ? `the ${merges ? 'merge' : 'commit'} after it leaves` : `the ${leaving} after it leave`} the branch. Undo puts ${name} back.`
-        : `${leaving} ${single ? 'becomes' : 'become'} ${plural(results, 'new commit')}${target ? ` on top of ${label}` : ''}${splits.length > 0 ? ', plus the parts split off' : ''}; authors and author dates are kept. Undo puts ${name} back.`,
+          ? `${name} moves to ${label}: ${single ? `its ${merges ? 'merge' : 'commit'} leaves` : `its ${leaving} leave`} the branch.`
+          : `${name} ${keep ? `goes back to ${short(keep)}` : 'is left with no commits'}: ${single ? `the ${merges ? 'merge' : 'commit'} after it leaves` : `the ${leaving} after it leave`} the branch.`
+        : `${leaving} ${single ? 'becomes' : 'become'} ${plural(results, 'new commit')}${target ? ` on top of ${label}` : ''}${splits.length > 0 ? ', plus the parts split off' : ''}; authors and author dates are kept.`,
     );
     const notPushed = await count(ctx.repo, [
       '--no-merges',

@@ -150,7 +150,7 @@ describe('moving a tag (real git)', () => {
     // The tag object's ID means little to a reader: the review shows the commits.
     expect(plan.changes).toEqual([{ ref: 'refs/tags/v1.0', from: one, to: two }]);
     expect(plan.notices.map((notice) => notice.text)).toEqual([
-      'v1.0 is an annotated tag: it cannot be pointed elsewhere, so git makes it again at the new commit, with its message and with you as the tagger, as of now. Undo puts the old tag back exactly as it was.',
+      'v1.0 is an annotated tag: it cannot be pointed elsewhere, so git makes it again at the new commit, with its message and with you as the tagger, as of now.',
     ]);
     expect((await h.ops.execute(plan.id)).status).toBe('done');
 
@@ -246,7 +246,7 @@ describe('moving a tag (real git)', () => {
     const plan = await h.ops.plan({ kind: 'moveTag', name: 'keeper', to: one });
     expect(plan).toMatchObject({ destructive: true, risk: 'Leaves commits behind', orphaned: 1 });
     expect(plan.notices.map((notice) => notice.text)).toEqual([
-      '1 commit is only on keeper and will no longer be on any branch or tag. Undo moves the tag back.',
+      '1 commit is only on keeper and will no longer be on any branch or tag.',
     ]);
 
     await test.git('remote', 'add', 'origin', test.path);
@@ -327,7 +327,7 @@ describe('fetching tags (real git)', () => {
     expect(plan.notices).toEqual([
       {
         level: 'info',
-        text: 'The tags it brings are new tags here. One you already have is never replaced: where the remote’s differs, git keeps yours and says so. Undo cannot take a fetch back.',
+        text: 'The tags it brings are new tags here. One you already have is never replaced: where the remote’s differs, git keeps yours and says so.',
       },
     ]);
     const result = await h.ops.execute(plan.id);

@@ -60,12 +60,18 @@
   flex: 0 0 auto;
   padding: 1px 7px;
   border-radius: var(--lf-radius-pill);
-  background: color-mix(in srgb, var(--lf-error) 18%, transparent);
-  /* Towards the text colour: on its own tint, the error colour reads at less than 4.5:1. */
-  color: color-mix(in srgb, var(--lf-error) 55%, var(--lf-fg));
+  background: var(--lf-count-bg);
+  box-shadow: var(--lf-count-edge);
   font-size: var(--lf-text-xs);
   font-weight: 600;
   white-space: nowrap;
+}
+
+/* Red only for what Undo cannot take back. */
+.badge[data-final] {
+  background: color-mix(in srgb, var(--lf-error) 18%, transparent);
+  /* Towards the text colour: on its own tint, the error colour reads at less than 4.5:1. */
+  color: color-mix(in srgb, var(--lf-error) 55%, var(--lf-fg));
 }
 
 .spinner {
@@ -158,13 +164,14 @@
 .footer {
   display: flex;
   align-items: center;
+  justify-content: flex-end;
   gap: 8px;
   padding: 10px 16px;
   border-top: 1px solid var(--lf-hairline);
 }
 
-/* Let the shortcut hint yield before a destination count wraps inside a fixed-height button. */
-.footer[data-push] .run {
+/* The line beside the buttons wraps before what is on them does. */
+.footer button {
   flex-shrink: 0;
 }
 
@@ -174,11 +181,7 @@
     justify-content: flex-end;
   }
 
-  .footer[data-push] .keys {
-    display: none;
-  }
-
-  .footer[data-push] .held {
+  .footer[data-push] :is(.held, .undo) {
     flex-basis: 100%;
   }
 }
@@ -195,6 +198,26 @@
   padding: 0 4px;
   border: 1px solid var(--lf-hairline);
   border-radius: 3px;
+}
+
+/* Whether it can be taken back: always here, beside the buttons. */
+.undo {
+  display: flex;
+  flex: 1 1 0;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  color: var(--lf-fg-muted);
+  font-size: var(--lf-text-sm);
+  overflow-wrap: anywhere;
+}
+
+.undo[data-final] {
+  color: var(--lf-fg);
+
+  & :global(.codicon) {
+    color: color-mix(in srgb, var(--lf-warning) 65%, var(--lf-fg));
+  }
 }
 
 /* A run asked for, held back: the fresh plan puts more at risk than the one on screen did. */
@@ -306,11 +329,7 @@
     justify-content: flex-end;
     padding: 8px 10px;
 
-    & .keys {
-      display: none;
-    }
-
-    & .held {
+    & :is(.held, .undo) {
       flex-basis: 100%;
     }
 

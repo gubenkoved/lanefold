@@ -62,9 +62,7 @@ describe('a branch from a stash (real git)', () => {
     ]);
     expect(plan.blocked).toBeFalsy();
     expect(plan.destructive).toBe(false);
-    expect(plan.notices.map((notice) => notice.text).join('\n')).toMatch(
-      /Undo deletes rescue, goes back to main/,
-    );
+    expect(plan.undo).toEqual({ takes: 'all' });
 
     const result = await ops.execute(plan.id);
     expect(result).toMatchObject({

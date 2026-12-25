@@ -146,8 +146,7 @@ describe('worktrees (real git)', () => {
       expect(plan.notices).toMatchObject([
         {
           level: 'warning',
-          headline: 'Undo cannot restore this worktree.',
-          text: 'Undo cannot restore this worktree. If you moved the folder or disconnected a drive, reconnect it instead.',
+          text: 'If you moved the folder or disconnected a drive, reconnect it instead.',
         },
         { level: 'info', text: `A branch or tag already contains ${tip.slice(0, 8)}.` },
       ]);
@@ -167,7 +166,7 @@ describe('worktrees (real git)', () => {
       const plan = await ops.plan(discard);
       expect(plan.notices).toMatchObject([
         { level: 'danger', headline: 'Forgetting this worktree could lose 2 commits.' },
-        { level: 'warning', headline: 'Undo cannot restore this worktree.' },
+        { level: 'warning', text: expect.stringMatching(/^If you moved the folder/) },
       ]);
       await test.git('--git-dir=' + admin, 'update-ref', 'HEAD', earlier);
       expect(await ops.execute(plan.id)).toMatchObject({ status: 'refused', errorKind: 'stale' });
@@ -530,8 +529,7 @@ describe('worktrees (real git)', () => {
       expect(review.notices).toMatchObject([
         {
           level: 'danger',
-          headline: 'Undo cannot restore ignored files.',
-          text: 'Undo cannot restore ignored files. Removing the folder also deletes .env.',
+          text: 'Removing the folder also deletes .env.',
         },
         { level: 'warning', headline: 'The folder is deleted.' },
       ]);
@@ -626,8 +624,7 @@ describe('worktrees (real git)', () => {
     ]);
     expect(forced.notices[0]).toEqual({
       level: 'danger',
-      headline: 'Undo cannot restore local changes.',
-      text: 'Undo cannot restore local changes. Deleting the folder discards edits to file-1.txt, 1 untracked file and 1 untracked folder.',
+      text: 'Deleting the folder discards edits to file-1.txt, 1 untracked file and 1 untracked folder.',
     });
     expect((await ops.execute(forced.id)).status).toBe('done');
     expect(existsSync(folder)).toBe(false);

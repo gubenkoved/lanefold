@@ -146,7 +146,7 @@ describe('submodules (real git)', () => {
     expect(notices(planned)).toContain(
       `libs/lib’s HEAD moves from ${libCommits[0]!.slice(0, 8)} to ${libCommits[2]!.slice(0, 8)}, detached from any branch.`,
     );
-    expect(notices(planned)).toContain('Undo cannot take back');
+    expect(planned.undo).toEqual({ takes: 'none' });
     expect(planned.destructive).toBe(false);
     const result = await ops.execute(planned.id);
     expect(result.status).toBe('done');
