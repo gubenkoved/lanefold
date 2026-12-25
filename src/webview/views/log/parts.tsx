@@ -228,18 +228,27 @@ export function Section({
   count,
   stats,
   actions,
+  group,
   children,
 }: {
   title: ReactNode;
   count?: number;
   stats?: { additions: number; deletions: number; uncounted?: boolean };
   actions?: ReactNode;
+  /** Which of several lists this is (`data-group`): code can then find it and focus its title. */
+  group?: string;
   children: ReactNode;
 }) {
   return (
-    <section className={styles.section}>
+    <section className={styles.section} data-group={group}>
       <header className={styles.sectionHeader}>
-        {typeof title === 'string' ? <span className={styles.sectionTitle}>{title}</span> : title}
+        {typeof title === 'string' ? (
+          <span className={styles.sectionTitle} data-title tabIndex={group ? -1 : undefined}>
+            {title}
+          </span>
+        ) : (
+          title
+        )}
         {count !== undefined ? <Count>{count}</Count> : null}
         {stats?.uncounted ? (
           <span className={styles.counting} title="Counting lines…">

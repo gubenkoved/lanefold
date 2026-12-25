@@ -152,6 +152,11 @@
   white-space: nowrap;
 }
 
+/* The capitals fill the line: the ring goes around them. */
+.sectionTitle:focus-visible {
+  outline-offset: 2px;
+}
+
 .stats {
   display: inline-flex;
   gap: 6px;

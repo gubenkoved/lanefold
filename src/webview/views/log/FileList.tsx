@@ -523,6 +523,7 @@ export function FileAction({
       className={[styles.action, danger ? styles.actionDanger : ''].join(' ')}
       title={pathLabel(label)}
       aria-label={pathLabel(name ?? label)}
+      data-action={icon}
       onClick={(event) => {
         event.stopPropagation();
         onClick();
@@ -609,26 +610,46 @@ export function FileList(props: FileListProps) {
 
   // The row with focus stays rendered wherever the view goes; arrows move it (rendering the next).
   const [focusKey, setFocusKey] = useState<string>();
-  const pendingFocus = useRef<string | undefined>(undefined);
-  const mainButton = (index: number) =>
-    listRef.current?.querySelector<HTMLElement>(`[data-index="${index}"] [data-main]`) ?? null;
-  const focusRow = (index: number) => {
+  const pendingFocus = useRef<{ readonly key: string; readonly action?: string } | undefined>(undefined);
+  /** The button of a row that has `action` (an icon's name), if it has one: else the row itself. */
+  const rowButton = (index: number, action?: string) => {
+    const row = listRef.current?.querySelector(`[data-index="${index}"]`);
+    return (
+      (action && row?.querySelector<HTMLElement>(`[data-action="${action}"]`)) ||
+      (row?.querySelector<HTMLElement>('[data-main]') ?? null)
+    );
+  };
+  const focusRow = (index: number, action?: string) => {
     const row = rows[index];
     if (!row) return;
-    const button = mainButton(index);
+    const button = rowButton(index, action);
     if (button) {
       button.focus({ preventScroll: true });
       button.scrollIntoView({ block: 'nearest' });
       return;
     }
-    pendingFocus.current = row.key;
+    pendingFocus.current = { key: row.key, action };
     setFocusKey(row.key);
   };
+  // A file that leaves the list with focus on it (staged from the keyboard) hands it to the next
+  // one, else to the one before: to the same button, so that pressing it again goes on.
+  const keyboard = useRef<{ readonly action?: string } | undefined>(undefined);
+  const lastRows = useRef(rows);
   useLayoutEffect(() => {
-    const key = pendingFocus.current;
-    const index = key === undefined ? undefined : indexOf.get(key);
-    const button = index === undefined ? null : mainButton(index);
-    if (key !== undefined && (index === undefined || button)) pendingFocus.current = undefined;
+    const before = lastRows.current;
+    lastRows.current = rows;
+    if (before === rows || !keyboard.current || document.activeElement !== document.body) return;
+    const at = before.findIndex((row) => row.key === focusKey);
+    if (at < 0 || indexOf.has(before[at]!.key)) return;
+    const stays = (row: Row) => row.kind === 'file' && indexOf.has(row.key);
+    const next = before.slice(at).find(stays) ?? before.slice(0, at).findLast(stays);
+    if (next) focusRow(indexOf.get(next.key)!, keyboard.current.action);
+  });
+  useLayoutEffect(() => {
+    const pending = pendingFocus.current;
+    const index = pending && indexOf.get(pending.key);
+    const button = index === undefined ? null : rowButton(index, pending!.action);
+    if (index === undefined || button) pendingFocus.current = undefined;
     if (!button) return;
     button.focus({ preventScroll: true });
     button.scrollIntoView({ block: 'nearest' });
@@ -738,8 +759,10 @@ export function FileList(props: FileListProps) {
   };
 
   const onFocus = (event: FocusEvent<HTMLDivElement>) => {
-    const key = (event.target as HTMLElement).closest<HTMLElement>('[data-key]')?.dataset.key;
+    const target = event.target as HTMLElement;
+    const key = target.closest<HTMLElement>('[data-key]')?.dataset.key;
     if (key !== undefined) setFocusKey(key);
+    keyboard.current = target.matches(':focus-visible') ? { action: target.dataset.action } : undefined;
   };
   const onBlur = (event: FocusEvent<HTMLDivElement>) => {
     if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setFocusKey(undefined);

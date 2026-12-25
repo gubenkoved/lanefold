@@ -1,6 +1,14 @@
-import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import {
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type FocusEvent,
+} from 'react';
 import type { Autolink, CodeHost } from '../../../shared/codeHosts';
-import type { ChangedFile, CommitMeta, CompareSummary } from '../../../shared/models';
+import type { ChangedFile, CommitMeta, CompareSummary, WorktreeChanges } from '../../../shared/models';
 import type { ConflictsLeft } from '../../../shared/operations';
 import { errorText } from '../../bridge/errorText';
 import { ArrowKey } from '../../components/ArrowKey';
@@ -470,6 +478,41 @@ function CommitDetailsView({
 
 // ---- uncommitted changes --------------------------------------------------------------------
 
+/** The lists files go to from each one, the likeliest first. */
+const OTHER_LISTS: Record<ChangeGroup, readonly ChangeGroup[]> = {
+  conflicts: ['staged', 'changes', 'untracked'],
+  staged: ['changes', 'untracked', 'conflicts'],
+  changes: ['staged', 'untracked', 'conflicts'],
+  untracked: ['staged', 'changes', 'conflicts'],
+};
+
+/**
+ * Keeps the keyboard's place when a whole list goes with focus in it (Stage all, or its last file
+ * staged): the title of the list its files went to gets it. Within a list, FileList sees to it.
+ */
+function useFocusInLists(data: WorktreeChanges | undefined) {
+  const listsRef = useRef<HTMLDivElement>(null);
+  const focused = useRef<ChangeGroup | undefined>(undefined);
+  useLayoutEffect(() => {
+    if (!focused.current || document.activeElement !== document.body) return;
+    const title = (kind: ChangeGroup) =>
+      listsRef.current?.querySelector<HTMLElement>(`[data-group="${kind}"] [data-title]`);
+    if (title(focused.current)) return;
+    for (const kind of OTHER_LISTS[focused.current]) {
+      const heading = title(kind);
+      if (heading) return heading.focus();
+    }
+  }, [data]);
+  return {
+    listsRef,
+    onFocus: ({ target }: FocusEvent<HTMLElement>) => {
+      const group = target.closest<HTMLElement>('[data-group]')?.dataset.group;
+      focused.current = target.matches(':focus-visible') ? (group as ChangeGroup | undefined) : undefined;
+    },
+    onBlur: () => (focused.current = undefined),
+  };
+}
+
 function WorkingTreeDetails({ repoId, model }: DetailsPaneProps) {
   const host = useHost();
   const tree = model.workingTree;
@@ -489,6 +532,8 @@ function WorkingTreeDetails({ repoId, model }: DetailsPaneProps) {
   const data = changes.data;
   const head = model.refs.head;
   const headRev = head.unborn ? undefined : 'HEAD';
+
+  const { listsRef, ...focusProps } = useFocusInLists(data);
 
   const call = (method: 'index.stage' | 'index.unstage', paths: string[]) =>
     void changeIndex(repoId, host.rpc.call(method, { repoId, paths })).catch((error: unknown) =>
@@ -708,7 +753,7 @@ function WorkingTreeDetails({ repoId, model }: DetailsPaneProps) {
         </div>
       </header>
       <div className={styles.workingTree} data-inspecting={inspecting || undefined}>
-        <div className={styles.changes}>
+        <div className={styles.changes} ref={listsRef} {...focusProps}>
           {!data ? (
             changes.error ? (
               <ErrorLine error={changes.error} />
@@ -721,6 +766,7 @@ function WorkingTreeDetails({ repoId, model }: DetailsPaneProps) {
               .map((group) => (
                 <Section
                   key={group.title}
+                  group={group.kind}
                   title={group.title}
                   count={group.files.length}
                   stats={group.kind === 'untracked' ? undefined : totals(group.files)}
