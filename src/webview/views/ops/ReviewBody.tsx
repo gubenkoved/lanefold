@@ -32,13 +32,15 @@ export function ReviewBody({
   const { blocked, errors, listed, soft } = review;
   const body = useRef<HTMLDivElement>(null);
   // The field with the keyboard stays clear of the lower edge and its fade: as it gets it, and when
-  // what the plan brings pushes it down.
+  // what the plan brings pushes it down. One further down waits: what to choose comes first.
   const showField = () => {
     const field = document.activeElement;
     if (
-      field?.matches('textarea, input:not([type="radio"], [type="checkbox"])') &&
-      body.current?.contains(field)
+      !field?.matches('textarea, input:not([type="radio"], [type="checkbox"])') ||
+      !body.current?.contains(field)
     )
+      return;
+    if (field.getBoundingClientRect().top < body.current.getBoundingClientRect().bottom)
       field.scrollIntoView({ block: 'nearest' });
   };
   useLayoutEffect(showField, [plan]);

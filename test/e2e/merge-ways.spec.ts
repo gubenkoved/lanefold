@@ -95,6 +95,18 @@ test('in a low panel, the message to type in is clear of the fade', async ({ pag
   await expect.poll(under).toBeLessThanOrEqual(0);
 });
 
+test('in a panel too low for both, the ways come before the message', async ({ page }) => {
+  await page.setViewportSize({ width: 800, height: 225 });
+  const { way, message } = await open(page, twoBranches(), 'apart');
+  await expect(message).toBeFocused();
+  await expect(way('Merge commit')).toBeInViewport({ ratio: 1 });
+  await expect(way('Merge commit')).toBeChecked();
+  // Typing goes to it all the same, and shows it.
+  await page.keyboard.type('Bring it in');
+  await expect(message).toBeInViewport({ ratio: 1 });
+  await expect(message).toHaveValue('Bring it in');
+});
+
 test('a message and the options chosen stay when the way is changed', async ({ page }) => {
   const repo = twoBranches();
   const { sheet, way, message } = await open(page, repo, 'ahead');
