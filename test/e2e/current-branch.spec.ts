@@ -68,11 +68,60 @@ test('the main branch is the one of the repository, whatever its name', async ({
   git(repo, 'symbolic-ref', 'refs/remotes/origin/HEAD', 'refs/remotes/origin/work/trunk');
   git(repo, 'switch', '-q', 'feature/login');
   await page.goto(harnessUrl({ repo }));
-  await expect(firstOf(page, 'work/trunk')).toBeVisible();
-  expect((await listed(page)).slice(0, 2)).toEqual([
+  await expect(ofBranch(page, 'work/trunk')).toBeVisible();
+  expect(await listed(page)).toEqual([
     'local:first:refs/heads/feature/login',
-    'local:first:refs/heads/work/trunk',
+    'local:refs/heads/work/trunk',
+    'local:refs/heads/experiment/maps',
+    'local/feature',
   ]);
+});
+
+test('one that shares no folder is listed once, and goes to its place when you leave it', async ({
+  page,
+}) => {
+  const repo = copyDemo({ stash: true });
+  git(repo, 'switch', '-q', '-c', 'docs/onboarding');
+  await page.goto(harnessUrl({ repo }));
+  const tree = treeOf(page);
+  const row = ofBranch(page, 'docs/onboarding');
+  const chosen = tree.locator('[data-ref][aria-selected="true"]');
+  const onIt = [
+    'local:refs/heads/docs/onboarding',
+    'local:refs/heads/main',
+    'local:refs/heads/experiment/maps',
+    'local/feature',
+  ];
+  await expect(row).toBeVisible();
+  expect(await listed(page)).toEqual(onIt);
+  await expect(tree.getByRole('treeitem', { name: 'docs/onboarding' })).toHaveCount(1);
+  await expect(tree.locator('[aria-current="true"]')).toHaveCount(1);
+  await expect(row).not.toHaveAccessibleDescription(/listed again/);
+  await expect(rowOf(page, 'local')).toHaveAccessibleName(/^Branches\s*6/);
+
+  // One row does all that two did: its menu, the eye, a range.
+  await row.click({ button: 'right' });
+  await expect(page.getByRole('menuitem', { name: 'New branch in docs/…' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await row.click();
+  await ofBranch(page, 'experiment/maps').click({ modifiers: ['Shift'] });
+  await expect(chosen).toHaveCount(3);
+  await row.click();
+  await expect(chosen).toHaveCount(1);
+
+  // Away and back: the row that was used keeps the focus, and is still the one chosen.
+  const focused = /local:refs\/heads\/docs\/onboarding$/;
+  git(repo, 'switch', '-q', 'main');
+  await expect.poll(() => listed(page)).toEqual([onIt[1], onIt[0], onIt[2], onIt[3]]);
+  await expect(tree).toHaveAttribute('aria-activedescendant', focused);
+  await expect(row).toHaveAttribute('aria-selected', 'true');
+  await expect(row).toHaveAttribute('aria-checked', 'true');
+  await row.press('Space');
+  await expect(row).toHaveAttribute('aria-checked', 'false');
+  await row.press('Space');
+  git(repo, 'switch', '-q', 'docs/onboarding');
+  await expect.poll(() => listed(page)).toEqual(onIt);
+  await expect(tree).toHaveAttribute('aria-activedescendant', focused);
 });
 
 test('its two rows are one branch: chosen, counted and hidden once', async ({ page }) => {

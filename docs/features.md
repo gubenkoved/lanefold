@@ -223,8 +223,8 @@ Everything Lanefold does, by area, followed by its keyboard shortcuts and settin
 - A branches pane with folders, remotes, tags, stashes, favorites and ahead/behind counts. Headings
   and folders say how many branches they hold, and a heading stays in sight while its branches
   scroll. The scroll bar shows only while you scroll or point at the pane's right edge.
-  The branch you are on comes first and the main branch second, before the folders; a branch in a
-  folder also keeps its row there. A folder that holds one branch is one row with it
+  The branch you are on comes first and the main branch second, before the folders; one that shares a
+  folder with others also keeps its row there. A folder that holds one branch is one row with it
   (`docs/onboarding`), and one that holds only a folder is one folder. The folders of a remote start
   folded: what you open stays open, for each repository on its own, and the menus of **Branches** and
   of each remote fold or unfold all.

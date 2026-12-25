@@ -130,7 +130,48 @@ describe('the branches listed first', () => {
   it('do not add to how many are left out', () => {
     const many = section('a/x', ...Array.from({ length: 320 }, (_, n) => `wx-${1000 + n}`));
     const rows = visibleRows([{ ...many, first: [many.refs[0]!] }], new Set(), '', []);
-    expect(rows.find((row) => row.type === 'more')).toMatchObject({ count: 21, all: 321 });
+    expect(rows.find((row) => row.type === 'more')).toMatchObject({ count: 20, all: 321 });
+  });
+
+  it('are listed once where they share no folder with another', () => {
+    const rowsFor = (first: string[], ...names: string[]) => {
+      const all = section(...names);
+      return visibleRows(
+        [{ ...all, first: all.refs.filter((ref) => first.includes(ref.short)) }],
+        NONE,
+        '',
+        [],
+      );
+    };
+    const alone = rowsFor(['docs/onboarding'], 'docs/onboarding', 'feature/a', 'feature/b', 'main');
+    expect(labels(alone)).toEqual(['docs/onboarding', 'feature', 'a', 'b', 'main']);
+    expect(alone[1]).toMatchObject({ id: 'local:refs/heads/docs/onboarding', depth: 1, again: false });
+    expect(alone[0]).toMatchObject({ count: 4 });
+    // The same row, in its place by the alphabet, once another branch is first.
+    const other = rowsFor(['main'], 'chore/x', 'docs/onboarding', 'main');
+    expect(labels(other)).toEqual(['main', 'chore/x', 'docs/onboarding']);
+    expect(indexOfRow(other, alone[1]!.id)).toBe(3);
+
+    // Alone in a folder that is in a bigger one: its row there stays.
+    const deep = rowsFor(['team/docs/onboarding'], 'main', 'team/a', 'team/docs/onboarding');
+    expect(labels(deep)).toEqual(['team/docs/onboarding', 'team', 'docs/onboarding', 'a', 'main']);
+    expect(deep[1]).toMatchObject({ again: true });
+
+    // The main branch too, and the two of them with each other.
+    expect(labels(rowsFor(['work/trunk'], 'fix', 'work/trunk'))).toEqual(['work/trunk', 'fix']);
+    expect(labels(rowsFor(['work/now', 'work/trunk'], 'work/now', 'work/trunk'))).toEqual([
+      'work/now',
+      'work/trunk',
+      'work',
+      'now',
+      'trunk',
+    ]);
+    // Names that only start alike are in no folder together.
+    expect(labels(rowsFor(['docs/x'], 'docs-old', 'docs/x', 'docsite/y'))).toEqual([
+      'docs/x',
+      'docsite/y',
+      'docs-old',
+    ]);
   });
 });
 

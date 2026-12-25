@@ -66,28 +66,17 @@ test('a folder with one branch is one row, until it holds a second', async ({ pa
   await expect(timezone).toHaveAttribute('aria-level', '3');
 });
 
-test('a branch alone in its folder is chosen, renamed and listed first as any other', async ({ page }) => {
-  const repo = setup();
-  git(repo, 'switch', '-q', 'hotfix/timezone');
-  await page.goto(harnessUrl({ repo }));
+test('a branch alone in its folder is chosen and renamed as any other', async ({ page }) => {
+  await page.goto(harnessUrl({ repo: setup() }));
   const tree = treeOf(page);
   const chosen = tree.locator('[data-ref][aria-selected="true"]');
-  const first = rowOf(page, 'local:first:refs/heads/hotfix/timezone');
-  const own = ofBranch(page, 'hotfix/timezone');
-  // The branch you are on, once at the top and once in its place.
-  for (const row of [first, own]) {
-    await expect(row).toHaveAccessibleName(/^hotfix\/timezone/);
-    await expect(row).toHaveAttribute('aria-current', 'true');
-  }
-  await first.click({ button: 'right' });
-  await expect(page.getByRole('menuitem', { name: 'New branch in hotfix/…' })).toBeVisible();
-  await page.keyboard.press('Escape');
+  const timezone = ofBranch(page, 'hotfix/timezone');
 
   // From one joined row to another, with the folder between them.
   await ofBranch(page, 'experiment/maps').click();
-  await own.click({ modifiers: ['Shift'] });
-  await expect(chosen).toHaveCount(5);
-  await own.click({ button: 'right' });
+  await timezone.click({ modifiers: ['Shift'] });
+  await expect(chosen).toHaveCount(4);
+  await timezone.click({ button: 'right' });
   await expect(page.getByRole('menu')).toContainText('4 branches');
   await page.keyboard.press('Escape');
 

@@ -95,7 +95,7 @@ export interface Section {
   readonly refs: readonly RefInfo[];
   /** Name shown for a ref: without the remote prefix in a remote's section. */
   readonly labelOf: (ref: RefInfo) => string;
-  /** Those listed before all others. One in a folder is there as well: folders stay complete. */
+  /** Those listed before all others. One that shares a folder is there as well: folders stay complete. */
   readonly first?: readonly RefInfo[];
   /** Folders by "/" (branches); flat lists otherwise. */
   readonly folders: boolean;
@@ -261,17 +261,22 @@ function treeRows(section: Section, turned: ReadonlySet<string>): Row[] {
   };
 
   const first = section.first ?? [];
-  const inFolder = (ref: RefInfo) => section.labelOf(ref).includes('/');
+  // One that shares a folder has its row there too. Alone in it, it would be listed twice for nothing.
+  const again = first.filter((ref) => {
+    const label = section.labelOf(ref);
+    const folder = label.slice(0, label.indexOf('/') + 1);
+    return folder && section.refs.some((other) => other !== ref && section.labelOf(other).startsWith(folder));
+  });
   for (const ref of first)
     rows.push({
       type: 'ref',
-      id: `${section.id}${inFolder(ref) ? FIRST : ':'}${ref.name}`,
+      id: `${section.id}${again.includes(ref) ? FIRST : ':'}${ref.name}`,
       ref,
       label: section.labelOf(ref),
       depth: 1,
-      again: inFolder(ref),
+      again: again.includes(ref),
     });
-  const others = section.refs.filter((ref) => !first.includes(ref) || inFolder(ref));
+  const others = section.refs.filter((ref) => !first.includes(ref) || again.includes(ref));
   walk(buildTree(others, section.labelOf), SECTION_LIMIT);
   return rows;
 }
