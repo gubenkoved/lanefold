@@ -322,8 +322,8 @@ test('a search that filters the uncommitted changes out says so, with the way to
   const repo = copyDemo({ stash: true });
   await open(page, repo);
   await splitUpdateDependencies(page);
-  await page.getByRole('radio', { name: 'Filter' }).click();
   await page.getByRole('textbox', { name: /Search commits/ }).fill('forecast API client');
+  await page.getByRole('radio', { name: 'Filter' }).click();
   await expect(graphRow(page, 'Add forecast API client')).toBeVisible();
   await expect(graphRow(page, 'Uncommitted changes')).toBeHidden();
 

@@ -56,6 +56,9 @@ function useLasting(active: boolean, ms: number): boolean {
   return active && lasted;
 }
 
+/** Something is typed in the search box: what only a search needs shows from the first letter on. */
+const isSearch = (text: string) => text.trim() !== '';
+
 /** How many commits a view has (still loading: so far). */
 function commitCount(model: LogModel | undefined): number {
   return model ? model.topology.rowCount - (model.hasWorkingTreeRow ? 1 : 0) : 0;
@@ -101,7 +104,7 @@ export function SearchBox({
   // Focus anywhere in the box or its tips: Tab moves from the input to the tips, which stay.
   const [focused, setFocused] = useState(false);
   const errorId = useId();
-  const hasQuery = text.trim() !== '';
+  const hasQuery = isSearch(text);
   // What git answers in a moment only spins the icon; a search of what commits changed takes longer.
   const lasting = useLasting(searching && hasQuery, LASTING_MS);
   const failed = hasQuery && !pending && !!error;
@@ -181,38 +184,39 @@ export function SearchBox({
         >
           <Icon name="regex" />
         </button>
-        <span className={styles.searchActions}>
-          <button
-            type="button"
-            className={styles.miniButton}
-            aria-label="Previous match"
-            title="Previous match (Shift+Enter)"
-            disabled={matchCount === 0}
-            onClick={() => onStep(-1)}
-          >
-            <Icon name="arrow-up" />
-          </button>
-          <button
-            type="button"
-            className={styles.miniButton}
-            aria-label="Next match"
-            title="Next match (Enter)"
-            disabled={matchCount === 0}
-            onClick={() => onStep(1)}
-          >
-            <Icon name="arrow-down" />
-          </button>
-          <button
-            type="button"
-            className={styles.miniButton}
-            aria-label="Clear search"
-            title="Clear (Escape)"
-            disabled={!hasQuery}
-            onClick={() => onEscape()}
-          >
-            <Icon name="close" />
-          </button>
-        </span>
+        {hasQuery ? (
+          <span className={styles.searchActions}>
+            <button
+              type="button"
+              className={styles.miniButton}
+              aria-label="Previous match"
+              title="Previous match (Shift+Enter)"
+              disabled={matchCount === 0}
+              onClick={() => onStep(-1)}
+            >
+              <Icon name="arrow-up" />
+            </button>
+            <button
+              type="button"
+              className={styles.miniButton}
+              aria-label="Next match"
+              title="Next match (Enter)"
+              disabled={matchCount === 0}
+              onClick={() => onStep(1)}
+            >
+              <Icon name="arrow-down" />
+            </button>
+            <button
+              type="button"
+              className={styles.miniButton}
+              aria-label="Clear search"
+              title="Clear (Escape)"
+              onClick={() => onEscape()}
+            >
+              <Icon name="close" />
+            </button>
+          </span>
+        ) : null}
       </label>
       {failed ? (
         <div id={errorId} className={styles.searchError} role="alert">
@@ -248,6 +252,51 @@ export function SearchBox({
           ))}
         </div>
       ) : null}
+    </div>
+  );
+}
+
+/**
+ * What a search does with the other commits: dims them, or leaves them out. It shows while there is
+ * something in the search box, and keeps its place in the toolbar's empty middle for then: a
+ * box that got narrower at the first letter would take its switch from under the pointer.
+ */
+export function SearchModes({
+  text,
+  filterMode,
+  onFilterMode,
+}: {
+  /** What is in the search box. */
+  readonly text: string;
+  readonly filterMode: boolean;
+  readonly onFilterMode: (filter: boolean) => void;
+}) {
+  return (
+    <div
+      className={segmentedClass('small', isSearch(text) ? undefined : styles.asleep)}
+      role="radiogroup"
+      aria-label="Search results"
+    >
+      <button
+        type="button"
+        role="radio"
+        aria-checked={!filterMode}
+        aria-label="Highlight"
+        title="Dim commits that don’t match"
+        onClick={() => onFilterMode(false)}
+      >
+        <Icon name="eye" /> <span className={styles.segmentLabel}>Highlight</span>
+      </button>
+      <button
+        type="button"
+        role="radio"
+        aria-checked={filterMode}
+        aria-label="Filter"
+        title="Show only matching commits (the graph stays connected)"
+        onClick={() => onFilterMode(true)}
+      >
+        <Icon name="filter" /> <span className={styles.segmentLabel}>Filter</span>
+      </button>
     </div>
   );
 }
@@ -480,28 +529,8 @@ export function LogToolbar({
         />
       ) : null}
       <SearchBox {...search} model={source} />
-      <div className={segmentedClass('small')} role="radiogroup" aria-label="Search results">
-        <button
-          type="button"
-          role="radio"
-          aria-checked={!filterMode}
-          aria-label="Highlight"
-          title="Dim commits that don’t match"
-          onClick={() => onFilterMode(false)}
-        >
-          <Icon name="eye" /> <span className={styles.segmentLabel}>Highlight</span>
-        </button>
-        <button
-          type="button"
-          role="radio"
-          aria-checked={filterMode}
-          aria-label="Filter"
-          title="Show only matching commits (the graph stays connected)"
-          onClick={() => onFilterMode(true)}
-        >
-          <Icon name="filter" /> <span className={styles.segmentLabel}>Filter</span>
-        </button>
-      </div>
+      <SearchModes text={search.text} filterMode={filterMode} onFilterMode={onFilterMode} />
+      <div className={styles.spacer} />
       {pinned ? (
         <span className={styles.pinned}>
           <Icon name="symbol-color" />
@@ -516,7 +545,6 @@ export function LogToolbar({
           </button>
         </span>
       ) : null}
-      <div className={styles.spacer} />
       <button
         type="button"
         className={styles.chip}

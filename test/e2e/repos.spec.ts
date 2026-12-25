@@ -323,8 +323,8 @@ test('each repository’s main line takes its color, kept when filtering', async
     expect([colors.aurora, colors.nimbus]).not.toContain(await laneColor(subject, pill));
 
   // Filtering repaints nothing.
-  await page.getByRole('radio', { name: 'Filter' }).click();
   await page.getByRole('textbox', { name: /Search commits/ }).fill('README');
+  await page.getByRole('radio', { name: 'Filter' }).click();
   await expect(graphRow(page, 'Add dark mode toggle')).toHaveCount(0);
   await expect.poll(() => laneColor('Improve README', 'main')).toBe(colors.aurora);
 });

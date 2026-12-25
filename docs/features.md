@@ -64,9 +64,10 @@ Everything Lanefold does, by area, followed by its keyboard shortcuts and settin
   a signed tag is checked the same way.
 - Search by text, author (`@name`), hash (`#1a2b3c`), path (`file:`), message (`message:`) and
   date (`after:`, `before:`), and for the commits that added or removed a text (`changed:`). A
-  switch in the search box reads the search as regular expressions. The commits found stand out, or
-  the graph is filtered down to them. Choose one of them and clear the search: it stays where it is on
-  screen, among its neighbors again.
+  switch in the search box reads the search as regular expressions. **Highlight** makes the commits
+  found stand out, and **Filter** leaves only them. That choice and the buttons to step through the
+  matches show while you search, and the choice holds for every view. Choose one of the commits found
+  and clear the search: it stays where it is on screen, among its neighbors again.
 - A search shows what it matched: the words are marked in the subject, author, hash, branch or tag.
   What a row does not show is quoted after the subject, with an icon for where it is from: the
   description, a file, a changed line or the author's email. The commit's details and pop-up mark

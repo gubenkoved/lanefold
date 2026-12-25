@@ -97,8 +97,8 @@ test('a file’s history goes on under the names the file had before', async ({ 
   await expect(page.getByRole('tab', { name: /weather\.ts/ })).toHaveAttribute('aria-selected', 'true');
 
   // A search of the history finds commits from before the renames.
-  await page.getByRole('radio', { name: 'Filter' }).click();
   await page.getByRole('textbox', { name: /Search commits/ }).fill('message:"Cache forecast"');
+  await page.getByRole('radio', { name: 'Filter' }).click();
   await expect(graphRows(page)).toHaveCount(1);
   await expect(graphRow(page, 'Cache forecast responses')).toBeVisible();
 });

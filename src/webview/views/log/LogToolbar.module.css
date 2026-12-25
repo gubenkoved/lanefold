@@ -77,8 +77,13 @@
 .searchActions {
   display: inline-flex;
   flex: 0 0 auto;
-  padding-left: 5px;
-  border-left: 1px solid var(--lf-hairline);
+  padding-right: 5px;
+  border-right: 1px solid var(--lf-hairline);
+}
+
+/* What only a search needs, while there is none. */
+.asleep {
+  visibility: hidden;
 }
 
 .miniButton {
@@ -102,9 +107,14 @@
   opacity: 0.4;
 }
 
-/* A switch in the box (regular expressions): pressed as VS Code's own input options are. */
+/*
+ * A switch in the box (regular expressions): pressed as VS Code's own input options are. It has the
+ * end of the box, so that it stays where it is as the buttons of a search come and go beside it;
+ * Tab still goes to it first.
+ */
 .toggle {
   flex: 0 0 auto;
+  order: 1;
 }
 
 .toggle[aria-pressed='true'],

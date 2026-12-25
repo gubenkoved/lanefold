@@ -45,6 +45,7 @@ import { ActionButton, copyWithToast, useCommitColor } from './parts';
 import { editBlocker, editReach } from './reach';
 import { PillCard } from './PillCard';
 import { useLogModel } from './useLogModel';
+import { useSearchFilter } from './searchMode';
 import { useFilteredModel, useLogSearch, type SearchMatches } from './useLogSearch';
 import { favoriteEntry, shownEntry } from './refDisplay';
 import { refShown, withRef } from './viewRefs';
@@ -146,7 +147,7 @@ export function LogView({ tab, repoId, active }: LogViewProps) {
     if (tab.search === undefined || search.query === tab.search) return;
     useApp.getState().updateTab(tab.id, { search: search.query || undefined });
   }, [search.query, tab.search, tab.id]);
-  const [filterMode, setFilterMode] = usePersistentFlag('searchFilter', false);
+  const [filterMode, setFilterMode] = useSearchFilter();
   const filtered = useFilteredModel(source, search.matches, filterMode);
   const model = filtered ?? source;
 

@@ -62,8 +62,8 @@ test('wrapped graph help stays below its description in a narrow side pane', asy
 test('the search box counts the commits to search, then every match', async ({ page }) => {
   await open(page);
   await expect(searchBox(page)).toHaveAttribute('placeholder', 'Search 20 commits');
-  await page.getByRole('radio', { name: 'Filter' }).click();
   await searchBox(page).fill('search');
+  await page.getByRole('radio', { name: 'Filter' }).click();
   await expect(graphRows(page)).toHaveCount(3);
   const status = page.locator('label').filter({ has: searchBox(page) });
   await expect(status).toContainText('3');
@@ -84,8 +84,8 @@ test('the search box counts the commits to search, then every match', async ({ p
 
 test('a filter that matches nothing says so and offers the ways back', async ({ page }) => {
   await open(page);
-  await page.getByRole('radio', { name: 'Filter' }).click();
   await searchBox(page).fill('zzzz-nothing');
+  await page.getByRole('radio', { name: 'Filter' }).click();
   const graph = page.getByRole('tabpanel').getByRole('grid');
   await expect(graph).toContainText('No commits match ‘zzzz-nothing’');
   await expect(graph).not.toContainText('Nothing this view shows has commits');
@@ -177,7 +177,7 @@ test('the search tips are reached with Tab and put their operator in the box', a
   await searchBox(page).focus();
   // The switch, the seven tips, then the toolbar.
   for (let i = 0; i < 9; i++) await page.keyboard.press('Tab');
-  await expect(page.getByRole('radio', { name: 'Highlight' })).toBeFocused();
+  await expect(page.getByRole('button', { name: 'All branches' })).toBeFocused();
   await expect(tips).toBeHidden();
 });
 
@@ -362,8 +362,8 @@ test('a filtered view keeps the colors of the whole history', async ({ page }) =
     graphRow(page, 'Improve README').getByText('main', { exact: true }).locator('..').getAttribute('style');
   const style = await pillStyle();
   expect(style).toContain('--c:');
-  await page.getByRole('radio', { name: 'Filter' }).click();
   await searchBox(page).fill('README');
+  await page.getByRole('radio', { name: 'Filter' }).click();
   await expect(graphRows(page)).toHaveCount(1);
   await expect.poll(pillStyle).toBe(style);
 });

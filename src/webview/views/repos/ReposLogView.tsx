@@ -19,6 +19,7 @@ import { HoverCard } from '../log/HoverCard';
 import { openCommitChanges, openCompareTab, openFileHistoryTab } from '../log/logMenus';
 import { LogDetails, useDetailsLayout } from '../log/LogDetails';
 import { usePersistentFlag } from '../log/LogView';
+import { useSearchFilter } from '../log/searchMode';
 import { CommitChip, copyWithToast } from '../log/parts';
 import { PillCard } from '../log/PillCard';
 import { useFilteredModel, useLogSearch, type SearchMatches } from '../log/useLogSearch';
@@ -151,7 +152,7 @@ export function ReposLogView({ tab, active }: ReposLogViewProps) {
   const loaded = useReposLogModel(repoIds, view, active, () => graphRef.current?.topRow ?? 0, label);
   const source = loaded?.model as ReposLogModel | undefined;
   const search = useLogSearch(searchIds[0] ?? '', view, source, searchIds, '', !!tab.searchRegex);
-  const [filterMode, setFilterMode] = usePersistentFlag('searchFilter', false);
+  const [filterMode, setFilterMode] = useSearchFilter();
   const filtered = useFilteredModel(source, search.matches, filterMode) as ReposLogModel | undefined;
   const model = filtered ?? source;
 

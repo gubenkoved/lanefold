@@ -3,7 +3,6 @@ import type { RefScope, ViewConfig } from '../../../shared/models';
 import { Icon } from '../../components/Icon';
 import { IconButton } from '../../components/IconButton';
 import { openMenu, pointOf, type MenuEntry, type MenuPoint } from '../../components/Menu';
-import { segmentedClass } from '../../components/Segmented';
 import { SCOPE_ICONS } from '../../components/TabStrip';
 import { toast } from '../../components/Toast';
 import type { ThemeKind } from '../../graph/palette';
@@ -13,7 +12,7 @@ import { placementEntries } from '../../state/detailsPlacement';
 import { useApp } from '../../state/store';
 import type { TabModel } from '../../state/tabs';
 import { useThemeKind } from '../../state/theme';
-import { DetailsButton, scopeLabel, SearchBox, type SearchBoxProps } from '../log/LogToolbar';
+import { DetailsButton, scopeLabel, SearchBox, SearchModes, type SearchBoxProps } from '../log/LogToolbar';
 import { useModelVersion } from '../log/parts';
 import type { RepoStore } from './reposTab';
 import toolbar from '../log/LogToolbar.module.css';
@@ -318,28 +317,8 @@ export function ReposToolbar({
   return (
     <div className={toolbar.toolbar}>
       <SearchBox {...search} model={source} />
-      <div className={segmentedClass('small')} role="radiogroup" aria-label="Search results">
-        <button
-          type="button"
-          role="radio"
-          aria-checked={!filterMode}
-          aria-label="Highlight"
-          title="Dim commits that don’t match"
-          onClick={() => onFilterMode(false)}
-        >
-          <Icon name="eye" /> <span className={toolbar.segmentLabel}>Highlight</span>
-        </button>
-        <button
-          type="button"
-          role="radio"
-          aria-checked={filterMode}
-          aria-label="Filter"
-          title="Show only matching commits (the graph stays connected)"
-          onClick={() => onFilterMode(true)}
-        >
-          <Icon name="filter" /> <span className={toolbar.segmentLabel}>Filter</span>
-        </button>
-      </div>
+      <SearchModes text={search.text} filterMode={filterMode} onFilterMode={onFilterMode} />
+      <div className={toolbar.spacer} />
       {pinned ? (
         <span className={toolbar.pinned}>
           <Icon name="symbol-color" />
@@ -354,7 +333,6 @@ export function ReposToolbar({
           </button>
         </span>
       ) : null}
-      <div className={toolbar.spacer} />
       <RepoLegend tab={tab} stores={stores} hidden={hidden} model={source} />
       <button
         type="button"
