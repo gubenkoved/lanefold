@@ -179,6 +179,44 @@
   text-overflow: ellipsis;
 }
 
+/* A name with the folders it is in: of those, what there is room for beside the name itself. */
+.path {
+  position: relative;
+  display: flex;
+  min-width: 0;
+  white-space: pre;
+}
+
+.folders,
+.last {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.folders {
+  flex: 0 1000000 auto;
+}
+
+.last {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
+.row .folders,
+.row .slash {
+  color: var(--lf-fg-quiet);
+}
+
+.row[aria-selected='true'] .folders,
+.row[aria-selected='true'] .slash {
+  color: color-mix(in srgb, var(--lf-fg) 55%, var(--lf-fg-quiet));
+}
+
+.row[data-shown='false'] .folders,
+.row[data-shown='false'] .slash {
+  color: inherit;
+}
+
 /* How many a heading or a folder holds follows its name. A long name is cut before it. */
 .section .name,
 .folder .name {

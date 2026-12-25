@@ -1008,6 +1008,8 @@ export function showRefMenu(
     readonly type?: string;
   },
   extra: readonly MenuEntry[] = [],
+  /** For a local branch, before what changes it. */
+  more: readonly MenuEntry[] = [],
 ): void {
   const { model, graph } = context;
   const links = refLinkEntries(context, ref);
@@ -1209,6 +1211,7 @@ export function showRefMenu(
       },
       ...fastForwardEntries(ref, live),
       { kind: 'separator' },
+      ...more,
       {
         kind: 'submenu',
         id: 'edit-branch',

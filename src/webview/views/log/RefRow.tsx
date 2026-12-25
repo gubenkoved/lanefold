@@ -1,4 +1,5 @@
 import type { MouseEvent } from 'react';
+import type { Span } from '../../../shared/searchMatch';
 import { tagMark } from '../../../shared/tagMarks';
 import { Count } from '../../components/Count';
 import { Icon } from '../../components/Icon';
@@ -81,6 +82,33 @@ function Eye({ eye, onToggle }: { eye: EyeState; onToggle: () => void }) {
       fixed={!!eye.fixed}
       onClick={onToggle}
     />
+  );
+}
+
+/**
+ * A name with the folders it is in ("docs/onboarding"): they are quieter, and in a narrow pane
+ * they give way first, so that the end of the name can be read.
+ */
+function Name({ text, marks }: { text: string; marks?: readonly Span[] }) {
+  const slash = marks ? -1 : text.lastIndexOf('/');
+  if (slash < 0) return <MarkedLine text={text} marks={marks} />;
+  return (
+    <span className={styles.path}>
+      {/* Read out in one piece, as in MarkedLine. */}
+      <span className="visually-hidden">{text}</span>
+      {/* A letter and the dots stay, however little room there is (but no gap after a short one). */}
+      <span
+        className={styles.folders}
+        style={{ minWidth: `min(1.6em, ${slash * 0.4}em)` }}
+        aria-hidden="true"
+      >
+        {text.slice(0, slash)}
+      </span>
+      <span className={styles.last} aria-hidden="true">
+        <span className={styles.slash}>/</span>
+        {text.slice(slash + 1)}
+      </span>
+    </span>
   );
 }
 
@@ -176,7 +204,7 @@ export function RefRow({
     >
       <Icon name={icon} className={styles.refIcon} style={color && eye.shown ? { color } : undefined} />
       <span className={styles.name}>
-        <MarkedLine text={row.label} marks={row.marks} />
+        <Name text={row.label} marks={row.marks} />
       </span>
       {elsewhere ? (
         <Icon name="multiple-windows" className={styles.elsewhere} title={`Checked out in ${elsewhere}`} />
@@ -253,7 +281,9 @@ export function FolderRow({
     >
       <Icon name={row.expanded ? 'chevron-down' : 'chevron-right'} className={styles.chevron} />
       <Icon name={row.expanded ? 'folder-opened' : 'folder'} className={styles.folderIcon} />
-      <span className={styles.name}>{row.label}</span>
+      <span className={styles.name}>
+        <Name text={row.label} />
+      </span>
       {/* How many it holds; where the view was told otherwise for some, how many it shows. */}
       <Count
         className={styles.count}

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { RefInfo, StashEntry } from '../../src/shared/models';
 import { pieces, type Span } from '../../src/shared/searchMatch';
 import {
+  folderOfOne,
   indexOfRow,
   namesBetween,
   refsOf,
@@ -126,6 +127,71 @@ describe('the branches listed first', () => {
     const many = section('a/x', ...Array.from({ length: 320 }, (_, n) => `wx-${1000 + n}`));
     const rows = visibleRows([{ ...many, first: [many.refs[0]!] }], new Set(), '', []);
     expect(rows.find((row) => row.type === 'more')).toMatchObject({ count: 21, all: 321 });
+  });
+});
+
+describe('a folder that does not branch', () => {
+  const labels = (names: string[], folded: string[] = []) => rowsOf(names, folded).map((row) => row.label);
+
+  it('is one row with the branch in it, among the folders', () => {
+    const rows = rowsOf(['docs/onboarding', 'feature/a', 'feature/b', 'main']);
+    expect(rows).toMatchObject([
+      { type: 'ref', id: 'local:refs/heads/docs/onboarding', label: 'docs/onboarding', depth: 1 },
+      { type: 'folder', label: 'feature', depth: 1 },
+      { type: 'ref', label: 'a', depth: 2 },
+      { type: 'ref', label: 'b', depth: 2 },
+      { type: 'ref', label: 'main', depth: 1 },
+    ]);
+    // However deep it is, and in a folder too.
+    expect(labels(['a/b/c/d', 'main'])).toEqual(['a/b/c/d', 'main']);
+    expect(labels(['feature/a', 'feature/wind/map/b'])).toEqual(['feature', 'wind/map/b', 'a']);
+  });
+
+  it('is one folder with the folder in it', () => {
+    const names = ['dependabot/npm/react', 'dependabot/npm/vite', 'main'];
+    expect(rowsOf(names)[0]).toMatchObject({
+      type: 'folder',
+      id: 'local/dependabot/npm',
+      label: 'dependabot/npm',
+      path: 'dependabot/npm/',
+      depth: 1,
+      refs: [{ short: 'dependabot/npm/react' }, { short: 'dependabot/npm/vite' }],
+    });
+    expect(labels(names)).toEqual(['dependabot/npm', 'react', 'vite', 'main']);
+    expect(labels(names, ['local/dependabot/npm'])).toEqual(['dependabot/npm', 'main']);
+    // It branches: the folders are apart again.
+    expect(labels([...names, 'dependabot/docker/node'])).toEqual([
+      'dependabot',
+      'docker/node',
+      'npm',
+      'react',
+      'vite',
+      'main',
+    ]);
+  });
+
+  it('is in a range as the branch it holds', () => {
+    const rows = rowsOf(['docs/onboarding', 'feature/a', 'feature/b', 'main'], ['local/feature']);
+    expect(namesBetween(rows, rows[0]!.id, rows[1]!.id)).toEqual([
+      'refs/heads/docs/onboarding',
+      'refs/heads/feature/a',
+      'refs/heads/feature/b',
+    ]);
+    expect(namesBetween(rows, rows[2]!.id, rows[0]!.id)).toHaveLength(4);
+  });
+
+  it('is known by a local branch that is alone in it', () => {
+    const refs = ['docs/onboarding', 'feature/a', 'feature/wind/b', 'main'].map(branch);
+    const folder = (short: string) =>
+      folderOfOne(
+        refs.find((ref) => ref.short === short)!,
+        refs,
+      );
+    expect(folder('docs/onboarding')).toBe('docs/');
+    expect(folder('feature/a')).toBeUndefined();
+    expect(folder('feature/wind/b')).toBe('feature/wind/');
+    expect(folder('main')).toBeUndefined();
+    expect(folderOfOne({ ...branch('origin/docs/x'), kind: 'remote' }, refs)).toBeUndefined();
   });
 });
 

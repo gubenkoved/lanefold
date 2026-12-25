@@ -581,10 +581,10 @@ export function LogView({ tab, repoId, active }: LogViewProps) {
                   selection={selection}
                   onRevealCommit={reveal}
                   onReveal={(ref) => graphRef.current?.goToOnceLoaded(ref.target, () => missing(ref))}
-                  onMenu={(ref, event, extra) => {
+                  onMenu={(ref, event, extra, more) => {
                     hover.dismiss();
                     const ctx = context();
-                    if (ctx) showRefMenu(ctx, ref, event, extra);
+                    if (ctx) showRefMenu(ctx, ref, event, extra, more);
                   }}
                 />
               </aside>

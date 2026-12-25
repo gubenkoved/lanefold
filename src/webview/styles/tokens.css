@@ -23,6 +23,8 @@
    * still reads at 4.5:1 (dark themes); light and high contrast themes leave none (see below).
    */
   --lf-fg-faint: color-mix(in srgb, var(--lf-fg-muted) 86%, var(--lf-bg));
+  /* The lesser part of a name (the folders a branch is in), beside the part in the text's color. */
+  --lf-fg-quiet: var(--lf-fg-muted);
   /* Secondary text on a selected row, whose background is darker (or lighter) than the panel's. */
   --lf-fg-muted-selected: color-mix(in srgb, var(--lf-fg) 55%, var(--lf-fg-muted));
   /* What a list still names but leaves out (a branch the view hides): paler than the rest, and
@@ -206,6 +208,8 @@
  */
 body.vscode-light {
   --lf-fg-faint: var(--lf-fg-muted);
+  /* Light Modern's description color is its text color: this is a mid grey at the darkest. */
+  --lf-fg-quiet: rgb(from var(--lf-fg-muted) max(r, 99) max(g, 99) max(b, 99));
   --lf-fg-out: color-mix(in srgb, var(--lf-fg) 72%, var(--lf-bg));
   --lf-error: color-mix(in srgb, var(--vscode-errorForeground, #e51400) 70%, var(--lf-fg));
   --lf-success: color-mix(in srgb, var(--vscode-testing-iconPassed, #388a34) 75%, var(--lf-fg));

@@ -237,8 +237,8 @@ test('rows of the branches pane, headings, tabs and files stay clear', async ({ 
   const pane = page.getByRole('complementary', { name: 'Branches' });
   const item = (name: string | RegExp) => pane.getByRole('treeitem', { name }).first();
   await rightClick(page, item(/^Branches/));
-  await rightClick(page, item(/^timezone/));
-  await menuKey(page, item(/^timezone/));
+  await rightClick(page, item(/^hotfix\/timezone/));
+  await menuKey(page, item(/^hotfix\/timezone/));
   await item(/^Stashes/).click();
   await rightClick(page, pane.getByRole('treeitem').last());
   await rightClick(page, pane.getByTitle(/second/).last());

@@ -36,8 +36,8 @@ test('the branch you are on comes first, then main, and keeps its place in its f
   expect(await listed(page)).toEqual([
     'local:first:refs/heads/feature/login',
     'local:refs/heads/main',
-    'local/experiment',
     'local:refs/heads/experiment/maps',
+    'local/feature',
   ]);
 
   // Both rows say that it is the current one, and the first one that there is another.

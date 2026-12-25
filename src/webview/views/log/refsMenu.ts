@@ -179,6 +179,19 @@ export function fetchEntries(
   });
 }
 
+/** A new branch in a folder of local branches, by its path ("docs/"): the rest is typed. */
+export function newBranchInEntry(path: string, head: HeadInfo | undefined): Item {
+  return {
+    id: 'new-branch',
+    label: `New branch in ${path}…`,
+    icon: 'git-branch-create',
+    hint: `git switch -c ${path}<name>`,
+    disabled: !head || head.unborn,
+    reason: 'There is no commit to start it at yet',
+    onSelect: () => void runOperation({ kind: 'createBranch', name: path, at: 'HEAD', checkout: true }),
+  };
+}
+
 /**
  * What several refs, or a folder of them, can do. `deletable`: the refs deleting them is about,
  * when that is more (the remote branches the local ones stand for as well).
@@ -253,20 +266,7 @@ export function refsEntries(
         ),
     },
   );
-  if (folder && !folder.remote)
-    entries.push(
-      { kind: 'separator' },
-      {
-        id: 'new-branch',
-        label: `New branch in ${folder.path}…`,
-        icon: 'git-branch-create',
-        hint: `git switch -c ${folder.path}<name>`,
-        disabled: !head || head.unborn,
-        reason: 'There is no commit to start it at yet',
-        onSelect: () =>
-          void runOperation({ kind: 'createBranch', name: folder.path, at: 'HEAD', checkout: true }),
-      },
-    );
+  if (folder && !folder.remote) entries.push({ kind: 'separator' }, newBranchInEntry(folder.path, head));
   const fetching = fetchEntries(context, deletable, folder);
   if (fetching.length > 0) entries.push({ kind: 'separator' }, ...fetching);
   if (deletion.length > 0)

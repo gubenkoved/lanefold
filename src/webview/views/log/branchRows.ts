@@ -34,6 +34,7 @@ export type Row =
   | {
       readonly type: 'folder';
       readonly id: string;
+      /** Its name, with those of the folders above it that hold nothing else ("dependabot/npm"). */
       readonly label: string;
       readonly depth: number;
       /** What its branches' names start with ("feature/wind/"), without the remote. */
@@ -48,6 +49,7 @@ export type Row =
       readonly type: 'ref';
       readonly id: string;
       readonly ref: RefInfo;
+      /** Its name in its folder, with those of the folders that hold nothing else. */
       readonly label: string;
       /** What the filter matched in the label. */
       readonly marks?: readonly Span[];
@@ -108,6 +110,16 @@ function buildTree(refs: readonly RefInfo[], labelOf: (ref: RefInfo) => string):
     node.ref = ref;
   }
   return root;
+}
+
+/**
+ * What a folder leads to without branching: the one branch in it, or the folder below it that
+ * holds more than one thing. Else itself.
+ */
+function endOf(node: TreeNode): TreeNode {
+  const [only] = node.children.values();
+  if (!only || node.children.size > 1 || (only.ref && only.children.size > 0)) return node;
+  return endOf(only);
 }
 
 /** The refs in a folder and in those below it (not one called as the folder itself). */
@@ -224,29 +236,30 @@ export function visibleRows(
         );
         for (const child of children) {
           if (shown.size >= SECTION_LIMIT) return;
-          if (child.ref)
-            push({
-              type: 'ref',
-              id: `${section.id}:${child.ref.name}`,
-              ref: child.ref,
-              label: child.name,
-              depth,
-            });
-          if (child.children.size > 0) {
-            const id = `${section.id}/${child.path}`;
-            const open = !collapsed.has(id);
-            push({
-              type: 'folder',
-              id,
-              label: child.name,
-              depth,
-              path: `${child.path}/`,
-              remote: section.remote,
-              refs: refsIn(child),
-              expanded: open,
-            });
-            if (open) walk(child, depth + 1);
+          const branch = (ref: RefInfo, label: string) =>
+            push({ type: 'ref', id: `${section.id}:${ref.name}`, ref, label, depth });
+          if (child.ref) branch(child.ref, child.name);
+          if (child.children.size === 0) continue;
+          // One row for a folder and what it leads to: "docs/onboarding".
+          const end = endOf(child);
+          const label = end.path.slice(child.path.length - child.name.length);
+          if (end.ref && end !== child) {
+            branch(end.ref, label);
+            continue;
           }
+          const id = `${section.id}/${end.path}`;
+          const open = !collapsed.has(id);
+          push({
+            type: 'folder',
+            id,
+            label,
+            depth,
+            path: `${end.path}/`,
+            remote: section.remote,
+            refs: refsIn(end),
+            expanded: open,
+          });
+          if (open) walk(end, depth + 1);
         }
       };
       const first = section.first ?? [];
@@ -313,6 +326,16 @@ export function visibleRows(
 export function indexOfRow(rows: readonly Row[], id: string | undefined): number {
   const at = rows.findIndex((row) => row.id === id);
   return at < 0 && id?.includes(FIRST) ? indexOfRow(rows, id.replace(FIRST, ':')) : at;
+}
+
+/** The folder ("docs/") a local branch is alone in: they have one row. */
+export function folderOfOne(ref: RefInfo, refs: readonly RefInfo[]): string | undefined {
+  const folder = ref.short.slice(0, ref.short.lastIndexOf('/') + 1);
+  if (ref.kind !== 'branch' || !folder) return undefined;
+  const others = refs.some(
+    (other) => other !== ref && other.kind === 'branch' && other.short.startsWith(folder),
+  );
+  return others ? undefined : folder;
 }
 
 /** The refs a row stands for: its own, or all in its folder. */

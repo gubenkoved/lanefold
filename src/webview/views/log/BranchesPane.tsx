@@ -30,7 +30,16 @@ import { showStashes } from '../../state/store';
 import type { TabModel } from '../../state/tabs';
 import { dropStash, openStashMenu } from '../stash/stashMenus';
 import { restoresIndex, stashSummary, stashTitle } from '../stash/stashText';
-import { indexOfRow, namesBetween, refsOf, STASHES, visibleRows, type Row, type Section } from './branchRows';
+import {
+  folderOfOne,
+  indexOfRow,
+  namesBetween,
+  refsOf,
+  STASHES,
+  visibleRows,
+  type Row,
+  type Section,
+} from './branchRows';
 import { FetchStatus, useFetchUntilListed } from './FetchRow';
 import { updateView } from './LogToolbar';
 import { useMeantClicks } from './meantClicks';
@@ -47,7 +56,7 @@ import { openLinkedRepository } from './submodules';
 import { SubmodulesSection } from './SubmodulesSection';
 import { favoriteEntry, shownEntry } from './refDisplay';
 import { FolderRow, RefRow, type EyeState, type FolderEye } from './RefRow';
-import { deleteRefsEntries, showRefsMenu } from './refsMenu';
+import { deleteRefsEntries, newBranchInEntry, showRefsMenu } from './refsMenu';
 import { TagCard, useTagHover } from './TagCard';
 import { remoteOfName } from './upstreams';
 import { refsShown, shownByScope, shownIn, withRefs } from './viewRefs';
@@ -160,11 +169,12 @@ export interface BranchesPaneProps {
   readonly onReveal: (ref: RefInfo) => void;
   /** Goes to a commit in the graph (the one a stash was made on). */
   readonly onRevealCommit: (sha: string) => void;
-  /** Opens a ref's menu, with entries for this pane. */
+  /** Opens a ref's menu, with entries for this pane: `extra` about the view, `more` on their own. */
   readonly onMenu: (
     ref: RefInfo,
     event: { currentTarget: EventTarget | null; clientX: number; clientY: number },
     extra: readonly MenuEntry[],
+    more: readonly MenuEntry[],
   ) => void;
 }
 
@@ -462,9 +472,7 @@ export function BranchesPane({
   };
   const isChosen = (row: Row): boolean => {
     const own = refsOf(row);
-    if (own.length === 0 || !own.every((ref) => chosen.has(ref.name))) return false;
-    // A folder of one branch is not lit for that branch, but when it was chosen itself.
-    return row.type === 'ref' || own.length > 1 || anchor === row.id;
+    return own.length > 0 && own.every((ref) => chosen.has(ref.name));
   };
   const choose = (row: Row) => {
     setChosen(new Set(row.type === 'stash' ? [row.stash.sha] : refsOf(row).map((ref) => ref.name)));
@@ -578,7 +586,11 @@ export function BranchesPane({
       });
     choose(row);
     if (row.type === 'folder') showRefsMenu(where, refsContext, targets, row);
-    else onMenu(row.ref, at, extraEntries(row.ref));
+    else {
+      // Alone in its folder, it has the folder's row too: what that offered is here.
+      const folder = folderOfOne(row.ref, refs);
+      onMenu(row.ref, at, extraEntries(row.ref), folder ? [newBranchInEntry(folder, head)] : []);
+    }
   };
 
   const extraEntries = (ref: RefInfo): MenuEntry[] => [

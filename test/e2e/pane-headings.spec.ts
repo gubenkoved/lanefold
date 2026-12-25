@@ -51,6 +51,7 @@ async function looks(pane: Locator): Promise<string[]> {
 for (const theme of ['dark-modern', 'light-modern', 'dark-hc', 'light-hc'])
   test(`the numbers on headings and folders look the same and read well (${theme})`, async ({ page }) => {
     const repo = copyDemo({ stash: true });
+    git(repo, 'branch', 'hotfix/clock');
     git(repo, 'worktree', 'add', '-q', join(repo, '..', 'aurora-login'), 'feature/login');
     await page.goto(harnessUrl({ repo, theme }));
     const tree = treeOf(page);
@@ -98,7 +99,7 @@ test('a remote is called what it is called, and a favorite has its star on its o
 test('a long folder name is cut before its number', async ({ page }) => {
   const repo = copyDemo();
   const folder = 'a-folder-with-a-name-that-is-far-too-long-for-the-pane-it-is-in';
-  git(repo, 'branch', `${folder}/one`);
+  for (const name of ['one', 'two']) git(repo, 'branch', `${folder}/${name}`);
   await page.goto(harnessUrl({ repo }));
   const row = treeOf(page).getByRole('treeitem', { name: new RegExp(`^${folder}`) });
   const count = row.locator('[data-lf-count]');
