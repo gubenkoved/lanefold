@@ -17,11 +17,13 @@ import { focusWhenShown } from '../state/viewFocus';
 import { customRefOrPattern, customRevision, refPickerItems } from '../views/refItems';
 import { openReposTab, REPOS_ICON } from '../views/repos/reposTab';
 import { openStats, STATS_ICON } from '../views/stats/statsTab';
+import { Count } from './Count';
 import { DirectionArrow, Icon } from './Icon';
 import { IconButton } from './IconButton';
 import { openMenu, pointOf, type MenuEntry, type MenuPoint } from './Menu';
 import { openPicker } from './Picker';
 import { inlinePath, pathLabel } from './PathText';
+import { bringIntoSight, useTabRoom } from './tabRoom';
 import styles from './TabStrip.module.css';
 
 export const SCOPE_ICONS: Record<RefScope['type'], string> = {
@@ -73,34 +75,35 @@ function ComparisonTitle({ compare, suffix }: { compare: CompareConfig; suffix: 
 
 const INDICATOR_SPRING = { type: 'spring', stiffness: 520, damping: 40, mass: 0.6 } as const;
 
-export function TabStrip() {
+/** The open views in one row, with what opens a new one: `className` gives the row its place. */
+export function TabStrip({ className }: { className?: string }) {
   const tabs = useApp((state) => state.tabs);
   // Current-branch views are named after the branch checked out.
   const branch = useApp((state) =>
     state.activeRepoId ? state.heads[state.activeRepoId]?.branch : undefined,
   );
   const { activateTab, closeTab, addTab, moveTab, setTabOrder, showConsole, updateTab } = useApp.getState();
+  const rowRef = useRef<HTMLDivElement>(null);
   const stripRef = useRef<HTMLDivElement>(null);
-  const scrollRef = useRef<HTMLDivElement>(null);
   const [renaming, setRenaming] = useState<string | undefined>();
+  const hidden = useTabRoom(rowRef, stripRef, tabs);
+  const crowded = hidden > 0;
+  // A finger does not point before it presses: the tab in front then keeps its close button in sight.
+  const [touch, setTouch] = useState(() => matchMedia('(hover: none)').matches);
+  /** Whether the close button was in sight as the pointer came down on it. */
+  const closeShown = useRef(true);
 
   // The tab in front is in sight, also when a narrow strip scrolls (a view opened from a menu).
   useEffect(() => {
-    const strip = scrollRef.current;
-    const tab = strip?.querySelector('[role="tab"][aria-selected="true"]');
+    const strip = stripRef.current;
+    const tab = strip?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]');
     if (!strip || !tab) return;
-    const reveal = () => {
-      const outer = strip.getBoundingClientRect();
-      const inner = tab.getBoundingClientRect();
-      if (inner.left < outer.left) strip.scrollLeft -= Math.ceil(outer.left - inner.left);
-      else if (inner.right > outer.right) strip.scrollLeft += Math.ceil(inner.right - outer.right);
-    };
-    // Both the strip and the selected tab can resize, e.g. when choosing the second revision.
-    const observer = new ResizeObserver(reveal);
-    observer.observe(strip);
+    // Both the row and the selected tab can resize, e.g. when choosing the second revision.
+    const observer = new ResizeObserver(() => bringIntoSight(strip, tab));
+    observer.observe(rowRef.current!);
     observer.observe(tab);
     return () => observer.disconnect();
-  }, [tabs.activeTabId]);
+  }, [tabs.activeTabId, crowded]);
   const titles = tabTitles(tabs.tabs, branch);
   const titleOf = (tab: TabModel) => titles.get(tab.id) ?? tab.title;
 
@@ -161,16 +164,21 @@ export function TabStrip() {
   };
 
   const focusTab = (index: number) => {
-    const elements = stripRef.current?.querySelectorAll<HTMLElement>('[role="tab"]');
-    elements?.[index]?.focus();
+    const strip = stripRef.current;
+    const tab = strip?.querySelectorAll<HTMLElement>('[role="tab"]')[index];
+    if (!strip || !tab) return;
+    tab.focus({ preventScroll: true });
+    bringIntoSight(strip, tab);
   };
 
   const onKeyDown = (event: KeyboardEvent<HTMLElement>, tab: TabModel, index: number) => {
     if (event.key === 'ArrowRight' || event.key === 'ArrowLeft') {
       const delta = event.key === 'ArrowRight' ? 1 : -1;
       const next = (index + delta + tabs.tabs.length) % tabs.tabs.length;
-      if (event.altKey) moveTab(tab.id, next);
-      else {
+      if (event.altKey) {
+        moveTab(tab.id, next);
+        requestAnimationFrame(() => focusTab(next));
+      } else {
         activateTab(tabs.tabs[next]!.id);
         focusTab(next);
       }
@@ -193,6 +201,22 @@ export function TabStrip() {
     } else return;
     event.preventDefault();
   };
+
+  /** Every open tab, those out of sight too: the one in front has the check mark. */
+  const openTabsMenu = (anchor: Element) =>
+    openMenu(anchor, [
+      { kind: 'header', label: 'Open tabs' },
+      ...tabs.tabs.map((tab, index): MenuEntry => ({
+        id: tab.id,
+        label: pathLabel(titleOf(tab)),
+        icon: tabIcon(tab),
+        checked: tab.id === tabs.activeTabId,
+        onSelect: () => {
+          activateTab(tab.id);
+          requestAnimationFrame(() => focusTab(index));
+        },
+      })),
+    ]);
 
   const newTabMenu = (anchor: Element) => {
     const entries: MenuEntry[] = [
@@ -329,117 +353,154 @@ export function TabStrip() {
     openMenu(anchor, entries);
   };
 
+  const hiddenLabel = `${hidden} ${hidden === 1 ? 'tab' : 'tabs'} out of sight: show the list`;
+
+  // The tab list holds tabs only, and only they scroll: the buttons beside it stay in sight.
   return (
-    // The tab list holds tabs only; the "New view" button scrolls along beside it.
-    <div ref={scrollRef} className={styles.strip}>
-      <Reorder.Group
-        as="div"
-        axis="x"
+    <div
+      ref={rowRef}
+      className={[styles.row, className].filter(Boolean).join(' ')}
+      data-touch={touch || undefined}
+      onPointerDown={(event) => event.pointerType === 'touch' && setTouch(true)}
+      onPointerEnter={(event) => event.pointerType === 'mouse' && setTouch(false)}
+    >
+      <div
         ref={stripRef}
-        role="tablist"
-        aria-label="Views"
-        className={styles.tabs}
-        values={tabs.tabs as TabModel[]}
-        onReorder={(order: TabModel[]) => setTabOrder(order)}
+        className={styles.strip}
+        onWheel={(event) => {
+          // A wheel that only goes up and down moves the tabs along.
+          if (event.deltaX === 0 && !event.ctrlKey) event.currentTarget.scrollLeft += event.deltaY;
+        }}
       >
-        {tabs.tabs.map((tab, index) => {
-          const active = tab.id === tabs.activeTabId;
-          const title = titleOf(tab);
-          const comparison =
-            tab.kind === 'compare' &&
-            tab.compare?.a &&
-            tab.compare.b &&
-            tab.title === compareTitle(tab.compare)
-              ? tab.compare
-              : undefined;
-          // A current-branch view named after the branch says so in its tooltip.
-          const current = tab.kind === 'log' && tab.view?.scope.type === 'head' && tab.title === HEAD_TITLE;
-          return (
-            <Reorder.Item
-              as="div"
-              key={tab.id}
-              value={tab}
-              role="tab"
-              aria-selected={active}
-              aria-label={comparison && renaming !== tab.id ? pathLabel(title) : undefined}
-              tabIndex={active ? 0 : -1}
-              className={styles.tab}
-              title={
-                current
-                  ? branch
-                    ? `Current branch: ${branch}`
-                    : 'Current commit (detached HEAD)'
-                  : pathLabel(title)
-              }
-              onClick={() => activateTab(tab.id)}
-              onAuxClick={(event) => {
-                if (event.button === 1) closeTab(tab.id);
-              }}
-              onKeyDown={(event) => renaming !== tab.id && onKeyDown(event, tab, index)}
-              onContextMenu={(event) => {
-                event.preventDefault();
-                tabMenu(tab, pointOf(event));
-              }}
-              onDoubleClick={() => tab.kind !== 'console' && setRenaming(tab.id)}
-              whileDrag={{ zIndex: 2, opacity: 0.85 }}
-            >
-              {!comparison && <Icon name={tabIcon(tab)} className={styles.icon} />}
-              {renaming === tab.id ? (
-                <input
-                  className={styles.rename}
-                  defaultValue={title}
-                  aria-label="Tab name"
-                  autoFocus
-                  onFocus={(event) => event.currentTarget.select()}
-                  onClick={(event) => event.stopPropagation()}
-                  onPointerDown={(event) => event.stopPropagation()}
-                  onKeyDown={(event) => {
-                    event.stopPropagation();
-                    // Enter that confirms an input method's word does not end the rename.
-                    if (event.nativeEvent.isComposing || event.keyCode === 229) return;
-                    if (event.key === 'Enter') event.currentTarget.blur();
-                    else if (event.key === 'Escape') {
-                      event.currentTarget.value = title;
-                      event.currentTarget.blur();
-                    }
-                  }}
-                  onBlur={(event) => {
-                    const next = event.currentTarget.value.trim();
-                    if (next && next !== title) updateTab(tab.id, { title: next });
-                    setRenaming(undefined);
-                  }}
-                />
-              ) : comparison ? (
-                <ComparisonTitle compare={comparison} suffix={title.slice(tab.title.length)} />
-              ) : (
-                <span className={styles.title}>{inlinePath(title)}</span>
-              )}
-              {tabs.tabs.length > 1 ? (
-                // A pointer shortcut only (a control inside a tab would be one screen readers and
-                // the keyboard reach separately): Delete and the tab's menu close it too.
-                <span
-                  className={styles.close}
-                  aria-hidden="true"
-                  title={`Close ${pathLabel(title)} (Delete)`}
-                  onClick={(event) => {
-                    event.stopPropagation();
-                    closeTab(tab.id);
-                  }}
-                >
-                  <Icon name="close" />
-                </span>
-              ) : null}
-              {active ? (
-                <motion.div
-                  layoutId="lf-tab-indicator"
-                  className={styles.indicator}
-                  transition={INDICATOR_SPRING}
-                />
-              ) : null}
-            </Reorder.Item>
-          );
-        })}
-      </Reorder.Group>
+        <Reorder.Group
+          as="div"
+          axis="x"
+          role="tablist"
+          aria-label="Views"
+          className={styles.tabs}
+          values={tabs.tabs as TabModel[]}
+          onReorder={(order: TabModel[]) => setTabOrder(order)}
+        >
+          {tabs.tabs.map((tab, index) => {
+            const active = tab.id === tabs.activeTabId;
+            const title = titleOf(tab);
+            const comparison =
+              tab.kind === 'compare' &&
+              tab.compare?.a &&
+              tab.compare.b &&
+              tab.title === compareTitle(tab.compare)
+                ? tab.compare
+                : undefined;
+            // A current-branch view named after the branch says so in its tooltip.
+            const current = tab.kind === 'log' && tab.view?.scope.type === 'head' && tab.title === HEAD_TITLE;
+            return (
+              <Reorder.Item
+                as="div"
+                key={tab.id}
+                value={tab}
+                role="tab"
+                aria-selected={active}
+                aria-label={comparison && renaming !== tab.id ? pathLabel(title) : undefined}
+                tabIndex={active ? 0 : -1}
+                className={styles.tab}
+                title={
+                  current
+                    ? branch
+                      ? `Current branch: ${branch}`
+                      : 'Current commit (detached HEAD)'
+                    : pathLabel(title)
+                }
+                onClick={() => activateTab(tab.id)}
+                onAuxClick={(event) => {
+                  if (event.button === 1) closeTab(tab.id);
+                }}
+                onKeyDown={(event) => renaming !== tab.id && onKeyDown(event, tab, index)}
+                onContextMenu={(event) => {
+                  event.preventDefault();
+                  tabMenu(tab, pointOf(event));
+                }}
+                onDoubleClick={() => tab.kind !== 'console' && setRenaming(tab.id)}
+                // Its width changes at once (an icon gone); only its place moves.
+                layout="position"
+                whileDrag={{ zIndex: 2, opacity: 0.85 }}
+              >
+                {!comparison && <Icon name={tabIcon(tab)} className={styles.icon} />}
+                {renaming === tab.id ? (
+                  <input
+                    className={styles.rename}
+                    defaultValue={title}
+                    aria-label="Tab name"
+                    autoFocus
+                    onFocus={(event) => event.currentTarget.select()}
+                    onClick={(event) => event.stopPropagation()}
+                    onPointerDown={(event) => event.stopPropagation()}
+                    onKeyDown={(event) => {
+                      event.stopPropagation();
+                      // Enter that confirms an input method's word does not end the rename.
+                      if (event.nativeEvent.isComposing || event.keyCode === 229) return;
+                      if (event.key === 'Enter') event.currentTarget.blur();
+                      else if (event.key === 'Escape') {
+                        event.currentTarget.value = title;
+                        event.currentTarget.blur();
+                      }
+                    }}
+                    onBlur={(event) => {
+                      const next = event.currentTarget.value.trim();
+                      if (next && next !== title) updateTab(tab.id, { title: next });
+                      setRenaming(undefined);
+                    }}
+                  />
+                ) : comparison ? (
+                  <ComparisonTitle compare={comparison} suffix={title.slice(tab.title.length)} />
+                ) : (
+                  <span className={styles.title}>{inlinePath(title)}</span>
+                )}
+                {tabs.tabs.length > 1 && renaming !== tab.id ? (
+                  // Over the end of the name: the row keeps no room for it. A pointer shortcut only
+                  // (a control inside a tab would be one screen readers and the keyboard reach
+                  // separately): Delete and the tab's menu close it too.
+                  <span
+                    className={styles.close}
+                    aria-hidden="true"
+                    title={`Close ${pathLabel(title)} (Delete)`}
+                    onPointerDown={(event) => {
+                      closeShown.current = touch || event.pointerType !== 'touch';
+                    }}
+                    onClick={(event) => {
+                      // Else a finger came down on the end of the name: it chooses the tab.
+                      if (!closeShown.current) return;
+                      event.stopPropagation();
+                      closeTab(tab.id);
+                    }}
+                  >
+                    <Icon name="close" />
+                  </span>
+                ) : null}
+                {active ? (
+                  <motion.div
+                    layoutId="lf-tab-indicator"
+                    className={styles.indicator}
+                    transition={INDICATOR_SPRING}
+                  />
+                ) : null}
+              </Reorder.Item>
+            );
+          })}
+        </Reorder.Group>
+      </div>
+      {crowded ? (
+        <button
+          type="button"
+          className={styles.more}
+          title={hiddenLabel}
+          aria-label={hiddenLabel}
+          aria-haspopup="menu"
+          onClick={(event) => openTabsMenu(event.currentTarget)}
+        >
+          <Count>{hidden}</Count>
+          <Icon name="chevron-down" />
+        </button>
+      ) : null}
       <IconButton
         icon="add"
         label="New view"

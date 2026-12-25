@@ -16,7 +16,8 @@
  */
 .chip {
   display: flex;
-  flex: none;
+  /* Gives way to the tab in front (`--tabs-need` below), by the branch's name. */
+  flex: 0 1000 auto;
   align-self: center;
   max-width: 280px;
   height: 24px;
@@ -47,7 +48,10 @@
 
 .half + .half {
   flex-shrink: 1;
-  min-width: 0;
+  /* The name's column can go down to nothing, which makes the icon the least width of this half. */
+  display: grid;
+  grid-template-columns: auto minmax(0, max-content);
+  grid-auto-flow: column;
   /* One line between them, which is the edge of both. */
   margin-left: -1px;
   border-radius: 0 var(--lf-radius-pill) var(--lf-radius-pill) 0;
@@ -91,11 +95,10 @@
   flex: 0 0 auto;
 }
 
+/* As wide as the tab in front needs, and with all the room that is left. */
 .tabs {
   min-width: 0;
-  flex: 1 1 auto;
-  display: flex;
-  align-items: stretch;
+  flex: 1 1 var(--tabs-need, 0);
   padding-top: 5px;
 }
 
@@ -206,6 +209,10 @@
   display: none;
 }
 
+:global(html[data-lt640]) .half:first-child {
+  max-width: 96px;
+}
+
 /*
  * Narrow panels (a side bar): the tabs get a row of their own under the repository and actions.
  * The width classes are set on <html> by the app (container queries would make the app a
@@ -236,12 +243,21 @@
   max-width: 55%;
 }
 
+/* No tabs beside them. */
+:global(html[data-lt560]) .half:first-child {
+  max-width: 140px;
+}
+
 :global(html[data-lt440]) .half:first-child {
   max-width: 96px;
 }
 
 :global(html[data-lt340]) .branchName {
   display: none;
+}
+
+:global(html[data-lt340]) .half + .half {
+  grid-template-columns: auto;
 }
 
 /* Narrow: the icon says it (with its label for screen readers and as a tooltip). */

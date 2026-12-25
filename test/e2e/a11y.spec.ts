@@ -721,6 +721,13 @@ test.describe('accessibility', () => {
       page.getByRole('log').getByRole('button', { name: 'git log --oneline -3', expanded: true }),
     ).toBeVisible();
     await audit(page, 'console, a typed command and its output');
+    // Too narrow for the five tabs open now.
+    await page.setViewportSize({ width: 580, height: 420 });
+    await page.getByRole('button', { name: /out of sight: show the list$/ }).click();
+    await expect(page.getByRole('menuitemcheckbox', { name: 'Reflog' })).toBeVisible();
+    await audit(page, 'the list of open tabs');
+    await page.keyboard.press('Escape');
+    await page.setViewportSize({ width: 1280, height: 420 });
     await page.getByRole('button', { name: 'New view' }).click();
     await page.getByRole('menuitem', { name: /Compare/ }).click();
     await audit(page, 'compare picker');

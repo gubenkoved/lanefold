@@ -404,9 +404,7 @@ export function TopBar() {
     <header className={styles.bar}>
       <RepoChip refs={refs} />
       <div className={styles.divider} />
-      <div className={styles.tabs}>
-        <TabStrip />
-      </div>
+      <TabStrip className={styles.tabs} />
       <div className={styles.actions}>
         <StashButton />
         <SyncButtons snapshot={refs?.snapshot} />

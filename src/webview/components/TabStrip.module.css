@@ -1,9 +1,15 @@
-.strip {
+/* The tabs, which scroll where they do not fit, then the buttons, which stay. */
+.row {
   display: flex;
   align-items: stretch;
   gap: 2px;
+}
+
+.strip {
+  /* What the places of the tabs are read from. */
+  position: relative;
+  flex: 0 1 auto;
   min-width: 0;
-  height: 100%;
   overflow-x: auto;
   overflow-y: hidden;
   scrollbar-width: none;
@@ -13,21 +19,35 @@
   display: none;
 }
 
+/* A cut end fades over the width of a tab's empty side. */
+.strip[data-cut-start] {
+  mask-image: linear-gradient(to right, transparent, #000 9px);
+}
+
+.strip[data-cut-end] {
+  mask-image: linear-gradient(to left, transparent, #000 9px);
+}
+
+.strip[data-cut-start][data-cut-end] {
+  mask-image: linear-gradient(to right, transparent, #000 9px, #000 calc(100% - 9px), transparent);
+}
+
 .tabs {
   display: flex;
-  flex: 0 0 auto;
   align-items: stretch;
   gap: 2px;
+  width: max-content;
+  height: 100%;
 }
 
 .tab {
   position: relative;
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
   flex: 0 0 auto;
-  max-width: 220px;
-  padding: 0 6px 0 10px;
+  max-width: min(220px, var(--tab-max, 220px));
+  padding: 0 9px;
   border-radius: var(--lf-radius-sm) var(--lf-radius-sm) 0 0;
   color: var(--lf-fg-muted);
   white-space: nowrap;
@@ -54,6 +74,11 @@
 .icon {
   font-size: 14px;
   opacity: 0.9;
+}
+
+/* Icons go before names do. */
+.strip[data-names] .icon {
+  display: none;
 }
 
 .title {
@@ -105,12 +130,13 @@
 }
 
 .close {
-  flex: none;
+  position: absolute;
+  right: 1px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 18px;
-  height: 18px;
+  width: 16px;
+  height: 16px;
   border-radius: var(--lf-radius-xs);
   color: inherit;
   cursor: pointer;
@@ -124,21 +150,44 @@
   font-size: 12px;
 }
 
-.tab:hover .close,
-.tab[aria-selected='true'] .close,
-.tab:focus-visible .close {
-  opacity: 0.8;
+.close:hover {
+  background: var(--vscode-toolbar-hoverBackground, var(--lf-hover));
 }
 
-.close:hover {
+/* It comes over the end of the name, which gives way to it. */
+.tab:is(:hover, :focus-visible) .close {
   opacity: 1;
-  background: var(--vscode-toolbar-hoverBackground, var(--lf-hover));
+}
+
+.row:not([data-touch])
+  .tab:not([data-short]):is(:hover, :focus-visible):has(> .close)
+  > :is(.title, .comparison) {
+  mask-image: linear-gradient(to left, transparent 7px, #000 15px);
+}
+
+.tab[data-short] .close {
+  display: none;
+}
+
+/* On a touch screen nothing is pointed at: the tab in front has the button beside its name. */
+.row[data-touch] .tab .close {
+  display: none;
+}
+
+.row[data-touch] .tab[aria-selected='true'] .close {
+  position: static;
+  display: inline-flex;
+  flex: none;
+  width: 20px;
+  height: 20px;
+  margin-right: -5px;
+  opacity: 0.8;
 }
 
 .indicator {
   position: absolute;
-  left: 6px;
-  right: 6px;
+  left: 7px;
+  right: 7px;
   bottom: 0;
   height: 2px;
   border-radius: 2px 2px 0 0;
@@ -146,6 +195,39 @@
 }
 
 .add {
+  flex: none;
   align-self: center;
   margin-left: 2px;
+}
+
+/* How many tabs are out of sight, and the list of all of them. */
+.more {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  align-self: center;
+  gap: 2px;
+  height: 20px;
+  margin-left: 2px;
+  padding: 0 2px;
+  border: 0;
+  border-radius: var(--lf-radius-sm);
+  background: transparent;
+  color: var(--lf-fg-muted);
+  font: inherit;
+  cursor: pointer;
+}
+
+.more:hover {
+  background: var(--vscode-toolbar-hoverBackground, var(--lf-hover));
+  color: var(--lf-fg);
+}
+
+.more:focus-visible {
+  outline: 1px solid var(--lf-focus);
+  outline-offset: -1px;
+}
+
+.more :global(.codicon) {
+  font-size: 12px;
 }
