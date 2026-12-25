@@ -1,4 +1,4 @@
-import { chmod, lstat, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
+import { chmod, lstat, mkdtemp, readFile, readlink, rm, symlink, writeFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -259,7 +259,11 @@ describe('settling and reopening conflicts (real git)', () => {
     expect(await settled()).toEqual({ link: 'theirs' });
     await ops.reopenConflicts(['link']);
     expect(await test.git('ls-files', '--stage')).toBe(before);
-    expect((await lstat(join(test.path, 'link'))).isSymbolicLink()).toBe(true);
+    // Where git makes no links, as on Windows, it writes the target into a plain file.
+    const plain = (await test.git('config', '--default', 'true', 'core.symlinks')).trim() === 'false';
+    const file = join(test.path, 'link');
+    expect((await lstat(file)).isSymbolicLink()).toBe(!plain);
+    expect(plain ? await readFile(file, 'utf8') : await readlink(file)).toBe('ours');
   });
 
   /** `main` and `side` each change the same files, in as many commits as there are names. */
