@@ -914,9 +914,13 @@ test.describe('accessibility', () => {
     await expect(panel.getByRole('complementary', { name: 'Lost commit' })).toContainText(
       'This commit changes no files.',
     );
+    // What git will do with it is a warning, as in the reflog.
+    const warning = panel.getByRole('note').locator('[data-level="warning"]');
+    await expect(warning).toContainText('No branch, tag or reflog has this commit.');
     await audit(page, 'lost commits, a commit selected');
     await lost.getByRole('option', { name: /Dashboard experiment/ }).click();
     await expect(panel.getByRole('complementary', { name: 'Lost commit' })).toContainText('dashboard.css');
+    await expect(warning).toContainText('It was dropped or popped, and no reflog has it.');
     await audit(page, 'lost commits, a dropped stash selected');
   });
 

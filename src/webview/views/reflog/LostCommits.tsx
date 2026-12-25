@@ -12,6 +12,7 @@ import { EmptyState } from '../../components/EmptyState';
 import { FoldedMessage } from '../../components/FoldedMessage';
 import { Icon } from '../../components/Icon';
 import { openMenu, pointOf, type MenuEntry } from '../../components/Menu';
+import { ReviewNotice } from '../../components/ReviewNotice';
 import { toast } from '../../components/Toast';
 import { shortSha } from '../../graph/format';
 import { useHost } from '../../hostContext';
@@ -200,13 +201,16 @@ function LostDetails({
         <div className={styles.chips}>
           <ShaChip sha={commit.sha} />
         </div>
-        <div className={styles.lost} role="note">
-          <Icon name="warning" />
-          <span>
-            {commit.stash
-              ? 'It was dropped or popped, and no reflog has it: git removes it for good in time. Back on the stash list, it stays.'
-              : 'No branch, tag or reflog has it (the tip of a branch deleted long ago, say): git removes it for good in time. A branch here keeps it, and the commits under it.'}
-          </span>
+        <div role="note">
+          {commit.stash ? (
+            <ReviewNotice level="warning" headline="It was dropped or popped, and no reflog has it.">
+              Git removes it for good in time. Back on the stash list, it stays.
+            </ReviewNotice>
+          ) : (
+            <ReviewNotice level="warning" headline="No branch, tag or reflog has this commit.">
+              Git removes it for good in time. A branch here keeps it, and the commits under it.
+            </ReviewNotice>
+          )}
         </div>
         <div className={styles.actions}>
           {commit.stash ? (
