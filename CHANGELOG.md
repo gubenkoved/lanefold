@@ -1,5 +1,23 @@
 # Changelog
 
+## 1.7.5
+
+- A search shows what it matched. The words are marked in the subject, author, hash, branch or tag,
+  and in the commit's details and pop-up. What a row does not show is quoted after the subject, with
+  an icon for where it is from: the description, a file, a changed line or the author's email. A
+  long description opens at the first match.
+- Every other search and filter marks its matches the same way: the branches pane, the Branches
+  view, the lists to pick from, the files of a commit and the console. A name too long for its place
+  is cut around the match.
+- The branches pane is easier to read. Headings and folders show how many branches they hold in the
+  same way, on a light pill after the name, and the commit details, Compare, the history editor, the
+  Console and the top bar use that pill too. Headings have icons, and a remote's name is no longer in
+  capitals.
+- A heading of the branches pane stays at the top while its branches scroll.
+- Fixed: a view could stay on "No repository" until it was reloaded, when a repository opened while
+  the view was loading. While Lanefold is still looking for repositories, the view says so, and no
+  longer offers to initialize one.
+
 ## 1.7.4
 
 - Select several branches that are not fetched in the Branches view, and fetch them in one go:
