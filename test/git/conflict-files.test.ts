@@ -11,6 +11,9 @@ import { TestRepo } from '../fixtures/repoBuilder';
 const lines = (...text: string[]) => `${text.join('\n')}\n`;
 const LONG = ['1', '2', '3', '4', '5', '6', '7', '8', '9'];
 
+/** A name that git could take for a pattern (Windows has no names with a star). */
+const GLOB = process.platform === 'win32' ? '[a].txt' : '[a]*.txt';
+
 describe('settling and reopening conflicts (real git)', () => {
   let test: TestRepo;
   let harness: OpsHarness;
@@ -54,7 +57,7 @@ describe('settling and reopening conflicts (real git)', () => {
         'image.bin': 'a\0base',
         'old name.txt': lines(...LONG),
         'renamed twice.txt': lines(...LONG, 'x'),
-        '[a]*.txt': 'base\n',
+        [GLOB]: 'base\n',
         'script.sh': 'base\n',
       },
     });
@@ -70,7 +73,7 @@ describe('settling and reopening conflicts (real git)', () => {
         'image.bin': 'a\0theirs',
         'new name.txt': lines(...LONG.slice(0, 8), 'theirs'),
         'both added.txt': 'theirs\n',
-        '[a]*.txt': 'theirs\n',
+        [GLOB]: 'theirs\n',
         'script.sh': 'theirs\n',
       },
     });
@@ -86,12 +89,12 @@ describe('settling and reopening conflicts (real git)', () => {
         'image.bin': 'a\0ours',
         'old name.txt': lines(...LONG.slice(0, 8), 'ours'),
         'both added.txt': 'ours\n',
-        '[a]*.txt': 'ours\n',
+        [GLOB]: 'ours\n',
         'script.sh': 'ours\n',
       },
     });
     return [
-      '[a]*.txt',
+      GLOB,
       'both added.txt',
       'both changed.txt',
       'deleted here.txt',
@@ -112,7 +115,7 @@ describe('settling and reopening conflicts (real git)', () => {
     const listed = await files();
     expect(listed.map((file) => file.path)).toEqual(paths);
     expect(Object.fromEntries(listed.map(({ path, ...rest }) => [path, rest]))).toEqual({
-      '[a]*.txt': { marked: 1 },
+      [GLOB]: { marked: 1 },
       'both added.txt': { marked: 1, added: true },
       'both changed.txt': { marked: 2 },
       'deleted here.txt': { marked: 0, missing: 'ours' },
@@ -147,7 +150,7 @@ describe('settling and reopening conflicts (real git)', () => {
             file.path === 'renamed twice.txt' ? 'removed' : side,
           ]);
         const rev = side === 'ours' ? 'HEAD' : 'MERGE_HEAD';
-        for (const path of ['both changed.txt', 'both added.txt', 'image.bin', '[a]*.txt', 'ünï/ça va.long'])
+        for (const path of ['both changed.txt', 'both added.txt', 'image.bin', GLOB, 'ünï/ça va.long'])
           expect(await read(path)).toBe(await test.gitRaw('show', `${rev}:${path}`));
         expect(existsSync(join(test.path, 'deleted here.txt'))).toBe(side === 'theirs');
         expect(existsSync(join(test.path, 'deleted there.txt'))).toBe(side === 'ours');
