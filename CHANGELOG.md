@@ -1,5 +1,104 @@
 # Changelog
 
+## 2.0.0
+
+The whole interface, gone through screen by screen: fewer things to look at, and more that you can
+do where you are.
+
+**Good to know if you come from 1.7**
+
+- A double-click or Enter on a stash, a reflog entry or a lost commit opens its changes. A
+  double-click on a stash used to apply it: that is now on its button and in its menu.
+- A commit's menu is shorter. Bisect, reset, history from there, parent and child are under
+  **More**.
+- The buttons for the hunks and files of your uncommitted changes are on the heading of each list,
+  no longer in a header above them.
+- Some words and icons changed so that each action has one name everywhere: "Switch to it" is now
+  **Check out**, "Open changes" on a commit is **Open all changes**, and "Several branches…" is
+  **Choose branches…**. Revert has an icon of its own, and the curved arrow only throws away
+  uncommitted changes.
+
+### Branches, pulling and pushing
+
+- Switch branches from the top bar: click the branch for a list to search, with those you used
+  lately first.
+- When uncommitted changes are in the way of a checkout or a new branch, choose to take them along
+  or to leave them on the branch. Lanefold offers them again when you come back.
+- When a push meets commits your branch lacks, the review names them and offers to replace them or
+  to pull first.
+- See what a fetch or a pull brought: **Show** in its message, "Show the 5 commits fetched last" in
+  Fetch's menu, or `fetched:last` in the search.
+- The branches pane lists the branch you are on first, then the main branch. A folder with a single
+  branch is one row, such as `docs/onboarding`. The folders of a remote start folded, and what you
+  open stays open.
+- The pane finds a branch by any words of its name: `rack view` finds `feature/rack-view`. When
+  nothing fits and some branches are not fetched, **Look in Branches** goes on there. The pane also
+  opens in narrower views, down to about 670 px.
+- Lists of branches and tags stay quick with thousands of them.
+
+### Conflicts and reviews
+
+- **Keep** or **Use** settles a conflicted file with one click. Its row stays and says whose version
+  it has, and **Reopen** brings the conflict back. **Take one side for all** does the rest, and asks
+  before it replaces what you edited. A stash applied with conflicts has the list too.
+- The merge editor Lanefold opens has VS Code's **Complete Merge** button.
+- Marking a file as resolved asks first while it still has conflict markers.
+- Every review says beside its buttons whether Undo takes the operation back, or what stays. Red is
+  kept for what Undo cannot take back, such as deleting a branch on the remote.
+- Merging lists its ways, each with what it does to your branches: a merge commit, a fast-forward or
+  a squash. The one git would take is chosen in advance, and a way that is not possible says why.
+  Pull, Stash, Clean, Apply patch and the options of a merge or rebase show their choices the same
+  way.
+
+### The graph and its menus
+
+- A commit's menu starts with the branches and tags on it, each with its own menu. Where one branch
+  stands there, checking out, merging and rebasing take the branch. A click on `+1` opens the menu
+  of the name behind it.
+- The name of the branch you are on is easy to read on every lane color. The first row says
+  "Uncommitted changes" before it counts them.
+- The buttons of a search show only while you search. Color in the toolbar means that something is
+  set out of the ordinary, no longer that a pane is open.
+- **View options** stays open while you tick, and has the row height, the dates and the shape of the
+  lanes. It says **No room** beside a column that is on but does not fit.
+- Tabs stand closer together, and those that do not fit are counted and listed.
+- In every menu, Right opens what is folded, Left or Escape goes back one level, Space ticks, and
+  the first letters of an entry go to it.
+
+### Changes and history
+
+- Open a changed file with the arrow before it, or the right arrow key, to read its first changed
+  lines in place: in a commit, several commits, Compare, a stash, the reflog and lost commits.
+- What acts on a list of changes is on its heading, with a menu for all of its files, so a low panel
+  shows more of them. **Stash** is beside **Commit & Push**.
+- A commit message you are writing is kept for each repository until you commit it, also when the
+  window reloads.
+- The history editor shows what each commit changed: its files follow the selection, and `O` opens
+  them all.
+- **Compare with before** tells a commit that was folded into another one from one that was dropped,
+  and names the commit that has its changes now.
+- Stashes, the reflog and lost commits look and work alike.
+- In a file's history, Enter and a double-click open that file's change instead of the whole commit.
+
+### Fixed
+
+- Clearing a search filter, or switching to Highlight, lost the commit you had chosen.
+- `lanefold.dateFormat` had no effect on the graph.
+- In a slow repository the branches pane was empty for a moment after a change, and back at its top.
+- Unticking **Amend** left the last commit's message in the box, ready for a new commit.
+- Staging or unstaging a file from the keyboard lost your place.
+- A commit message wrapped by hand broke twice in narrow commit details.
+- "Show in the graph" said that a commit was not in the view when it had just been made.
+- After you settled the conflict of a commit being folded in, the notice said that it undoes the
+  commit below it.
+- In the Branches view, the authors to filter by were missing when the list was opened early.
+- The place among a search's matches, such as "2 of 5", was lost when a fetch or a commit came in.
+- Choosing which branches to fetch with the arrow keys got stuck at "Only these".
+- Headings in capitals wrote branch names in capitals too. They are now as you wrote them.
+- Undo in the history editor had the icon of Discard.
+- Buttons and headings were cut off in narrow views: Autosquash, Start over, "Vs. origin/main".
+- The setting for Gravatar pictures never did anything, and is gone.
+
 ## 1.7.6
 
 - A commit that changed thousands of files lists them almost at once, ready to open, and a spinner
