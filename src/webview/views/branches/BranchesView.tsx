@@ -136,6 +136,16 @@ export function BranchesView({ tab, repoId, active }: BranchesViewProps) {
   const [tips, setTips] = useState(tipsQuery.data);
   if (tipsQuery.data && tipsQuery.data !== tips) setTips(tipsQuery.data);
 
+  /** The button that asked for the list of authors before they were known: it opens once they are. */
+  const authorsAt = useRef<MenuAnchor>(undefined);
+  useEffect(() => {
+    const button = authorsAt.current;
+    if (!tips || !button) return;
+    authorsAt.current = undefined;
+    // Not over what somebody went on to meanwhile.
+    if (button instanceof HTMLElement && button === document.activeElement) button.click();
+  }, [tips]);
+
   const all = useMemo(() => (snapshot ? branchItems(snapshot.refs, remotes) : []), [snapshot, remotes]);
   const sources = useMemo(() => branchSources(all, remotes), [all, remotes]);
   const sourceIds = useMemo(() => sources.map(({ source }) => source), [sources]);
@@ -648,6 +658,10 @@ export function BranchesView({ tab, repoId, active }: BranchesViewProps) {
     });
   };
   const pickAuthors = (anchor: MenuAnchor) => {
+    if (!tips) {
+      authorsAt.current = anchor;
+      return;
+    }
     const total = new Map<string, number>(filter.authors.map((name) => [name, 0]));
     for (const item of all) {
       const name = authorOf(item, tips)?.name;

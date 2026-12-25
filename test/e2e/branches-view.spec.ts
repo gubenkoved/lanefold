@@ -158,6 +158,27 @@ test('filters by an age that is picked, or typed', async ({ page }) => {
   await expect.poll(() => listed(page)).toHaveLength(4);
 });
 
+test('the authors asked for before they are known are listed once they are', async ({ page }) => {
+  let answer: (() => void) | undefined;
+  await page.routeWebSocket(/\/rpc/, (socket) => {
+    const server = socket.connectToServer();
+    socket.onMessage((message) => {
+      if (message.toString().includes('"branches.tips"')) answer = () => server.send(message);
+      else server.send(message);
+    });
+  });
+  const { repo, origin } = setup();
+  addAged(repo, origin, [['one', 'Nia Nolan', 1]]);
+  await open(page, repo);
+  await expect.poll(() => !!answer).toBe(true);
+  const button = view(page).getByRole('button', { name: /^Author: / });
+  const picker = page.getByRole('dialog', { name: 'Latest commit by' });
+  await button.click();
+  await expect(picker).toHaveCount(0);
+  answer!();
+  await expect(picker.getByRole('option', { name: /^Nia Nolan/ })).toBeVisible();
+});
+
 test('filters by several authors, one after another, or by everyone but them', async ({ page }) => {
   const { repo, origin } = setup();
   addAged(repo, origin, [
