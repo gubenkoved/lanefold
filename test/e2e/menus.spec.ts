@@ -18,7 +18,7 @@ test('the lines of a commit all fit a low panel, and the rest is in More', async
   const items = menu.getByRole('menuitem');
   await expect(items).toHaveText([
     'origin/main',
-    /Open changes/,
+    /Open all changes/,
     'Compare',
     'Copy',
     'Check out this commit',
@@ -63,7 +63,7 @@ test('the lines of a commit all fit a low panel, and the rest is in More', async
   await graphRow(page, 'Show recent searches').getByText('Show recent searches').click({ button: 'right' });
   await expect(items).toHaveText([
     'feature/search',
-    /Open changes/,
+    /Open all changes/,
     'Compare',
     'Copy',
     'Check out feature/search',
@@ -277,7 +277,7 @@ test('a right click on a branch or tag pill opens its menu, not its commit’s',
     .click({ button: 'right' });
   const menu = page.getByRole('menu', { name: 'Tag v1.0.0' });
   await expect(menu.getByRole('menuitem', { name: 'Delete local tag' })).toBeVisible();
-  await expect(menu.getByRole('menuitem', { name: 'Open changes' })).toHaveCount(0);
+  await expect(menu.getByRole('menuitem', { name: 'Open all changes' })).toHaveCount(0);
   await page.keyboard.press('Escape');
 
   await graphRow(page, 'Show recent searches')
@@ -459,7 +459,7 @@ test('a menu keeps its width while the pointer moves between items with long and
   await open(page);
   await graphRow(page, 'Improve README').click({ button: 'right' });
   const root = page.getByRole('menu').first();
-  await root.getByRole('menuitem', { name: /Open changes/ }).hover();
+  await root.getByRole('menuitem', { name: /Open all changes/ }).hover();
   const width = (await root.boundingBox())!.width;
   await root.getByRole('menuitem', { name: 'New tag here…' }).hover();
   expect((await root.boundingBox())!.width).toBe(width);
@@ -481,7 +481,7 @@ test('scrolling a submenu under a stationary pointer leaves the last line reacha
   const menu = page.getByRole('menu').first();
   const edit = menu.getByRole('menuitem', { name: 'Edit history' });
   const last = menu.getByRole('menuitem', { name: 'More', exact: true });
-  await menu.getByRole('menuitem', { name: /Open changes/ }).hover();
+  await menu.getByRole('menuitem', { name: /Open all changes/ }).hover();
   // Scrolling can place Edit history under the pointer without any mouse movement.
   const box = (await edit.boundingBox())!;
   const distance = await menu.evaluate((list) => list.scrollHeight - list.clientHeight - list.scrollTop);

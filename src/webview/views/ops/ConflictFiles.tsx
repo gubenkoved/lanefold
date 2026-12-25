@@ -329,7 +329,7 @@ function ConflictRow({
                 aria-label={`Bring back the conflict markers in ${pathLabel(path)}`}
                 onClick={(event) => again(event) || onReopen(file)}
               >
-                <Icon name="discard" />
+                <Icon name="refresh" />
               </button>
             ) : null}
             {file.missing === 'both' ? (

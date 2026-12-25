@@ -1,5 +1,6 @@
 import type { OpState } from '../../../shared/operations';
 import type { RowMark } from '../../graph/GraphView';
+import { NAMES } from '../../components/names';
 
 /**
  * Status chips for the commits an operation in progress is about: a rebase's replayed, current
@@ -74,7 +75,8 @@ export function operationMarks(state: OpState | undefined): ReadonlyMap<string, 
       if (state.commit)
         marks.set(state.commit, {
           label: state.kind === 'merge' ? 'merging' : state.kind === 'revert' ? 'reverting' : 'picking',
-          icon: state.kind === 'merge' ? 'git-merge' : state.kind === 'revert' ? 'discard' : 'git-commit',
+          icon:
+            state.kind === 'merge' ? 'git-merge' : state.kind === 'revert' ? NAMES.revert.icon : 'git-commit',
           tone: conflicted ? 'bad' : 'current',
           title: conflicted ? 'Stopped on conflicts' : undefined,
         });

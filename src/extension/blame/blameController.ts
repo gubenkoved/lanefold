@@ -520,7 +520,7 @@ export class BlameController implements vscode.Disposable {
       );
     const commitArgs = { repo: repo.id, sha: commit.sha, path: commit.filename };
     const actions = [
-      `[$(eye) Show in graph](${commandLink(COMMANDS.showCommit, commitArgs)} "Select this commit in Lanefold")`,
+      `[$(source-control) Show in graph](${commandLink(COMMANDS.showCommit, commitArgs)} "Select this commit in Lanefold")`,
       `[$(diff) Changes](${commandLink(COMMANDS.openChanges, commitArgs)} "What this commit changed in the file")`,
       commit.previous
         ? `[$(history) Annotate previous revision](${commandLink(COMMANDS.previous, lineArgs)} "Blame the file as it was before this commit, at this line")`

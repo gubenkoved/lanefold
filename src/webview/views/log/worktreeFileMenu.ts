@@ -1,6 +1,7 @@
 import type { ChangedFile } from '../../../shared/models';
 import { pathsToDiscard, pathsToStage } from '../../../shared/paletteCommands';
 import { openMenu, type MenuEntry, type MenuPoint } from '../../components/Menu';
+import { NAMES } from '../../components/names';
 import { runOperation } from '../../state/operations';
 import { fileHistoryEntries, fileMenu, openChangesEntry, openFileEntry } from './fileMenus';
 import { ignoreEntry, stopTrackingEntry } from './ignoreMenu';
@@ -61,8 +62,7 @@ export function worktreeGroupMenu(
     });
   entries.push({
     id: 'open-all',
-    label: 'Open all changes',
-    icon: 'diff-multiple',
+    ...NAMES.openAllChanges,
     hint: `Opens the ${allTitle.toLowerCase()} in one diff`,
     onSelect: openAll,
   });
@@ -100,7 +100,7 @@ export function worktreeGroupMenu(
       {
         id: 'discard-all',
         label: 'Discard all…',
-        icon: 'discard',
+        icon: NAMES.discard.icon,
         danger: true,
         hint: 'git restore --worktree',
         disabled: changed.length === 0,
@@ -196,7 +196,7 @@ export function worktreeFileMenu(
       {
         id: 'discard',
         label: untracked ? 'Delete file…' : 'Discard changes…',
-        icon: untracked ? 'trash' : 'discard',
+        icon: untracked ? 'trash' : NAMES.discard.icon,
         danger: true,
         hint: untracked ? `git clean -f -- ${path}` : `git restore --worktree -- ${path}`,
         onSelect: () => actions.discard([path]),

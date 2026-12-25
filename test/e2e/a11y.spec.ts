@@ -901,7 +901,7 @@ test.describe('accessibility', () => {
       .getByRole('option', { name: /^Unchanged/ })
       .first()
       .click();
-    await differs.getByRole('button', { name: 'Show in the graph' }).focus();
+    await differs.getByRole('button', { name: 'Show in graph' }).focus();
     await audit(page, 'rewrite comparison, an unchanged pair selected in the unfocused list');
     await page.setViewportSize({ width: 520, height: 300 });
     const details = page.getByRole('button', { name: 'View details' });

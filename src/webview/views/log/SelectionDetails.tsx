@@ -1,6 +1,7 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { ChangedFile, CommitMeta, CompareSummary } from '../../../shared/models';
 import { Icon } from '../../components/Icon';
+import { NAMES } from '../../components/names';
 import { openPicker } from '../../components/Picker';
 import { Segmented, segmentedClass } from '../../components/Segmented';
 import { initials, isWorkingTreeSha, relativeTime, shortSha } from '../../graph/format';
@@ -363,9 +364,8 @@ function Selection({ range, ...props }: DetailsPaneProps & { range: SelectionRan
             <>
               <TreeToggle />
               <ActionButton
-                label="Open all"
+                {...NAMES.openAll}
                 collapsible="narrow"
-                icon="diff-multiple"
                 disabled={!files.length}
                 onClick={() =>
                   openAllDiffs(

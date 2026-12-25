@@ -1,6 +1,7 @@
 import { useId, type ReactNode } from 'react';
 import type { ChangedFile } from '../../../shared/models';
 import { FoldedMessage } from '../../components/FoldedMessage';
+import { NAMES } from '../../components/names';
 import { ReviewNotice } from '../../components/ReviewNotice';
 import { useHost } from '../../hostContext';
 import { openAllDiffs, openFileDiff } from '../log/diffActions';
@@ -142,9 +143,7 @@ export function EntryFiles({
           <>
             <TreeToggle />
             <ActionButton
-              icon="diff-multiple"
-              label="Open all"
-              title="Open all changes in a multi-file diff"
+              {...NAMES.openAll}
               collapsible="narrow"
               disabled={!files?.length}
               onClick={() => openAllDiffs(rpc, repoId, openAs, files ?? [], base, target)}

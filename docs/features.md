@@ -300,7 +300,7 @@ Everything Lanefold does, by area, followed by its keyboard shortcuts and settin
   setting is git's own (`remote.<name>.fetch`), so every tool that fetches follows it.
   - **Stop fetching…** in the menu of a remote branch, several or a folder leaves out just those.
   - The Branches view also looks among the branches that are not fetched, and fetches one once,
-    from now on, or to switch to it.
+    from now on, or to check it out.
   - Select several that are not fetched, or all of them, to fetch them in one go: once, or from now
     on. A selection holds branches that are here or branches that are not, never both. What was
     fetched stays selected, and one that the remote no longer has does not stop the others.

@@ -17,6 +17,7 @@ import { FoldedMessage } from '../../components/FoldedMessage';
 import { Icon } from '../../components/Icon';
 import { IconButton } from '../../components/IconButton';
 import { Marked } from '../../components/Marked';
+import { NAMES } from '../../components/names';
 import { usePanelSize } from '../../components/usePanelSize';
 import { toast } from '../../components/Toast';
 import { absoluteTime, committedByOther, isWorkingTreeSha, relativeLong, shortSha } from '../../graph/format';
@@ -415,10 +416,8 @@ function CommitDetailsView({
             <>
               <TreeToggle />
               <ActionButton
-                icon="diff-multiple"
-                label="Open all"
+                {...NAMES.openAll}
                 collapsible="narrow"
-                title="Open all changes in a multi-file diff"
                 disabled={files.length === 0}
                 onClick={() =>
                   openAllDiffs(host.rpc, repoId, `${shortSha(sha)} ${meta.subject}`, files, base, sha)
@@ -647,7 +646,7 @@ function WorkingTreeDetails({ repoId, model }: DetailsPaneProps) {
       <>
         {kind === 'changes' ? (
           <ActionButton
-            icon="discard"
+            icon={NAMES.discard.icon}
             label="Discard all…"
             title="Discard all unstaged changes (Undo brings them back)"
             quiet
@@ -666,8 +665,7 @@ function WorkingTreeDetails({ repoId, model }: DetailsPaneProps) {
           />
         ) : null}
         <ActionButton
-          icon="diff-multiple"
-          label="Open all"
+          {...NAMES.openAll}
           title={`Open the ${group.allTitle.toLowerCase()} in a multi-file diff`}
           quiet
           collapsible

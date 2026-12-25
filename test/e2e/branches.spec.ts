@@ -260,7 +260,7 @@ test('a branch and a tag with identical labels can be selected independently', a
   await page.goto(harnessUrl({ repo }));
   await expect(graphRow(page, 'Add dark mode toggle')).toBeVisible();
   await page.getByRole('button', { name: 'New view' }).click();
-  await page.getByRole('menuitem', { name: /Several branches/ }).click();
+  await page.getByRole('menuitem', { name: /Choose branches/ }).click();
   const picker = page.getByRole('dialog', { name: 'Branches to show' });
   await picker.getByRole('combobox').fill('feature/search');
   const rows = picker.getByRole('option', { name: /^feature\/search/ });
@@ -275,7 +275,7 @@ test('a branch and a tag with identical labels can be selected independently', a
 test('"New view" shows several branches together', async ({ page }) => {
   await page.goto(harnessUrl());
   await page.getByRole('button', { name: 'New view' }).click();
-  await page.getByRole('menuitem', { name: /Several branches/ }).click();
+  await page.getByRole('menuitem', { name: /Choose branches/ }).click();
   const picker = page.getByRole('dialog', { name: 'Branches to show' });
   for (const name of ['feature/search', 'experiment/maps']) {
     await picker.getByRole('combobox').fill(name);

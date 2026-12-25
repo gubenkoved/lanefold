@@ -376,7 +376,6 @@ function resetColumnsEntry(): MenuEntry {
   return {
     id: 'column-reset',
     label: 'Reset columns',
-    icon: 'discard',
     disabled: isDefaultColumns(useBranchColumns.getState().columns),
     reason: 'The columns are as they come',
     hint: 'The usual columns, in the usual order and widths',

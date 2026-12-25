@@ -70,3 +70,28 @@ test('Undo and Redo have the same icons in the history editor as in the top bar'
     );
   }
 });
+
+for (const theme of ['dark-modern', 'light-modern', 'dark-hc', 'light-hc'])
+  test(`the icon of Revert is drawn like the others beside it (${theme})`, async ({ page }) => {
+    await page.goto(harnessUrl({ theme }));
+    await graphRow(page, 'Improve README').click({ button: 'right' });
+    const icon = (name: string) =>
+      page.getByRole('menuitem', { name, exact: true }).locator('.codicon').first();
+    const drawn = (name: string) =>
+      icon(name).evaluate((element) => {
+        const { getComputedStyle } = globalThis as unknown as {
+          getComputedStyle(element: unknown, part?: string): Record<string, string>;
+        };
+        const { width, height } = element.getBoundingClientRect();
+        const { backgroundColor, maskImage } = getComputedStyle(element, '::before');
+        return {
+          // (The menu may still be opening.)
+          size: [Math.round(width), Math.round(height)],
+          color: getComputedStyle(element).color,
+          fill: backgroundColor,
+          drawing: maskImage!.startsWith('url("data:image/svg+xml'),
+        };
+      });
+    const { size, color } = await drawn('New tag here…');
+    expect(await drawn('Revert this commit')).toEqual({ size, color, fill: color, drawing: true });
+  });

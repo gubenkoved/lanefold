@@ -2,6 +2,7 @@ import type { RefInfo } from '../../../shared/models';
 import { errorText } from '../../bridge/errorText';
 import type { HostRpc } from '../../bridge/host';
 import { openMenu, type MenuEntry, type MenuPoint } from '../../components/Menu';
+import { NAMES } from '../../components/names';
 import { toast } from '../../components/Toast';
 import { shortSha } from '../../graph/format';
 import type { GraphView } from '../../graph/GraphView';
@@ -123,7 +124,7 @@ export function showReposRowMenu(context: ReposMenuContext, row: number, anchor:
       entries.push({
         id: 'diff',
         label: 'Open changes between them',
-        icon: 'diff-multiple',
+        icon: NAMES.openAllChanges.icon,
         hint: `git diff ${shortSha(older)} ${shortSha(newer)}`,
         onSelect: () =>
           void rpc
@@ -160,8 +161,7 @@ export function showReposRowMenu(context: ReposMenuContext, row: number, anchor:
     { kind: 'title', label: source.name },
     {
       id: 'open',
-      label: 'Open changes',
-      icon: 'diff-multiple',
+      ...NAMES.openAllChanges,
       shortcut: 'Enter',
       hint: `git show ${shortSha(sha)}`,
       onSelect: () => void openCommitChanges({ rpc, repoId: source.repoId }, sha),

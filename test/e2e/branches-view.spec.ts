@@ -686,7 +686,7 @@ test('fetches only the branches chosen, and switches to one that was not', async
     .getByRole('option', { name: /^Look among/ })
     .click();
   await row(page, 'old/idea').click();
-  await details(page).getByRole('button', { name: 'Fetch and switch to it' }).click();
+  await details(page).getByRole('button', { name: 'Fetch and check out' }).click();
   await expect.poll(() => git(repo, 'branch', '--show-current')).toBe('old/idea');
   expect(git(repo, 'rev-parse', '--abbrev-ref', '@{upstream}')).toBe('origin/old/idea');
   // Fetched from now on.
@@ -872,7 +872,7 @@ test('the menu of several that are not fetched says how many, and Enter fetches 
   await expect(menu).toContainText('4 branches');
   await page.keyboard.press('Escape');
   await row(page, 'carol/use-cache').click({ button: 'right' });
-  await expect(menu.getByRole('menuitem', { name: 'Fetch and switch to it' })).toBeVisible();
+  await expect(menu.getByRole('menuitem', { name: 'Fetch and check out' })).toBeVisible();
   await page.keyboard.press('Escape');
   await isSelected(page, carol('use-cache'));
 

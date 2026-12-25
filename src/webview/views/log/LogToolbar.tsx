@@ -3,6 +3,7 @@ import { FETCHED_LAST, followedPath, type RefScope, type ViewConfig } from '../.
 import { Icon } from '../../components/Icon';
 import { IconButton } from '../../components/IconButton';
 import { openMenu, pointOf, type MenuEntry } from '../../components/Menu';
+import { NAMES } from '../../components/names';
 import { openPicker } from '../../components/Picker';
 import { segmentedClass } from '../../components/Segmented';
 import { SCOPE_ICONS } from '../../components/TabStrip';
@@ -424,8 +425,7 @@ export function LogToolbar({
       { kind: 'separator' },
       {
         id: 'choose',
-        label: 'Choose branches…',
-        icon: 'git-branch',
+        ...NAMES.chooseBranches,
         checked: view.scope.type === 'refs',
         onSelect: () => {
           if (!source) return;

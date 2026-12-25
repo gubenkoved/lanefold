@@ -26,7 +26,7 @@ function describe(state: OpState): { icon: string; text: string } {
     case 'cherry-pick':
       return { icon: 'git-commit', text: `Cherry-picking${suffix}` };
     case 'revert':
-      return { icon: 'discard', text: `Reverting${suffix}` };
+      return { icon: 'git-commit', text: `Reverting${suffix}` };
     case 'am':
       return { icon: 'mail', text: `Applying patches${progress}` };
     case 'bisect':

@@ -2,6 +2,7 @@ import type { StashEntry } from '../../../shared/models';
 import { errorText } from '../../bridge/errorText';
 import type { HostRpc } from '../../bridge/host';
 import { openMenu, type MenuAnchor, type MenuEntry } from '../../components/Menu';
+import { NAMES } from '../../components/names';
 import { toast } from '../../components/Toast';
 import { runOperation } from '../../state/operations';
 import { showStash } from '../../state/stashes';
@@ -69,8 +70,7 @@ export function stashMenuEntries(entry: StashEntry, { index, where, open }: Stas
     entries.push(
       {
         id: 'open',
-        label: 'Open changes',
-        icon: 'diff-multiple',
+        ...NAMES.openAllChanges,
         shortcut: 'Enter',
         hint: `git stash show -p ${stashRef(entry)}`,
         onSelect: open,
@@ -113,7 +113,7 @@ export function stashMenuEntries(entry: StashEntry, { index, where, open }: Stas
     entries.push({
       id: 'base',
       label: 'Show the commit it was made on',
-      icon: 'go-to-file',
+      icon: NAMES.showInGraph.icon,
       shortcut: where === 'branches' ? 'Enter' : undefined,
       onSelect: () => showInLog(useApp.getState().activeRepoId ?? '', entry.base),
     });

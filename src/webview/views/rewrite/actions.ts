@@ -6,6 +6,7 @@
 import type { RewriteAction, RewriteCommit } from '../../../shared/rewrite';
 import { errorText } from '../../bridge/errorText';
 import { openMenu, type MenuAnchor } from '../../components/Menu';
+import { NAMES } from '../../components/names';
 import { toast } from '../../components/Toast';
 import { shortSha } from '../../graph/format';
 import { fetchCommitDetails } from '../../state/queries';
@@ -94,8 +95,7 @@ export function openActionMenu(anchor: MenuAnchor, sha: string): void {
       ? [
           {
             id: 'open',
-            label: 'Open changes',
-            icon: 'diff-multiple',
+            ...NAMES.openAllChanges,
             hint: commit.fromMerge
               ? 'What the merge changed itself'
               : `Everything ${shortSha(commit.sha)} changed, in the diff editor`,

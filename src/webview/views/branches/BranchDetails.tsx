@@ -3,6 +3,7 @@ import type { BranchTips } from '../../../shared/branches';
 import type { RefInfo } from '../../../shared/models';
 import { Icon } from '../../components/Icon';
 import { openMenu } from '../../components/Menu';
+import { NAMES } from '../../components/names';
 import { absoluteTime, relativeLong, relativeTime } from '../../graph/format';
 import { useHost } from '../../hostContext';
 import { fetchAndSwitch, fetchOnly, stopFetching } from '../../state/fetchChoice';
@@ -282,7 +283,7 @@ function OwnCommits({
             key={meta.sha}
             type="button"
             className={styles.commit}
-            title={`${meta.subject}\n${meta.author}, ${absoluteTime(meta.committerTime)}\nShow in the graph`}
+            title={`${meta.subject}\n${meta.author}, ${absoluteTime(meta.committerTime)}\n${NAMES.showInGraph.label}`}
             onClick={() => showInLog(repoId, meta.sha)}
           >
             <span>{meta.subject || '(no message)'}</span>
@@ -319,8 +320,8 @@ export function UnfetchedBranch({
         <p>{whereabouts(item)}</p>
         <div className={styles.actions}>
           <ActionButton
-            icon="arrow-swap"
-            label="Fetch and switch to it"
+            icon={NAMES.checkOut.icon}
+            label="Fetch and check out"
             primary
             title={`Fetch it from now on, and check it out as a local branch that tracks ${remote}/${name}`}
             onClick={() => fetchAndSwitch(repoId, remote, name)}
@@ -417,8 +418,7 @@ export function OneBranch({ context, item }: { context: DetailsContext; item: Br
         <div className={styles.actions}>
           {local?.isHead ? null : (
             <ActionButton
-              icon="arrow-swap"
-              label="Switch to it"
+              {...NAMES.checkOut}
               primary
               title={
                 local
@@ -428,7 +428,7 @@ export function OneBranch({ context, item }: { context: DetailsContext; item: Br
               onClick={() => void runOperation({ kind: 'checkout', target: ref.short })}
             />
           )}
-          <ActionButton icon="git-branch" label="Show in graph" onClick={() => showInLog(repoId, item.tip)} />
+          <ActionButton {...NAMES.showInGraph} onClick={() => showInLog(repoId, item.tip)} />
           {base === undefined || own ? null : (
             <ActionButton
               icon="git-compare"
@@ -545,8 +545,7 @@ export function SeveralBranches({
         ) : null}
         <div className={styles.actions}>
           <ActionButton
-            icon="git-branch"
-            label="Show in graph"
+            {...NAMES.showInGraph}
             title={`A view of these ${items.length.toLocaleString()} alone`}
             onClick={() => openRefsTab(names, graphTitle(names))}
           />

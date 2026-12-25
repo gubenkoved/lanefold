@@ -15,6 +15,7 @@ import {
   type MenuEntry,
   type MenuPoint,
 } from '../../components/Menu';
+import { NAMES } from '../../components/names';
 import { openPicker } from '../../components/Picker';
 import { toast } from '../../components/Toast';
 import { isWorkingTreeSha, shortSha } from '../../graph/format';
@@ -96,7 +97,7 @@ function throwAwayEntries({ model, repoId }: MenuContext): MenuEntry[] {
     entries.push({
       id: 'discard-all',
       label: `Discard ${changed} unstaged change${changed === 1 ? '' : 's'}…`,
-      icon: 'discard',
+      icon: NAMES.discard.icon,
       danger: true,
       hint: 'git restore --worktree',
       onSelect: () => void discardAll(repoId),
@@ -520,7 +521,7 @@ export function showRowMenu(
           ? 'Compare with working tree'
           : 'Compare oldest with working tree'
         : 'Open changes between them',
-      icon: worktree ? 'git-compare' : 'diff-multiple',
+      icon: worktree ? 'git-compare' : NAMES.openAllChanges.icon,
       hint: worktree ? `git diff ${shortSha(older)}` : `git diff ${shortSha(older)} ${shortSha(newer)}`,
       onSelect: () => {
         const target = worktree ? 'WORKTREE' : newer;
@@ -593,7 +594,7 @@ export function showRowMenu(
       {
         id: 'revert-all',
         label: `Revert ${commitsOnly.length} commits`,
-        icon: 'discard',
+        icon: NAMES.revert.icon,
         hint: 'git revert <newest> … <oldest>',
         disabled: !!unborn,
         reason: unborn,
@@ -623,8 +624,7 @@ export function showRowMenu(
       { kind: 'header', label: 'Uncommitted changes' },
       {
         id: 'open-all',
-        label: 'Open all changes',
-        icon: 'diff-multiple',
+        ...NAMES.openAllChanges,
         shortcut: 'Enter',
         hint: 'git diff HEAD',
         onSelect: () => void openWorkingTreeChanges(context),
@@ -697,7 +697,7 @@ export function showRowMenu(
           {
             id: 'rebase',
             label: `Rebase ${current} onto here`,
-            icon: 'git-pull-request',
+            icon: NAMES.rebase.icon,
             hint: `git rebase ${shortSha(sha)}`,
             disabled: !!(unborn ?? settled),
             reason: unborn ?? settled,
@@ -738,7 +738,7 @@ export function showRowMenu(
   const checkout: MenuEntry = {
     id: named ? 'checkout-detached' : 'checkout',
     label: named ? 'Check out this commit (detached)' : 'Check out this commit',
-    icon: named ? 'git-commit' : 'target',
+    icon: NAMES.checkOut.icon,
     hint: `git switch --detach ${shortSha(sha)}`,
     disabled: isHead && head.detached,
     reason: 'It is checked out',
@@ -802,7 +802,7 @@ export function showRowMenu(
         {
           id: 'reset',
           label: `Reset ${current} to here…`,
-          icon: 'debug-restart',
+          icon: NAMES.reset.icon,
           hint: `git reset --mixed ${shortSha(sha)}`,
           disabled: !!unborn,
           reason: unborn,
@@ -830,8 +830,7 @@ export function showRowMenu(
           : []),
         {
           id: 'open',
-          label: about ? 'Open all changes' : 'Open changes',
-          icon: 'diff-multiple',
+          ...NAMES.openAllChanges,
           shortcut: about ? undefined : 'Enter',
           hint: `git show ${shortSha(sha)}`,
           onSelect: () => void openCommitChanges(context, sha),
@@ -929,7 +928,7 @@ export function showRowMenu(
         {
           id: 'revert',
           label: 'Revert this commit',
-          icon: 'discard',
+          icon: NAMES.revert.icon,
           hint: `git revert ${shortSha(sha)}`,
           disabled: !!unborn,
           onSelect: () => void runOperation({ kind: 'revert', commits: [sha] }),
@@ -1041,7 +1040,7 @@ function intoHeadEntries(model: LogModel, ref: RefInfo): MenuEntry[] {
     {
       id: 'rebase',
       label: `Rebase ${into} onto ${ref.short}`,
-      icon: 'git-pull-request',
+      icon: NAMES.rebase.icon,
       hint: `git rebase ${ref.name}`,
       disabled: !!settled,
       reason: settled,
@@ -1071,7 +1070,7 @@ function checkoutEntry(branch: RefInfo, label: string): MenuEntry {
   return {
     id: 'checkout',
     label,
-    icon: 'target',
+    icon: NAMES.checkOut.icon,
     hint: `git switch ${branch.short}`,
     onSelect: () => void runOperation({ kind: 'checkout', target: branch.short }),
   };
@@ -1337,7 +1336,7 @@ export function refMenuEntries(
       {
         id: 'checkout',
         label: 'Check out as local branch',
-        icon: 'target',
+        icon: NAMES.checkOut.icon,
         hint: `git switch -c … --track ${ref.name}`,
         onSelect: () => void runOperation({ kind: 'checkout', target: ref.short }),
       },
@@ -1421,7 +1420,7 @@ export function refMenuEntries(
     {
       id: 'checkout',
       label: 'Check out (detached)',
-      icon: 'target',
+      icon: NAMES.checkOut.icon,
       hint: `git switch --detach ${ref.name}`,
       onSelect: () => void runOperation({ kind: 'checkout', target: ref.name, detach: true }),
     },
@@ -1602,7 +1601,7 @@ export function showDropMenu(
       {
         id: 'rebase',
         label: `Rebase ${ref.short} onto ${targetLabel}`,
-        icon: 'git-pull-request',
+        icon: NAMES.rebase.icon,
         hint: `git rebase ${target === targetSha ? shortSha(targetSha) : target}`,
         disabled: !!settled,
         reason: settled,
@@ -1621,7 +1620,7 @@ export function showDropMenu(
       {
         id: 'reset',
         label: `Reset ${ref.short} to ${targetLabel}…`,
-        icon: 'debug-restart',
+        icon: NAMES.reset.icon,
         hint: `git reset --mixed ${shortSha(targetSha)}`,
         onSelect: () => void runOperation({ kind: 'reset', to: targetSha, mode: 'mixed' }),
       },
@@ -1642,7 +1641,7 @@ export function showDropMenu(
         {
           id: 'rebase',
           label: `Rebase ${current} onto ${ref.short}`,
-          icon: 'git-pull-request',
+          icon: NAMES.rebase.icon,
           hint: `git rebase ${ref.name}`,
           disabled: !!has && mergeSince(model, ref.target) !== true,
           reason: has && mergeSince(model, ref.target) !== true ? has : undefined,

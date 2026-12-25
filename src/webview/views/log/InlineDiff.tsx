@@ -22,6 +22,7 @@ import {
 import type { ChangedFile } from '../../../shared/models';
 import { errorText } from '../../bridge/errorText';
 import { DiffSign, DirectionArrow, Icon, SpaceDots } from '../../components/Icon';
+import { NAMES } from '../../components/names';
 import { toast } from '../../components/Toast';
 import { useHost } from '../../hostContext';
 import { changeIndex } from '../../state/indexChanges';
@@ -706,7 +707,7 @@ function Hunk({
           <span className={styles.actions}>
             {area === 'unstaged' ? (
               <HunkAction
-                icon="discard"
+                icon={NAMES.discard.icon}
                 label={`Discard ${what}…`}
                 danger
                 disabled={disabled}

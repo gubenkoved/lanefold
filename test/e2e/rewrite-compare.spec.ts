@@ -106,7 +106,7 @@ test('a commit folded into another says so, and where it is now, after a reload 
   await expect(differs.locator('dl')).toContainText(new RegExp(`Now in\\s*${after.slice(0, 8)}`));
   await expect(differs.getByRole('button', { name: /toggle\.txt/ })).toBeVisible();
   await expect(differs.getByRole('button', { name: 'New branch here…' })).toBeVisible();
-  await differs.getByRole('button', { name: 'Show in the graph' }).click();
+  await differs.getByRole('button', { name: 'Show in graph' }).click();
   await expect(graphRow(page, after.slice(0, 8))).toHaveAttribute('aria-selected', 'true');
 
   // Opened later, from the reflog, in every theme.
@@ -149,7 +149,7 @@ test('a commit made while the graph was out of sight is shown there from the com
   git(repo, 'commit', '-q', '--amend', '-m', 'Dark mode, once more');
   const after = git(repo, 'rev-parse', 'HEAD');
   await expect.poll(() => pairs(page)).toEqual([expect.stringContaining(`now ${after.slice(0, 8)}`)]);
-  await panel.getByRole('button', { name: 'Show in the graph' }).click();
+  await panel.getByRole('button', { name: 'Show in graph' }).click();
   await expect(page.getByRole('tab', { name: 'All', exact: true })).toHaveAttribute('aria-selected', 'true');
   await expect(graphRow(page, 'Dark mode, once more')).toHaveAttribute('aria-selected', 'true');
   await expect(page.getByText('That commit is not in this view')).toHaveCount(0);
@@ -167,7 +167,7 @@ test('a commit made while a filtered graph was out of sight is shown there from 
   await page.getByRole('button', { name: 'New view' }).click();
   await page.getByRole('menuitem', { name: /Reflog/ }).click();
   const list = page.getByRole('listbox', { name: 'Reflog' });
-  const show = page.getByRole('button', { name: 'Show in the graph' });
+  const show = page.getByRole('button', { name: 'Show in graph' });
 
   // It matches the search, which finds it once the graph has reloaded.
   git(repo, 'commit', '-q', '--allow-empty', '-m', 'Darker dark mode');

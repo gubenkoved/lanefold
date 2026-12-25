@@ -6,6 +6,7 @@ import { runOperation } from '../state/operations';
 import { hostRpc, useApp } from '../state/store';
 import { upstreamLabel } from '../views/log/upstreams';
 import { directionTitle, openMenu, type MenuEntry } from './Menu';
+import { NAMES } from './names';
 import { openPicker } from './Picker';
 
 type SyncOperation = Extract<Operation, { kind: 'fetch' | 'pull' | 'push' }>;
@@ -94,7 +95,7 @@ const strategies: { mode: PullMode; label: string; icon: string; hint: string }[
   {
     mode: 'rebase',
     label: 'Pull with rebase…',
-    icon: 'git-compare',
+    icon: NAMES.rebase.icon,
     hint: 'Replay local commits on top of incoming commits (--rebase).',
   },
   {

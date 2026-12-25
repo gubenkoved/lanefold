@@ -1,6 +1,7 @@
 import type { ChangedFile, RefsSnapshot } from '../../../shared/models';
 import { errorText } from '../../bridge/errorText';
 import { openMenu, type MenuEntry, type MenuPoint } from '../../components/Menu';
+import { NAMES } from '../../components/names';
 import { toast } from '../../components/Toast';
 import { shortSha } from '../../graph/format';
 import { runOperation } from '../../state/operations';
@@ -217,7 +218,7 @@ export function commitFileEntries(
     {
       id: 'revert-change',
       label: 'Revert this change',
-      icon: 'discard',
+      icon: NAMES.revert.icon,
       hint: `git diff ${shortSha(sha)}^ ${shortSha(sha)} -- ${file.path} | git apply -R --3way`,
       onSelect: () => void runOperation({ kind: 'applyFileChanges', commit: sha, paths, reverse: true }),
     },

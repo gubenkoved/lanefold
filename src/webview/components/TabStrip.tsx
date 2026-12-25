@@ -21,6 +21,7 @@ import { Count } from './Count';
 import { DirectionArrow, Icon } from './Icon';
 import { IconButton } from './IconButton';
 import { openMenu, pointOf, type MenuEntry, type MenuPoint } from './Menu';
+import { NAMES } from './names';
 import { openPicker } from './Picker';
 import { inlinePath, pathLabel } from './PathText';
 import { bringIntoSight, useTabRoom } from './tabRoom';
@@ -265,8 +266,7 @@ export function TabStrip({ className }: { className?: string }) {
       },
       {
         id: 'branches',
-        label: 'Several branches…',
-        icon: 'checklist',
+        ...NAMES.chooseBranches,
         hint: 'git log <ref> <ref>…',
         onSelect: () => {
           const repoId = useApp.getState().activeRepoId;

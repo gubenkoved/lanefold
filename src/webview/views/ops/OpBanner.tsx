@@ -2,6 +2,7 @@ import { AnimatePresence, motion } from 'motion/react';
 import { useEffect, useRef, useState } from 'react';
 import type { OpState, SplitState } from '../../../shared/operations';
 import { Icon } from '../../components/Icon';
+import { NAMES } from '../../components/names';
 import { shortSha } from '../../graph/format';
 import { useHost } from '../../hostContext';
 import { runOperation, stopDeciding, useOperations } from '../../state/operations';
@@ -109,7 +110,7 @@ export function describeOperation(state: OpState): { icon: string; title: string
         };
       }
       return {
-        icon: state.historyEdit ? 'git-pull-request-draft' : 'git-pull-request',
+        icon: state.historyEdit ? 'git-pull-request-draft' : NAMES.rebase.icon,
         title: state.historyEdit
           ? `Editing history of ${state.branch ?? 'HEAD'}`
           : `Rebasing ${state.branch ?? 'HEAD'}${state.onto ? ` onto ${state.ontoRef ?? shortSha(state.onto)}` : ''}`,
@@ -127,7 +128,7 @@ export function describeOperation(state: OpState): { icon: string; title: string
         detail: commit,
       };
     case 'revert':
-      return { icon: 'discard', title: 'Reverting', detail: commit };
+      return { icon: NAMES.revert.icon, title: 'Reverting', detail: commit };
     case 'am':
       return {
         icon: 'mail',

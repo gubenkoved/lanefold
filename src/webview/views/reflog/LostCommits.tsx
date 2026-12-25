@@ -11,6 +11,7 @@ import { errorText } from '../../bridge/errorText';
 import type { HostRpc } from '../../bridge/host';
 import { EmptyState } from '../../components/EmptyState';
 import { openMenu, type MenuEntry } from '../../components/Menu';
+import { NAMES } from '../../components/names';
 import { shortSha } from '../../graph/format';
 import { useHost } from '../../hostContext';
 import { runOperation } from '../../state/operations';
@@ -106,7 +107,7 @@ function recover(commit: LostCommit, recovered: (sha: string) => void) {
 function lostMenu(commit: LostCommit, recovered: (sha: string) => void, open: () => void): MenuEntry[] {
   const { store, branch } = recover(commit, recovered);
   return [
-    { id: 'open', label: 'Open changes', icon: 'diff-multiple', shortcut: 'Enter', onSelect: open },
+    { id: 'open', ...NAMES.openAllChanges, shortcut: 'Enter', onSelect: open },
     ...(commit.stash
       ? ([
           {

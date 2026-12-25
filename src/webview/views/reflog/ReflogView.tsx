@@ -5,6 +5,7 @@ import { errorText } from '../../bridge/errorText';
 import { EmptyState } from '../../components/EmptyState';
 import { Icon } from '../../components/Icon';
 import { openMenu, type MenuEntry } from '../../components/Menu';
+import { NAMES } from '../../components/names';
 import { openPicker, type PickerItem } from '../../components/Picker';
 import { toast } from '../../components/Toast';
 import { shortSha } from '../../graph/format';
@@ -38,15 +39,15 @@ const MAX = 5000;
 /** An icon for what moved HEAD (or the branch). */
 function actionIcon(action: string): string {
   if (action.startsWith('commit')) return 'git-commit';
-  if (action.startsWith('checkout') || action.startsWith('switch')) return 'arrow-swap';
-  if (action.startsWith('reset')) return 'history';
-  if (action.startsWith('rebase')) return 'git-pull-request';
+  if (action.startsWith('checkout') || action.startsWith('switch')) return NAMES.checkOut.icon;
+  if (action.startsWith('reset')) return NAMES.reset.icon;
+  if (action.startsWith('rebase')) return NAMES.rebase.icon;
   if (action.startsWith('merge')) return 'git-merge';
   if (action.startsWith('pull') || action.startsWith('fetch')) return 'arrow-down';
   if (action === 'update by push') return 'arrow-up';
   if (action === 'branch') return 'git-branch';
-  if (action.startsWith('cherry-pick') || action.startsWith('revert'))
-    return 'git-pull-request-go-to-changes';
+  if (action.startsWith('revert')) return NAMES.revert.icon;
+  if (action.startsWith('cherry-pick')) return 'git-pull-request-go-to-changes';
   if (action.startsWith('lanefold')) return 'sparkle';
   return 'circle-small-filled';
 }
@@ -91,8 +92,7 @@ function entryActions(
   const sha = shortSha(entry.sha);
   const open: MenuEntry = {
     id: 'open',
-    label: 'Open changes',
-    icon: 'diff-multiple',
+    ...NAMES.openAllChanges,
     shortcut: 'Enter',
     hint: `git show ${sha}`,
     onSelect: onOpen,
@@ -123,14 +123,14 @@ function entryActions(
   const checkout: MenuEntry = {
     id: 'checkout',
     label: 'Check out (detached)',
-    icon: 'target',
+    icon: NAMES.checkOut.icon,
     hint: `git switch --detach ${sha}`,
     onSelect: () => void runOperation({ kind: 'checkout', target: entry.sha, detach: true }),
   };
   const reset: MenuEntry = {
     id: 'reset',
-    label: entry.lost ? `Reset ${head?.branch ?? 'HEAD'} to ${sha}…` : 'Reset the current branch here…',
-    icon: 'history',
+    label: `Reset ${head?.branch ?? 'HEAD'} to here…`,
+    icon: NAMES.reset.icon,
     hint: `git reset <mode> ${sha}`,
     onSelect: () => void runOperation({ kind: 'reset', to: entry.sha, mode: 'keep' }, { review: true }),
   };
@@ -152,8 +152,7 @@ function entryActions(
     open,
     {
       id: 'reveal',
-      label: 'Show in the graph',
-      icon: 'go-to-file',
+      ...NAMES.showInGraph,
       onSelect: () => showInLog(repoId, entry.sha),
     },
     branch,
@@ -174,8 +173,7 @@ function entryButtons(repoId: string, entry: ReflogEntry): EntryButton[] {
       : [
           {
             id: 'reveal',
-            icon: 'go-to-file',
-            label: 'Show in the graph',
+            ...NAMES.showInGraph,
             title: 'Show this commit in the graph',
             primary: true,
             onClick: () => showInLog(repoId, entry.sha),
@@ -191,15 +189,14 @@ function entryButtons(repoId: string, entry: ReflogEntry): EntryButton[] {
     },
     {
       id: 'checkout',
-      icon: 'target',
-      label: 'Check out',
+      ...NAMES.checkOut,
       title: `Check out ${shortSha(entry.sha)} (detached HEAD)`,
       onClick: () => void runOperation({ kind: 'checkout', target: entry.sha, detach: true }),
     },
     {
       id: 'reset',
-      icon: 'history',
-      label: 'Reset…',
+      icon: NAMES.reset.icon,
+      label: 'Reset here…',
       title: `Move the current branch to ${shortSha(entry.sha)} (reviewed first)`,
       onClick: () => void runOperation({ kind: 'reset', to: entry.sha, mode: 'keep' }, { review: true }),
     },

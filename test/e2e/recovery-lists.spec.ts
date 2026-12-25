@@ -43,7 +43,7 @@ test('opening a stash shows its changes and never applies them', async ({ page }
   await list.getByRole('option', { name: /WIP on main/ }).dblclick();
   await expect.poll(() => lastDiff(page)).toEqual(inWip);
   await list.getByRole('option', { name: /WIP on main/ }).click({ button: 'right' });
-  await page.getByRole('menuitem', { name: 'Open changes' }).click();
+  await page.getByRole('menuitem', { name: 'Open all changes' }).click();
   await expect.poll(async () => (await openedDiffs(page)).length).toBe(2);
   expect(await lastDiff(page)).toEqual(inWip);
 
@@ -100,7 +100,7 @@ test('opening an entry of the reflog shows its changes, whether or not a branch 
   await expect(page.getByRole('tab', { name: 'Reflog' })).toHaveAttribute('aria-selected', 'true');
   await page
     .getByRole('complementary', { name: 'Reflog entry' })
-    .getByRole('button', { name: 'Show in the graph' })
+    .getByRole('button', { name: 'Show in graph' })
     .click();
   await expect(page.getByRole('tab', { name: 'Reflog' })).toHaveAttribute('aria-selected', 'false');
 });

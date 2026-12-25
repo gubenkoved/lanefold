@@ -1,6 +1,7 @@
 /* What the commits selected in the history editor changed, to decide what to do with them. */
 
 import type { CommitDetails } from '../../../shared/models';
+import { NAMES } from '../../components/names';
 import { useHost } from '../../hostContext';
 import { knowsCommitDetails, readCommitDetails, useQuery } from '../../state/queries';
 import { settle } from '../../state/settle';
@@ -64,10 +65,8 @@ function CommitChanges({ repoId, shown }: { repoId: string; shown: ShownCommit }
         <>
           <TreeToggle />
           <ActionButton
-            icon="diff-multiple"
-            label="Open all"
+            {...NAMES.openAll}
             collapsible
-            title="Open all changes in a multi-file diff"
             disabled={files.length === 0}
             onClick={() => openAllDiffs(rpc, repoId, changesTitle(commit), files, data?.diffBase, sha)}
           />

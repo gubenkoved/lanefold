@@ -23,6 +23,7 @@ import { Icon } from '../../components/Icon';
 import { IconButton } from '../../components/IconButton';
 import { usePanelSize } from '../../components/usePanelSize';
 import { openMenu, pointOf, type MenuEntry } from '../../components/Menu';
+import { NAMES } from '../../components/names';
 import { Splitter } from '../../components/Splitter';
 import { toast } from '../../components/Toast';
 import { shortSha } from '../../graph/format';
@@ -89,8 +90,7 @@ function pairMenu(repoId: string, pair: RewritePair): MenuEntry[] {
   return [
     {
       id: 'reveal',
-      label: 'Show in the graph',
-      icon: 'go-to-file',
+      ...NAMES.showInGraph,
       disabled: !target,
       reason: 'It is not among the commits after',
       onSelect: () => target && showInLog(repoId, target.sha),
@@ -300,8 +300,7 @@ function OwnChanges({ repoId, sha }: { repoId: string; sha: string }) {
           <>
             <TreeToggle />
             <ActionButton
-              icon="diff-multiple"
-              label="Open all"
+              {...NAMES.openAll}
               collapsible
               disabled={data.files.length === 0}
               onClick={() =>
@@ -373,8 +372,7 @@ function PairDetails({ repoId, pair, tookIn }: { repoId: string; pair: RewritePa
         <div className={styles.actions}>
           {target ? (
             <ActionButton
-              icon="go-to-file"
-              label="Show in the graph"
+              {...NAMES.showInGraph}
               title={`Show ${shortSha(target.sha)} in the graph`}
               onClick={() => showInLog(repoId, target.sha)}
             />

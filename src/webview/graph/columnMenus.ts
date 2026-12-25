@@ -177,7 +177,6 @@ export function columnMenuEntries(
     {
       id: 'column-reset',
       label: 'Reset columns',
-      icon: 'discard',
       disabled: isDefaultColumns(columns),
       reason: 'The columns are as they come',
       hint: 'The usual columns, in the usual order',

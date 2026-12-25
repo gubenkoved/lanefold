@@ -74,7 +74,7 @@ async function openBranches(page: Page): Promise<void> {
 
 async function openPicker(page: Page): Promise<Locator> {
   await page.getByRole('button', { name: 'New view' }).click();
-  await page.getByRole('menuitem', { name: /Several branches/ }).click();
+  await page.getByRole('menuitem', { name: /Choose branches/ }).click();
   return picker(page).getByRole('combobox');
 }
 

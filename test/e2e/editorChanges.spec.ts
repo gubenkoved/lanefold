@@ -79,11 +79,11 @@ test('O and the first entry of the menu open what a commit changed in the diff e
   await expect.poll(opened).toEqual([title('HEAD~4')]);
 
   await planRow(page, 'Update dependencies').click({ button: 'right' });
-  await expect(page.getByRole('menuitem').first()).toHaveText(/^Open changes/);
+  await expect(page.getByRole('menuitem').first()).toHaveText(/^Open all changes/);
   await page.keyboard.press('Escape');
   await expect(planRow(page, 'Update dependencies')).toHaveAttribute('data-action', 'pick');
   await planRow(page, 'Update dependencies').click({ button: 'right' });
-  await page.getByRole('menuitem', { name: 'Open changes' }).click();
+  await page.getByRole('menuitem', { name: 'Open all changes' }).click();
   await expect.poll(opened).toContain(title('HEAD~3'));
 
   // A commit without changes says so, in the pane and when it is asked for.

@@ -517,10 +517,10 @@ export function HistoryEditor({ session, model, color }: HistoryEditorProps) {
             <span />
             <span />
             <span>Action</span>
-            <span>Commit (newest first)</span>
+            <span>Commit message (newest first)</span>
             <span className={styles.colAuthor}>Author</span>
             <span className={styles.colDate}>Date</span>
-            <span className={styles.colSha}>Hash</span>
+            <span className={styles.colSha}>Commit</span>
             <span />
           </div>
           <div

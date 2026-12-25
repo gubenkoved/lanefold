@@ -1,4 +1,5 @@
 import '@vscode/codicons/dist/codicon.css';
+import './styles/icons.css';
 import './styles/tokens.css';
 import './styles/base.css';
 import { StrictMode } from 'react';

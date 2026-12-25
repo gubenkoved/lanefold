@@ -356,7 +356,7 @@ export function SubmoduleFileActions({
   return (
     <>
       <FileAction
-        icon="discard"
+        icon="sync"
         label="Update to the recorded commit…"
         name={`Update ${file.path} to the recorded commit…`}
         danger

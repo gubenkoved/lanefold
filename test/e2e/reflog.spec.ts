@@ -128,7 +128,7 @@ test('compact reflog keeps keyboard focus visible on the way to recovery', async
   await page.keyboard.press('Enter');
   const actions = page.getByRole('menu', { name: `Lost commit ${lost.slice(0, 8)}` });
   await expect(actions.getByRole('menuitem', { name: 'New branch here…' })).toHaveCount(0);
-  await expect(actions.getByRole('menuitem').last()).toHaveText(`Reset main to ${lost.slice(0, 8)}…`);
+  await expect(actions.getByRole('menuitem').last()).toHaveText('Reset main to here…');
   await page.keyboard.press('Escape');
   await expect(more).toBeFocused();
   await back.click();
@@ -177,12 +177,12 @@ test('the reflog finds a commit a hard reset lost, and a branch brings it back',
   const sha = lost.slice(0, 8);
   const menu = page.getByRole('menu', { name: `Lost commit ${sha}` });
   await expect(menu.getByRole('menuitem')).toHaveText([
-    /^Open changes/,
+    /^Open all changes/,
     'New branch here…',
     'Copy commit hash',
     'Compare main with what it was here',
     'Check out (detached)',
-    `Reset main to ${sha}…`,
+    'Reset main to here…',
   ]);
   await expect(menu.locator('[aria-haspopup]')).toHaveCount(0);
   const before = git(repo, 'rev-parse', 'HEAD');

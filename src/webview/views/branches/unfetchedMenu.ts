@@ -1,5 +1,6 @@
 import type { BranchesOf } from '../../../shared/fetchChoice';
 import type { MenuEntry } from '../../components/Menu';
+import { NAMES } from '../../components/names';
 import { fetchAndSwitch } from '../../state/fetchChoice';
 import { copyWithToast } from '../log/parts';
 import { byRemote, type BranchItem } from './branchItems';
@@ -50,8 +51,8 @@ export function unfetchedEntries(
       ? [
           {
             id: 'fetch-switch',
-            label: 'Fetch and switch to it',
-            icon: 'arrow-swap',
+            label: 'Fetch and check out',
+            icon: NAMES.checkOut.icon,
             hint: `Fetch it from now on, then git switch -c ${name} --track ${remote}/${name}`,
             onSelect: () => fetchAndSwitch(repoId, remote, name),
           },
