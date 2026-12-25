@@ -1,25 +1,11 @@
 import { expect, test, type Page } from '@playwright/test';
 import type { Operation } from '../../src/shared/operations';
 import { harnessUrl } from './paths';
-import { copyDemo, debugUrl, git, graphRow, subjects } from './support';
+import { copyDemo, git, graphRow, openReview, subjects } from './support';
 
 async function open(page: Page, repo: string): Promise<void> {
   await page.goto(harnessUrl({ repo }));
   await expect(graphRow(page, 'Add dark mode toggle')).toBeVisible();
-}
-
-/** Opens the review of an operation, as an action of the menus does, and waits for its plan. */
-async function review(page: Page, repo: string, operation: Operation) {
-  const response = await page.request.get(
-    debugUrl(page, 'command', {
-      command: 'runOperation',
-      args: JSON.stringify({ repoId: repo, operation, review: true }),
-    }),
-  );
-  expect(response.ok()).toBe(true);
-  const sheet = page.getByRole('dialog');
-  await expect(sheet.locator('[data-busy="false"]')).toBeVisible();
-  return sheet;
 }
 
 /** A new commit that no branch has. */
@@ -64,7 +50,7 @@ test('a review starts on its text field, the button that runs it, or Cancel', as
   await open(page, repo);
   for (const [name, operation, focus] of STARTS)
     await test.step(name, async () => {
-      const sheet = await review(page, repo, operation);
+      const sheet = await openReview(page, repo, operation);
       await expect(sheet.getByRole(focus.role, { name: focus.name })).toBeFocused();
       await page.keyboard.press('Escape');
       await expect(sheet).toBeHidden();
@@ -75,7 +61,7 @@ test('a review that changes in the way stop starts on the checkbox that is the w
   // NOTES.md is staged: git cherry-picks and reverts only when nothing is.
   const repo = copyDemo();
   await open(page, repo);
-  const sheet = await review(page, repo, { kind: 'cherryPick', commits: [COMMIT] });
+  const sheet = await openReview(page, repo, { kind: 'cherryPick', commits: [COMMIT] });
   const carry = sheet.getByRole('checkbox', { name: /^Carry my uncommitted changes over/ });
   await expect(carry).toBeFocused();
   await page.keyboard.press('Space');
@@ -87,7 +73,7 @@ test('Enter runs what a review starts on, but not one that turned red meanwhile'
   const repo = copyDemo({ stash: true });
   git(repo, 'branch', 'done', 'HEAD~1');
   await open(page, repo);
-  const sheet = await review(page, repo, { kind: 'deleteBranch', name: 'done' });
+  const sheet = await openReview(page, repo, { kind: 'deleteBranch', name: 'done' });
   await expect(sheet.getByRole('button', { name: 'Delete' })).toBeFocused();
   // It gets a commit no other branch has: deleting it would lose that one.
   git(repo, 'branch', '-f', 'done', onlyHere(repo));
@@ -98,7 +84,7 @@ test('Enter runs what a review starts on, but not one that turned red meanwhile'
   await expect(sheet).toBeHidden();
   expect(git(repo, 'branch', '--list', 'done')).toBe('done');
 
-  await review(page, repo, { kind: 'revert', commits: ['HEAD'] });
+  await openReview(page, repo, { kind: 'revert', commits: ['HEAD'] });
   await expect(sheet.getByRole('button', { name: 'Revert' })).toBeFocused();
   await page.keyboard.press('Enter');
   await expect.poll(() => subjects(repo, 1)).toEqual(['Revert "Add dark mode toggle"']);
@@ -129,7 +115,7 @@ test('in a review that rewrites commits, Enter in a field goes to the button fir
   const repo = copyDemo({ stash: true });
   const head = git(repo, 'rev-parse', 'HEAD');
   await open(page, repo);
-  const sheet = await review(page, repo, { kind: 'rebase', onto: COMMIT, exec: 'true' });
+  const sheet = await openReview(page, repo, { kind: 'rebase', onto: COMMIT, exec: 'true' });
   await expect(sheet.getByRole('textbox', { name: 'Command' })).toBeFocused();
   await page.keyboard.press('Enter');
   const run = sheet.getByRole('button', { name: 'Rebase', exact: true });

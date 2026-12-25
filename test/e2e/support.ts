@@ -3,6 +3,7 @@ import { cpSync, mkdirSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import type { Settings } from '../../src/shared/models';
+import type { Operation } from '../../src/shared/operations';
 import { DEMO_REPO, fixtureDir } from './paths';
 
 /*
@@ -207,4 +208,18 @@ export async function pauseRpc(
       resume!();
     }
   };
+}
+
+/** Opens the review of an operation, as Shift and an action of a menu do, and waits for its plan. */
+export async function openReview(page: Page, repo: string, operation: Operation): Promise<Locator> {
+  const response = await page.request.get(
+    debugUrl(page, 'command', {
+      command: 'runOperation',
+      args: JSON.stringify({ repoId: repo, operation, review: true }),
+    }),
+  );
+  expect(response.ok()).toBe(true);
+  const sheet = page.getByRole('dialog');
+  await expect(sheet.locator('[data-busy="false"]')).toBeVisible();
+  return sheet;
 }

@@ -10,7 +10,7 @@ import type {
   UndoInfo,
 } from '../../shared/operations';
 import { errorText } from '../bridge/errorText';
-import { dismissInactiveRepoToasts, toast, type ToastKind } from '../components/Toast';
+import { dismissInactiveRepoToasts, setToastsAside, toast, type ToastKind } from '../components/Toast';
 import { fetchingIn, noteFetching } from './fetching';
 import { fetchTitle } from './fetchText';
 import { hostRpc, useApp } from './store';
@@ -1009,6 +1009,11 @@ export function connectOperations(): void {
     const stopped = !!useOperations.getState().opState?.kind;
     if (stopped || kinds.some((kind) => kind === 'opState' || kind === 'index' || kind === 'head'))
       void refreshOpState(repoId);
+  });
+
+  // What was said last must not lie on the review that opens next.
+  useOperations.subscribe(({ sheet }, before) => {
+    if (!sheet !== !before.sheet) setToastsAside(!!sheet);
   });
 
   // From the command palette (switch branch, fetch, push…): the same flow as a button here.

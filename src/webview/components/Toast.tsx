@@ -41,6 +41,9 @@ let nextId = 1;
 /** The least time to return to an action after hover or focus ends. */
 const KEEP_MS = 5000;
 
+/** How many show at a time. */
+const MOST = 3;
+
 /** How long a line takes to fill up (`--lf-dur-4`, in the styles). */
 const FILL_MS = 360;
 
@@ -78,6 +81,31 @@ function resume(): void {
   toasts.forEach(start);
 }
 
+/** Toasts out of sight while a review is open. */
+let aside: readonly ToastEntry[] = [];
+
+/**
+ * A review opens (`true`) or closes. The toasts of what came before get out of its way: in a short
+ * panel they would lie on what it warns about. Those that offer something, or tell of a failure,
+ * are back when it closes, with the time they had left (and at least the time to reach them).
+ */
+export function setToastsAside(away: boolean): void {
+  if (away) {
+    pause();
+    const { toasts } = useToasts.getState();
+    aside = toasts.filter((entry) => entry.action || entry.secondary || entry.kind === 'error');
+    for (const { id } of toasts) timers.delete(id);
+    useToasts.setState({ toasts: [], paused: false });
+  } else if (aside.length > 0) {
+    const { toasts, paused } = useToasts.getState();
+    // Their lines start where they stopped: there is nothing to fill up.
+    const back = aside.map((entry) => ({ ...entry, filledAt: 0, gained: 0 }));
+    aside = [];
+    useToasts.setState({ toasts: [...back, ...toasts].slice(-MOST) });
+    if (!paused) back.slice(-MOST).forEach(start);
+  }
+}
+
 /** Shows a transient message at the bottom of the view. */
 export function toast(
   message: string,
@@ -111,17 +139,19 @@ export function toast(
     filledAt: 0,
     gained: 0,
   };
-  // At most three at a time; the newest replaces the oldest (and any older one of its group).
+  // The newest replaces the oldest (and any older one of its group).
+  const other = (t: ToastEntry) => !entry.group || t.group !== entry.group;
+  aside = aside.filter(other);
   useToasts.setState(({ toasts }) => ({
-    toasts: [...toasts.filter((t) => !entry.group || t.group !== entry.group).slice(-2), entry],
+    toasts: [...toasts.filter(other).slice(1 - MOST), entry],
   }));
   if (!paused) start(entry);
 }
 
 export function dismissInactiveRepoToasts(activeRepoId: string | undefined): void {
-  for (const entry of useToasts.getState().toasts) {
-    if (entry.repoId !== undefined && entry.repoId !== activeRepoId) dismiss(entry.id);
-  }
+  const inactive = ({ repoId }: ToastEntry) => repoId !== undefined && repoId !== activeRepoId;
+  aside = aside.filter((entry) => !inactive(entry));
+  for (const entry of useToasts.getState().toasts) if (inactive(entry)) dismiss(entry.id);
 }
 
 function dismiss(id: number): void {

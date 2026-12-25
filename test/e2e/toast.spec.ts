@@ -1,6 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { harnessUrl } from './paths';
-import { graphRow, setAnimations } from './support';
+import { copyDemo, git, graphRow, openReview, setAnimations } from './support';
 
 test.use({ permissions: ['clipboard-read', 'clipboard-write'] });
 
@@ -152,4 +152,50 @@ test('with less motion there is no line', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await expect(drawn).toBeHidden();
   await expect(toast).toBeVisible();
+});
+
+test('a review opens without the last message on it, and an offer is back when it closes', async ({
+  page,
+}) => {
+  // As short as the bottom panel often is: a message has no other place than on the review.
+  await page.setViewportSize({ width: 1280, height: 260 });
+  const repo = copyDemo({ stash: true });
+  await page.goto(harnessUrl({ repo }));
+  const messages = page.getByRole('status').locator(':scope > *');
+  await graphRow(page, 'Improve README').click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'Check out this commit' }).click();
+  const offer = messages.filter({ has: page.getByRole('button', { name: 'New branch here…' }) });
+  await expect(offer).toBeVisible();
+  await copyHash(page);
+
+  const sheet = await openReview(page, repo, { kind: 'reset', to: 'HEAD~1', mode: 'hard' });
+  // Not only when its ten seconds are over.
+  await expect(messages).toHaveCount(0, { timeout: 3000 });
+  await expect(sheet.getByRole('button', { name: 'Hard reset' })).toBeVisible();
+
+  // What only said something is gone. What offers something is as it was, with time to reach it.
+  await page.keyboard.press('Escape');
+  await expect(offer).toBeVisible();
+  await expect(messages).toHaveCount(1);
+  expect((await line(offer)).ms).toBeGreaterThanOrEqual(5000);
+  await offer.getByRole('button', { name: 'New branch here…' }).click();
+  await expect(sheet.getByRole('textbox', { name: 'Branch name' })).toBeFocused();
+  expect(git(repo, 'branch', '--show-current')).toBe('');
+});
+
+test('what a review did takes the place of the message that waited for it', async ({ page }) => {
+  const repo = copyDemo({ stash: true });
+  await page.goto(harnessUrl({ repo }));
+  const messages = page.getByRole('status').locator(':scope > *');
+  await graphRow(page, 'Improve README').click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'Check out this commit' }).click();
+  await expect(messages).toContainText('new commits won’t belong to one');
+
+  const sheet = await openReview(page, repo, { kind: 'checkout', target: 'main' });
+  await expect(messages).toHaveCount(0, { timeout: 3000 });
+  await sheet.getByRole('button', { name: 'Check out' }).click();
+  await expect(sheet).toBeHidden();
+  await expect(messages).toHaveCount(1);
+  await expect(messages).toContainText('Checked out main');
+  await expect(messages).not.toContainText('new commits won’t belong to one');
 });
