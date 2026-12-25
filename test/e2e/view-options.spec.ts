@@ -182,7 +182,7 @@ test('the menu of the headings stays open from tick to tick, and closes once a c
   await page.keyboard.press('Shift+F10');
   await expect(menus(page)).toBeFocused();
   // Where it is once it has opened.
-  await page.evaluate('Promise.all(document.getAnimations().map((one) => one.finished))');
+  await page.evaluate('Promise.allSettled(document.getAnimations().map((one) => one.finished))');
   const before = await menus(page).boundingBox();
   await page.keyboard.type('Author');
   await page.keyboard.press('Enter');

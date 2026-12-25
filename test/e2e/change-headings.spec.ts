@@ -201,6 +201,8 @@ for (const theme of ['dark-modern', 'light-modern', 'dark-hc', 'light-hc'])
     await page.setViewportSize({ width: 620, height: 900 });
     const { details, heading } = await openChanges(page, changedRepo(), theme);
     await heading('changes').getByRole('button', { name: 'Discard all…' }).hover();
+    // Once its colors have come.
+    await page.evaluate('Promise.allSettled(document.getAnimations().map((one) => one.finished))');
     expect(await lowContrast(details.locator('[data-group]').first())).toEqual([]);
     expect(await lowContrast(details.locator('[data-group]').nth(1))).toEqual([]);
   });

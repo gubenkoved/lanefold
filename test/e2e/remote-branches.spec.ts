@@ -30,6 +30,8 @@ async function open(page: Page, repo: string): Promise<void> {
 /** Opens the menu of a remote branch in the branches pane, found by filtering for it. */
 async function remoteBranchMenu(page: Page, name: string): Promise<void> {
   const pane = branchesPane(page);
+  // The remotes are known: its heading says where it is.
+  await expect(pane.getByTitle(/^origin · /)).toBeVisible();
   await pane.getByRole('textbox', { name: 'Filter branches and tags' }).fill(name);
   await pane.getByRole('tree').getByRole('treeitem', { name }).click({ button: 'right' });
 }

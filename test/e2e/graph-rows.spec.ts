@@ -24,7 +24,9 @@ async function hardToRead(element: Locator): Promise<string[]> {
   // The test project has no DOM types: what is used of them, typed as far as needed.
   type Animated = { getAnimations(): { finished: Promise<unknown> }[] };
   await element.evaluate(async (node) => {
-    await Promise.all((node as unknown as Animated).getAnimations().map((animation) => animation.finished));
+    await Promise.allSettled(
+      (node as unknown as Animated).getAnimations().map((animation) => animation.finished),
+    );
   });
   return lowContrast(element);
 }
