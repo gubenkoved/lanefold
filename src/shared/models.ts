@@ -32,6 +32,8 @@ export type ConfirmLevel = 'always' | 'destructive' | 'never';
 export type AnimationLevel = 'full' | 'reduced' | 'off';
 export type GraphStyle = 'curved' | 'angular';
 export type Density = 'compact' | 'comfortable' | 'spacious';
+/** How dates are written in the graph: how long ago, or the day and the time. */
+export type DateFormat = 'relative' | 'absolute';
 export type LogOrder = 'date' | 'topo';
 
 export interface Settings {
@@ -48,7 +50,7 @@ export interface Settings {
   readonly density: Density;
   readonly colors: readonly string[];
   readonly logOrder: LogOrder;
-  readonly dateFormat: 'relative' | 'absolute';
+  readonly dateFormat: DateFormat;
   readonly gravatar: boolean;
   readonly defaultTabs: readonly DefaultTabTemplate[];
   /** Code hosts Lanefold cannot tell by name, and issue references to link (`lanefold.links.*`). */

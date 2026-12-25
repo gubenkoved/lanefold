@@ -2,11 +2,13 @@ import { describe, expect, it } from 'vitest';
 import {
   compactCount,
   cutName,
+  dayAndTime,
   filesChangedText,
   initials,
   LINES_BAR_MAX,
   linesBarWidth,
   linesChangedText,
+  shortDate,
   shortTime,
 } from '../../src/webview/graph/format';
 
@@ -153,5 +155,30 @@ describe('shortTime', () => {
     // Days of one month in another year read the same; the same day in two years does not.
     expect(shortTime(day(2023, 2, 28), now)).toBe(shortTime(day(2023, 2, 4), now));
     expect(shortTime(day(2025, 2, 4), now)).not.toBe(shortTime(day(2023, 2, 4), now));
+  });
+});
+
+describe('absolute dates', () => {
+  const now = new Date(2026, 5, 15, 12, 0).getTime();
+  const at = (y: number, m: number, d: number, h = 9, min = 5) => new Date(y, m, d, h, min).getTime() / 1000;
+
+  it('give the day and the time this year, however recent, and the year in another', () => {
+    const time = new Intl.DateTimeFormat(undefined, {
+      month: 'short',
+      day: 'numeric',
+      hour: 'numeric',
+      minute: '2-digit',
+    });
+    const year = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
+    expect(dayAndTime(at(2026, 5, 15, 11, 58), now)).toBe(time.format(new Date(2026, 5, 15, 11, 58)));
+    expect(dayAndTime(at(2026, 2, 4), now)).toBe(time.format(new Date(2026, 2, 4, 9, 5)));
+    expect(dayAndTime(at(2026, 2, 4, 9, 6), now)).not.toBe(dayAndTime(at(2026, 2, 4), now));
+    expect(dayAndTime(at(2023, 2, 4), now)).toBe(year.format(new Date(2023, 2, 4)));
+  });
+
+  it('give the day alone in short, today too', () => {
+    const day = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric' });
+    expect(shortDate(at(2026, 5, 15), now)).toBe(day.format(new Date(2026, 5, 15)));
+    expect(shortDate(at(2023, 2, 4), now)).toBe(shortTime(at(2023, 2, 4), now));
   });
 });

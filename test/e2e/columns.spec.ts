@@ -1,7 +1,7 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { harnessUrl } from './paths';
 import { signedDemo } from './signing';
-import { copyDemo, git, graphRow, hoverCommit, pauseRpc, setAnimations } from './support';
+import { copyDemo, git, graphRow, hoverCommit, pauseRpc, setAnimations, setSettings } from './support';
 
 // Wide enough for every column beside the branches and details panes.
 test.use({ viewport: { width: 1600, height: 560 } });
@@ -153,6 +153,49 @@ test('a narrow graph leaves out the hash, shortens the author and the date, and 
   await page.setViewportSize({ width: 760, height: 520 });
   await expect.poll(() => headings(page)).toEqual(['COMMIT MESSAGE', 'DATE']);
   await expect.poll(async () => (await cellsOf()).at(-1)).toMatch(/^(now|\d+[mhd]|\S+ \d{1,2}|\S+ \d{4})$/);
+});
+
+test('dates follow the setting as it changes, and their columns fit them', async ({ page }) => {
+  const repo = copyDemo({ stash: true });
+  const now = new Date();
+  git(repo, 'commit', '-q', '--allow-empty', '-m', 'Made just now');
+  await page.goto(harnessUrl({ repo }));
+  const today = graphRow(page, 'Made just now');
+  const old = graphRow(page, 'Update dependencies');
+  const dateOf = (row: Locator) => row.locator('[data-time]').first();
+  await expect(dateOf(today)).toHaveText(/^(just now|\d+m ago)$/);
+  await expect(dateOf(old)).toHaveText(/^\w{3} \d+, 2024$/);
+  const width = async (row: Locator) => (await dateOf(row).boundingBox())!.width;
+  const usual = await width(today);
+
+  await heading(page, 'Date').click({ button: 'right' });
+  await page.getByRole('menuitemcheckbox', { name: 'Commit date' }).click();
+  await setSettings(page, { dateFormat: 'absolute' });
+  const day = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric' }).format(now);
+  await expect(dateOf(today)).toHaveText(new RegExp(`^${day}, \\d+:\\d\\d [AP]M$`));
+  await expect(today.locator('[data-time]').nth(1)).toHaveText(new RegExp(`^${day}, `));
+  // The year takes the place of the time where it is another.
+  await expect(dateOf(old)).toHaveText(/^\w{3} \d+, 2024$/);
+  expect(await width(today)).toBeGreaterThan(usual);
+  // The longest one fits: none is cut.
+  const cut = () =>
+    dateOf(today).evaluate((element) => {
+      const cell = element as unknown as { textContent: string; scrollWidth: number; clientWidth: number };
+      cell.textContent = 'Nov 28, 10:48 AM';
+      return cell.scrollWidth > cell.clientWidth;
+    });
+  expect(await cut()).toBe(false);
+
+  // In a narrow graph, the day alone.
+  await page.setViewportSize({ width: 760, height: 520 });
+  await expect(dateOf(today)).toHaveText(day);
+  await expect(dateOf(old)).toHaveText(/^\w{3} 2024$/);
+
+  await setSettings(page, { dateFormat: 'relative' });
+  await expect(dateOf(today)).toHaveText(/^(now|\d+m)$/);
+  await page.setViewportSize({ width: 1600, height: 560 });
+  await expect(dateOf(today)).toHaveText(/^(just now|\d+m ago)$/);
+  await expect.poll(() => width(today)).toBe(usual);
 });
 
 /** The pills on screen that run past their row's room, or whose badge runs past the pill. */

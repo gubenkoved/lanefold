@@ -8,7 +8,14 @@ import type {
   WorkingTreeSummary,
 } from '../../shared/models';
 
-export { absoluteTime, relativeLong, relativeTime, shortTime } from '../../shared/time';
+export {
+  absoluteTime,
+  dayAndTime,
+  relativeLong,
+  relativeTime,
+  shortDate,
+  shortTime,
+} from '../../shared/time';
 
 const initialsCache = new Map<string, string>();
 

@@ -257,6 +257,15 @@ describe('a narrow graph', () => {
     expect(fit(on, 0)).toEqual({ dropped: ['sha', 'author'], compact: ['committed'] });
   });
 
+  it('has less room for the others where dates say the time', () => {
+    // 168 + 138 + 84 px of columns, 34 px more than with relative dates.
+    expect([...fitColumns(DEFAULT_COLUMNS, 690, 'absolute').dropped]).toEqual([]);
+    expect([...fitColumns(DEFAULT_COLUMNS, 689, 'absolute').dropped]).toEqual(['sha']);
+    // In its short form a date is as wide as ever.
+    expect([...fitColumns(DEFAULT_COLUMNS, 414, 'absolute').compact]).toEqual(['author', 'date']);
+    expect([...fitColumns(DEFAULT_COLUMNS, 414, 'absolute').dropped]).toEqual(['sha']);
+  });
+
   it('shows the columns switched on that it has room for, in their order', () => {
     const arranged = columns(['sha', 'message', 'date', 'author'], ['date']);
     expect(visibleColumns(arranged, new Set())).toEqual(['sha', 'message', 'author']);
@@ -298,6 +307,15 @@ describe('grid tracks', () => {
     );
     expect(gridTemplate(['date', 'message'])).toBe('var(--lf-col-graph) 104px minmax(0, 1fr)');
     expect(gridTemplate(['message', 'files', 'lines'])).toBe('var(--lf-col-graph) minmax(0, 1fr) 52px 96px');
+  });
+
+  it('are wider for dates with their time, but not in short', () => {
+    expect(gridTemplate(['message', 'date', 'committed'], undefined, 'absolute')).toBe(
+      'var(--lf-col-graph) minmax(0, 1fr) 138px 138px',
+    );
+    expect(gridTemplate(['message', 'date'], new Set(['date'] as const), 'absolute')).toBe(
+      'var(--lf-col-graph) minmax(0, 1fr) 80px',
+    );
   });
 
   it('are narrower for the columns in their short form', () => {

@@ -371,7 +371,7 @@ editor, dropping a commit onto another squashes it (<kbd>Alt</kbd> for fixup). I
 | `lanefold.graph.density`          | `comfortable` | Row height: `compact`, `comfortable` or `spacious`.                                         |
 | `lanefold.graph.colors`           | none          | Your own lane colors (CSS colors) instead of the theme's palette.                           |
 | `lanefold.log.order`              | `topo`        | Commit order of new views: `topo` keeps each branch together, `date` sorts by date.         |
-| `lanefold.dateFormat`             | `relative`    | Relative or absolute dates in the graph.                                                    |
+| `lanefold.dateFormat`             | `relative`    | Dates in the graph: `relative` (“2h ago”) or `absolute`, the day and the time.              |
 | `lanefold.views.defaultTabs`      | All, HEAD     | The tabs a repository opens with the first time (HEAD shows the current branch).            |
 | `lanefold.animations`             | `full`        | `full`, `reduced` or `off`. The system's reduced motion setting always applies.             |
 | `lanefold.popupTint`              | `50`          | Popup tint (0 to 100 percent). Set `0` to turn it off. Hover cards never add tint.          |

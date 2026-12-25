@@ -2,6 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { cpSync, mkdirSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { expect, test, type Locator, type Page } from '@playwright/test';
+import type { Settings } from '../../src/shared/models';
 import { DEMO_REPO, fixtureDir } from './paths';
 
 /*
@@ -146,11 +147,14 @@ export async function openedDiffs(page: Page): Promise<OpenedDiff[]> {
   return (await response.json()) as OpenedDiff[];
 }
 
-export async function setAnimations(page: Page, animations: 'full' | 'reduced' | 'off'): Promise<void> {
-  const response = await page.request.get(
-    debugUrl(page, 'settings', { set: JSON.stringify({ animations }) }),
-  );
+/** Changes settings of the page's session, as if in VS Code's settings. */
+export async function setSettings(page: Page, settings: Partial<Settings>): Promise<void> {
+  const response = await page.request.get(debugUrl(page, 'settings', { set: JSON.stringify(settings) }));
   expect(response.ok()).toBe(true);
+}
+
+export async function setAnimations(page: Page, animations: 'full' | 'reduced' | 'off'): Promise<void> {
+  await setSettings(page, { animations });
   await expect(page.locator('html')).toHaveAttribute('data-motion', animations);
 }
 

@@ -19,7 +19,7 @@ const monthYear = new Intl.DateTimeFormat(undefined, { month: 'short', year: 'nu
 
 /** Formatted calendar dates by day (Intl formatting is slow; graphs repeat dates a lot). */
 const dayLabels = new Map<number, string>();
-/** Short dates: by day this year, by month in another (see {@link shortTime}). */
+/** Short dates: by day this year, by month in another (see {@link shortDate}). */
 const shortLabels = new Map<number, string>();
 
 /**
@@ -32,6 +32,11 @@ export function shortTime(epochSeconds: number, nowMs = Date.now()): string {
   if (delta < HOUR) return `${Math.floor(delta / MINUTE)}m`;
   if (delta < DAY) return `${Math.floor(delta / HOUR)}h`;
   if (delta < 7 * DAY) return `${Math.floor(delta / DAY)}d`;
+  return shortDate(epochSeconds, nowMs);
+}
+
+/** The day, or in another year the month alone, for a narrow graph ("Mar 4", "Mar 2023"). */
+export function shortDate(epochSeconds: number, nowMs = Date.now()): string {
   const date = new Date(epochSeconds * 1000);
   const sameYear = date.getFullYear() === new Date(nowMs).getFullYear();
   // Key: the local calendar day this year (any year reads the same), or the month in another.
@@ -63,6 +68,32 @@ export function relativeTime(epochSeconds: number, nowMs = Date.now()): string {
     label = sameYear ? monthDay.format(date) : monthDayYear.format(date);
     if (dayLabels.size > 5000) dayLabels.clear();
     dayLabels.set(key, label);
+  }
+  return label;
+}
+
+const monthDayTime = new Intl.DateTimeFormat(undefined, {
+  month: 'short',
+  day: 'numeric',
+  hour: 'numeric',
+  minute: '2-digit',
+});
+/** Days with their time, by minute (see {@link dayAndTime}). */
+const minuteLabels = new Map<number, string>();
+
+/**
+ * The date column with absolute dates: the day and the time ("Mar 4, 2:05 PM"), and the day with
+ * its year in another year ("Mar 4, 2023").
+ */
+export function dayAndTime(epochSeconds: number, nowMs = Date.now()): string {
+  const date = new Date(epochSeconds * 1000);
+  if (date.getFullYear() !== new Date(nowMs).getFullYear()) return calendarDate(epochSeconds);
+  const key = Math.floor(epochSeconds / MINUTE);
+  let label = minuteLabels.get(key);
+  if (label === undefined) {
+    label = monthDayTime.format(date);
+    if (minuteLabels.size > 5000) minuteLabels.clear();
+    minuteLabels.set(key, label);
   }
   return label;
 }

@@ -83,8 +83,9 @@ export function GraphPane({
       palette,
       animations,
       columns,
+      dateFormat: settings.dateFormat,
     }),
-    [settings.density, settings.graphStyle, palette, animations, columns],
+    [settings.density, settings.graphStyle, palette, animations, columns, settings.dateFormat],
   );
 
   useLayoutEffect(() => {

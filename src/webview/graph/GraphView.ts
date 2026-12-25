@@ -1,4 +1,4 @@
-import type { AnimationLevel, CommitStats, Density, RefInfo } from '../../shared/models';
+import type { AnimationLevel, CommitStats, DateFormat, Density, RefInfo } from '../../shared/models';
 import { around, pieces, type Span } from '../../shared/searchMatch';
 import { describeSignature, type SignatureStatus, type SignatureTone } from '../../shared/signature';
 import { tagMark } from '../../shared/tagMarks';
@@ -25,11 +25,13 @@ import {
   compactCount,
   cutEnd,
   cutName,
+  dayAndTime,
   filesChangedText,
   initials,
   linesBarWidth,
   linesChangedText,
   relativeTime,
+  shortDate,
   shortSha,
   shortTime,
   stringHash,
@@ -113,6 +115,7 @@ export interface GraphViewOptions {
   readonly animations: AnimationLevel;
   /** Which columns show, in what order (the person's choice; a narrow graph shows fewer). */
   readonly columns: GraphColumns;
+  readonly dateFormat: DateFormat;
 }
 
 /** A status chip on a commit's row. */
@@ -357,6 +360,8 @@ export class GraphView {
   private dropped: ReadonlySet<ColumnId> = new Set();
   /** Columns on screen in their short form (the author's avatar alone, a short date). */
   private compact: ReadonlySet<CompactColumn> = new Set();
+  /** How the columns on screen write dates: they are as wide as that takes. */
+  private dates: DateFormat = 'relative';
   /** The counts the columns on screen show of each commit (none unless switched on). */
   private statsWanted: StatsWant = 'none';
   /** The Signature column is on screen: the commits' signatures are checked. */
@@ -567,7 +572,8 @@ export class GraphView {
 
   setOptions(options: GraphViewOptions): void {
     const densityChanged = options.density !== this.options.density;
-    const columnsChanged = options.columns !== this.options.columns;
+    const columnsChanged =
+      options.columns !== this.options.columns || options.dateFormat !== this.options.dateFormat;
     this.options = options;
     if (densityChanged) {
       const topRow = this.scrollTop / this.rowHeight;
@@ -854,20 +860,25 @@ export class GraphView {
    * which follows the screen's for screen readers.
    */
   private applyColumns(): void {
-    const columns = this.options.columns;
+    const { columns, dateFormat: dates } = this.options;
     // The room beside the lanes, as wide as they have been here (see columnsGraphWidth).
-    const fit = fitColumns(columns, this.viewportWidth - (this.columnsGraphWidth || this.graphWidth));
+    const fit = fitColumns(columns, this.viewportWidth - (this.columnsGraphWidth || this.graphWidth), dates);
     this.dropped = fit.dropped;
     const visible = visibleColumns(columns, this.dropped);
-    if (visible.join() !== this.visible.join() || [...fit.compact].join() !== [...this.compact].join()) {
+    if (
+      visible.join() !== this.visible.join() ||
+      [...fit.compact].join() !== [...this.compact].join() ||
+      dates !== this.dates
+    ) {
       this.visible = visible;
       this.compact = fit.compact;
+      this.dates = dates;
       this.statsWanted = visible.includes('lines') ? 'lines' : visible.includes('files') ? 'files' : 'none';
       this.signaturesWanted = visible.includes('signature');
       for (const id of COLUMN_IDS) this.root.toggleAttribute(`data-no-${id}`, !visible.includes(id));
       for (const id of COMPACT_COLUMNS) this.root.toggleAttribute(`data-short-${id}`, fit.compact.has(id));
       this.headerCells.date.textContent = columnHeading('date', visible);
-      this.root.style.setProperty('--lf-cols', gridTemplate(visible, fit.compact));
+      this.root.style.setProperty('--lf-cols', gridTemplate(visible, fit.compact, dates));
       // Tab reaches a heading on screen.
       if (!visible.includes(this.headerFocus)) this.setHeaderFocus(visible[0] ?? 'message');
       // Ref pills are fitted to the message column's room, dates written in the column's form.
@@ -1481,7 +1492,9 @@ export class GraphView {
       delete cell.dataset.time;
       return;
     }
-    cell.textContent = this.compact.has(column) ? shortTime(time) : relativeTime(time);
+    const short = this.compact.has(column);
+    if (this.dates === 'absolute') cell.textContent = short ? shortDate(time) : dayAndTime(time);
+    else cell.textContent = short ? shortTime(time) : relativeTime(time);
     // The full date is formatted on hover (Intl formatting is too slow for every scrolled row).
     cell.dataset.time = String(time);
   }
@@ -1805,7 +1818,7 @@ export class GraphView {
   /** Pixels the message column has for a commit's pills and words. */
   private messageRoom(): number {
     let columns = this.graphWidth;
-    for (const id of this.visible) if (id !== 'message') columns += columnWidth(id, this.compact);
+    for (const id of this.visible) if (id !== 'message') columns += columnWidth(id, this.compact, this.dates);
     return this.viewportWidth - columns - MESSAGE_PADDING;
   }
 

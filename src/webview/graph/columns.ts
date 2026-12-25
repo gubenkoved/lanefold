@@ -4,6 +4,7 @@
  * columnMenus.ts.
  */
 
+import type { DateFormat } from '../../shared/models';
 import { completeOrder, moveInOrder, shiftInOrder } from './columnOrder';
 
 /** A column of the graph after the lanes. */
@@ -105,6 +106,9 @@ export const COLUMN_WIDTHS: Readonly<Record<Exclude<ColumnId, 'message'>, number
 /** The columns that have a short form, and its width (px): the author's avatar alone, a short date. */
 export const COMPACT_WIDTHS = { author: 34, date: 80, committed: 80 } as const;
 
+/** Width (px) of a date with its time, also in the languages that write it longest (Korean, Chinese). */
+const DAY_AND_TIME_WIDTH = 138;
+
 /** A column that can be shown in a short form. */
 export type CompactColumn = keyof typeof COMPACT_WIDTHS;
 
@@ -142,9 +146,15 @@ export interface ColumnFit {
   readonly compact: ReadonlySet<CompactColumn>;
 }
 
-/** Width (px) of a column after the lanes, in its short form or not. */
-export function columnWidth(id: Exclude<ColumnId, 'message'>, compact?: ReadonlySet<CompactColumn>): number {
-  return isCompactColumn(id) && compact?.has(id) ? COMPACT_WIDTHS[id] : COLUMN_WIDTHS[id];
+/** Width (px) of a column after the lanes, in its short form or not, with dates written as `dates`. */
+export function columnWidth(
+  id: Exclude<ColumnId, 'message'>,
+  compact?: ReadonlySet<CompactColumn>,
+  dates: DateFormat = 'relative',
+): number {
+  if (isCompactColumn(id) && compact?.has(id)) return COMPACT_WIDTHS[id];
+  if (dates === 'absolute' && (id === 'date' || id === 'committed')) return DAY_AND_TIME_WIDTH;
+  return COLUMN_WIDTHS[id];
 }
 
 export function isColumnId(value: unknown): value is ColumnId {
@@ -229,7 +239,7 @@ export function shiftColumn(
  * How the columns fit beside the lanes in `width` px (the graph's width less its lanes'), so that
  * the message keeps about 300px: see {@link STEPS}.
  */
-export function fitColumns(columns: GraphColumns, width: number): ColumnFit {
+export function fitColumns(columns: GraphColumns, width: number, dates?: DateFormat): ColumnFit {
   const dropped = new Set<ColumnId>();
   const compact = new Set<CompactColumn>();
   const taken = () =>
@@ -237,7 +247,7 @@ export function fitColumns(columns: GraphColumns, width: number): ColumnFit {
       (sum, id) =>
         id === 'message' || columns.hidden.includes(id) || dropped.has(id)
           ? sum
-          : sum + columnWidth(id, compact),
+          : sum + columnWidth(id, compact, dates),
       0,
     );
   for (const [step, id] of STEPS) {
@@ -259,9 +269,13 @@ export function visibleColumns(columns: GraphColumns, dropped: ReadonlySet<Colum
 }
 
 /** The CSS grid tracks of the lanes and the columns on screen (`compact`: those in their short form). */
-export function gridTemplate(visible: readonly ColumnId[], compact?: ReadonlySet<CompactColumn>): string {
+export function gridTemplate(
+  visible: readonly ColumnId[],
+  compact?: ReadonlySet<CompactColumn>,
+  dates?: DateFormat,
+): string {
   return [
     'var(--lf-col-graph)',
-    ...visible.map((id) => (id === 'message' ? 'minmax(0, 1fr)' : `${columnWidth(id, compact)}px`)),
+    ...visible.map((id) => (id === 'message' ? 'minmax(0, 1fr)' : `${columnWidth(id, compact, dates)}px`)),
   ].join(' ');
 }
