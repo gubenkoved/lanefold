@@ -76,6 +76,16 @@ export async function switchRepository(page: Page, from: string, to: string): Pr
   await expect(banner.getByTitle(to, { exact: true })).toBeVisible();
 }
 
+/** The half of the top bar's chip with the repository, which opens its menu. */
+export function repoButton(page: Page): Locator {
+  return page.getByRole('banner').getByRole('button', { name: /: repositories and remotes$/ });
+}
+
+/** The other half, with the branch (or the commit): it lists the branches to switch to. */
+export function branchButton(page: Page): Locator {
+  return page.getByRole('banner').getByRole('button', { name: /: switch branch$/ });
+}
+
 /** The graph's rows in the visible tab (kept-alive tabs are hidden; ghosts and spare rows excluded). */
 export function graphRows(page: Page): Locator {
   return page.getByRole('tabpanel').locator('[role="grid"] [role="rowgroup"] > [role="row"]:not([hidden])');

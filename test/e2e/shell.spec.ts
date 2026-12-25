@@ -1,16 +1,15 @@
 import { execFileSync } from 'node:child_process';
 import { expect, test } from '@playwright/test';
 import { harnessUrl } from './paths';
-import { copyDemo, debugUrl, git, graphRow, openedDiffs } from './support';
+import { branchButton, copyDemo, debugUrl, git, graphRow, openedDiffs, repoButton } from './support';
 
 for (const theme of ['dark-modern', 'light-modern', 'dark-hc']) {
   test(`shell renders the repository, views and console (${theme})`, async ({ page }, testInfo) => {
     await page.goto(harnessUrl({ theme }));
 
-    // Repository chip shows the repo and its checked-out branch.
-    const chip = page.getByRole('button', { name: /aurora/ });
-    await expect(chip).toBeVisible();
-    await expect(chip).toContainText('main');
+    // The top bar names the repository and its checked-out branch.
+    await expect(repoButton(page)).toHaveText('aurora');
+    await expect(branchButton(page)).toHaveText('main');
 
     // Default views plus the console.
     const tabs = page.getByRole('tab');
@@ -136,7 +135,7 @@ test('a list of thousands of branches draws the first ones, and the rest as it s
 test('a comparison is set up from the keyboard', async ({ page }) => {
   await page.goto(harnessUrl());
   // A comparison starts from the current branch (from HEAD while that is not known yet).
-  await expect(page.getByRole('button', { name: /aurora/ })).toContainText('main');
+  await expect(branchButton(page)).toHaveText('main');
   await page.getByRole('button', { name: 'New view' }).click();
   await page.getByRole('menuitem', { name: /Compare branches/ }).click();
 

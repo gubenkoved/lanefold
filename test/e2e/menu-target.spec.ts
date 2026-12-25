@@ -2,7 +2,17 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 import { execFileSync } from 'node:child_process';
 import { dirname, join } from 'node:path';
 import { DEMO_REMOTE, harnessUrl } from './paths';
-import { copyDemo, drag, git, graphRow, graphRows, historyEditor, planRow } from './support';
+import {
+  branchButton,
+  copyDemo,
+  drag,
+  git,
+  graphRow,
+  graphRows,
+  historyEditor,
+  planRow,
+  repoButton,
+} from './support';
 
 /*
  * What a menu acts on stays clear of the tint while the menu is open: the row, every row chosen
@@ -30,10 +40,20 @@ async function openings(page: Page): Promise<Opening[]> {
       ),
     );
   const number = '(-?[\\d.e-]+)';
-  const box = new RegExp(`M${number} ${number}h${number}a${number} \\S+ 0 0 1 \\S+ \\S+v${number}a`, 'g');
+  const corner = `a${number} \\S+ 0 0 1 \\S+ [^hvZ]+`;
+  const side = (way: string) => `${way}${number}${corner}`;
+  const box = new RegExp(`M${number} ${number}${side('h')}${side('v')}${side('h')}${side('v')}Z`, 'g');
   return [...path.matchAll(box)].map((match) => {
-    const [x, y, width, r, height] = match.slice(1).map(Number) as [number, number, number, number, number];
-    return { x: x - r, y, right: x + width + r, bottom: y + height + 2 * r };
+    const [x, y, width, topRight, height, bottomRight, , , , topLeft] = match.slice(1).map(Number) as [
+      ...[x: number, y: number, width: number, topRight: number, height: number, bottomRight: number],
+      ...[back: number, bottomLeft: number, up: number, topLeft: number],
+    ];
+    return {
+      x: x - topLeft,
+      y,
+      right: x + width + topRight,
+      bottom: y + topRight + height + bottomRight,
+    };
   });
 }
 
@@ -112,6 +132,17 @@ test('a commit stays clear, and all the commits selected with it', async ({ page
   await rightClick(page, pill);
   await pill.click();
   await expectClear(page, pill);
+});
+
+test('of the repository and its branch, the half that was pressed stays clear', async ({ page }) => {
+  await page.goto(harnessUrl());
+  for (const half of [repoButton(page), branchButton(page)]) {
+    await half.click();
+    await expect(page.locator('[data-lf-menu], [data-lf-picker]')).toHaveCount(1);
+    await expectClear(page, half);
+    await page.keyboard.press('Escape');
+    await expect(half).toBeFocused();
+  }
 });
 
 test('the opening follows its commit as the graph scrolls, and goes with it', async ({ page }) => {

@@ -1,5 +1,5 @@
 import { autoUpdate, computePosition, flip, offset, shift } from '@floating-ui/dom';
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { create } from 'zustand';
 import { wordMatcher } from '../../shared/searchMatch';
 import { Icon } from './Icon';
@@ -15,12 +15,27 @@ export interface PickerItem {
   readonly description?: string;
   readonly icon?: string;
   readonly group?: string;
+  /** Said when the pointer rests on the row. */
+  readonly title?: string;
+  /** What else there is to say of it, right after the label (what a branch has to push and pull). */
+  readonly after?: ReactNode;
   /** How many there are of what it stands for, at the end of the row. */
   readonly count?: number;
+  /** At the end of the row in place of a count (how old it is). It is not searched. */
+  readonly end?: string;
   /** The first of another part of the list: a line sets it apart. */
   readonly apart?: boolean;
   /** Where each check counts at once: it stands for none checked, and unchecks them all. */
   readonly none?: boolean;
+  /** Listed only when what was typed finds it: another item is the usual way to it. */
+  readonly searched?: boolean;
+}
+
+/** Something else to do than to choose an item. */
+export interface PickerAction {
+  readonly icon: string;
+  readonly label: string;
+  readonly run: () => void;
 }
 
 export interface PickerOptions {
@@ -43,6 +58,11 @@ export interface PickerOptions {
   readonly empty?: string;
   /** Offers the typed text itself as a choice (e.g. a commit hash or a glob). */
   readonly custom?: (text: string) => PickerItem | undefined;
+  /**
+   * What else can be done with what was typed, or with nothing typed: always in sight below the
+   * list. Enter does it when nothing is found.
+   */
+  readonly action?: (text: string) => PickerAction | undefined;
   readonly applyLabel?: string;
   readonly onPick: (values: readonly string[], except: boolean) => void;
 }
@@ -142,7 +162,7 @@ function PickerPanel({ anchor, options }: { anchor: MenuAnchor; options: PickerO
   const listed = useMemo(() => new Set(options.items), [options.items]);
   const visible = useMemo(() => {
     const matches = options.items
-      .filter((item) => !item.none || words.length === 0)
+      .filter((item) => (words.length === 0 ? !item.searched : !item.none))
       .map((item, index) => ({ item, index, score: score(item, words) }))
       .filter((entry) => entry.score > 0);
     // Keep the given order (groups) unless searching; then best matches first.
@@ -295,6 +315,11 @@ function PickerPanel({ anchor, options }: { anchor: MenuAnchor; options: PickerO
     closePicker();
     options.onPick([...checked], false);
   };
+  const action = options.action?.(query.trim());
+  const act = () => {
+    closePicker();
+    action?.run();
+  };
   const isChecked = (item: PickerItem) => (item.none ? checked.size === 0 : checked.has(item.value));
 
   // A group header above the first item of each group (not while searching: results mix).
@@ -357,6 +382,7 @@ function PickerPanel({ anchor, options }: { anchor: MenuAnchor; options: PickerO
               if (second && options.multi && !live) apply();
               else if (item && second && live) only(item);
               else if (item) choose(item);
+              else if (action) act();
             } else return;
             event.preventDefault();
             event.stopPropagation();
@@ -375,7 +401,6 @@ function PickerPanel({ anchor, options }: { anchor: MenuAnchor; options: PickerO
             setDrawn(shown.length + DRAWN);
         }}
       >
-        {visible.length === 0 ? <div className={styles.empty}>{options.empty ?? 'No matches'}</div> : null}
         {shown.map((item, index) => {
           const header = headers[index];
           return (
@@ -393,6 +418,7 @@ function PickerPanel({ anchor, options }: { anchor: MenuAnchor; options: PickerO
                 aria-setsize={visible.length}
                 aria-keyshortcuts={live && !item.none ? 'Control+Enter' : undefined}
                 className={styles.item}
+                title={item.title}
                 data-active={index === active}
                 onPointerMove={() => setActive(index)}
                 // Keep focus in the search box: typing goes on filtering after a click.
@@ -411,6 +437,7 @@ function PickerPanel({ anchor, options }: { anchor: MenuAnchor; options: PickerO
                 <span className={styles.label}>
                   <MarkedLine text={item.label} marks={listed.has(item) ? matched(item.label) : undefined} />
                 </span>
+                {item.after}
                 {item.description ? (
                   <span className={styles.description}>
                     <Marked
@@ -432,16 +459,34 @@ function PickerPanel({ anchor, options }: { anchor: MenuAnchor; options: PickerO
                   >
                     Only
                   </span>
-                ) : item.count === undefined ? null : (
-                  <span className={styles.count}>{item.count.toLocaleString()}</span>
+                ) : item.count === undefined && !item.end ? null : (
+                  <span className={styles.count}>{item.end ?? item.count?.toLocaleString()}</span>
                 )}
               </button>
             </div>
           );
         })}
       </div>
+      {/* Beside the list, which has nothing but choices, and read out as it comes. */}
+      <div role="status">
+        {visible.length === 0 ? <div className={styles.empty}>{options.empty ?? 'No matches'}</div> : null}
+      </div>
+      {action ? (
+        <div className={styles.apart}>
+          <button
+            type="button"
+            className={styles.item}
+            data-active={visible.length === 0}
+            onMouseDown={(event) => event.preventDefault()}
+            onClick={act}
+          >
+            <Icon name={action.icon} className={styles.icon} />
+            <span className={styles.label}>{action.label}</span>
+          </button>
+        </div>
+      ) : null}
       {live && options.except ? (
-        <div className={styles.except}>
+        <div className={styles.apart}>
           <button
             type="button"
             role="checkbox"

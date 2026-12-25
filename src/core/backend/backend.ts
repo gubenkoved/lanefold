@@ -1,6 +1,6 @@
 import { parseRebaseMemory, rebaseMemoryKey } from '../../shared/rebaseMemory';
 import { readFetched } from '../repo/fetchChoice';
-import { branchRevision, readRebaseTargets, type RebaseTargets } from '../repo/branchChoices';
+import { branchRevision, readRebaseTargets, recentBranches, type RebaseTargets } from '../repo/branchChoices';
 import { readFile, stat } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { COUNT_LIMIT } from '../../shared/branches';
@@ -718,6 +718,7 @@ export class Backend implements Disposable {
         return result;
       },
       'repo.refs': ({ repoId }) => this.data(repoId).refs({ shared: true }),
+      'branches.recent': ({ repoId }) => recentBranches(this.repo(repoId), 30),
       'repo.workingTree': ({ repoId }) => this.data(repoId).workingTree({ shared: true }),
       'repo.worktreeChanges': ({ repoId }, { signal }) =>
         this.data(repoId).worktreeChanges({ shared: true, signal }),

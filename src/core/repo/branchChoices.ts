@@ -79,12 +79,15 @@ export async function branchChoices(repo: Repository): Promise<BranchChoice[]> {
 
 /** Branches checked out recently, newest first (from HEAD's reflog), without the current one. */
 export async function recentBranches(repo: Repository, limit = 6): Promise<string[]> {
-  const result = await repo.git(['reflog', 'show', '--format=%gs', '-n', '400', 'HEAD', '--'], {
-    readOnly: true,
-    background: true,
-    label: 'Recent branches',
-    okExitCodes: [0, 128],
-  });
+  const [result, { branch }] = await Promise.all([
+    repo.git(['reflog', 'show', '--format=%gs', '-n', '400', 'HEAD', '--'], {
+      readOnly: true,
+      background: true,
+      label: 'Recent branches',
+      okExitCodes: [0, 128],
+    }),
+    repo.head(),
+  ]);
   if (result.exitCode !== 0) return [];
   const recent: string[] = [];
   for (const line of result.stdout.split('\n')) {
@@ -93,7 +96,6 @@ export async function recentBranches(repo: Repository, limit = 6): Promise<strin
     if (from && !/^[0-9a-f]{7,64}$/.test(from) && !recent.includes(from)) recent.push(from);
     if (recent.length > limit) break;
   }
-  const { branch } = await repo.head();
   return recent.filter((name) => name !== branch).slice(0, limit);
 }
 

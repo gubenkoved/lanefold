@@ -10,52 +10,76 @@
 }
 
 /*
- * The repository and branch picker. Its edge sets it off from the bar, as the toolbar's other
- * controls are: a dark theme's muted fill alone is barely lighter than the bar, and a high
- * contrast theme's is the bar's own colour.
+ * The repository and its branch: two buttons in one shape. Their edge sets them off from the bar
+ * and from each other, as the toolbar's other controls are: a dark theme's muted fill alone is
+ * barely lighter than the bar, and a high contrast theme's is the bar's own colour.
  */
-.repo {
+.chip {
   display: flex;
-  align-items: center;
-  gap: 6px;
+  flex: none;
   align-self: center;
   max-width: 280px;
   height: 24px;
-  padding: 0 8px 0 6px;
+}
+
+.half {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+  padding: 0 7px;
   border: 1px solid var(--lf-hairline);
-  border-radius: var(--lf-radius-pill);
   background: var(--lf-bg-muted);
   color: var(--lf-fg);
   white-space: nowrap;
   transition: background-color var(--lf-dur-1) var(--lf-ease-out);
 }
 
-.repo:hover {
+.half:hover {
   background: var(--lf-hover);
+}
+
+/* The repository's name has room for a usual one; a long branch name gets by with the rest. */
+.half:first-child {
+  max-width: 140px;
+  border-radius: var(--lf-radius-pill) 0 0 var(--lf-radius-pill);
+}
+
+.half + .half {
+  flex-shrink: 1;
+  min-width: 0;
+  /* One line between them, which is the edge of both. */
+  margin-left: -1px;
+  border-radius: 0 var(--lf-radius-pill) var(--lf-radius-pill) 0;
+}
+
+/* Until the branch is known. */
+.half:only-child {
+  border-radius: var(--lf-radius-pill);
+}
+
+.repoName,
+.branchName {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: var(--lf-text-sm);
 }
 
 .repoName {
   font-weight: 600;
-  font-size: var(--lf-text-sm);
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 
-.branch {
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-  font-size: var(--lf-text-sm);
+.branchName {
   color: var(--lf-fg-muted);
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 
-.branch :global(.codicon) {
+.half :global(.codicon-git-branch),
+.half :global(.codicon-git-commit) {
   font-size: 13px;
+  color: var(--lf-fg-muted);
 }
 
-.chevron {
+.half .chevron {
   font-size: 12px;
   color: var(--lf-fg-muted);
 }
@@ -206,6 +230,11 @@
   font-size: 14px;
 }
 
+/* The names and the tabs have the room: the edges say that there are two buttons. */
+:global(html[data-lt640]) .half .chevron {
+  display: none;
+}
+
 /*
  * Narrow panels (a side bar): the tabs get a row of their own under the repository and actions.
  * The width classes are set on <html> by the app (container queries would make the app a
@@ -232,11 +261,15 @@
   margin-left: auto;
 }
 
-:global(html[data-lt560]) .repo {
+:global(html[data-lt560]) .chip {
   max-width: 55%;
 }
 
-:global(html[data-lt340]) .branch {
+:global(html[data-lt440]) .half:first-child {
+  max-width: 96px;
+}
+
+:global(html[data-lt340]) .branchName {
   display: none;
 }
 

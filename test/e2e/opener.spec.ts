@@ -1,6 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { harnessUrl } from './paths';
-import { copyDemo, graphRow, historyEditor, planRow } from './support';
+import { branchButton, copyDemo, graphRow, historyEditor, planRow, repoButton } from './support';
 import { copyDemoWithRemote } from './syncFixtures';
 
 /*
@@ -33,7 +33,8 @@ test('a button closes the menu it opened, and says whether it is open', async ({
     options,
     page.getByTitle(/^Branches this view shows/),
     page.getByRole('button', { name: 'New view' }),
-    page.getByRole('banner').getByRole('button', { name: /^aurora/ }),
+    repoButton(page),
+    branchButton(page),
   ])
     await toggles(page, opener);
 

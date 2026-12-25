@@ -123,6 +123,11 @@
   color: inherit;
 }
 
+/* What to push and pull has the row's own color there: its colors would be hard to read. */
+.item[data-active='true'] [data-sync] {
+  color: inherit;
+}
+
 /* The place of a check mark: names line up with and without one. */
 .mark {
   display: inline-flex;
@@ -190,24 +195,24 @@
   color: inherit;
 }
 
-/* Turns the list around: it is not one of its choices, and stays while they scroll. */
-.except {
+/* Not one of the list's choices (it turns them around, or does something else): it stays while they scroll. */
+.apart {
   flex-shrink: 0;
   padding: 4px;
   border-top: 1px solid var(--lf-hairline);
 }
 
-.except .item:hover:not(:disabled) {
+.apart .item:hover:not(:disabled, [data-active='true']) {
   background: var(--lf-hover);
 }
 
-.except .item:disabled {
+.apart .item:disabled {
   color: var(--lf-disabled-fg);
   cursor: default;
 }
 
 .empty {
-  padding: 8px;
+  padding: 4px 12px 12px;
   color: var(--lf-fg-muted);
   font-size: var(--lf-text-sm);
 }

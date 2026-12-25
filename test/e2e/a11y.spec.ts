@@ -10,7 +10,7 @@ import { OWN_CHANGE, withMerge } from './mergeFixture';
 import { DEMO_REMOTE, DEMO_REPO, harnessUrl } from './paths';
 import { rewriteSearchBranch } from './rewriteFixture';
 import { signedDemo } from './signing';
-import { copyDemo, debugUrl, git, graphRow } from './support';
+import { branchButton, copyDemo, debugUrl, git, graphRow, repoButton } from './support';
 
 /**
  * Accessibility audit: axe (WCAG 2.1 A and AA) over every view and the transient UI (menus,
@@ -303,6 +303,20 @@ test.describe('accessibility', () => {
     await audit(page, 'add remote sheet');
     await page.keyboard.press('Escape');
     await expect(page.getByRole('dialog')).toBeHidden();
+    await repoButton(page).click();
+    await expect(page.getByRole('menu')).toBeVisible();
+    await audit(page, 'repository menu');
+    await page.keyboard.press('Escape');
+    await branchButton(page).click();
+    const branches = page.getByRole('dialog', { name: 'Switch branch' });
+    await expect(branches).toBeVisible();
+    await audit(page, 'branches to switch to');
+    await auditContrast(branches, 'branches to switch to');
+    await page.keyboard.type('nothing like it');
+    await expect(branches.getByRole('option')).toHaveCount(0);
+    await audit(page, 'a new branch offered where none matches');
+    await auditContrast(branches, 'a new branch offered where none matches');
+    await page.keyboard.press('Escape');
     await graphRow(page, 'Add dark mode toggle').click();
     await page.keyboard.press('F2');
     await expect(page.getByRole('region', { name: /Edit history of/ })).toBeVisible();

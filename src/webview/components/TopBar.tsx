@@ -1,3 +1,5 @@
+import type { HeadInfo, RefsSnapshot } from '../../shared/models';
+import { errorText } from '../bridge/errorText';
 import { goneText } from '../graph/format';
 import { useHost } from '../hostContext';
 import { useFetching, useFetchProgress } from '../state/fetching';
@@ -10,15 +12,43 @@ import { refreshView, showStashes, useApp } from '../state/store';
 import { upstreamLabel } from '../views/log/upstreams';
 import { remotesMenuEntries } from '../views/log/remoteMenu';
 import { showSubmodulesList } from '../views/log/submodules';
+import { openBranchSwitcher } from './branchSwitcher';
 import { Count } from './Count';
 import { Icon } from './Icon';
 import { IconButton } from './IconButton';
 import { openMenu, type MenuEntry } from './Menu';
 import { fetchMenu, pullMenu, pushMenu } from './syncMenus';
 import { TabStrip } from './TabStrip';
+import { toast } from './Toast';
 import styles from './TopBar.module.css';
 
-function RepoChip() {
+/** The refs of a repository, for what the bar says and offers of its branches. */
+interface RepoRefs {
+  readonly repoId: string;
+  readonly snapshot: RefsSnapshot;
+}
+
+/** Those of the active repository; right after another one is chosen, still the previous one's. */
+function useActiveRefs(): RepoRefs | undefined {
+  const host = useHost();
+  const repoId = useApp((state) => state.activeRepoId);
+  // The settings say what the branch tracks.
+  const version = useRepoVersion(host.rpc, repoId ?? '', ['refs', 'head', 'config']);
+  return useQuery(repoId ? `${repoId}:${version}` : undefined, async () => ({
+    repoId: repoId!,
+    snapshot: await host.rpc.call('repo.refs', { repoId: repoId! }),
+  })).data;
+}
+
+/** The branch a repository is on, or the commit. */
+const headLabel = (head: HeadInfo | undefined) =>
+  head?.detached ? (head.sha?.slice(0, 7) ?? 'detached') : head?.branch;
+
+/**
+ * Where the view is: the repository, which opens the menu of repositories and remotes, and its
+ * branch, which opens the list of branches to switch to.
+ */
+function RepoChip({ refs }: { refs: RepoRefs | undefined }) {
   const host = useHost();
   const repos = useApp((state) => state.repos);
   const activeRepoId = useApp((state) => state.activeRepoId);
@@ -27,31 +57,37 @@ function RepoChip() {
   const repo = repos.find((r) => r.id === activeRepoId);
   if (!repo) return null;
 
-  const branchLabel = head
-    ? head.detached
-      ? (head.sha?.slice(0, 7) ?? 'detached')
-      : head.branch
-    : undefined;
+  const branch = headLabel(head);
+  // Reading the refs takes seconds with thousands of branches: those at hand will do.
+  const readRefs = async () =>
+    refs?.repoId === repo.id ? refs.snapshot : host.rpc.call('repo.refs', { repoId: repo.id });
 
   const showMenu = async (anchor: Element) => {
-    const [known, submodules, refs] = await Promise.all([
+    const [known, submodules, snapshot, heads] = await Promise.all([
       // Opened as the view loads, before the remotes are known: they are asked for first.
       remotes ?? host.rpc.call('repo.remotes', { repoId: repo.id }).catch(() => []),
       // The submodules, with their actions: also where the branches pane does not fit.
       host.rpc.call('submodule.list', { repoId: repo.id }).catch(() => []),
       // For the branches whose upstream on a remote is gone.
-      host.rpc
-        .call('repo.refs', { repoId: repo.id })
-        .then((snapshot) => snapshot.refs)
-        .catch(() => []),
+      readRefs().catch(() => undefined),
+      // The branch each repository is on.
+      Promise.all(
+        repos.map((r) =>
+          host.rpc.call('repo.state', { repoId: r.id }).then(
+            (state) => headLabel(state.head),
+            () => undefined,
+          ),
+        ),
+      ),
     ]);
     const entries: MenuEntry[] = [
       { kind: 'header', label: 'Repositories' },
-      ...repos.map((r): MenuEntry => ({
+      ...repos.map((r, index): MenuEntry => ({
         id: r.id,
         label: r.name,
         hint: r.root,
         checked: r.id === activeRepoId,
+        value: heads[index],
         onSelect: () => useApp.getState().selectRepo(r.id),
       })),
     ];
@@ -84,7 +120,7 @@ function RepoChip() {
       // Here too, for narrow views (where the branches pane steps aside).
       { kind: 'separator' },
       { kind: 'header', label: 'Remotes' },
-      ...remotesMenuEntries(repo.id, known, refs),
+      ...remotesMenuEntries(repo.id, known, snapshot?.refs ?? []),
     );
     if (host.kind !== 'harness') {
       entries.push(
@@ -100,23 +136,51 @@ function RepoChip() {
     openMenu(anchor, entries);
   };
 
+  const showBranches = async (anchor: Element) => {
+    try {
+      const [snapshot, recent, worktrees] = await Promise.all([
+        readRefs(),
+        host.rpc.call('branches.recent', { repoId: repo.id }).catch(() => []),
+        host.rpc.call('worktree.list', { repoId: repo.id }).catch(() => []),
+      ]);
+      if (useApp.getState().activeRepoId === repo.id) openBranchSwitcher(anchor, snapshot, recent, worktrees);
+    } catch (error) {
+      toast('Could not list the branches', { kind: 'error', detail: errorText(error) });
+    }
+  };
+
+  const where = head?.detached
+    ? `Detached at ${branch}`
+    : `On ${branch}${head?.unborn ? ', with no commits yet' : ''}`;
   return (
-    <button
-      type="button"
-      className={styles.repo}
-      onClick={(event) => void showMenu(event.currentTarget)}
-      title={repo.root}
-    >
-      <Icon name="repo" />
-      <span className={styles.repoName}>{repo.name}</span>
-      {branchLabel ? (
-        <span className={styles.branch}>
+    <div className={styles.chip} role="group" aria-label="Repository and branch">
+      <button
+        type="button"
+        className={styles.half}
+        onClick={(event) => void showMenu(event.currentTarget)}
+        title={repo.root}
+        aria-label={`${repo.name}: repositories and remotes`}
+        aria-haspopup="menu"
+      >
+        <Icon name="repo" />
+        <span className={styles.repoName}>{repo.name}</span>
+        <Icon name="chevron-down" className={styles.chevron} />
+      </button>
+      {branch ? (
+        <button
+          type="button"
+          className={styles.half}
+          onClick={(event) => void showBranches(event.currentTarget)}
+          title={`${where}: switch branch`}
+          aria-label={`${where}: switch branch`}
+          aria-haspopup="dialog"
+        >
           <Icon name={head?.detached ? 'git-commit' : 'git-branch'} />
-          {branchLabel}
-        </span>
+          <span className={styles.branchName}>{branch}</span>
+          <Icon name="chevron-down" className={styles.chevron} />
+        </button>
       ) : null}
-      <Icon name="chevron-down" className={styles.chevron} />
-    </button>
+    </div>
   );
 }
 
@@ -219,19 +283,12 @@ function SyncButton({
  * Fetch, pull (with the incoming count) and push (with the outgoing count) for the current branch;
  * without a remote to sync with, the way to add one.
  */
-function SyncButtons() {
-  const host = useHost();
+function SyncButtons({ snapshot }: { snapshot: RefsSnapshot | undefined }) {
   const repoId = useApp((state) => state.activeRepoId);
-  // The settings say what the branch tracks.
-  const version = useRepoVersion(host.rpc, repoId ?? '', ['refs', 'head', 'config']);
-  const refs = useQuery(repoId ? `${repoId}:${version}` : undefined, () =>
-    host.rpc.call('repo.refs', { repoId: repoId! }),
-  );
   const remotes = useRemotes(repoId);
   const running = useOperations((state) => state.running);
   const fetching = useFetching(repoId);
   const progress = useFetchProgress(repoId);
-  const snapshot = refs.data;
   if (!repoId || !snapshot || !remotes) return null;
   if (remotes.length === 0)
     return (
@@ -338,16 +395,17 @@ function StashButton() {
 
 export function TopBar() {
   const host = useHost();
+  const refs = useActiveRefs();
   return (
     <header className={styles.bar}>
-      <RepoChip />
+      <RepoChip refs={refs} />
       <div className={styles.divider} />
       <div className={styles.tabs}>
         <TabStrip />
       </div>
       <div className={styles.actions}>
         <StashButton />
-        <SyncButtons />
+        <SyncButtons snapshot={refs?.snapshot} />
         <UndoButtons />
         <IconButton icon="refresh" label="Refresh" onClick={refreshView} />
         {host.kind === 'panel' ? (

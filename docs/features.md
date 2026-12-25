@@ -203,6 +203,11 @@ Everything Lanefold does, by area, followed by its keyboard shortcuts and settin
 - Find a branch by any words of its name, in any order: `rack view` finds `feature/rack-view`, in the
   pane and in the Branches view alike. When the pane finds nothing and some branches are not fetched,
   **Look in Branches** goes on in the Branches view with the same words.
+- The top bar names the repository and its branch, and each is a button. The repository opens the menu
+  of repositories, with the branch each is on, and of submodules and remotes. The branch opens
+  **Switch branch**: the branches used lately, then the other local ones and the remote ones without a
+  local branch, each with its age and what it has to push and pull. Type words of a name in any order
+  to find one. **New branch** below the list starts one of the name you typed at the current commit.
 - Select several branches and act on all of them: hide or show them, open a view of only these,
   compare two, copy their names, or delete them after a review. A folder's menu does the same for
   every branch in it, and starts a new one there.

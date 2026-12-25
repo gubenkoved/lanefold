@@ -3,7 +3,7 @@ import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { harnessUrl } from './paths';
-import { copyDemo, debugUrl, git, graphRow, subjects } from './support';
+import { branchButton, copyDemo, debugUrl, git, graphRow, subjects } from './support';
 
 // A typed command that may change something is an operation, with a snapshot before it and a
 // look at the files after it: some forty git processes, each of which takes its time on a busy
@@ -38,7 +38,7 @@ async function run(page: Page, command: string): Promise<void> {
 async function openConsole(page: Page, repo: string, session?: string): Promise<void> {
   await page.goto(harnessUrl({ repo, session }));
   // The repository's tabs are in once its branch shows (a click before that is undone by them).
-  await expect(page.getByRole('button', { name: /aurora/ })).toContainText('main');
+  await expect(branchButton(page)).toHaveText('main');
   // (Opened again, a session shows the tab it was left on: the console itself.)
   await page.getByRole('tab', { name: /Console/ }).click();
   await expect(input(page)).toBeVisible();

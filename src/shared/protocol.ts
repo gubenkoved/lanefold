@@ -272,6 +272,11 @@ export interface HostApi {
     complete?: boolean;
   }): ReposLogOpenResult;
   'repo.refs'(params: { repoId: string }): RefsSnapshot;
+  /**
+   * The names of the branches checked out lately, the latest first, without the current one. Some
+   * may have been deleted since.
+   */
+  'branches.recent'(params: { repoId: string }): readonly string[];
   'repo.workingTree'(params: { repoId: string }): WorkingTreeSummary;
   /** Uncommitted changes as file lists. */
   'repo.worktreeChanges'(params: { repoId: string }): WorktreeChanges;

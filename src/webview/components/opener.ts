@@ -114,6 +114,24 @@ function boxOf(element: Element): Box {
   return { left: left - x, top: top - y, right: right + x, bottom: bottom + y };
 }
 
+/** The outline of a box in a clip-path, with the corners an element has (a half of a pill has two). */
+function outlineOf(element: Element, { left, top, right, bottom }: Box): string {
+  const [width, height] = [right - left, bottom - top];
+  const style = getComputedStyle(element);
+  const radii = [
+    style.borderTopLeftRadius,
+    style.borderTopRightRadius,
+    style.borderBottomRightRadius,
+    style.borderBottomLeftRadius,
+  ].map((radius) => parseFloat(radius) || 0) as [number, number, number, number];
+  // Corners that do not fit beside each other are all made smaller by as much, as CSS does it.
+  const [a, b, c, d] = radii;
+  const fits = Math.min(1, width / (a + b), width / (c + d), height / (a + d), height / (b + c));
+  const [tl, tr, br, bl] = radii.map((radius) => radius * fits) as typeof radii;
+  const corner = (r: number, x: number, y: number) => `a${r} ${r} 0 0 1 ${x * r} ${y * r}`;
+  return `M${left + tl} ${top}h${width - tl - tr}${corner(tr, 1, 1)}v${height - tr - br}${corner(br, -1, 1)}h${br + bl - width}${corner(bl, -1, -1)}v${bl + tl - height}${corner(tl, 1, -1)}Z`;
+}
+
 /** The window without what shows of these elements, for the tint's clip-path: rounded as they are. */
 function around(elements: readonly Element[], frameAt: (element: Element) => Frame): string {
   const insides = new Map<Frame, Box>();
@@ -152,12 +170,7 @@ function around(elements: readonly Element[], frameAt: (element: Element) => Fra
     else openings.push(box);
   }
   if (openings.length === 0) return 'none';
-  const holes = openings.map(({ element, left, top, right, bottom }) => {
-    const [width, height] = [right - left, bottom - top];
-    const r = Math.min(parseFloat(getComputedStyle(element).borderTopLeftRadius) || 0, width / 2, height / 2);
-    const corner = (x: number, y: number) => `a${r} ${r} 0 0 1 ${x} ${y}`;
-    return `M${left + r} ${top}h${width - 2 * r}${corner(r, r)}v${height - 2 * r}${corner(-r, r)}h${2 * r - width}${corner(-r, -r)}v${2 * r - height}${corner(r, -r)}Z`;
-  });
+  const holes = openings.map(({ element, ...box }) => outlineOf(element, box));
   return `path(evenodd, "M0 0H${window.innerWidth}V${window.innerHeight}H0Z ${holes.join(' ')}")`;
 }
 
