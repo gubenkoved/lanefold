@@ -51,7 +51,6 @@ export interface Settings {
   readonly colors: readonly string[];
   readonly logOrder: LogOrder;
   readonly dateFormat: DateFormat;
-  readonly gravatar: boolean;
   readonly defaultTabs: readonly DefaultTabTemplate[];
   /** Code hosts Lanefold cannot tell by name, and issue references to link (`lanefold.links.*`). */
   readonly links: LinkSettings;
@@ -80,7 +79,6 @@ export const DEFAULT_SETTINGS: Settings = {
   colors: [],
   logOrder: 'topo',
   dateFormat: 'relative',
-  gravatar: false,
   defaultTabs: [
     { name: 'All', refs: 'all' },
     { name: 'HEAD', refs: 'head' },

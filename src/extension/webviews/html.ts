@@ -29,7 +29,6 @@ export function renderWebviewHtml(
   webview: vscode.Webview,
   extensionUri: vscode.Uri,
   bootstrap: Bootstrap,
-  options: { gravatar?: boolean } = {},
 ): string {
   const scriptNonce = nonce();
   const base = vscode.Uri.joinPath(extensionUri, 'dist', 'webview');
@@ -40,7 +39,7 @@ export function renderWebviewHtml(
     `script-src 'nonce-${scriptNonce}' ${webview.cspSource}`,
     `style-src ${webview.cspSource}`,
     `font-src ${webview.cspSource}`,
-    `img-src ${webview.cspSource} data:${options.gravatar ? ' https://www.gravatar.com' : ''}`,
+    `img-src ${webview.cspSource} data:`,
     'worker-src blob:',
   ].join('; ');
 

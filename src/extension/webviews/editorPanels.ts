@@ -1,6 +1,5 @@
 import * as vscode from 'vscode';
 import type { Backend } from '../../core/backend/backend';
-import { readSettings } from '../vscodePlatform';
 import { attachWebview } from './session';
 
 export const EDITOR_VIEW_TYPE = 'lanefold.editor';
@@ -52,7 +51,6 @@ export class EditorPanels implements vscode.Disposable {
       backend: this.backend,
       extensionUri: this.extensionUri,
       bootstrap: { host: 'editor', restoredState: state },
-      gravatar: readSettings().gravatar,
       onTitle: (title) => {
         panel.title = title;
       },

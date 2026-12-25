@@ -21,7 +21,6 @@ export function readSettings(): Settings {
     colors: config.get('graph.colors', DEFAULT_SETTINGS.colors),
     logOrder: config.get('log.order', DEFAULT_SETTINGS.logOrder),
     dateFormat: config.get('dateFormat', DEFAULT_SETTINGS.dateFormat),
-    gravatar: config.get('avatars.gravatar', DEFAULT_SETTINGS.gravatar),
     defaultTabs: config.get('views.defaultTabs', DEFAULT_SETTINGS.defaultTabs),
     links: readLinkSettings(config.get('links.hosts'), config.get('links.autolinks')),
   };

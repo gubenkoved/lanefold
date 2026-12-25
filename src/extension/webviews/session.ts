@@ -20,7 +20,6 @@ export function attachWebview(options: {
   readonly backend: Backend;
   readonly extensionUri: vscode.Uri;
   readonly bootstrap: Bootstrap;
-  readonly gravatar: boolean;
   /** Called when the webview asks to retitle its host (editor tabs show the active view name). */
   readonly onTitle?: (title: string) => void;
   /** The main view (the panel): host commands fall back to it. */
@@ -30,9 +29,7 @@ export function attachWebview(options: {
 }): vscode.Disposable {
   const { webview, backend } = options;
   webview.options = webviewOptions(options.extensionUri);
-  webview.html = renderWebviewHtml(webview, options.extensionUri, options.bootstrap, {
-    gravatar: options.gravatar,
-  });
+  webview.html = renderWebviewHtml(webview, options.extensionUri, options.bootstrap);
 
   const transport = new WebviewTransport(webview, options.visibility);
   const endpoint = backend.connect(transport, { primary: options.primary, reveal: options.reveal });

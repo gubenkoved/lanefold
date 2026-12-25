@@ -761,11 +761,6 @@
           "default": "relative",
           "description": "How commit dates are shown in the graph."
         },
-        "lanefold.avatars.gravatar": {
-          "type": "boolean",
-          "default": false,
-          "description": "Load author avatars from Gravatar (sends a hash of the author e-mail to gravatar.com). Off by default: initials avatars are used."
-        },
         "lanefold.views.defaultTabs": {
           "type": "array",
           "default": [

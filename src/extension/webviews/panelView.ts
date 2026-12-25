@@ -1,6 +1,5 @@
 import * as vscode from 'vscode';
 import type { Backend } from '../../core/backend/backend';
-import { readSettings } from '../vscodePlatform';
 import { attachWebview } from './session';
 
 export const PANEL_VIEW_ID = 'lanefold.panel';
@@ -30,7 +29,6 @@ export class PanelViewProvider implements vscode.WebviewViewProvider {
       backend: this.backend,
       extensionUri: this.extensionUri,
       bootstrap: { host: 'panel', restoredState: context.state },
-      gravatar: readSettings().gravatar,
       primary: true,
       reveal: () => view.show(false),
     });
