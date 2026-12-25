@@ -164,7 +164,7 @@ export function showReposRowMenu(context: ReposMenuContext, row: number, anchor:
       icon: 'diff-multiple',
       shortcut: 'Enter',
       hint: `git show ${shortSha(sha)}`,
-      onSelect: () => void openCommitChanges({ rpc, repoId: source.repoId, model, graph }, sha),
+      onSelect: () => void openCommitChanges({ rpc, repoId: source.repoId }, sha),
     },
     {
       id: 'compare-worktree',

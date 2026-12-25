@@ -266,7 +266,7 @@ export function pickCompareTarget(anchor: MenuAnchor, model: LogModel, onPick: (
  * just the files it takes, one alone in the diff editor; a commit that has none of them opens whole.
  */
 export async function openCommitChanges(
-  { rpc, repoId }: MenuContext,
+  { rpc, repoId }: Pick<MenuContext, 'rpc' | 'repoId'>,
   sha: string,
   only?: (file: ChangedFile) => boolean,
 ): Promise<void> {

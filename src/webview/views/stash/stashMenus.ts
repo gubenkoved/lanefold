@@ -1,8 +1,12 @@
 import type { StashEntry } from '../../../shared/models';
+import { errorText } from '../../bridge/errorText';
+import type { HostRpc } from '../../bridge/host';
 import { openMenu, type MenuAnchor, type MenuEntry } from '../../components/Menu';
+import { toast } from '../../components/Toast';
 import { runOperation } from '../../state/operations';
 import { showStash } from '../../state/stashes';
 import { showInLog, useApp } from '../../state/store';
+import { openAllDiffs } from '../log/diffActions';
 import { copyWithToast } from '../log/parts';
 import { restoresIndex, stashRef, stashTitle } from './stashText';
 
@@ -24,6 +28,28 @@ export function branchFromStash(entry: StashEntry): void {
   void runOperation({ kind: 'stashBranch', stash: entry.sha, name: '' });
 }
 
+/**
+ * Opens what a stash holds in the multi-file diff, under `title`: the tracked files it changed, or
+ * its untracked files when it has only those (they are in a commit of their own). `sha` can be a
+ * stash that has left the list.
+ */
+export async function openStashChanges(
+  rpc: HostRpc,
+  repoId: string,
+  sha: string,
+  title: string,
+): Promise<void> {
+  try {
+    const stash = await rpc.call('stash.details', { repoId, sha, lines: false });
+    if (stash.files.length > 0) openAllDiffs(rpc, repoId, title, stash.files, stash.base, sha);
+    else if (stash.untracked.length > 0 && stash.untrackedCommit)
+      openAllDiffs(rpc, repoId, title, stash.untracked, undefined, stash.untrackedCommit);
+    else toast('This stash holds no changes');
+  } catch (error) {
+    toast('Could not load the stash', { kind: 'error', detail: errorText(error) });
+  }
+}
+
 export interface StashMenuOptions {
   /** Applying also restores which changes were staged (see {@link restoresIndex}). */
   readonly index: boolean;
@@ -32,11 +58,26 @@ export interface StashMenuOptions {
    * opens it on the commit the stash was made on.
    */
   readonly where: 'stashes' | 'branches' | 'graph';
+  /** Opens what it holds, where Enter does that. */
+  readonly open?: () => void;
 }
 
 /** A stash's actions: the same wherever its menu opens, but for the ways to where it is not. */
-export function stashMenuEntries(entry: StashEntry, { index, where }: StashMenuOptions): MenuEntry[] {
-  const entries: MenuEntry[] = [
+export function stashMenuEntries(entry: StashEntry, { index, where, open }: StashMenuOptions): MenuEntry[] {
+  const entries: MenuEntry[] = [];
+  if (open)
+    entries.push(
+      {
+        id: 'open',
+        label: 'Open changes',
+        icon: 'diff-multiple',
+        shortcut: 'Enter',
+        hint: `git stash show -p ${stashRef(entry)}`,
+        onSelect: open,
+      },
+      { kind: 'separator' },
+    );
+  entries.push(
     {
       id: 'apply',
       label: 'Apply',
@@ -59,7 +100,7 @@ export function stashMenuEntries(entry: StashEntry, { index, where }: StashMenuO
       onSelect: () => branchFromStash(entry),
     },
     { kind: 'separator' },
-  ];
+  );
   if (where !== 'stashes')
     entries.push({
       id: 'show',

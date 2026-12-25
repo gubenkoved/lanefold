@@ -21,7 +21,13 @@ import { usePanelSize } from '../../components/usePanelSize';
 import { fitPane, useStacked } from '../../state/detailsPlacement';
 import { useElementWidth } from '../log/LogView';
 import { ActionButton, ErrorLine, LoadingLine, Section } from '../log/parts';
-import { applyStash as apply, branchFromStash, dropStash as drop, openStashMenu } from './stashMenus';
+import {
+  applyStash as apply,
+  branchFromStash,
+  dropStash as drop,
+  openStashChanges,
+  openStashMenu,
+} from './stashMenus';
 import { restoresIndex, stashRef, stashTitle } from './stashText';
 import styles from './StashesView.module.css';
 
@@ -41,22 +47,18 @@ function stashSubtitle(entry: StashEntry): string | undefined {
   return entry.generated ? `${entry.base.slice(0, 8)} ${baseSubject(entry)}` : undefined;
 }
 
-function stashMenu(entry: StashEntry, at: MenuPoint, index: boolean): void {
-  openStashMenu(at, entry, { index, where: 'stashes' });
-}
-
 function StashRow({
   entry,
   selected,
   onSelect,
   onMenu,
-  onApply,
+  onOpen,
 }: {
   entry: StashEntry;
   selected: boolean;
   onSelect: () => void;
   onMenu: (at: MenuPoint) => void;
-  onApply: () => void;
+  onOpen: () => void;
 }) {
   const subtitle = stashSubtitle(entry);
   return (
@@ -66,7 +68,7 @@ function StashRow({
       aria-selected={selected}
       className={styles.row}
       onClick={onSelect}
-      onDoubleClick={onApply}
+      onDoubleClick={onOpen}
       onContextMenu={(event) => {
         event.preventDefault();
         onSelect();
@@ -296,7 +298,7 @@ export function StashesView({ repoId, active }: StashesViewProps) {
   const selection = useStashSelection((state) => state.byRepo[repoId]);
   const [restoreIndex, setRestoreIndex] = useState<Record<string, boolean>>({});
   const head = useApp((state) => state.heads[repoId]?.sha);
-  /** Every way of applying a stash (button, Enter, double-click, menu) restores the index alike. */
+  /** Every way of applying a stash (button, menu) restores the index alike. */
   const withIndex = (entry: StashEntry) => restoresIndex(entry, head, restoreIndex[entry.sha]);
   const [width, setWidth] = usePersistentSize('stashes.details', 460);
   const [height, setHeight] = usePersistentSize('stashes.details.height', 280);
@@ -342,6 +344,13 @@ export function StashesView({ repoId, active }: StashesViewProps) {
   const stashChanges = () =>
     void runOperation({ kind: 'stashPush', includeUntracked: !!tree && tree.untracked > 0 });
 
+  // Enter and a double-click open what a stash holds, as they do for commits elsewhere; applying
+  // changes the working tree, so it stays an explicit choice (the button, or the menu).
+  const open = (entry: StashEntry) =>
+    void openStashChanges(host.rpc, repoId, entry.sha, `${stashRef(entry)} ${stashTitle(entry)}`);
+  const menu = (entry: StashEntry, at: MenuPoint) =>
+    openStashMenu(at, entry, { index: withIndex(entry), where: 'stashes', open: () => open(entry) });
+
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if (!selected) return;
     const move = (delta: number) => {
@@ -355,31 +364,12 @@ export function StashesView({ repoId, active }: StashesViewProps) {
     else if (event.key === 'ArrowUp') move(-1);
     else if (event.key === 'Home') move(-entries.length);
     else if (event.key === 'End') move(entries.length);
-    // Enter opens what a stash holds, as it does for commits elsewhere; applying changes the
-    // working tree, so it stays an explicit choice (the button, or the menu).
-    else if (event.key === 'Enter') {
-      const entry = selected;
-      void host.rpc
-        .call('stash.details', { repoId, sha: entry.sha })
-        .then((details) =>
-          openAllDiffs(
-            host.rpc,
-            repoId,
-            `${stashRef(entry)} ${stashTitle(entry)}`,
-            details.files,
-            details.base,
-            details.sha,
-          ),
-        )
-        .catch((error: unknown) =>
-          toast('Could not open the stash', { kind: 'error', detail: errorText(error) }),
-        );
-    } else if (event.key === 'Delete') drop(selected);
+    else if (event.key === 'Enter') open(selected);
+    else if (event.key === 'Delete') drop(selected);
     else if (event.key === 'ContextMenu' || (event.key === 'F10' && event.shiftKey)) {
       const about = document.getElementById(`stash-${selected.sha}`);
       const rect = about?.getBoundingClientRect();
-      if (about && rect)
-        stashMenu(selected, { x: rect.left + 24, y: rect.bottom, about }, withIndex(selected));
+      if (about && rect) menu(selected, { x: rect.left + 24, y: rect.bottom, about });
     } else return;
     event.preventDefault();
   };
@@ -448,8 +438,8 @@ export function StashesView({ repoId, active }: StashesViewProps) {
                 select(entry);
                 listRef.current?.focus();
               }}
-              onMenu={(at) => stashMenu(entry, at, withIndex(entry))}
-              onApply={() => apply(entry, { index: withIndex(entry) })}
+              onMenu={(at) => menu(entry, at)}
+              onOpen={() => open(entry)}
             />
           ))}
         </div>

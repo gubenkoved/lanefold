@@ -222,7 +222,8 @@ Everything Lanefold does, by area, followed by its keyboard shortcuts and settin
 - The top bar counts the stashes, beside what there is to pull and push, and opens their list. Save,
   apply, pop and drop stashes, or start a branch from one (`git stash branch`): it begins at
   the commit the stash was made on, with its changes back there. Undo puts a stash back where it
-  was on the list.
+  was on the list. Double-click a stash to look at its changes: only its buttons and its menu change
+  your files.
 
 ## Branches and remotes
 
@@ -385,7 +386,7 @@ Everything Lanefold does, by area, followed by its keyboard shortcuts and settin
 - Recovery: the reflog of HEAD or of any local or remote branch, in plain words, with the commits
   no branch holds any more marked as lost. Find lost commits… looks for what no reflog remembers
   either (dropped stashes, branches deleted long ago): a branch keeps a commit, and a dropped
-  stash goes back on the stash list.
+  stash goes back on the stash list. A double-click opens the changes of an entry, lost or not.
 - The Git Console lists every git command Lanefold runs, with its output and timing, and runs the
   ones you type: the way to what Lanefold has no button for. A typed command gets a button's
   safety net: a snapshot first, then Undo and Redo for the branches, tags and files it changed (a
@@ -422,6 +423,8 @@ the one used last, brought forward. The panel opens only when there is neither.
 | Branches view  | <kbd>Enter</kbd> show in the graph (not fetched: fetch those selected), <kbd>Shift</kbd>+<kbd>↑</kbd> <kbd>↓</kbd> select several, <kbd>Ctrl</kbd>+<kbd>A</kbd> select all of a kind, <kbd>Shift</kbd>+<kbd>F10</kbd> menu                                      |
 | Column heading | <kbd>←</kbd> <kbd>→</kbd> the next heading, <kbd>Alt</kbd>+<kbd>←</kbd> <kbd>→</kbd> move the column, <kbd>Shift</kbd>+<kbd>F10</kbd> menu, <kbd>↓</kbd> back to the commits                                                                                    |
 | Column heading | In the Branches view: <kbd>Shift</kbd>+<kbd>←</kbd> <kbd>→</kbd> resize the column                                                                                                                                                                              |
+| Stashes        | <kbd>Enter</kbd> open the changes, <kbd>Delete</kbd> drop, <kbd>Shift</kbd>+<kbd>F10</kbd> menu                                                                                                                                                                 |
+| Reflog         | <kbd>Enter</kbd> open the changes, <kbd>Shift</kbd>+<kbd>F10</kbd> menu (in Lost commits too)                                                                                                                                                                   |
 | Changed files  | <kbd>↑</kbd> <kbd>↓</kbd> move, <kbd>→</kbd> <kbd>←</kbd> show or hide a file's changes, <kbd>Shift</kbd>+<kbd>F10</kbd> menu                                                                                                                                   |
 | Tabs           | <kbd>Alt</kbd>+<kbd>←</kbd> <kbd>→</kbd> move, <kbd>F2</kbd> rename, <kbd>Delete</kbd> close                                                                                                                                                                    |
 | Git Console    | <kbd>Enter</kbd> run the typed command, <kbd>↑</kbd> <kbd>↓</kbd> the commands typed before                                                                                                                                                                     |

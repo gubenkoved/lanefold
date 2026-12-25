@@ -164,6 +164,7 @@ test('the reflog finds a commit a hard reset lost, and a branch brings it back',
   const sha = lost.slice(0, 8);
   const menu = page.getByRole('menu', { name: `Lost commit ${sha}` });
   await expect(menu.getByRole('menuitem')).toHaveText([
+    /^Open changes/,
     'New branch here…',
     'Copy commit hash',
     'Compare main with what it was here',

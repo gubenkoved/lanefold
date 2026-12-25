@@ -20,6 +20,7 @@ import { useFocusWhenShown } from '../../state/viewFocus';
 import { openAllDiffs, openFileDiff } from '../log/diffActions';
 import { FileList, totals, TreeToggle } from '../log/FileList';
 import { commitFileEntries, fileMenu } from '../log/fileMenus';
+import { openCommitChanges } from '../log/logMenus';
 import { ActionButton, copyWithToast, ErrorLine, LoadingLine, Section, ShaChip } from '../log/parts';
 import { LostCommitsView, useLostCommits } from './LostCommits';
 import { RecoveryLayout } from './RecoveryLayout';
@@ -83,12 +84,21 @@ function entryActions(
   entry: ReflogEntry,
   head: HeadInfo | undefined,
   on: HeadBranch,
+  onOpen: () => void,
 ): MenuEntry[] {
   const was = typeof on === 'string' ? on : undefined;
   const now = was ?? head?.branch ?? 'HEAD';
   // Where it is now: known for what is checked out, which most entries are about.
   const at = was && was !== head?.branch ? undefined : head?.sha;
   const sha = shortSha(entry.sha);
+  const open: MenuEntry = {
+    id: 'open',
+    label: 'Open changes',
+    icon: 'diff-multiple',
+    shortcut: 'Enter',
+    hint: `git show ${sha}`,
+    onSelect: onOpen,
+  };
   const branch: MenuEntry = {
     id: 'branch',
     label: 'New branch here…',
@@ -130,6 +140,7 @@ function entryActions(
   if (entry.lost) {
     return [
       { kind: 'title', label: `Lost commit ${sha}` },
+      open,
       branch,
       copy,
       compare,
@@ -140,6 +151,7 @@ function entryActions(
     ];
   }
   return [
+    open,
     {
       id: 'reveal',
       label: 'Show in the graph',
@@ -360,6 +372,10 @@ export function ReflogView({ tab, repoId, active }: ReflogViewProps) {
     return true;
   });
 
+  const open = (entry: ReflogEntry) => void openCommitChanges({ rpc: host.rpc, repoId }, entry.sha);
+  const actionsOf = (entry: ReflogEntry) =>
+    entryActions(repoId, entry, head, branches.get(entry.index), () => open(entry));
+
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if (!selected) return;
     const position = entries.indexOf(selected);
@@ -375,10 +391,10 @@ export function ReflogView({ tab, repoId, active }: ReflogViewProps) {
     else if (event.key === 'PageUp') move(-10);
     else if (event.key === 'Home') move(-entries.length);
     else if (event.key === 'End') move(entries.length);
-    else if (event.key === 'Enter' && !selected.lost) showInLog(repoId, selected.sha);
+    else if (event.key === 'Enter') open(selected);
     else if (event.key === 'ContextMenu' || (event.key === 'F10' && event.shiftKey)) {
       const element = document.getElementById(`reflog-${selected.index}`);
-      if (element) openMenu(element, entryActions(repoId, selected, head, branches.get(selected.index)));
+      if (element) openMenu(element, actionsOf(selected));
     } else return;
     event.preventDefault();
   };
@@ -505,7 +521,7 @@ export function ReflogView({ tab, repoId, active }: ReflogViewProps) {
             sha: selected.sha,
             title: selected.subject || '(no message)',
             primary: selected.lost ? 'branch' : 'reveal',
-            actions: entryActions(repoId, selected, head, branches.get(selected.index)),
+            actions: actionsOf(selected),
             details: (
               <EntryDetails key={entryKey(selected)} repoId={repoId} entry={selected} of={source.name} />
             ),
@@ -533,11 +549,11 @@ export function ReflogView({ tab, repoId, active }: ReflogViewProps) {
                 setSelection({ key: entryKey(entry), index: entry.index });
                 listRef.current?.focus({ preventScroll: true });
               }}
-              onDoubleClick={() => !entry.lost && showInLog(repoId, entry.sha)}
+              onDoubleClick={() => open(entry)}
               onContextMenu={(event) => {
                 event.preventDefault();
                 setSelection({ key: entryKey(entry), index: entry.index });
-                openMenu(pointOf(event), entryActions(repoId, entry, head, branches.get(entry.index)));
+                openMenu(pointOf(event), actionsOf(entry));
               }}
               title={`${source.name}@{${entry.index}}: ${reflogMessage(entry)}`}
             >

@@ -261,10 +261,9 @@ export function ReposLogView({ tab, active }: ReposLogViewProps) {
       : undefined;
 
   const onOpen = (row: number) => {
-    const graph = graphRef.current;
     const repository = model?.sourceAt(row);
-    if (!graph || !model || !repository) return;
-    void openCommitChanges({ rpc: host.rpc, repoId: repository.repoId, model, graph }, model.sha(row));
+    if (!model || !repository) return;
+    void openCommitChanges({ rpc: host.rpc, repoId: repository.repoId }, model.sha(row));
   };
 
   // The selected commits by repository: details need them all in one.

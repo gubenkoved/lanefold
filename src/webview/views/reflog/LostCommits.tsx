@@ -8,20 +8,22 @@ import type {
 } from '../../../shared/models';
 import { absoluteTime, relativeLong, relativeTime } from '../../../shared/time';
 import { errorText } from '../../bridge/errorText';
+import type { HostRpc } from '../../bridge/host';
 import { EmptyState } from '../../components/EmptyState';
 import { FoldedMessage } from '../../components/FoldedMessage';
 import { Icon } from '../../components/Icon';
 import { openMenu, pointOf, type MenuEntry } from '../../components/Menu';
 import { ReviewNotice } from '../../components/ReviewNotice';
-import { toast } from '../../components/Toast';
 import { shortSha } from '../../graph/format';
 import { useHost } from '../../hostContext';
 import { runOperation } from '../../state/operations';
 import { filesFirst } from '../../state/filesFirst';
-import { fetchCommitDetails, readCommitDetails, useQuery } from '../../state/queries';
+import { readCommitDetails, useQuery } from '../../state/queries';
 import { openAllDiffs, openFileDiff } from '../log/diffActions';
 import { FileList, totals, TreeToggle } from '../log/FileList';
+import { openCommitChanges } from '../log/logMenus';
 import { ActionButton, copyWithToast, ErrorLine, LoadingLine, Section, ShaChip } from '../log/parts';
+import { openStashChanges } from '../stash/stashMenus';
 import { lostTitle } from './lostText';
 import { RecoveryLayout } from './RecoveryLayout';
 import styles from './ReflogView.module.css';
@@ -276,20 +278,10 @@ function LostDetails({
 }
 
 /** Opens what a lost commit changed in the multi-file diff (as Enter does for a commit). */
-function openChanges(rpc: ReturnType<typeof useHost>['rpc'], repoId: string, commit: LostCommit): void {
-  const title = `${shortSha(commit.sha)} ${lostTitle(commit)}`;
-  const read: Promise<Changes> = commit.stash
-    ? rpc.call('stash.details', { repoId, sha: commit.sha }).then(fromStash)
-    : fetchCommitDetails(rpc, repoId, commit.sha).then(fromCommit);
-  read
-    .then((changes) =>
-      changes.files.length === 0
-        ? toast('It changes no tracked files')
-        : openAllDiffs(rpc, repoId, title, changes.files, changes.base, commit.sha),
-    )
-    .catch((error: unknown) =>
-      toast('Could not open the changes', { kind: 'error', detail: errorText(error) }),
-    );
+function openChanges(rpc: HostRpc, repoId: string, commit: LostCommit): void {
+  void (commit.stash
+    ? openStashChanges(rpc, repoId, commit.sha, `${shortSha(commit.sha)} ${lostTitle(commit)}`)
+    : openCommitChanges({ rpc, repoId }, commit.sha));
 }
 
 export interface LostCommitsViewProps {
