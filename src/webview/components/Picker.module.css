@@ -101,6 +101,17 @@
   color: var(--vscode-quickInputList-focusForeground, var(--lf-selection-fg));
 }
 
+/* In a muted description too. */
+.item mark {
+  color: var(--lf-fg);
+}
+
+/* On the active item's own color a soft mark is lost: it is solid there, as on a selected commit. */
+.item[data-active='true'] mark {
+  background: var(--lf-match-solid);
+  color: var(--lf-match-solid-fg);
+}
+
 .icon,
 .check {
   flex: 0 0 auto;
@@ -170,9 +181,9 @@
   cursor: pointer;
 }
 
+/* Its words are fainter, not what is marked in them. */
 .item[data-active='true'] .description {
-  color: inherit;
-  opacity: 0.8;
+  color: color-mix(in srgb, currentcolor 80%, transparent);
 }
 
 .item[data-active='true'] .count {

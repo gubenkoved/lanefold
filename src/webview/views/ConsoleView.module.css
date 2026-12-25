@@ -104,6 +104,12 @@
   font-weight: normal;
 }
 
+/* What the filter matched reads the same in every command, whatever the color of its words. */
+.row[data-background] .command mark span,
+.row .label mark {
+  color: var(--lf-fg);
+}
+
 /* High contrast themes never trade contrast for hierarchy. */
 :global(body.vscode-high-contrast) .row .command,
 :global(body.vscode-high-contrast) .row .label {

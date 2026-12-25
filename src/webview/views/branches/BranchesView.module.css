@@ -420,6 +420,7 @@
 }
 
 .nameText {
+  display: flex;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -525,20 +526,9 @@
   box-shadow: inset 0 0 0 1px var(--lf-focus);
 }
 
-.name mark {
-  border-radius: 2px;
-  background: var(--vscode-editor-findMatchHighlightBackground, rgba(234, 92, 0, 0.33));
+/* In muted names, what the search matched reads as the others do. */
+.row mark {
   color: var(--lf-fg);
-}
-
-.row[data-current='true'] .name mark {
-  color: inherit;
-}
-
-:global(body.vscode-high-contrast) .name mark,
-:global(body.vscode-high-contrast-light) .name mark {
-  outline: 1px solid var(--vscode-editor-findMatchHighlightBorder, var(--lf-focus));
-  background: transparent;
 }
 
 .subject {

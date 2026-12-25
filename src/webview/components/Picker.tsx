@@ -1,7 +1,9 @@
 import { autoUpdate, computePosition, flip, offset, shift } from '@floating-ui/dom';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { create } from 'zustand';
+import { wordMatcher } from '../../shared/searchMatch';
 import { Icon } from './Icon';
+import { Marked, MarkedLine } from './Marked';
 import { closeMenu, type MenuAnchor } from './Menu';
 import { closeByPress, useOpener } from './opener';
 import styles from './Picker.module.css';
@@ -129,8 +131,11 @@ function PickerPanel({ anchor, options }: { anchor: MenuAnchor; options: PickerO
   const [position, setPosition] = useState<{ x: number; y: number } | undefined>();
   useOpener(anchor);
 
+  const words = useMemo(() => query.toLowerCase().split(/\s+/).filter(Boolean), [query]);
+  // What the words matched is marked in the items they found, not in what the text itself can mean.
+  const matched = useMemo(() => wordMatcher(words), [words]);
+  const listed = useMemo(() => new Set(options.items), [options.items]);
   const visible = useMemo(() => {
-    const words = query.toLowerCase().split(/\s+/).filter(Boolean);
     const matches = options.items
       .filter((item) => !item.none || words.length === 0)
       .map((item, index) => ({ item, index, score: score(item, words) }))
@@ -148,7 +153,7 @@ function PickerPanel({ anchor, options }: { anchor: MenuAnchor; options: PickerO
     if (custom && !items.some((item) => item.value === custom.value || item.label === custom.value))
       items.push(custom);
     return items;
-  }, [options, query]);
+  }, [options, query, words]);
 
   useLayoutEffect(() => {
     const panel = panelRef.current;
@@ -390,8 +395,17 @@ function PickerPanel({ anchor, options }: { anchor: MenuAnchor; options: PickerO
                   />
                 ) : null}
                 {item.icon ? <Icon name={item.icon} className={styles.icon} /> : null}
-                <span className={styles.label}>{item.label}</span>
-                {item.description ? <span className={styles.description}>{item.description}</span> : null}
+                <span className={styles.label}>
+                  <MarkedLine text={item.label} marks={listed.has(item) ? matched(item.label) : undefined} />
+                </span>
+                {item.description ? (
+                  <span className={styles.description}>
+                    <Marked
+                      text={item.description}
+                      marks={listed.has(item) ? matched(item.description) : undefined}
+                    />
+                  </span>
+                ) : null}
                 {live && !item.none && index === active ? (
                   // Not a button: it is in one. From the keyboard, Ctrl+Enter does it.
                   <span

@@ -18,6 +18,7 @@ import type { BranchAuthor, BranchTips } from '../../../shared/branches';
 import type { CommitStats } from '../../../shared/models';
 import { followPointer } from '../../components/followPointer';
 import { Icon } from '../../components/Icon';
+import { Marked, MarkedLine } from '../../components/Marked';
 import { openMenu, pointOf, type MenuAnchor } from '../../components/Menu';
 import { SyncCount } from '../../components/SyncCount';
 import { moveInOrder } from '../../graph/columnOrder';
@@ -52,7 +53,7 @@ import {
 import {
   authorOf,
   isBase,
-  markedName,
+  nameMarks,
   placeOnRemote,
   type BranchItem,
   type Line,
@@ -173,6 +174,9 @@ const BranchRow = memo(function BranchRow({
     <Icon name="debug-disconnect" className={styles.both} title={`${local.upstream} ${goneText(local)}`} />
   ) : null;
   const place = placeOnRemote(item);
+  const marks = nameMarks(item, words);
+  // The remote's name: where branches of several are listed, or where the search matched it.
+  const before = shows('remote') ? undefined : (prefix ?? (marks?.byRemote ? item.remote : undefined));
   const cells: Readonly<Record<BranchColumn, () => ReactNode>> = {
     name: () => (
       <span key="name" className={styles.name} title={prefix ? `${prefix}/${name}` : name}>
@@ -190,10 +194,12 @@ const BranchRow = memo(function BranchRow({
           }
         />
         <span className={styles.nameText}>
-          {prefix && !shows('remote') ? <span className={styles.prefix}>{prefix}/</span> : null}
-          {markedName(name, words).map((part, at) =>
-            part.hit ? <mark key={at}>{part.text}</mark> : <span key={at}>{part.text}</span>,
-          )}
+          {before ? (
+            <span className={styles.prefix}>
+              <Marked text={before} marks={marks?.remote} />/
+            </span>
+          ) : null}
+          <MarkedLine text={name} marks={marks?.name} />
         </span>
         {/* Where it is on a remote is said here until a column of its own says it. */}
         {shows('remote') ? null : (
@@ -215,7 +221,9 @@ const BranchRow = memo(function BranchRow({
         ) : (
           <>
             {goneIcon ?? <Icon name="cloud" className={styles.both} />}
-            <span className={styles.place}>{place}</span>
+            <span className={styles.place}>
+              <Marked text={place} marks={marks?.remote} />
+            </span>
             {pushAndPull}
           </>
         )}

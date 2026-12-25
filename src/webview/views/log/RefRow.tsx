@@ -1,6 +1,7 @@
 import type { MouseEvent } from 'react';
 import { tagMark } from '../../../shared/tagMarks';
 import { Icon } from '../../components/Icon';
+import { MarkedLine } from '../../components/Marked';
 import { SyncCount } from '../../components/SyncCount';
 import { goneText } from '../../graph/format';
 import type { LogModel } from '../../graph/logModel';
@@ -167,7 +168,9 @@ export function RefRow({
       }}
     >
       <Icon name={icon} className={styles.refIcon} style={color && eye.shown ? { color } : undefined} />
-      <span className={styles.name}>{row.label}</span>
+      <span className={styles.name}>
+        <MarkedLine text={row.label} marks={row.marks} />
+      </span>
       {elsewhere ? (
         <Icon name="multiple-windows" className={styles.elsewhere} title={`Checked out in ${elsewhere}`} />
       ) : null}

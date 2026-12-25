@@ -129,6 +129,12 @@
   color: var(--lf-fg-strong);
 }
 
+/* In muted names and headings, what the filter matched reads as the others do. */
+.row mark,
+.section mark {
+  color: var(--lf-fg);
+}
+
 /* The view leaves it out. */
 .row[data-shown='false'] .name,
 .row[data-shown='false'] .refIcon,

@@ -1,4 +1,5 @@
 import type { RefInfo, StashEntry } from '../../../shared/models';
+import { within, wordMatcher, type MarkedText, type Span } from '../../../shared/searchMatch';
 import { stashRef, stashTitle } from '../stash/stashText';
 import { matchingRefs } from './refFilter';
 
@@ -25,6 +26,8 @@ export type Row =
       readonly count: number;
       readonly expanded: boolean;
       readonly remote?: string;
+      /** What the filter matched in it: a remote's name, which its branches are found by too. */
+      readonly marks?: readonly Span[];
     }
   | {
       readonly type: 'folder';
@@ -44,10 +47,18 @@ export type Row =
       readonly id: string;
       readonly ref: RefInfo;
       readonly label: string;
+      /** What the filter matched in the label. */
+      readonly marks?: readonly Span[];
       readonly depth: number;
     }
   /** A stash: on the stash list, not a ref (no view shows or hides it). */
-  | { readonly type: 'stash'; readonly id: string; readonly stash: StashEntry; readonly depth: number }
+  | {
+      readonly type: 'stash';
+      readonly id: string;
+      readonly stash: StashEntry;
+      readonly found?: FoundStash;
+      readonly depth: number;
+    }
   | {
       readonly type: 'more';
       readonly id: string;
@@ -102,11 +113,44 @@ function refsIn(node: TreeNode, refs: RefInfo[] = []): RefInfo[] {
   return refs;
 }
 
+/** A stash the filter found, as its row shows it: with what matched, wherever that is. */
+export interface FoundStash {
+  /** Its title, or its whole message where only that matches. */
+  readonly title: MarkedText;
+  /** In the branch it was made on. */
+  readonly branch: readonly Span[];
+  /** Its name ("stash@{2}"), where nothing but that matches. */
+  readonly ref?: MarkedText;
+}
+
 /** Whether a stash matches the filter: by its message, the branch it was made on, or its name. */
-function stashMatches(stash: StashEntry, needle: string): boolean {
-  return [stashTitle(stash), stash.message, stash.branch ?? '', stashRef(stash)].some((text) =>
-    text.toLowerCase().includes(needle),
-  );
+function findStash(
+  stash: StashEntry,
+  needle: string,
+  matched: (text: string) => readonly Span[],
+): FoundStash | undefined {
+  const has = (text: string | undefined) => !!text?.toLowerCase().includes(needle);
+  const marked = (text: string): MarkedText => ({ text, marks: matched(text) });
+  const title = stashTitle(stash);
+  const ref = stashRef(stash);
+  const branch = matched(stash.branch ?? '');
+  if (has(title) || has(stash.branch)) return { title: marked(title), branch };
+  if (has(stash.message)) return { title: marked(stash.message), branch };
+  return has(ref) ? { title: marked(title), branch, ref: marked(ref) } : undefined;
+}
+
+/** What the filter matched in a remote's own name, for the heading over the branches found by it. */
+function marksInRemote(
+  remote: string,
+  refs: readonly RefInfo[],
+  matched: (text: string) => readonly Span[],
+): readonly Span[] {
+  for (const ref of refs) {
+    if (!ref.short.startsWith(`${remote}/`)) continue;
+    const marks = within(matched(ref.short), 0, remote.length);
+    if (marks.length > 0) return marks;
+  }
+  return [];
 }
 
 /** The rows on screen: expanded sections and folders, or flat matches while filtering. */
@@ -118,6 +162,7 @@ export function visibleRows(
 ): Row[] {
   const rows: Row[] = [];
   const needle = filter.trim().toLowerCase();
+  const matched = wordMatcher([needle]);
   // "Add remote…" comes after the remotes, before the tags (not while filtering).
   let addRemotePlaced = needle !== '';
   for (const section of sections) {
@@ -136,6 +181,7 @@ export function visibleRows(
       count: refs.length,
       expanded,
       remote: section.remote,
+      ...(needle && section.remote ? { marks: marksInRemote(section.remote, refs, matched) } : {}),
     });
     if (!expanded) continue;
     if (section.remote !== undefined && refs.length === 0) {
@@ -148,8 +194,14 @@ export function visibleRows(
       rows.push(row);
     };
     if (!section.folders || needle) {
-      for (const ref of refs.slice(0, SECTION_LIMIT))
-        push({ type: 'ref', id: `${section.id}:${ref.name}`, ref, label: section.labelOf(ref), depth: 1 });
+      for (const ref of refs.slice(0, SECTION_LIMIT)) {
+        const label = section.labelOf(ref);
+        // The filter looks in the whole name: a part of what it matched can be the remote's.
+        const marks = needle
+          ? within(matched(ref.short), ref.short.length - label.length, ref.short.length)
+          : undefined;
+        push({ type: 'ref', id: `${section.id}:${ref.name}`, ref, label, marks, depth: 1 });
+      }
     } else {
       const walk = (node: TreeNode, depth: number) => {
         // Folders first, then refs; each alphabetically.
@@ -198,7 +250,11 @@ export function visibleRows(
   }
   if (!addRemotePlaced) rows.push(ADD_REMOTE_ROW);
   // The stash list comes last, and only when it holds something.
-  const listed = needle ? stashes.filter((stash) => stashMatches(stash, needle)) : stashes;
+  const listed: { readonly stash: StashEntry; readonly found?: FoundStash }[] = stashes.flatMap((stash) => {
+    if (!needle) return [{ stash }];
+    const found = findStash(stash, needle, matched);
+    return found ? [{ stash, found }] : [];
+  });
   if (listed.length > 0) {
     const expanded = needle !== '' || !collapsed.has(STASHES);
     rows.push({
@@ -210,8 +266,8 @@ export function visibleRows(
       expanded,
     });
     if (expanded) {
-      for (const stash of listed.slice(0, SECTION_LIMIT))
-        rows.push({ type: 'stash', id: `${STASHES}:${stash.sha}`, stash, depth: 1 });
+      for (const { stash, found } of listed.slice(0, SECTION_LIMIT))
+        rows.push({ type: 'stash', id: `${STASHES}:${stash.sha}`, stash, found, depth: 1 });
       if (listed.length > SECTION_LIMIT)
         rows.push({
           type: 'more',

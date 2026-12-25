@@ -12,8 +12,10 @@ import {
 } from 'react';
 import { create } from 'zustand';
 import type { ChangedFile, FileStatus, TreeEntry } from '../../../shared/models';
+import { within, wordMatcher, type Span } from '../../../shared/searchMatch';
 import { errorText } from '../../bridge/errorText';
 import { Icon } from '../../components/Icon';
+import { Marked, MarkedLine } from '../../components/Marked';
 import { openMenu, pointOf, type MenuEntry } from '../../components/Menu';
 import { Segmented } from '../../components/Segmented';
 import { toast } from '../../components/Toast';
@@ -198,6 +200,8 @@ type Row =
       readonly name: string;
       /** The folder it is in, shown beside its name in a flat list. */
       readonly dir?: string;
+      /** What the filter matched in its path. */
+      readonly marks?: readonly Span[];
       readonly depth: number;
       readonly entry: TreeEntry;
       /** What the commit did to it, if anything. */
@@ -308,6 +312,9 @@ export function TreeBrowser({ repoId, sha, base, changed, query, model, scope }:
     const list: Row[] = [];
     const trees: string[] = [];
     if (needle) {
+      // As it was searched for (see findInTree): in the name, or with a “/” in the whole path.
+      const matched = wordMatcher([found?.needle ?? '']);
+      const inPath = !!found?.needle.includes('/');
       for (const entry of found?.entries ?? []) {
         const slash = entry.path.lastIndexOf('/');
         list.push({
@@ -316,6 +323,9 @@ export function TreeBrowser({ repoId, sha, base, changed, query, model, scope }:
           path: entry.path,
           name: entry.path.slice(slash + 1),
           dir: slash < 0 ? '' : entry.path.slice(0, slash),
+          marks: inPath
+            ? matched(entry.path)
+            : matched(entry.path.slice(slash + 1)).map(([a, b]) => [a + slash + 1, b + slash + 1]),
           depth: 0,
           entry,
           change: changedByPath.get(entry.path),
@@ -696,9 +706,20 @@ export function TreeBrowser({ repoId, sha, base, changed, query, model, scope }:
             }}
           >
             <Icon name={ENTRY_ICONS[entry.kind]} className={fileStyles.folderIcon} />
-            <span className={fileStyles.name}>{inlinePath(row.name)}</span>
+            <span className={fileStyles.name}>
+              <MarkedLine
+                text={row.name}
+                marks={row.marks && within(row.marks, row.path.length - row.name.length, row.path.length)}
+              >
+                {inlinePath}
+              </MarkedLine>
+            </span>
             {row.dir ? (
-              <span className={fileStyles.dir}>{inlinePath(row.dir)}</span>
+              <span className={fileStyles.dir}>
+                <Marked text={row.dir} marks={row.marks}>
+                  {inlinePath}
+                </Marked>
+              </span>
             ) : (
               <span className={fileStyles.flex} />
             )}

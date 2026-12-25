@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import type { RefInfo } from '../../src/shared/models';
+import type { RefInfo, StashEntry } from '../../src/shared/models';
+import { pieces, type Span } from '../../src/shared/searchMatch';
 import { namesBetween, refsOf, visibleRows, type Section } from '../../src/webview/views/log/branchRows';
 
 const branch = (short: string): RefInfo =>
@@ -67,5 +68,63 @@ describe('the rows of the branches pane', () => {
 
   it('a filter lists matches without folders', () => {
     expect(rowsOf(NAMES, [], 'wind').map((row) => row.type)).toEqual(['ref', 'ref']);
+  });
+});
+
+describe('what the filter matched', () => {
+  /** The rows a filter leaves, each with what it matched in brackets. */
+  const found = (filter: string, sections: readonly Section[], stashes: readonly StashEntry[] = []) =>
+    visibleRows(sections, new Set(), filter, stashes).map((row) => {
+      const show = (text: string, marks: readonly Span[] = []) =>
+        pieces(text, marks)
+          .map((piece) => (piece.mark ? `[${piece.text}]` : piece.text))
+          .join('');
+      if (row.type === 'section' || row.type === 'ref') return show(row.label, row.marks);
+      if (row.type !== 'stash' || !row.found) return row.type;
+      const { title, branch, ref } = row.found;
+      return [
+        show(title.text, title.marks),
+        show(row.stash.branch ?? '', branch),
+        ref && show(ref.text, ref.marks),
+      ]
+        .filter(Boolean)
+        .join(' | ');
+    });
+  const upstream: Section = {
+    ...section(),
+    id: 'remote:upstream:',
+    label: 'upstream',
+    remote: 'upstream',
+    refs: ['upstream/main', 'upstream/feature/up'].map((short) => ({ ...branch(short), kind: 'remote' })),
+    labelOf: (ref) => ref.short.slice('upstream/'.length),
+  };
+  const stash = (index: number, more: Partial<StashEntry>): StashEntry =>
+    ({ index, sha: String(index), message: '', generated: false, ...more }) as StashEntry;
+
+  it('is marked in every name, in any case', () => {
+    expect(found('WI', [section(...NAMES)])).toEqual(['Local', 'feature/[wi]nd/b', 'feature/[wi]nd/c']);
+    expect(rowsOf(NAMES).every((row) => !('marks' in row) || !row.marks)).toBe(true);
+  });
+
+  it('is marked in a remote’s heading where its branches were found by the remote’s name', () => {
+    expect(found('main', [upstream])).toEqual(['upstream', '[main]']);
+    expect(found('stream', [upstream])).toEqual(['up[stream]', 'main', 'feature/up']);
+    expect(found('up', [upstream])).toEqual(['[up]stream', 'main', 'feature/[up]']);
+    expect(found('am/main', [upstream])).toEqual(['upstre[am]', '[main]']);
+  });
+
+  it('is shown for a stash too, whatever it is in', () => {
+    const list = [
+      stash(0, { message: 'Try the wind map', branch: 'feature/map' }),
+      stash(1, { message: 'WIP on main: 1234567 Fix the wind', branch: 'main', generated: true }),
+    ];
+    expect(found('wind', [], list)).toEqual([
+      'Stashes',
+      'Try the [wind] map | feature/map',
+      // Not in the short title: the whole message shows.
+      'WIP on main: 1234567 Fix the [wind] | main',
+    ]);
+    expect(found('feature', [], list)).toEqual(['Stashes', 'Try the wind map | [feature]/map']);
+    expect(found('stash@{0}', [], list)).toEqual(['Stashes', 'Try the wind map | feature/map | [stash@{0}]']);
   });
 });

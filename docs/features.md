@@ -64,6 +64,9 @@ Everything Lanefold does, by area, followed by its keyboard shortcuts and settin
   What a row does not show is quoted after the subject, with an icon for where it is from: the
   description, a file, a changed line or the author's email. The commit's details and pop-up mark
   the same words, and a long description opens at the first of them.
+- Every other search and filter marks its matches the same way: the branches pane, the Branches view,
+  the lists to pick from, the files of a commit and the console. A name too long for its place is cut
+  around the match.
 - Blame annotations with an age heat bar (their width and how they name authors and dates are
   settings), and history for a file or a range of lines.
 - The history of every open repository in one graph.

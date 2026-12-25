@@ -14,7 +14,7 @@ import {
   linesOf,
   listsRemote,
   mainBranch,
-  markedName,
+  nameMarks,
   nextSort,
   NO_FILTER,
   placeOnRemote,
@@ -26,9 +26,11 @@ import {
   unfetchedItems,
   type BranchFacts,
   type BranchFilter,
+  type BranchItem,
   type Sort,
   type Where,
 } from '../../src/webview/views/branches/branchItems';
+import { pieces, type Span } from '../../src/shared/searchMatch';
 import { AGE_PARTS, isOfAge, type Age } from '../../src/webview/views/branches/ages';
 import { authorsText, whereText } from '../../src/webview/views/branches/branchText';
 
@@ -335,15 +337,22 @@ describe('finding branches', () => {
     expect(standingsOf({ base: 'x', counts: {} })('a')).toBeUndefined();
   });
 
-  it('marks what was searched for', () => {
-    const marked = (name: string, ...words: string[]) =>
-      markedName(name, words)
-        .map(({ text, hit }) => (hit ? `[${text}]` : text))
-        .join('');
-    expect(marked('WX-1-Fix-login', 'login', 'wx')).toBe('[WX]-1-Fix-[login]');
-    expect(marked('abc', 'ab', 'bc')).toBe('[abc]');
-    expect(marked('abc')).toBe('abc');
-    expect(marked('origin', 'zzz')).toBe('origin');
+  it('marks what was searched for, in the remote’s name where the branch’s own does not have it', () => {
+    const [mine, theirs] = branchItems([local('WX-1-Fix-login'), remote('origin/abc-ab')], ['origin']);
+    const marked = (item: BranchItem, ...words: string[]) => {
+      const marks = nameMarks(item, words);
+      const show = (text: string, spans: readonly Span[] = []) =>
+        pieces(text, spans)
+          .map((piece) => (piece.mark ? `[${piece.text}]` : piece.text))
+          .join('');
+      const name = show(item.name, marks?.name);
+      return marks?.byRemote ? `${show(item.remote!, marks.remote)}/${name}` : name;
+    };
+    expect(marked(mine!, 'login', 'wx')).toBe('[WX]-1-Fix-[login]');
+    expect(marked(mine!)).toBe('WX-1-Fix-login');
+    expect(marked(theirs!, 'ab', 'bc')).toBe('[abc]-[ab]');
+    expect(marked(theirs!, 'orig', 'abc')).toBe('[orig]in/[abc]-ab');
+    expect(marked(theirs!, 'gin/ab')).toBe('ori[gin]/[ab]c-ab');
   });
 
   it('chooses from one to another', () => {

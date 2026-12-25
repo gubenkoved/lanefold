@@ -3,6 +3,7 @@ import type { RefInfo, StashEntry, ViewConfig, WorktreeInfo } from '../../../sha
 import { tagOnlyHere } from '../../../shared/tagMarks';
 import { absoluteTime, relativeTime } from '../../../shared/time';
 import { Icon } from '../../components/Icon';
+import { Marked, MarkedLine } from '../../components/Marked';
 import {
   NOWHERE,
   openMenu,
@@ -102,7 +103,7 @@ function StashRow({
   onOpen: () => void;
   onMenu: (event: MouseEvent<HTMLElement>) => void;
 }) {
-  const { stash } = row;
+  const { stash, found } = row;
   return (
     <div
       id={`branch-row-${row.id}`}
@@ -122,9 +123,20 @@ function StashRow({
       }}
     >
       <Icon name="git-stash" className={styles.refIcon} />
-      <span className={styles.name}>{stashTitle(stash)}</span>
+      <span className={styles.name}>
+        <MarkedLine text={found?.title.text ?? stashTitle(stash)} marks={found?.title.marks} />
+      </span>
+      {found?.ref ? (
+        <span className={styles.stashBranch}>
+          <Marked {...found.ref} />
+        </span>
+      ) : null}
       {/* git's own message names the branch already ("WIP on main"). */}
-      {stash.branch && !stash.generated ? <span className={styles.stashBranch}>{stash.branch}</span> : null}
+      {stash.branch && !stash.generated ? (
+        <span className={styles.stashBranch}>
+          <MarkedLine text={stash.branch} marks={found?.branch} />
+        </span>
+      ) : null}
       <span className={styles.stashAge} title={absoluteTime(stash.time)}>
         {relativeTime(stash.time)}
       </span>
@@ -891,7 +903,9 @@ export function BranchesPane({
               }
             >
               <Icon name={row.expanded ? 'chevron-down' : 'chevron-right'} className={styles.chevron} />
-              <span className={styles.name}>{row.label}</span>
+              <span className={styles.name}>
+                <Marked text={row.label} marks={row.marks} />
+              </span>
               {fetched && row.count === 0 ? null : <span className={styles.count}>{row.count}</span>}
               {row.id === 'tags' && tagsOnlyHere > 0 ? (
                 <SyncCount

@@ -1,10 +1,12 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { ConsoleEntry } from '../../shared/models';
+import { wordMatcher, type Span } from '../../shared/searchMatch';
 import { formatCommand } from '../../shared/shell';
 import { CommandLine } from '../components/CommandLine';
 import { EmptyState } from '../components/EmptyState';
 import { Icon } from '../components/Icon';
 import { IconButton } from '../components/IconButton';
+import { Marked } from '../components/Marked';
 import { segmentedClass } from '../components/Segmented';
 import { toast } from '../components/Toast';
 import { cancelTyped } from '../state/operations';
@@ -43,6 +45,8 @@ interface ConsoleRowProps {
   /** One run, or the runs of a query repeated within moments (shown once, counted). */
   readonly runs: readonly ConsoleEntry[];
   readonly expanded: boolean;
+  /** Marks what the filter matched in a command or its label. */
+  readonly matched: (text: string) => readonly Span[];
   readonly onToggle: (id: number) => void;
 }
 
@@ -50,13 +54,14 @@ interface ConsoleRowProps {
 function sameRow(before: ConsoleRowProps, after: ConsoleRowProps): boolean {
   return (
     before.expanded === after.expanded &&
+    before.matched === after.matched &&
     before.onToggle === after.onToggle &&
     before.runs.length === after.runs.length &&
     before.runs.every((run, index) => run === after.runs[index])
   );
 }
 
-const ConsoleRow = memo(function ConsoleRow({ runs, expanded, onToggle }: ConsoleRowProps) {
+const ConsoleRow = memo(function ConsoleRow({ runs, expanded, matched, onToggle }: ConsoleRowProps) {
   const [copied, setCopied] = useState(false);
   const first = runs[0]!;
   const repeated = runs.length > 1;
@@ -88,7 +93,11 @@ const ConsoleRow = memo(function ConsoleRow({ runs, expanded, onToggle }: Consol
           <StatusIcon entry={entry} />
         </span>
         <span className={styles.time}>{formatTime(first.startedAt)}</span>
-        <CommandLine args={first.args} className={styles.command} />
+        <CommandLine
+          args={first.args}
+          className={styles.command}
+          marks={matched(formatCommand(first.args))}
+        />
         {repeated ? (
           <span
             className={styles.repeat}
@@ -100,7 +109,13 @@ const ConsoleRow = memo(function ConsoleRow({ runs, expanded, onToggle }: Consol
         ) : (
           <span />
         )}
-        {first.label ? <span className={styles.label}>{first.label}</span> : <span />}
+        {first.label ? (
+          <span className={styles.label}>
+            <Marked text={first.label} marks={matched(first.label)} />
+          </span>
+        ) : (
+          <span />
+        )}
         <span
           className={[styles.duration, (duration ?? 0) > 1000 ? styles.slow : ''].join(' ')}
           title={repeated ? 'The longest run' : undefined}
@@ -220,6 +235,7 @@ export function ConsoleView() {
       : base;
   }, [entries, changes, filter, query]);
   const rows = useMemo(() => consoleRows(visible), [visible]);
+  const matched = useMemo(() => wordMatcher([query.trim()]), [query]);
 
   // Follow new output like a terminal while the user is at the bottom.
   useLayoutEffect(() => {
@@ -306,7 +322,13 @@ export function ConsoleView() {
             />
           ) : (
             rows.map((row) => (
-              <ConsoleRow key={row.key} runs={row.runs} expanded={expanded === row.key} onToggle={toggle} />
+              <ConsoleRow
+                key={row.key}
+                runs={row.runs}
+                expanded={expanded === row.key}
+                matched={matched}
+                onToggle={toggle}
+              />
             ))
           )}
         </div>

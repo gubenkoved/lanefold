@@ -1,6 +1,7 @@
 import type { BranchAuthor, BranchStandings, BranchTips } from '../../../shared/branches';
 import type { BranchesOf } from '../../../shared/fetchChoice';
 import type { RefInfo, RefsSnapshot } from '../../../shared/models';
+import { within, wordMatcher, type Span } from '../../../shared/searchMatch';
 import { remoteOfName } from '../log/upstreams';
 import { isOfAge, type Age } from './ages';
 
@@ -318,10 +319,14 @@ const names = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' 
 
 const wordsOf = (text: string) => text.trim().toLowerCase().split(/\s+/).filter(Boolean);
 
+/** What a search looks in: a branch's name, after its remote's where it is on one. */
+const searchedName = (item: BranchItem) =>
+  item.unfetched || item.tracking ? `${item.remote}/${item.name}` : item.name;
+
 /** Whether a branch's name has all the words; its remote may be typed as well. */
 const nameMatches = (words: readonly string[]) => (item: BranchItem) => {
   if (words.length === 0) return true;
-  const name = (item.unfetched || item.tracking ? `${item.remote}/${item.name}` : item.name).toLowerCase();
+  const name = searchedName(item).toLowerCase();
   return words.every((word) => name.includes(word));
 };
 
@@ -433,26 +438,26 @@ function sorted(
   return items.toSorted((a, b) => way * order(a, b) || latest(a, b));
 }
 
-/** The pieces of a name, those that match what was searched for marked. */
-export function markedName(
-  name: string,
-  words: readonly string[],
-): { readonly text: string; readonly hit: boolean }[] {
-  const lower = name.toLowerCase();
-  // (A letter whose lower case is longer would shift the places: such a name goes unmarked.)
-  if (words.length === 0 || lower.length !== name.length) return [{ text: name, hit: false }];
-  const hits = new Array<boolean>(name.length).fill(false);
-  for (const word of words) {
-    const at = lower.indexOf(word);
-    if (at >= 0) hits.fill(true, at, at + word.length);
-  }
-  const parts: { text: string; hit: boolean }[] = [];
-  for (let i = 0; i < name.length; i++) {
-    const last = parts.at(-1);
-    if (last?.hit === hits[i]) last!.text += name[i];
-    else parts.push({ text: name[i]!, hit: hits[i]! });
-  }
-  return parts;
+/** Where a branch matches what was searched for. */
+export interface NameMarks {
+  readonly name: readonly Span[];
+  /** In its remote's name, which may be typed too. */
+  readonly remote: readonly Span[];
+  /** Its own name does not have all the words: the remote's has to show, to say why it is here. */
+  readonly byRemote: boolean;
+}
+
+export function nameMarks(item: BranchItem, words: readonly string[]): NameMarks | undefined {
+  if (words.length === 0) return undefined;
+  const full = searchedName(item);
+  const at = full.length - item.name.length;
+  const marks = wordMatcher(words)(full);
+  const name = item.name.toLowerCase();
+  return {
+    name: within(marks, at, full.length),
+    remote: within(marks, 0, Math.max(0, at - 1)),
+    byRemote: at > 0 && !words.every((word) => name.includes(word)),
+  };
 }
 
 // ---- choosing several -----------------------------------------------------------------------
