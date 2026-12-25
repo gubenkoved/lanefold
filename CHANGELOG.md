@@ -1,5 +1,26 @@
 # Changelog
 
+## 2.1.0
+
+Conflicts, shown anew: one button for each file, and nothing pushes the history down.
+
+- When git stops on conflicts, the files are listed in the side panel, where you already stage and
+  commit. They come into view by themselves. The banner above the history is a single line: what is
+  going on, and how many files are left. From another commit or tab, **Show conflicts** leads back.
+- Each file has one button, **Resolve**, in place of up to five. Its menu opens VS Code's merge editor
+  or the file, takes the whole file of one side, or marks it resolved. It says what is left out when
+  you take one side: all that the other side changed in the file, not only the lines in conflict.
+- A file with no conflicts left no longer looks like a problem. It only waits to be marked as
+  resolved, and when that is so for all of them, one button does it: **Mark all resolved**.
+- **Resolve all** replaces "Take one side for all".
+- A merge has one button to conclude it, below the files and its message, instead of **Continue** in
+  the banner and **Conclude merge** beside the message. The message you wrote is kept while you look
+  at other commits, and is used from the banner too.
+- A right click on a file has the same choices, with its changes, its history and its path.
+- Fixed: when every file kept what your branch had, the uncommitted changes went out of the history,
+  though the merge was still to be concluded. They stay now, and say how many files are resolved.
+- Fixed: in a very low panel the top of the selected row could be cut off.
+
 ## 2.0.1
 
 - Fixed: the close button of a tab covered the end of its name, and nearly all of a short one such
