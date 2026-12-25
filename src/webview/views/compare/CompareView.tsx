@@ -1,6 +1,7 @@
 import { useMemo, useRef, useState, type Ref } from 'react';
 import type { CompareSummary, RefsSnapshot, ViewConfig } from '../../../shared/models';
 import { errorText } from '../../bridge/errorText';
+import { Count } from '../../components/Count';
 import { EmptyState } from '../../components/EmptyState';
 import { Icon } from '../../components/Icon';
 import { openMenu } from '../../components/Menu';
@@ -142,7 +143,7 @@ function SidePane({
     <section className={styles.side} data-empty={empty}>
       <header className={styles.sideHeader}>
         <span className={styles.sideTitle}>{title}</span>
-        {count !== undefined ? <span className={styles.count}>{count.toLocaleString()}</span> : null}
+        {count !== undefined ? <Count>{count}</Count> : null}
       </header>
       {empty ? (
         <div className={styles.none}>None — everything here is also on the other side.</div>

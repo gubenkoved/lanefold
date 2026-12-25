@@ -229,6 +229,41 @@ test('rows of the branches pane, headings, tabs and files stay clear', async ({ 
   await menuKey(page, file.locator('..'));
 });
 
+test('a heading held at the top of the branches pane stays clear, and what shows of a row under it', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1400, height: 330 });
+  const repo = copyDemo();
+  for (let n = 10; n < 40; n++) git(repo, 'update-ref', `refs/remotes/origin/release-${n}`, 'HEAD');
+  await page.goto(harnessUrl({ repo }));
+  const tree = page.getByRole('complementary', { name: 'Branches' }).getByRole('tree');
+  const origin = tree.getByRole('treeitem', { name: /^origin/ });
+  await expect(origin).toBeAttached();
+  // The remote's own place goes above the top, and its second row half under the heading.
+  await tree.evaluate((list) => {
+    interface Box {
+      scrollTop: number;
+      getBoundingClientRect(): { top: number };
+      querySelector(selector: string): Box;
+    }
+    const box = list as unknown as Box;
+    const heading = box.querySelector('[id^="branch-row-remote:origin:"][aria-level="1"]');
+    box.scrollTop += heading.getBoundingClientRect().top - box.getBoundingClientRect().top + 33;
+  });
+  const at = (await tree.boundingBox())!;
+  await expect.poll(async () => (await origin.boundingBox())!.y).toBe(at.y);
+  await rightClick(page, origin);
+
+  await page.mouse.click(at.x + 80, at.y + 27, { button: 'right' });
+  await expect(menu(page)).toHaveCount(1);
+  await expect(async () => {
+    const [opening, ...others] = await openings(page);
+    expect(others).toEqual([]);
+    expect(Math.round(opening!.y - at.y)).toBe(22);
+    expect(Math.round(opening!.bottom - opening!.y)).toBe(11);
+  }).toPass({ timeout: 5_000 });
+});
+
 test('rows of the Branches view stay clear, one or several', async ({ page }) => {
   await page.setViewportSize({ width: 1400, height: 320 });
   await page.goto(harnessUrl());

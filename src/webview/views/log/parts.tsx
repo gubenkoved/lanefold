@@ -2,6 +2,7 @@ import { Fragment, useMemo, useState, useSyncExternalStore, type MouseEvent, typ
 import { linkMessage, type Autolink, type CodeHost } from '../../../shared/codeHosts';
 import type { RefInfo } from '../../../shared/models';
 import { within, type SearchMatcher, type Span } from '../../../shared/searchMatch';
+import { Count } from '../../components/Count';
 import { Icon } from '../../components/Icon';
 import { Marked } from '../../components/Marked';
 import { toast } from '../../components/Toast';
@@ -238,7 +239,7 @@ export function Section({
     <section className={styles.section}>
       <header className={styles.sectionHeader}>
         {typeof title === 'string' ? <span className={styles.sectionTitle}>{title}</span> : title}
-        {count !== undefined ? <span className={styles.count}>{count}</span> : null}
+        {count !== undefined ? <Count>{count}</Count> : null}
         {stats && (stats.additions > 0 || stats.deletions > 0) ? (
           <span className={styles.stats}>
             <span className={styles.plus}>+{stats.additions.toLocaleString()}</span>

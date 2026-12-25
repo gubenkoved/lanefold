@@ -87,7 +87,8 @@ function frameOf(element: Element): Frame {
   const clips: Element[] = [];
   const headings: Element[] = [];
   for (let at = element; at.parentElement && !at.matches('[data-host]'); at = at.parentElement) {
-    if (clips.length === 0)
+    // A heading lies over those before it.
+    if (clips.length === 0 && getComputedStyle(at).position !== 'sticky')
       for (let before = at.previousElementSibling; before; before = before.previousElementSibling)
         if (getComputedStyle(before).position === 'sticky') headings.push(before);
     if (/auto|scroll|hidden|clip/.test(getComputedStyle(at.parentElement).overflow))

@@ -154,17 +154,6 @@
   font-size: var(--lf-text-sm);
 }
 
-/* How many times a query ran within moments ("×5"). */
-.repeat {
-  padding: 0 6px;
-  border-radius: var(--lf-radius-pill);
-  background: var(--lf-badge-bg);
-  color: var(--lf-badge-fg);
-  font-size: var(--lf-text-xs);
-  font-variant-numeric: tabular-nums;
-  line-height: 16px;
-}
-
 .label {
   max-width: 220px;
   padding: 1px 7px;

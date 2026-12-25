@@ -3,6 +3,7 @@ import type { ConsoleEntry } from '../../shared/models';
 import { wordMatcher, type Span } from '../../shared/searchMatch';
 import { formatCommand } from '../../shared/shell';
 import { CommandLine } from '../components/CommandLine';
+import { Count } from '../components/Count';
 import { EmptyState } from '../components/EmptyState';
 import { Icon } from '../components/Icon';
 import { IconButton } from '../components/IconButton';
@@ -99,13 +100,10 @@ const ConsoleRow = memo(function ConsoleRow({ runs, expanded, matched, onToggle 
           marks={matched(formatCommand(first.args))}
         />
         {repeated ? (
-          <span
-            className={styles.repeat}
-            title={`${runs.length} runs within moments, as views reloaded together`}
-          >
+          <Count title={`${runs.length} runs within moments, as views reloaded together`}>
             <span aria-hidden="true">×{runs.length}</span>
             <span className="visually-hidden">, {runs.length} times</span>
-          </span>
+          </Count>
         ) : (
           <span />
         )}

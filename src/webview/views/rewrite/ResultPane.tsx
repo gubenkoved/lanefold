@@ -9,6 +9,7 @@ import { displayRev } from '../../../shared/oid';
 import { describeFiles, type RewriteStep } from '../../../shared/rewrite';
 import { formatCommand } from '../../../shared/shell';
 import { CommandLine } from '../../components/CommandLine';
+import { Count } from '../../components/Count';
 import { FoldedMessage } from '../../components/FoldedMessage';
 import { Icon } from '../../components/Icon';
 import { relativeTime, shortSha } from '../../graph/format';
@@ -80,7 +81,7 @@ export const ResultPane = memo(function ResultPane({
           className={styles.paneTab}
           onClick={() => onPane('result')}
         >
-          Result <span className={styles.badge}>{results.length}</span>
+          Result <Count>{results.length}</Count>
         </button>
         <button
           type="button"

@@ -1,5 +1,6 @@
 import { useId, useState, type KeyboardEvent } from 'react';
 import type { SubmoduleInfo } from '../../../shared/models';
+import { Count } from '../../components/Count';
 import { Icon } from '../../components/Icon';
 import { inlinePath, pathLabel } from '../../components/PathText';
 import { NOWHERE, pointOf, type MenuAnchor } from '../../components/Menu';
@@ -104,8 +105,9 @@ export function SubmodulesSection({ repoId, collapsed, onToggle }: SubmodulesSec
         }}
       >
         <Icon name={collapsed ? 'chevron-right' : 'chevron-down'} className={paneStyles.chevron} />
+        <Icon name="file-submodule" className={paneStyles.sectionIcon} />
         <span className={paneStyles.name}>Submodules</span>
-        <span className={paneStyles.count}>{list.length}</span>
+        <Count className={paneStyles.count}>{list.length}</Count>
         <button
           type="button"
           className={paneStyles.sectionAction}

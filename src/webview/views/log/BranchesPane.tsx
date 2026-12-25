@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEve
 import type { RefInfo, StashEntry, ViewConfig, WorktreeInfo } from '../../../shared/models';
 import { tagOnlyHere } from '../../../shared/tagMarks';
 import { absoluteTime, relativeTime } from '../../../shared/time';
+import { Count } from '../../components/Count';
 import { Icon } from '../../components/Icon';
 import { Marked, MarkedLine } from '../../components/Marked';
 import {
@@ -270,7 +271,7 @@ export function BranchesPane({
       list.push({
         id: 'favorites',
         label: 'Favorites',
-        icon: 'star-full',
+        icon: 'star-empty',
         refs: favs,
         labelOf: (r) => r.short,
         folders: false,
@@ -403,7 +404,21 @@ export function BranchesPane({
     ]);
   };
 
+  /**
+   * Scrolls a row into sight. A heading stays at the top while its branches go by (`.section` is
+   * sticky): it is in sight where it belongs, over them.
+   */
+  const reveal = (id: string) => {
+    const element = document.getElementById(`branch-row-${id}`);
+    if (!element) return;
+    element.style.position = 'relative';
+    element.scrollIntoView({ block: 'nearest' });
+    element.style.position = '';
+  };
+
   const toggle = (id: string) => {
+    // Before its branches go: a heading at the top would otherwise scroll away with them.
+    reveal(id);
     const next = new Set(collapsed);
     if (next.has(id)) next.delete(id);
     else next.add(id);
@@ -565,7 +580,7 @@ export function BranchesPane({
     setFocus(row.id);
     if (choosing) chooseTo(row);
     else setAnchor(row.id);
-    rowElement(row)?.scrollIntoView({ block: 'nearest' });
+    reveal(row.id);
   };
 
   const onTreeKey = (event: KeyboardEvent<HTMLDivElement>) => {
@@ -903,10 +918,11 @@ export function BranchesPane({
               }
             >
               <Icon name={row.expanded ? 'chevron-down' : 'chevron-right'} className={styles.chevron} />
+              <Icon name={row.icon} className={styles.sectionIcon} />
               <span className={styles.name}>
                 <Marked text={row.label} marks={row.marks} />
               </span>
-              {fetched && row.count === 0 ? null : <span className={styles.count}>{row.count}</span>}
+              {fetched && row.count === 0 ? null : <Count className={styles.count}>{row.count}</Count>}
               {row.id === 'tags' && tagsOnlyHere > 0 ? (
                 <SyncCount
                   direction="up"
@@ -1002,8 +1018,9 @@ export function BranchesPane({
               name={collapsed.has('worktrees') ? 'chevron-right' : 'chevron-down'}
               className={styles.chevron}
             />
+            <Icon name="multiple-windows" className={styles.sectionIcon} />
             <span className={styles.name}>Worktrees</span>
-            <span className={styles.count}>{worktrees.length}</span>
+            <Count className={styles.count}>{worktrees.length}</Count>
           </div>
           {collapsed.has('worktrees')
             ? null

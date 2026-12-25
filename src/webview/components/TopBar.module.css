@@ -135,17 +135,6 @@
   font-size: 14px;
 }
 
-.count {
-  min-width: 14px;
-  padding: 0 4px;
-  border-radius: var(--lf-radius-pill);
-  background: var(--lf-badge-bg);
-  color: var(--lf-badge-fg);
-  font-size: 10px;
-  line-height: 15px;
-  text-align: center;
-}
-
 /* In place of the sync controls while there is no remote. */
 .addRemote {
   display: inline-flex;

@@ -1,5 +1,6 @@
 import type { MouseEvent } from 'react';
 import { tagMark } from '../../../shared/tagMarks';
+import { Count } from '../../components/Count';
 import { Icon } from '../../components/Icon';
 import { MarkedLine } from '../../components/Marked';
 import { SyncCount } from '../../components/SyncCount';
@@ -130,6 +131,8 @@ export function RefRow({
     ref.kind === 'tag' ? 'tag' : ref.kind === 'remote' ? 'cloud' : current ? 'check' : 'git-branch';
   // A tag not pushed, or one a remote has another of: the others need no mark.
   const mark = ref.kind === 'tag' ? tagMark(ref) : undefined;
+  // Under Favorites the heading says it: the star comes up to take the branch out.
+  const underFavorites = row.id.startsWith('favorites:');
   const place = atSelection ? 'on the commit selected in the graph' : undefined;
   return (
     <div
@@ -201,7 +204,7 @@ export function RefRow({
         <RowButton
           icon={favorite ? 'star-full' : 'star-empty'}
           label={favorite ? 'Remove from favorites' : 'Add to favorites'}
-          stays={favorite}
+          stays={favorite && !underFavorites}
           on={favorite}
           onClick={onToggleFavorite}
         />
@@ -248,12 +251,12 @@ export function FolderRow({
       <Icon name={row.expanded ? 'folder-opened' : 'folder'} className={styles.folderIcon} />
       <span className={styles.name}>{row.label}</span>
       {/* How many it holds; where the view was told otherwise for some, how many it shows. */}
-      <span
+      <Count
         className={styles.count}
         title={some ? `This view shows ${eye.showing} of its ${total} branches` : undefined}
       >
-        {some ? `${eye.showing.toLocaleString()} of ${total.toLocaleString()}` : total.toLocaleString()}
-      </span>
+        {some ? `${eye.showing.toLocaleString()} of ${total.toLocaleString()}` : total}
+      </Count>
       <span className={styles.rowActions}>
         <Eye eye={eye} onToggle={onToggleShown} />
       </span>

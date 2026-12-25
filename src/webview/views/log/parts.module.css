@@ -152,19 +152,6 @@
   white-space: nowrap;
 }
 
-.count {
-  min-width: 18px;
-  height: 16px;
-  padding: 0 5px;
-  border-radius: 8px;
-  background: var(--lf-badge-bg);
-  color: var(--lf-badge-fg);
-  font-size: 10px;
-  line-height: 16px;
-  text-align: center;
-  font-variant-numeric: tabular-nums;
-}
-
 .stats {
   display: inline-flex;
   gap: 6px;

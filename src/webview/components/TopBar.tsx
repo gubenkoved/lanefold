@@ -10,6 +10,7 @@ import { refreshView, showStashes, useApp } from '../state/store';
 import { upstreamLabel } from '../views/log/upstreams';
 import { remotesMenuEntries } from '../views/log/remoteMenu';
 import { showSubmodulesList } from '../views/log/submodules';
+import { Count } from './Count';
 import { Icon } from './Icon';
 import { IconButton } from './IconButton';
 import { openMenu, type MenuEntry } from './Menu';
@@ -209,7 +210,7 @@ function SyncButton({
       }}
     >
       <Icon name={spins ? 'loading' : icon} spin={spins} />
-      {count ? <span className={styles.count}>{count}</span> : null}
+      {count ? <Count>{count}</Count> : null}
     </button>
   );
 }

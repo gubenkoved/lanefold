@@ -1,0 +1,18 @@
+/* The text's own color on a light step off whatever is behind it, a row's selection included. */
+.count {
+  flex: 0 0 auto;
+  min-width: 18px;
+  padding: 0 5px;
+  border-radius: var(--lf-radius-pill);
+  background: var(--lf-count-bg);
+  box-shadow: var(--lf-count-edge);
+  color: var(--lf-fg);
+  font-size: var(--lf-text-xs);
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+  line-height: 16px;
+  letter-spacing: normal;
+  text-align: center;
+  text-transform: none;
+  white-space: nowrap;
+}

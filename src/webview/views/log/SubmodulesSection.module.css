@@ -2,6 +2,7 @@
   flex: 0 0 auto;
   max-height: 40%;
   overflow-y: auto;
+  scroll-padding-top: 22px;
   border-top: 1px solid var(--lf-hairline);
   padding: 2px 0 6px;
   outline: none;

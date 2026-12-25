@@ -51,8 +51,9 @@
   /* Unavailable buttons: plainly grey, not a paler version of their color. */
   --lf-disabled-bg: var(--lf-bg-muted);
   --lf-disabled-fg: var(--vscode-disabledForeground, var(--lf-fg-faint));
-  --lf-badge-bg: var(--vscode-badge-background, #616161);
-  --lf-badge-fg: var(--vscode-badge-foreground, #f8f8f8);
+  /* Behind a number (Count): a step off its surface, or an edge in high contrast (below). */
+  --lf-count-bg: color-mix(in srgb, var(--lf-fg) 13%, transparent);
+  --lf-count-edge: none;
   --lf-input-bg: var(--vscode-input-background, #313131);
   --lf-input-fg: var(--vscode-input-foreground, #cccccc);
   --lf-input-border: var(--vscode-input-border, transparent);
@@ -231,6 +232,8 @@ body.vscode-high-contrast-light {
   --lf-track: transparent;
   --lf-thumb: var(--lf-bg);
   --lf-thumb-shadow: 0 0 0 1px var(--lf-hairline);
+  --lf-count-bg: transparent;
+  --lf-count-edge: inset 0 0 0 1px var(--lf-hairline);
   /* A match has an edge in place of a fill. */
   --lf-match: var(--vscode-editor-findMatchHighlightBorder, var(--vscode-contrastActiveBorder, #f38518));
   --lf-match-bg: transparent;

@@ -50,6 +50,8 @@
   min-height: 0;
   overflow-y: auto;
   overflow-x: hidden;
+  /* A row scrolled to stops below the heading that stays over it. */
+  scroll-padding-top: 22px;
   padding-bottom: 8px;
   outline: none;
 }
@@ -69,14 +71,18 @@
   user-select: none;
 }
 
+/* A heading stays in sight over its rows, as in VS Code's own trees. A remote's is its name as is. */
 .section {
+  position: sticky;
+  top: 0;
+  z-index: 1;
   margin-top: 6px;
+  scroll-margin-top: -22px;
   padding-left: 4px;
-  color: var(--lf-fg-muted);
-  font-size: var(--lf-text-xs);
+  background: var(--lf-bg);
+  color: var(--lf-fg);
+  font-size: var(--lf-text-sm);
   font-weight: 600;
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
 }
 
 .section:first-child {
@@ -87,10 +93,14 @@
   color: var(--lf-fg-muted);
 }
 
-.section:hover,
 .folder:hover,
 .row:hover {
   background: var(--lf-hover);
+}
+
+/* The rows under it do not shine through. */
+.section:hover {
+  background: linear-gradient(var(--lf-hover), var(--lf-hover)) var(--lf-bg);
 }
 
 .tree:focus .section[data-focused='true'],
@@ -129,9 +139,8 @@
   color: var(--lf-fg-strong);
 }
 
-/* In muted names and headings, what the filter matched reads as the others do. */
-.row mark,
-.section mark {
+/* In muted names, what the filter matched reads as the others do. */
+.row mark {
   color: var(--lf-fg);
 }
 
@@ -145,8 +154,7 @@
 
 .row[data-shown='false'][aria-selected='true'] .name,
 .row[data-shown='false'][aria-selected='true'] .refIcon,
-.folder[aria-selected='true'] .name,
-.folder[aria-selected='true'] .count {
+.folder[aria-selected='true'] .name {
   color: var(--lf-fg-muted-selected);
 }
 
@@ -155,6 +163,7 @@
   font-size: 12px;
 }
 
+.sectionIcon,
 .folderIcon,
 .refIcon {
   flex: 0 0 auto;
@@ -169,24 +178,14 @@
   text-overflow: ellipsis;
 }
 
-.count {
-  flex: 0 0 auto;
-  min-width: 16px;
-  padding: 0 5px;
-  border-radius: 8px;
-  background: var(--lf-badge-bg);
-  color: var(--lf-badge-fg);
-  font-size: 10px;
-  font-weight: 500;
-  line-height: 15px;
-  letter-spacing: normal;
-  text-align: center;
-  font-variant-numeric: tabular-nums;
+/* How many a heading or a folder holds follows its name. A long name is cut before it. */
+.section .name,
+.folder .name {
+  flex: 0 1 auto;
 }
 
-.folder .count {
-  background: transparent;
-  color: var(--lf-fg-muted);
+.count {
+  margin-left: 2px;
 }
 
 .gone {
@@ -202,6 +201,7 @@
 .rowActions {
   display: none;
   flex: 0 0 auto;
+  margin-left: auto;
 }
 
 .row:hover .rowActions,
@@ -254,7 +254,6 @@
 .sectionAction {
   margin-left: auto;
   opacity: 0;
-  text-transform: none;
 }
 
 .section:hover .sectionAction,
@@ -277,14 +276,6 @@
   height: 20px;
   margin-left: auto;
   color: var(--lf-fg);
-}
-
-.section .count {
-  margin-left: 2px;
-}
-
-.section .name {
-  flex: 0 1 auto;
 }
 
 .more {
@@ -470,6 +461,7 @@
   flex: 0 0 auto;
   max-height: 40%;
   overflow-y: auto;
+  scroll-padding-top: 22px;
   border-top: 1px solid var(--lf-hairline);
   padding: 2px 0 6px;
 }
