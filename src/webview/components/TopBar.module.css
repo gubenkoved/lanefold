@@ -260,6 +260,15 @@
   grid-template-columns: auto;
 }
 
+/* Closer together, so that a wide font does not send the actions to a row of their own. */
+:global(html[data-lt340]) .bar {
+  column-gap: 4px;
+}
+
+:global(html[data-lt340]) .half {
+  padding: 0 5px;
+}
+
 /* Narrow: the icon says it (with its label for screen readers and as a tooltip). */
 :global(html[data-lt560]) .addRemoteLabel {
   display: none;
