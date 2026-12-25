@@ -61,9 +61,13 @@ test('staging from the keyboard goes on with the next file, then the one before,
   expect(staged(repo)).toEqual(TRACKED);
 
   await page.keyboard.press('Tab');
+  await expect(
+    details.locator('[data-group="staged"]').getByRole('button', { name: 'Open all' }),
+  ).toBeFocused();
+  await page.keyboard.press('Tab');
   await expect(button('Unstage all')).toBeFocused();
   await page.keyboard.press('Enter');
-  await expect(heading('Changes').last()).toBeFocused();
+  await expect(heading('Changes')).toBeFocused();
   expect(staged(repo)).toEqual([]);
   await button('Stage all').last().focus();
   await page.keyboard.press('Enter');

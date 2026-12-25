@@ -321,24 +321,18 @@ test('a conflicted file’s menu opens it and marks it resolved', async ({ page 
   await expect(question).toBeHidden();
 });
 
-test('options keep the repository, counts and commit controls in place and name active overrides', async ({
-  page,
-}) => {
+test('options keep the files and commit controls in place and name active overrides', async ({ page }) => {
   const details = await openChanges(page, copyDemo());
   const message = details.getByRole('textbox', { name: 'Commit message' });
   await message.fill('Improve dashboard spacing');
   const more = details.getByRole('button', { name: 'More options' });
   const commit = details.getByRole('button', { name: 'Commit 1 file' });
-  const header = details.getByText('on main', { exact: true });
-  const counts = details.getByText('1 staged, 1 modified', { exact: true });
-  await expect(counts).toBeInViewport({ ratio: 1 });
-  const positions = async () =>
-    Promise.all([header, counts, message, commit].map((item) => item.boundingBox()));
+  const heading = details.getByRole('button', { name: 'Unstage all' });
+  await expect(heading).toBeInViewport({ ratio: 1 });
+  const positions = async () => Promise.all([heading, message, commit].map((item) => item.boundingBox()));
   const initial = await positions();
   await more.click();
-  await expect(details.getByText('aurora', { exact: true })).toBeInViewport({ ratio: 1 });
-  await expect(header).toBeInViewport({ ratio: 1 });
-  await expect(counts).toBeInViewport({ ratio: 1 });
+  await expect(heading).toBeInViewport({ ratio: 1 });
   expect(await positions()).toEqual(initial);
   const skip = details.getByRole('checkbox', { name: 'Skip hooks' });
   await expect(skip).not.toBeChecked();
@@ -356,20 +350,17 @@ test('options keep the repository, counts and commit controls in place and name 
   await expect(message).toHaveValue('Improve dashboard spacing');
 });
 
-test('a long file list scrolls without moving the message, counts or actions', async ({ page }) => {
+test('a long file list scrolls without moving the message or actions', async ({ page }) => {
   const repo = copyDemo();
   for (let n = 0; n < 18; n++) writeFileSync(join(repo, 'src', 'card-' + n + '.css'), 'demo');
   const details = await openChanges(page, repo);
   const message = details.getByRole('textbox', { name: 'Commit message' });
-  const counts = details.getByText('1 staged, 1 modified, 18 untracked');
-  await expect(counts).toBeInViewport({ ratio: 1 });
   await expect(message).toBeInViewport({ ratio: 1 });
   const initial = await message.boundingBox();
   await message.fill('Dashboard changes');
   const last = fileRow(details, 'card-9.css');
   await last.scrollIntoViewIfNeeded();
   await expect(last).toBeInViewport({ ratio: 1 });
-  await expect(counts).toBeInViewport({ ratio: 1 });
   await expect(details.getByRole('button', { name: 'Commit 1 file' })).toBeInViewport({ ratio: 1 });
   expect(await message.boundingBox()).toEqual(initial);
   await details.getByRole('button', { name: 'More options' }).click();

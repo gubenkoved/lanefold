@@ -178,6 +178,15 @@ describe('parseStatus', () => {
       files: 5,
     });
   });
+
+  it('counts the submodules among the unstaged: they are not discarded with the files', () => {
+    const entry = (xy: string, submodule: string, path: string) =>
+      `1 ${xy} ${submodule} 160000 160000 160000 ${'a'.repeat(40)} ${'a'.repeat(40)} ${path}\0`;
+    const status = parseStatus(
+      entry('.M', 'SC..', 'lib') + entry('M.', 'S...', 'sub') + entry('.M', 'N...', 'a.txt'),
+    );
+    expect(summarizeStatus(status)).toMatchObject({ staged: 1, unstaged: 2, submodules: 1 });
+  });
 });
 
 describe('parseRawNumstat', () => {

@@ -567,6 +567,8 @@ export interface WorkingTreeSummary {
   readonly conflicted: number;
   /** All of these files, each counted once (one can be staged, and changed again since). */
   readonly files: number;
+  /** The submodules among the unstaged, if any: they are updated, never discarded. */
+  readonly submodules?: number;
 }
 
 /** Which refs a log view starts from. */

@@ -5,6 +5,7 @@ import { within, type SearchMatcher, type Span } from '../../../shared/searchMat
 import { Count } from '../../components/Count';
 import { Icon } from '../../components/Icon';
 import { Marked } from '../../components/Marked';
+import { pointOf, type MenuPoint } from '../../components/Menu';
 import { toast } from '../../components/Toast';
 import { initials, shortSha, stringHash } from '../../graph/format';
 import type { LogModel } from '../../graph/logModel';
@@ -229,6 +230,7 @@ export function Section({
   stats,
   actions,
   group,
+  onMenu,
   children,
 }: {
   title: ReactNode;
@@ -237,11 +239,31 @@ export function Section({
   actions?: ReactNode;
   /** Which of several lists this is (`data-group`): code can then find it and focus its title. */
   group?: string;
+  /** Opens the menu of the whole block: a right click on its heading, or Shift+F10 in it. */
+  onMenu?: (at: MenuPoint) => void;
   children: ReactNode;
 }) {
   return (
     <section className={styles.section} data-group={group}>
-      <header className={styles.sectionHeader}>
+      <header
+        className={styles.sectionHeader}
+        onContextMenu={
+          onMenu &&
+          ((event) => {
+            event.preventDefault();
+            onMenu({ ...pointOf(event), about: event.currentTarget.parentElement! });
+          })
+        }
+        onKeyDown={
+          onMenu &&
+          ((event) => {
+            if (event.key !== 'ContextMenu' && !(event.key === 'F10' && event.shiftKey)) return;
+            event.preventDefault();
+            const rect = event.currentTarget.getBoundingClientRect();
+            onMenu({ x: rect.left + 12, y: rect.bottom, about: event.currentTarget.parentElement! });
+          })
+        }
+      >
         {typeof title === 'string' ? (
           <span className={styles.sectionTitle} data-title tabIndex={group ? -1 : undefined}>
             {title}
@@ -280,6 +302,7 @@ export function ActionButton({
   onClick,
   disabled,
   primary,
+  quiet,
   collapsible,
   title,
 }: {
@@ -288,6 +311,8 @@ export function ActionButton({
   onClick: (event: MouseEvent<HTMLButtonElement>) => void;
   disabled?: boolean;
   primary?: boolean;
+  /** No box around it: it stands beside the button for what is done most. */
+  quiet?: boolean;
   /** Hide the label in a narrow header. A lone action can keep it longer. */
   collapsible?: boolean | 'narrow';
   title?: string;
@@ -296,7 +321,12 @@ export function ActionButton({
   return (
     <button
       type="button"
-      className={[styles.action, primary ? styles.primary : '', collapsible && icon ? collapse : '']
+      className={[
+        styles.action,
+        primary ? styles.primary : '',
+        quiet ? styles.quiet : '',
+        collapsible && icon ? collapse : '',
+      ]
         .filter(Boolean)
         .join(' ')}
       onClick={onClick}

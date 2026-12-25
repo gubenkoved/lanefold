@@ -336,7 +336,11 @@ test('a repository without commits shows its uncommitted changes, ready for the 
 }) => {
   await page.goto(harnessUrl({ repo: newRepository(true) }));
   await expect(details(page).getByRole('heading', { name: 'Uncommitted changes' })).toBeVisible();
-  await expect(details(page)).toContainText('No commits yet on main');
+  await expect(details(page).getByRole('textbox', { name: 'Commit message' })).toHaveAttribute(
+    'placeholder',
+    /^Message of the first commit on main/,
+  );
+  await expect(details(page).getByRole('button', { name: 'Stash…' })).toBeDisabled();
   await expect(details(page).getByRole('button', { name: 'Stage README.md', exact: true })).toBeAttached();
 
   await page.goto(harnessUrl({ repo: newRepository(false) }));

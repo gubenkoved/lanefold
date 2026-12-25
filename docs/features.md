@@ -183,6 +183,11 @@ Everything Lanefold does, by area, followed by its keyboard shortcuts and settin
   buttons on its row do. From the keyboard, staging a file moves on to the next one. In a short
   panel, expanding a file folds the commit form and keeps hunk actions visible as you scroll.
   **Commit message** reopens the draft without clearing selected lines.
+- What acts on a whole list of changes is on its heading: **Stage all** or **Unstage all**, **Open
+  all**, and **Discard all…** or **Clean…**. A right-click on the heading (or
+  <kbd>Shift</kbd>+<kbd>F10</kbd> on one of its buttons) has the same, and stashes only that list.
+  The menu of **Uncommitted changes** in the graph opens them all in one diff, and discards or
+  cleans as well. The button beside **Commit & Push** stashes everything.
 - Commit, amend and sign off from the commit form. The message being written is kept per repository
   until it is committed: it is there again after the window reloads, and the same in the panel and in
   an editor tab. More options skip the hooks, name another author, credit co-authors, allow an empty

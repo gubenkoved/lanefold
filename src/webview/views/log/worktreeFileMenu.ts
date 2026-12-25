@@ -1,4 +1,5 @@
 import type { ChangedFile } from '../../../shared/models';
+import { pathsToDiscard, pathsToStage } from '../../../shared/paletteCommands';
 import { openMenu, type MenuEntry, type MenuPoint } from '../../components/Menu';
 import { runOperation } from '../../state/operations';
 import { fileHistoryEntries, fileMenu, openChangesEntry, openFileEntry } from './fileMenus';
@@ -12,6 +13,115 @@ interface WorktreeFileActions {
   readonly unstage: (paths: string[]) => void;
   readonly discard: (paths: string[]) => void;
   readonly markResolved: (path: string) => void;
+}
+
+/** One of the lists of uncommitted changes, under its heading. */
+export interface WorktreeGroup {
+  readonly kind: ChangeGroup;
+  readonly title: string;
+  /** What its files are, all together ("Staged changes"). */
+  readonly allTitle: string;
+  readonly files: readonly ChangedFile[];
+}
+
+/** What “Stage all” above a list stages (see pathsToStage). */
+export const stageable = (files: readonly ChangedFile[]) => pathsToStage({ unstaged: files, untracked: [] });
+
+/** What “Discard all…” above the changed files discards (see pathsToDiscard). */
+export const discardable = (files: readonly ChangedFile[]) => pathsToDiscard({ unstaged: files });
+
+/**
+ * The menu of a list's heading is that of its files, for all of them at once and in the same
+ * order. Conflicts have nothing that resolves them all: each file is a decision.
+ */
+export function worktreeGroupMenu(
+  { kind, title, allTitle, files }: WorktreeGroup,
+  anchor: MenuPoint,
+  openAll: () => void,
+  /** Why nothing can be stashed now, if so. */
+  unstashable: string | undefined,
+  actions: Pick<WorktreeFileActions, 'stage' | 'unstage' | 'discard'>,
+): void {
+  const entries: MenuEntry[] = [{ kind: 'header', label: `${title} (${files.length.toLocaleString()})` }];
+  if (kind === 'staged')
+    entries.push({
+      id: 'unstage-all',
+      label: 'Unstage all',
+      icon: 'remove',
+      hint: 'git restore --staged',
+      onSelect: () => actions.unstage(files.map((file) => file.path)),
+    });
+  else if (kind !== 'conflicts')
+    entries.push({
+      id: 'stage-all',
+      label: 'Stage all',
+      icon: 'add',
+      hint: 'git add',
+      onSelect: () => actions.stage(stageable(files)),
+    });
+  entries.push({
+    id: 'open-all',
+    label: 'Open all changes',
+    icon: 'diff-multiple',
+    hint: `Opens the ${allTitle.toLowerCase()} in one diff`,
+    onSelect: openAll,
+  });
+  // Git's stash leaves submodules alone.
+  const paths = files.filter((file) => !file.submodule).map((file) => file.path);
+  if (kind !== 'conflicts' && paths.length > 0) {
+    const staged = kind === 'staged';
+    const untracked = kind === 'untracked';
+    entries.push(
+      { kind: 'separator' },
+      {
+        id: 'stash-group',
+        label: staged
+          ? 'Stash what is staged…'
+          : paths.length === 1
+            ? 'Stash this file…'
+            : `Stash these ${paths.length.toLocaleString()} files…`,
+        icon: 'git-stash',
+        hint: staged ? 'git stash push --staged' : `git stash push ${untracked ? '-u ' : ''}<files>`,
+        disabled: !!unstashable,
+        reason: unstashable,
+        onSelect: () =>
+          void runOperation(
+            staged
+              ? { kind: 'stashPush', stagedOnly: true }
+              : { kind: 'stashPush', paths, includeUntracked: untracked },
+          ),
+      },
+    );
+  }
+  if (kind === 'changes') {
+    const changed = discardable(files);
+    entries.push(
+      { kind: 'separator' },
+      {
+        id: 'discard-all',
+        label: 'Discard all…',
+        icon: 'discard',
+        danger: true,
+        hint: 'git restore --worktree',
+        disabled: changed.length === 0,
+        reason: 'Submodules are updated, not discarded',
+        onSelect: () => actions.discard(changed),
+      },
+    );
+  } else if (kind === 'untracked') {
+    entries.push(
+      { kind: 'separator' },
+      {
+        id: 'clean',
+        label: 'Clean…',
+        icon: 'trash',
+        danger: true,
+        hint: 'git clean',
+        onSelect: () => void runOperation({ kind: 'clean' }),
+      },
+    );
+  }
+  openMenu(anchor, entries);
 }
 
 export function worktreeFileMenu(

@@ -19,14 +19,7 @@ import { IconButton } from '../../components/IconButton';
 import { Marked } from '../../components/Marked';
 import { usePanelSize } from '../../components/usePanelSize';
 import { toast } from '../../components/Toast';
-import {
-  absoluteTime,
-  committedByOther,
-  isWorkingTreeSha,
-  relativeLong,
-  shortSha,
-  workingTreeCounts,
-} from '../../graph/format';
+import { absoluteTime, committedByOther, isWorkingTreeSha, relativeLong, shortSha } from '../../graph/format';
 import type { GraphView } from '../../graph/GraphView';
 import type { LogModel } from '../../graph/logModel';
 import type { FoundCommits, SearchMarks } from '../../graph/searchMarks';
@@ -35,7 +28,7 @@ import { useCodeHosts } from '../../state/codeHosts';
 import { changeIndex } from '../../state/indexChanges';
 import { runOperation } from '../../state/operations';
 import { useCommitDetails, useQuery, useRepoVersion } from '../../state/queries';
-import { showStashes, useApp } from '../../state/store';
+import { useApp } from '../../state/store';
 import { ConflictsLeftQuestion } from '../ops/ConflictsLeft';
 import { openStats, STATS_ICON } from '../stats/statsTab';
 import { fileLinkEntries } from './codeLinks';
@@ -65,7 +58,14 @@ import { SignatureLine } from './Signature';
 import { SubmoduleFileActions } from './submodules';
 import { TagNotes } from './TagCard';
 import { FilesSwitch, TreeBrowser, TreeFilter, useFilesChoice } from './TreeBrowser';
-import { worktreeFileMenu, type ChangeGroup } from './worktreeFileMenu';
+import {
+  discardable,
+  stageable,
+  worktreeFileMenu,
+  worktreeGroupMenu,
+  type ChangeGroup,
+  type WorktreeGroup,
+} from './worktreeFileMenu';
 import styles from './DetailsPane.module.css';
 
 export interface DetailsPaneProps {
@@ -512,14 +512,9 @@ function WorkingTreeDetails({ repoId, model }: DetailsPaneProps) {
   const filesVersion = useRepoVersion(host.rpc, repoId, ['index', 'worktree']);
   const key = `${repoId}:${model.id}:${JSON.stringify(tree)}:${filesVersion}`;
   const changes = useQuery(key, (signal) => host.rpc.call('repo.worktreeChanges', { repoId }, { signal }));
-  // Measure the whole pane. Folding the form also shortens the header, changing the file area.
+  // Measure the whole pane: folding the form changes the room for the files.
   const [workRef, { height }] = usePanelSize();
   const { expansion, isExpanded } = useInlineDiffs(repoId);
-  const stashVersion = useRepoVersion(host.rpc, repoId, ['stash']);
-  const stashes = useQuery(`${repoId}:stashes:${stashVersion}`, () =>
-    host.rpc.call('stash.list', { repoId }),
-  );
-  const stashCount = stashes.data?.length ?? 0;
   const data = changes.data;
   const head = model.refs.head;
   const headRev = head.unborn ? undefined : 'HEAD';
@@ -549,14 +544,10 @@ function WorkingTreeDetails({ repoId, model }: DetailsPaneProps) {
   const unstage = (paths: string[]) => call('index.unstage', paths);
   const discard = (paths: string[]) => void runOperation({ kind: 'discard', paths });
 
-  const groups: {
-    kind: ChangeGroup;
-    title: string;
-    files: readonly ChangedFile[];
-    base: string | undefined;
-    target: string;
-    allTitle: string;
-  }[] = data
+  const groups: (WorktreeGroup & {
+    readonly base: string | undefined;
+    readonly target: string;
+  })[] = data
     ? [
         {
           kind: 'conflicts',
@@ -633,116 +624,68 @@ function WorkingTreeDetails({ repoId, model }: DetailsPaneProps) {
     }
   };
 
-  const groupActions = (kind: ChangeGroup, files: readonly ChangedFile[]) => {
-    const paths = files.map((file) => file.path);
-    switch (kind) {
-      case 'staged':
-        return <ActionButton icon="remove" label="Unstage all" onClick={() => unstage(paths)} />;
-      case 'changes':
-        return (
-          <>
-            <ActionButton
-              icon="discard"
-              label="Discard all…"
-              title="Discard all unstaged changes (Undo brings them back)"
-              collapsible
-              // Submodules are not discarded like files (updating one puts it back).
-              disabled={files.every((file) => file.submodule)}
-              onClick={() => discard(files.filter((file) => !file.submodule).map((file) => file.path))}
-            />
-            {/* A submodule whose folder is gone is checked out again, not staged as removed. */}
-            <ActionButton
-              icon="add"
-              label="Stage all"
-              onClick={() =>
-                stage(
-                  files.filter((file) => !(file.submodule && file.status === 'D')).map((file) => file.path),
-                )
-              }
-            />
-          </>
-        );
-      case 'untracked':
-        return (
-          <>
-            <ActionButton
-              icon="trash"
-              label="Clean…"
-              title="Delete the files git does not track, after listing them (git clean)"
-              collapsible
-              onClick={() => void runOperation({ kind: 'clean' })}
-            />
-            <ActionButton icon="add" label="Stage all" onClick={() => stage(paths)} />
-          </>
-        );
-      default:
-        return null;
-    }
-  };
+  // Why nothing can be stashed now, if so.
+  const stashable = data ? all.length + data.untracked.length : (tree?.files ?? 0);
+  const unstashable =
+    (data?.conflicted.length ?? tree?.conflicted ?? 0) > 0
+      ? 'Resolve the conflicts first'
+      : stashable === 0
+        ? 'There are no changes to stash'
+        : head.unborn
+          ? 'There is nothing to stash on yet: make a first commit'
+          : undefined;
+  const openGroup = ({ allTitle, files, base, target }: (typeof groups)[number]) =>
+    openAllDiffs(host.rpc, repoId, allTitle, files, base, target);
 
-  const repo = useApp((state) => state.repos.find((item) => item.id === repoId)?.name);
-  const branch = head.detached
-    ? 'Detached HEAD'
-    : head.branch && head.unborn
-      ? `No commits yet on ${head.branch}`
-      : head.branch
-        ? `on ${head.branch}`
-        : '';
-  const counts = tree ? workingTreeCounts(tree).join(', ') : '';
+  // What is done most has a box around it. The rest stands beside it, always in sight.
+  const groupActions = (group: (typeof groups)[number]) => {
+    const { kind, files } = group;
+    return (
+      <>
+        {kind === 'changes' ? (
+          <ActionButton
+            icon="discard"
+            label="Discard all…"
+            title="Discard all unstaged changes (Undo brings them back)"
+            quiet
+            collapsible
+            disabled={discardable(files).length === 0}
+            onClick={() => discard(discardable(files))}
+          />
+        ) : kind === 'untracked' ? (
+          <ActionButton
+            icon="trash"
+            label="Clean…"
+            title="Delete the files git does not track, after listing them (git clean)"
+            quiet
+            collapsible
+            onClick={() => void runOperation({ kind: 'clean' })}
+          />
+        ) : null}
+        <ActionButton
+          icon="diff-multiple"
+          label="Open all"
+          title={`Open the ${group.allTitle.toLowerCase()} in a multi-file diff`}
+          quiet
+          collapsible
+          onClick={() => openGroup(group)}
+        />
+        {kind === 'staged' ? (
+          <ActionButton
+            icon="remove"
+            label="Unstage all"
+            onClick={() => unstage(files.map((file) => file.path))}
+          />
+        ) : kind === 'conflicts' ? null : (
+          <ActionButton icon="add" label="Stage all" onClick={() => stage(stageable(files))} />
+        )}
+      </>
+    );
+  };
 
   return (
     <div ref={workRef} className={styles.root} data-worktree>
-      <header className={styles.workHeader}>
-        <div className={styles.workTitle}>
-          <h2 aria-label="Uncommitted changes">Changes</h2>
-          <span title={repo}>{repo}</span>
-          <span title={branch}>{branch}</span>
-        </div>
-        <div className={styles.workCounts} title={counts}>
-          {counts}
-        </div>
-        <div className={styles.workActions}>
-          <ActionButton
-            icon="diff-multiple"
-            label="Open diff"
-            collapsible="narrow"
-            disabled={all.length === 0}
-            title="Every change since HEAD (staged and unstaged) in a multi-file diff"
-            onClick={() =>
-              openAllDiffs(
-                host.rpc,
-                repoId,
-                'Uncommitted changes',
-                // One entry per path: staged and unstaged edits of a file collapse into HEAD ↔ disk.
-                [...new Map(all.map((file) => [file.path, file])).values()],
-                headRev,
-                'WORKTREE',
-              )
-            }
-          />
-          <ActionButton
-            icon="git-stash"
-            label="Stash…"
-            collapsible="narrow"
-            title="Set these changes aside on the stash list (git stash push)"
-            disabled={
-              !data || (all.length === 0 && data.untracked.length === 0) || data.conflicted.length > 0
-            }
-            onClick={() =>
-              void runOperation({ kind: 'stashPush', includeUntracked: (data?.untracked.length ?? 0) > 0 })
-            }
-          />
-          {stashCount > 0 ? (
-            <ActionButton
-              icon="list-unordered"
-              label={`${stashCount} stash${stashCount === 1 ? '' : 'es'}`}
-              collapsible
-              title="Show the stash list"
-              onClick={showStashes}
-            />
-          ) : null}
-        </div>
-      </header>
+      <h2 className="visually-hidden">Uncommitted changes</h2>
       <div className={styles.workingTree} data-inspecting={inspecting || undefined}>
         <div className={styles.changes} ref={listsRef} {...focusProps}>
           {!data ? (
@@ -761,26 +704,13 @@ function WorkingTreeDetails({ repoId, model }: DetailsPaneProps) {
                   title={group.title}
                   count={group.files.length}
                   stats={group.kind === 'untracked' ? undefined : totals(group.files)}
-                  actions={
-                    <>
-                      {groupActions(group.kind, group.files)}
-                      <ActionButton
-                        icon="diff-multiple"
-                        label="Open all"
-                        title={`Open the ${group.allTitle.toLowerCase()} in a multi-file diff`}
-                        collapsible
-                        onClick={() =>
-                          openAllDiffs(
-                            host.rpc,
-                            repoId,
-                            group.allTitle,
-                            group.files,
-                            group.base,
-                            group.target,
-                          )
-                        }
-                      />
-                    </>
+                  actions={groupActions(group)}
+                  onMenu={(at) =>
+                    worktreeGroupMenu(group, at, () => openGroup(group), unstashable, {
+                      stage,
+                      unstage,
+                      discard,
+                    })
                   }
                 >
                   {group.kind === 'conflicts' && asked ? (
@@ -790,7 +720,11 @@ function WorkingTreeDetails({ repoId, model }: DetailsPaneProps) {
                         setAsked(undefined);
                         void host.rpc.call('file.open', { repoId, path: asked.file.path });
                       }}
-                      onMark={() => markResolved(asked.file.path, true)}
+                      onMark={() => {
+                        // The question goes with the file: its list goes on with the next one.
+                        if (asked.from instanceof HTMLElement) asked.from.focus();
+                        markResolved(asked.file.path, true);
+                      }}
                       onCancel={() => {
                         setAsked(undefined);
                         if (asked.from instanceof HTMLElement) asked.from.focus();
@@ -840,6 +774,14 @@ function WorkingTreeDetails({ repoId, model }: DetailsPaneProps) {
           staged={data?.staged.length ?? tree?.staged ?? 0}
           conflicted={data?.conflicted.length ?? tree?.conflicted ?? 0}
           refreshing={changes.loading}
+          stash={{
+            blocked: unstashable,
+            run: () =>
+              void runOperation({
+                kind: 'stashPush',
+                includeUntracked: (data?.untracked.length ?? tree?.untracked ?? 0) > 0,
+              }),
+          }}
         />
       </div>
     </div>

@@ -25,6 +25,7 @@ import { changeIndex } from '../../state/indexChanges';
 import { stopFetching } from '../../state/fetchChoice';
 import { runOperation, useOperations } from '../../state/operations';
 import { requestReveal } from '../../state/reveal';
+import { discardAll } from '../../state/paletteCommands';
 import { rebaseInteractively } from '../../state/rewrite';
 import { fetchCommitDetails } from '../../state/queries';
 import { hostRpc, showInLog, showReflog, showStashes, useApp } from '../../state/store';
@@ -85,6 +86,32 @@ const actionable = (entries: readonly MenuEntry[]) =>
     (entry) =>
       (entry.kind === undefined || entry.kind === 'item' || entry.kind === 'submenu') && !entry.disabled,
   );
+
+/** What throws uncommitted work away, each naming how much of it there is. */
+function throwAwayEntries({ model, repoId }: MenuContext): MenuEntry[] {
+  const { unstaged = 0, submodules = 0, untracked = 0 } = model.workingTree ?? {};
+  const changed = unstaged - submodules;
+  const entries: MenuEntry[] = [];
+  if (changed > 0)
+    entries.push({
+      id: 'discard-all',
+      label: `Discard ${changed} unstaged change${changed === 1 ? '' : 's'}…`,
+      icon: 'discard',
+      danger: true,
+      hint: 'git restore --worktree',
+      onSelect: () => void discardAll(repoId),
+    });
+  if (untracked > 0)
+    entries.push({
+      id: 'clean',
+      label: `Clean ${untracked} untracked file${untracked === 1 ? '' : 's'}…`,
+      icon: 'trash',
+      danger: true,
+      hint: 'git clean',
+      onSelect: () => void runOperation({ kind: 'clean' }),
+    });
+  return entries.length > 0 ? [{ kind: 'separator' }, ...entries] : [];
+}
 
 /** Why nothing can be done on top of HEAD yet (an unborn branch), if so. */
 function unbornReason(model: LogModel): string | undefined {
@@ -576,6 +603,7 @@ export function showRowMenu(
           void runOperation({ kind: 'stashPush', includeUntracked: (model.workingTree?.untracked ?? 0) > 0 }),
       },
       { id: 'stashes', label: 'Show stashes', icon: 'list-unordered', onSelect: showStashes },
+      ...throwAwayEntries(context),
     ]);
     return;
   }

@@ -31,94 +31,12 @@
   overflow-x: hidden;
 }
 
-.workHeader {
-  line-height: 16px;
-  flex: none;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 3px 6px;
-  padding: 6px 10px 7px;
-  border-bottom: 1px solid var(--lf-hairline);
-  container: section-header / inline-size;
-}
-
-.workTitle {
-  min-width: 0;
-  display: flex;
-  align-items: baseline;
-  gap: 4px;
-  margin: 0;
-  font-size: var(--lf-text-sm);
-  font-weight: normal;
-  color: var(--lf-fg-muted);
-}
-
-.workTitle h2 {
-  margin: 0 4px 0 0;
-  color: var(--lf-fg-strong);
-  font-size: var(--lf-text-md);
-}
-
-.workTitle span,
-.workCounts {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.workCounts {
-  grid-column: 1 / -1;
-  font-size: var(--lf-text-xs);
-  color: var(--lf-fg-muted);
-}
-
-.workActions {
-  display: flex;
-  grid-area: 1 / 2;
-  gap: 6px;
-}
-
 .changes {
   flex: 1 0 56px;
   min-height: 0;
   overflow: hidden auto;
   scroll-padding-top: 28px;
   animation: pane-in var(--lf-dur-2) var(--lf-ease-out);
-}
-
-@container worktree (max-height: 230px) {
-  .workHeader {
-    padding: 3px 6px;
-    row-gap: 0;
-  }
-}
-
-@container worktree (max-height: 210px) {
-  .workHeader {
-    grid-template-columns: minmax(0, 1fr) minmax(0, max-content) auto;
-  }
-  .workTitle h2 {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-  }
-  .workCounts {
-    grid-column: 2;
-    max-width: 39cqw;
-  }
-  .workActions {
-    grid-column: 3;
-    gap: 3px;
-  }
-  .workActions button {
-    padding: 0 4px;
-  }
-  .workActions button > span:last-child {
-    display: none;
-  }
 }
 
 /* An extra row of overrides can leave less than a section and one file.
@@ -645,20 +563,4 @@
 
 .workingTree[data-inspecting] .changes section > header {
   position: static;
-}
-
-@container worktree (max-height: 300px) {
-  .workHeader:has(+ [data-inspecting]) {
-    padding-block: 3px;
-    grid-template-columns: minmax(0, 1fr) auto auto;
-  }
-
-  .workHeader:has(+ [data-inspecting]) .workCounts {
-    grid-area: 1 / 2;
-    max-width: 32cqw;
-  }
-
-  .workHeader:has(+ [data-inspecting]) .workActions {
-    grid-area: 1 / 3;
-  }
 }

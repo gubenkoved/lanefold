@@ -83,7 +83,7 @@ export function discardRun(paths: readonly string[]): CommandRun {
  * are staged one by one, as they are resolved), nor a submodule whose folder is gone (it is
  * checked out again, not staged as removed).
  */
-export function pathsToStage(changes: WorktreeChanges): string[] {
+export function pathsToStage(changes: Pick<WorktreeChanges, 'unstaged' | 'untracked'>): string[] {
   return [...changes.unstaged, ...changes.untracked]
     .filter((file) => !(file.submodule && file.status === 'D'))
     .map((file) => file.path);
@@ -99,7 +99,7 @@ export function pathsToUnstage(changes: WorktreeChanges): string[] {
  * unstaged changes to tracked files. New files stay (deleting them is asked for file by file),
  * and so do submodules (updating one puts it back).
  */
-export function pathsToDiscard(changes: WorktreeChanges): string[] {
+export function pathsToDiscard(changes: Pick<WorktreeChanges, 'unstaged'>): string[] {
   return changes.unstaged.filter((file) => !file.submodule).map((file) => file.path);
 }
 

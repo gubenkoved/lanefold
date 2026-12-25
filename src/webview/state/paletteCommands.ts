@@ -55,7 +55,7 @@ async function changeAll(
 }
 
 /** The review of throwing away every unstaged change, as “Discard all…” above them opens it. */
-async function discardAll(repoId: string): Promise<void> {
+export async function discardAll(repoId: string): Promise<void> {
   try {
     const changes = await hostRpc().call('repo.worktreeChanges', { repoId });
     const paths = pathsToDiscard(changes);

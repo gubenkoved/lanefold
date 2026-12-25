@@ -224,6 +224,18 @@
   font-size: 14px;
 }
 
+.quiet {
+  padding: 0 6px;
+  border-color: transparent;
+  background: none;
+  color: var(--lf-fg);
+}
+
+.quiet:hover:not(:disabled) {
+  border-color: var(--vscode-toolbar-hoverOutline, transparent);
+  background: var(--vscode-toolbar-hoverBackground, var(--lf-hover));
+}
+
 /* Secondary header actions shrink to their icon when the pane is narrow (the tooltip keeps the name). */
 @container section-header (max-width: 460px) {
   .collapsible {

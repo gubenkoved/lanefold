@@ -85,6 +85,8 @@ export interface CommitBoxProps {
   readonly conflicted: number;
   /** The file lists are being read again after a change: the counts may be behind. */
   readonly refreshing?: boolean;
+  /** Setting the changes aside instead of committing them, and why that cannot be done now, if so. */
+  readonly stash: { readonly run: () => void; readonly blocked?: string };
 }
 
 /** Message, amend and sign-off, and the buttons that commit (and push). */
@@ -94,12 +96,32 @@ export function CommitBox(props: CommitBoxProps) {
   if (opState?.split?.opened && !opState.running) return <NewCommitBox {...props} split={opState.split} />;
   // While git is stopped in a merge, pick, revert or rebase, committing means going on with it.
   if (opState?.kind && opState.kind !== 'bisect' && !opState.running)
-    return <ContinueBox state={opState} conflicted={props.conflicted} />;
+    return <ContinueBox state={opState} conflicted={props.conflicted} stash={props.stash} />;
   return <NewCommitBox {...props} />;
 }
 
+/** Beside the buttons that commit. */
+function StashButton({ stash: { run, blocked } }: Pick<CommitBoxProps, 'stash'>) {
+  return (
+    <button
+      type="button"
+      className={`${styles.secondary} ${styles.stash}`}
+      title={blocked ?? 'Stash these changes: set them aside on the stash list (git stash push)'}
+      aria-label="Stash…"
+      disabled={!!blocked}
+      onClick={run}
+    >
+      <Icon name="git-stash" />
+    </button>
+  );
+}
+
 /** Concludes the step git stopped at: the merge commit's message can be edited first. */
-function ContinueBox({ state, conflicted }: { state: OpState; conflicted: number }) {
+function ContinueBox({
+  state,
+  conflicted,
+  stash,
+}: { state: OpState } & Pick<CommitBoxProps, 'conflicted' | 'stash'>) {
   const busy = useOperations((s) => !!s.starting || !!s.running);
   const prepared = state.message ?? '';
   // The message follows git's until edited (a new stop starts from git's again).
@@ -190,6 +212,7 @@ function ContinueBox({ state, conflicted }: { state: OpState; conflicted: number
           <Icon name={merge ? 'git-merge' : 'debug-continue'} />
           {label}
         </button>
+        <StashButton stash={stash} />
       </div>
       {reason ? (
         <div className={styles.reason} role="status">
@@ -208,6 +231,7 @@ function NewCommitBox({
   staged,
   conflicted,
   refreshing,
+  stash,
   split,
 }: CommitBoxProps & {
   /** Splitting this commit: the box commits its next part (no amending, no pushing mid-edit). */
@@ -422,7 +446,9 @@ function NewCommitBox({
             ? `Message of part ${part} (Ctrl+Enter commits)`
             : draft.amend
               ? 'Message (empty keeps the last one)'
-              : `Commit message${branch ? ` for ${branch}` : ''} (Ctrl+Enter commits)`
+              : branch && !head
+                ? `Message of the first commit on ${branch} (Ctrl+Enter commits)`
+                : `Commit message${branch ? ` for ${branch}` : ''} (Ctrl+Enter commits)`
         }
         aria-label="Commit message"
         spellCheck
@@ -563,6 +589,7 @@ function NewCommitBox({
             <Icon name="arrow-up" /> {draft.amend ? 'Amend & Push' : 'Commit & Push'}
           </button>
         )}
+        <StashButton stash={stash} />
       </div>
     </form>
   );
