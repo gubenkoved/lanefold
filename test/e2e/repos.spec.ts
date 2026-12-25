@@ -86,6 +86,8 @@ test('the names behind a +N have their menus in all repositories, and in a compa
     gitAsErin(nimbus, undefined, 'tag', name, 'main');
     git(aurora, 'tag', name, 'feature/search');
   }
+  // Wide enough for the branch beside its tags, also in a wide font.
+  await page.setViewportSize({ width: 1700, height: 700 });
   await page.goto(`/?${params([aurora, nimbus], randomUUID())}`);
   await graphRow(page, 'Show recent searches').getByText('feature/search', { exact: true }).click();
   await page.getByRole('menuitem', { name: 'Compare with main' }).click();
