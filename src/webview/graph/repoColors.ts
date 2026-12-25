@@ -9,10 +9,13 @@ const TONE: Record<ThemeKind, { l: number; c: number }> = {
   'hc-light': { l: 0.45, c: 0.2 },
 };
 
-const colors = new Map<string, { readonly rgb: readonly [number, number, number]; readonly css: string }>();
+const colors = new Map<string, string>();
 
-/** A repository color slot's color, made once per theme kind. */
-function slotColor(slot: number, kind: ThemeKind) {
+/**
+ * The color of a repository color slot (see `assignColorSlots`), in the theme's tone: 12 hues
+ * 30° apart, then the same hues lighter (light themes) or darker. Memoized.
+ */
+export function repoColor(slot: number, kind: ThemeKind): string {
   const key = `${kind}:${slot}`;
   let color = colors.get(key);
   if (!color) {
@@ -20,19 +23,10 @@ function slotColor(slot: number, kind: ThemeKind) {
     const light = kind === 'light' || kind === 'hc-light';
     const tier = Math.floor(slot / REPO_HUES) % 2;
     const lightness = tone.l + tier * (light ? 0.12 : -0.14);
-    const rgb = oklchToRgb(lightness, tone.c, repoHue(slot));
-    color = { rgb, css: rgbCss(rgb) };
+    color = rgbCss(oklchToRgb(lightness, tone.c, repoHue(slot)));
     colors.set(key, color);
   }
   return color;
-}
-
-/**
- * The color of a repository color slot (see `assignColorSlots`), in the theme's tone: 12 hues
- * 30° apart, then the same hues lighter (light themes) or darker. Memoized.
- */
-export function repoColor(slot: number, kind: ThemeKind): string {
-  return slotColor(slot, kind).css;
 }
 
 /** The lane color index of repository color slot 0 (see `repoLaneColor`), past any lane palette. */
@@ -49,21 +43,12 @@ export function repoLaneColor(slot: number): number {
 }
 
 /** A palette's colors by lane color index, repository colors included (from REPO_COLOR_BASE). */
-export function laneColors(palette: Palette): {
-  readonly css: readonly string[];
-  readonly rgb: readonly (readonly [number, number, number])[];
-} {
+export function laneColors(palette: Palette): readonly string[] {
   const css = [...palette.css];
-  const rgb = [...palette.rgb];
   // No lane takes the indices in between: they stand in for the trunk's color.
   while (css.length < REPO_COLOR_BASE) css.push(palette.css[0]!);
-  while (rgb.length < REPO_COLOR_BASE) rgb.push(palette.rgb[0]!);
-  for (let slot = 0; slot < REPO_SLOTS; slot++) {
-    const color = slotColor(slot, palette.kind);
-    css.push(color.css);
-    rgb.push(color.rgb);
-  }
-  return { css, rgb };
+  for (let slot = 0; slot < REPO_SLOTS; slot++) css.push(repoColor(slot, palette.kind));
+  return css;
 }
 
 /** The CSS color of a lane color index: a palette color, or a repository's. */

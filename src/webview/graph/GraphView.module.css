@@ -448,9 +448,10 @@
 .pillHead {
   /* The current branch gives way last (others shrink first), but never runs past the column. */
   flex-shrink: 1;
-  background: var(--c);
-  border-color: var(--c);
-  color: var(--lf-pill-on, #000);
+  /* Its lane's color, only as light as its text can be read on (see pillFill). */
+  background: var(--lf-pill-fill);
+  border-color: var(--lf-pill-fill);
+  color: var(--lf-pill-on);
   font-weight: 600;
 }
 
@@ -458,9 +459,9 @@
   color: inherit;
 }
 
+/* Deeper under the pointer: lighter, white text would lose its contrast. */
 .pillHead:hover {
-  background: var(--c);
-  filter: brightness(1.08);
+  background: color-mix(in srgb, #000 12%, var(--lf-pill-fill));
 }
 
 .pillRemote {
@@ -523,7 +524,14 @@
 }
 
 .pillHead .pillUpstream {
+  background: color-mix(in srgb, #000 22%, transparent);
+  opacity: 1;
+}
+
+/* In high contrast the text can be dark: the less shade under it, the better it reads. */
+:global(body.vscode-high-contrast) .pillHead .pillUpstream {
   background: color-mix(in srgb, #000 16%, transparent);
+  opacity: 0.9;
 }
 
 /* Ahead / behind: a small vector arrow hugging its count, in the pill's own text colour. */

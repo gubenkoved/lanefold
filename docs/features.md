@@ -76,6 +76,8 @@ Everything Lanefold does, by area, followed by its keyboard shortcuts and settin
   commits to push or pull, or that it is local only or its upstream is gone; a remote branch's
   names the local branches that track it. The cards in the graph stay while the pointer is on
   them, to be read or have their text selected, and one shows at a time.
+- The pill of the branch checked out is filled with the color of its lane, deep enough for its name
+  and counts to be read, also where you chose the lane colors yourself.
 - A signed commit's details say what its signature is worth: whose it is, that its key is not
   trusted here, has expired or was revoked, that it is bad, or why it cannot be checked. git
   checks it (GnuPG or SSH) for the selected commit only, unless the graph's signature column shows;

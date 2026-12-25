@@ -42,7 +42,7 @@ import type { StatsWant } from './commitStats';
 import type { LogModel, RowSource } from './logModel';
 import { recentRenames } from './renames';
 import { paintGraph, RowFlag } from './painter';
-import { avatarColor, luminance, type Palette } from './palette';
+import { avatarColor, drawnColor, pillFill, type Palette } from './palette';
 import { laneColors, repoColor } from './repoColors';
 import { rowQuotes, type FoundCommits, type RowQuote, type SearchMarks } from './searchMarks';
 import styles from './GraphView.module.css';
@@ -335,9 +335,8 @@ export class GraphView {
   private markersKey = '';
   private pendingAnchor: { sha: string; offset: number } | undefined;
   private transition: Transition | undefined;
-  /** Colors by lane color index (repositories' included), and the same in RGB. */
+  /** Colors by lane color index (repositories' included). */
   private colors: readonly string[] = [];
-  private rgb: readonly (readonly [number, number, number])[] = [];
   private disposed = false;
   private drag: DragState | undefined;
   private dropRow = -1;
@@ -817,9 +816,7 @@ export class GraphView {
 
   /** Palette and theme colors used while painting; refreshed on theme/option changes only. */
   private updateColors(): void {
-    const colors = laneColors(this.options.palette);
-    this.colors = colors.css;
-    this.rgb = colors.rgb;
+    this.colors = laneColors(this.options.palette);
     const style = getComputedStyle(this.root);
     this.background = style.getPropertyValue('--lf-bg').trim() || this.background;
     this.accent = style.getPropertyValue('--lf-focus').trim() || this.accent;
@@ -1631,8 +1628,6 @@ export class GraphView {
     slot.refs.replaceChildren();
     const refs = model.refsAt(row) ?? [];
     const color = this.colors[model.layout.nodeColor[row] ?? 0] ?? this.colors[0]!;
-    const rgb = this.rgb[model.layout.nodeColor[row] ?? 0];
-    const onColor = rgb && luminance(rgb) > 0.45 ? '#1e1e1e' : '#ffffff';
     const remotesShown = new Set<string>();
     const pills: HTMLElement[] = [];
     const add = (pill: HTMLElement, target: PillTarget) => {
@@ -1641,14 +1636,16 @@ export class GraphView {
     };
     const detachedHead = model.isDetachedHead(row);
     if (detachedHead) {
-      const pill = this.pill('HEAD', 'git-commit', `${styles.pill} ${styles.pillHead}`, color, onColor);
+      const pill = this.pill('HEAD', 'git-commit', `${styles.pill} ${styles.pillHead}`, color);
+      this.fillHead(pill, color);
       pill.title = 'HEAD (detached)';
       add(pill, { kind: 'head' });
     }
     for (const ref of refs) {
       if (ref.kind === 'branch') {
         const cls = `${styles.pill} ${ref.isHead ? styles.pillHead : ''}`;
-        const pill = this.pill(ref.short, ref.isHead ? 'check' : 'git-branch', cls, color, onColor);
+        const pill = this.pill(ref.short, ref.isHead ? 'check' : 'git-branch', cls, color);
+        if (ref.isHead) this.fillHead(pill, color);
         // A local branch and its upstream on the same commit collapse into one pill.
         const upstream = ref.upstream
           ? refs.find((r) => r.kind === 'remote' && r.short === ref.upstream)
@@ -1681,12 +1678,12 @@ export class GraphView {
           remote && ref.short.startsWith(`${remote}/`) && ref.short !== `${remote}/HEAD`
             ? ref.short.slice(remote.length + 1)
             : ref.short;
-        const pill = this.pill(name, 'cloud', `${styles.pill} ${styles.pillRemote}`, color, onColor);
+        const pill = this.pill(name, 'cloud', `${styles.pill} ${styles.pillRemote}`, color);
         pill.title = `${ref.short} (remote-tracking branch)`;
         this.wirePill(pill, ref);
         add(pill, { kind: 'ref', ref });
       } else if (ref.kind === 'tag') {
-        const pill = this.pill(ref.short, 'tag', `${styles.pill} ${styles.pillTag}`, color, onColor);
+        const pill = this.pill(ref.short, 'tag', `${styles.pill} ${styles.pillTag}`, color);
         pill.title = `${ref.annotated ? 'Annotated tag' : 'Tag'} ${ref.short}`;
         // Not pushed yet, or a remote has another of its name: as a branch's pill shows ↑.
         const mark = tagMark(ref);
@@ -1891,20 +1888,20 @@ export class GraphView {
     return chip;
   }
 
-  private pill(
-    text: string,
-    iconName: string,
-    className: string,
-    color: string,
-    onColor: string,
-  ): HTMLSpanElement {
+  private pill(text: string, iconName: string, className: string, color: string): HTMLSpanElement {
     const pill = el('span', className);
     pill.style.setProperty('--c', color);
-    pill.style.setProperty('--lf-pill-on', onColor);
     const label = el('span', styles.pillText!);
     label.textContent = text;
     pill.append(icon(iconName), label);
     return pill;
+  }
+
+  /** Fills the pill of what is checked out, on a lane of `color`, so that its text can be read. */
+  private fillHead(pill: HTMLElement, color: string): void {
+    const { fill, text } = pillFill(drawnColor(color), this.options.palette.kind);
+    pill.style.setProperty('--lf-pill-fill', fill);
+    pill.style.setProperty('--lf-pill-on', text);
   }
 
   private paint(model: LogModel, first: number, last: number, t: number): void {
