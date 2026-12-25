@@ -49,8 +49,12 @@ import { favoriteEntry, shownEntry } from './refDisplay';
 import { refShown, withRef } from './viewRefs';
 import styles from './LogView.module.css';
 
-/** Width below which the branches pane is left out. */
-const BRANCHES_BELOW = 900;
+/**
+ * In a view narrower than this the branches pane is closed until it is opened there: open in a wide
+ * view, it does not take the graph's room in a narrow one.
+ */
+const BRANCHES_ASKED_BELOW = 900;
+const BRANCHES_WIDTH = 230;
 /**
  * The graph keeps at least this much room: the branches pane steps aside first. Where it fits
  * only without the details pane, the two take turns.
@@ -156,10 +160,14 @@ export function LogView({ tab, repoId, active }: LogViewProps) {
   const [detailsOpen, setDetailsOpen] = usePersistentFlag('details', true);
   const layout = useDetailsLayout(detailsOpen, selection);
   const { bodyRef, width, stacked, expanded, setShowFull } = layout;
-  const [branchesOpen, setBranchesOpen] = usePersistentFlag('branches', true);
-  const [branchesWidth, setBranchesWidth] = usePersistentSize('branches.width', 230);
+  const inWide = usePersistentFlag('branches', true);
+  const inNarrow = usePersistentFlag('branches.narrow', false);
+  const [branchesOpen, setBranchesOpen] = width < BRANCHES_ASKED_BELOW ? inNarrow : inWide;
+  const [savedWidth, setBranchesWidth] = usePersistentSize('branches.width', BRANCHES_WIDTH);
+  // Made wide in a wide view, it is no wider here than the graph can spare.
+  const branchesWidth = Math.min(savedWidth, Math.max(BRANCHES_WIDTH, width - GRAPH_MIN));
   const besideDetails = detailsOpen && !stacked ? layout.size : 0;
-  const branchesRoom = width >= BRANCHES_BELOW && width - branchesWidth >= GRAPH_MIN;
+  const branchesRoom = width - branchesWidth >= GRAPH_MIN;
   const branchesFit = branchesRoom && width - besideDetails - branchesWidth >= GRAPH_MIN;
   const toggleBranches = () => {
     if (branchesOpen && branchesFit) {
@@ -581,8 +589,8 @@ export function LogView({ tab, repoId, active }: LogViewProps) {
                 gripAfter
                 size={branchesWidth}
                 min={160}
-                max={Math.max(200, Math.round(width * 0.35))}
-                defaultSize={230}
+                max={Math.min(Math.max(200, Math.round(width * 0.35)), width - besideDetails - GRAPH_MIN)}
+                defaultSize={BRANCHES_WIDTH}
                 onResize={setBranchesWidth}
                 label="Resize branches"
               />

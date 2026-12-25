@@ -325,6 +325,58 @@ test('where both do not fit beside the graph, the branches and details panes tak
   await expect(page.getByRole('button', { name: 'Show branches' })).toHaveAttribute('aria-pressed', 'false');
 });
 
+test('a narrow view has the branches pane too, once it is asked for there', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 520 });
+  await page.goto(harnessUrl());
+  const branches = page.getByRole('complementary', { name: 'Branches' });
+  const details = page.getByRole('complementary', { name: 'Commit details' });
+  const graph = page.getByRole('tabpanel').getByRole('grid');
+  const widthOf = async (locator: Locator) => (await locator.boundingBox())?.width ?? 0;
+  await expect(graphRow(page, 'Add dark mode toggle')).toBeVisible();
+  await expect(branches).toBeVisible();
+  // Made wide where there is room for it.
+  const divider = page.getByRole('separator', { name: 'Resize branches' });
+  await divider.focus();
+  await page.keyboard.press('Home');
+  await expect.poll(() => widthOf(branches)).toBeGreaterThan(400);
+
+  // Open in a wide view, it does not take the graph's room in a narrow one by itself.
+  await page.setViewportSize({ width: 760, height: 520 });
+  await expect(branches).toBeHidden();
+  await page.getByRole('button', { name: 'Hide details' }).click();
+  await expect(details).toBeHidden();
+  await expect(branches).toBeHidden();
+  await page.getByRole('button', { name: 'Show details' }).click();
+
+  // Asked for, it takes the details pane's turn, and leaves the graph its least.
+  await page.getByRole('button', { name: 'Show branches' }).click();
+  await expect(branches.getByRole('tree')).toBeVisible();
+  await expect(details).toBeHidden();
+  expect(await widthOf(graph)).toBeGreaterThanOrEqual(439);
+  await divider.focus();
+  await page.keyboard.press('Home');
+  await expect(branches).toBeVisible();
+  expect(await widthOf(graph)).toBeGreaterThanOrEqual(439);
+  await page.getByRole('button', { name: 'Show details' }).click();
+  await expect(details).toBeVisible();
+  await expect(branches).toBeHidden();
+  await page.getByRole('button', { name: 'Show branches' }).click();
+
+  // Down to where the graph has its least beside it; there is no button where there is no room.
+  await page.setViewportSize({ width: 672, height: 520 });
+  await expect(branches).toBeVisible();
+  await page.setViewportSize({ width: 660, height: 520 });
+  await expect(branches).toBeHidden();
+  await expect(page.getByRole('button', { name: /(Show|Hide) branches/ })).toBeHidden();
+
+  // Each is remembered by itself: closed in a narrow view, it stays open in a wide one.
+  await page.setViewportSize({ width: 760, height: 520 });
+  await page.getByRole('button', { name: 'Hide branches' }).click();
+  await expect(branches).toBeHidden();
+  await page.setViewportSize({ width: 1280, height: 520 });
+  await expect(branches).toBeVisible();
+});
+
 /** Holds the commits of every history back, as in a large repository, until the result is called. */
 async function holdCommits(page: Page): Promise<() => void> {
   const held: (() => void)[] = [];

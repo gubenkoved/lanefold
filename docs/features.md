@@ -183,6 +183,8 @@ Everything Lanefold does, by area, followed by its keyboard shortcuts and settin
 - A branches pane with folders, remotes, tags, stashes, favorites and ahead/behind counts. Headings
   and folders say how many branches they hold, and a heading stays in sight while its branches
   scroll. The scroll bar shows only while you scroll or point at the pane's right edge.
+  In a view narrower than 900 px, open it from the toolbar when you need it; where the details do not
+  fit beside it, the two take turns.
 - Find a branch by any words of its name, in any order: `rack view` finds `feature/rack-view`, in the
   pane and in the Branches view alike. When the pane finds nothing and some branches are not fetched,
   **Look in Branches** goes on in the Branches view with the same words.
