@@ -85,8 +85,9 @@ test('rows go under the heading that stays in sight, with their expanders and li
   await changes.getByRole('button', { name: 'Show changes in forecast.ts' }).click();
   const expander = changes.getByRole('button', { name: 'Hide changes in forecast.ts' });
   const number = changes.getByRole('option').first().locator('span[aria-hidden]').first();
+  // The expander is there at once: without the diff there is nothing to scroll yet.
+  await expect(number).toBeVisible();
   for (const part of [expander, number]) {
-    await expect(part).toBeVisible();
     // Scrolled until the part is where the heading is.
     const covered = await part.evaluate((element) => {
       const header = element.closest('section')!.querySelector('header')!;
