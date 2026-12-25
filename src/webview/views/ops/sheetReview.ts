@@ -50,8 +50,9 @@ function fieldNames(operation: Operation): readonly string[] {
   }
 }
 
-export function carryCheckout(plan: OperationPlan | undefined) {
-  return plan?.operation.kind === 'checkout' && !!plan.carryOver;
+/** Which way to go on has to be chosen first (or is a pull before the push): this runs nothing. */
+export function runsNothingYet(plan: OperationPlan | undefined): boolean {
+  return !!plan?.blocked && (!!plan.diverged || (!!plan.yourChanges && !plan.yourChanges.way));
 }
 
 /** The state layer owns execution. This determines what the current review shows

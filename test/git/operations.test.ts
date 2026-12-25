@@ -356,11 +356,10 @@ describe('RepoOperations (real git)', () => {
       const before = await readRefState(repo);
       const status = await test.git('status', '--porcelain');
 
-      const blocked = await ops.plan({ kind: 'checkout', target: 'feature' });
-      expect(blocked.blocked).toBe(true);
-      expect(blocked.carryOver).toEqual({ files: ['shared.txt'] });
-
-      const plan = await ops.plan({ kind: 'checkout', target: 'feature', carry: true });
+      // They fit there, so that is what is chosen when nothing was asked.
+      const plan = await ops.plan({ kind: 'checkout', target: 'feature' });
+      expect(plan.carryOver).toEqual({ files: ['shared.txt'] });
+      expect(plan.yourChanges).toMatchObject({ total: 2, conflicts: [], way: 'take' });
       expect(plan.blocked).toBeFalsy();
       expect(plan.commands.map((command) => command.args.slice(0, 2).join(' '))).toEqual([
         'stash push',

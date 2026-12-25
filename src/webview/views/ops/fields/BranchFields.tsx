@@ -1,7 +1,77 @@
+import type { Operation, YourChanges } from '../../../../shared/operations';
 import { editSheet } from '../../../state/operations';
-import { TextField, Checkbox, type FieldProps } from './controls';
+import { TextField, Checkbox, Ways, type FieldProps } from './controls';
 
-export function CreateBranchFields({ operation, errors }: FieldProps<'createBranch' | 'stashBranch'>) {
+const fileName = (path: string) => path.slice(path.lastIndexOf('/') + 1);
+
+/** “a.ts, b.ts and c.ts”, or the first three “and 4 more”. */
+function names(paths: readonly string[]): string {
+  const some = paths.slice(0, 3).map(fileName);
+  const last = paths.length > 3 ? `${paths.length - 3} more` : some.length > 1 ? some.pop() : undefined;
+  return last ? `${some.join(', ')} and ${last}` : some.join();
+}
+
+/** What comes of taking the changes along: whether they fit, as far as git can tell before. */
+function ifTaken({ total, conflicts, compare, stuck }: YourChanges): string {
+  if (stuck.length > 0)
+    return `Not possible: ${names(stuck)} ${stuck.length === 1 ? 'is' : 'are'} there too, and cannot be compared.`;
+  const fit =
+    conflicts === undefined
+      ? 'This version of Git cannot tell beforehand whether they conflict.'
+      : conflicts.length > 0
+        ? total === 1
+          ? `It will conflict: ${names(conflicts)}.`
+          : `${conflicts.length} of the ${total.toLocaleString()} will conflict: ${names(conflicts)}.`
+        : compare.length > 0
+          ? ''
+          : total === 1
+            ? 'It fits: no conflict.'
+            : 'They fit: no conflicts.';
+  const both =
+    compare.length > 0
+      ? `${names(compare)} ${compare.length === 1 ? 'is' : 'are'} there too: your ${compare.length === 1 ? 'copy goes' : 'copies go'} in a stash, to compare after switching.`
+      : '';
+  return [fit, both].filter(Boolean).join(' ');
+}
+
+/** Uncommitted changes in the way of a switch: taken along, or left where they are. */
+function ChangesInTheWay({
+  operation,
+  yours,
+}: {
+  operation: Extract<Operation, { kind: 'checkout' | 'createBranch' }>;
+  yours: YourChanges | undefined;
+}) {
+  if (!yours) return null;
+  const them = yours.total === 1 ? 'it' : 'them';
+  // While the plan for another way is coming, that way shows.
+  const way = operation.leave ? 'leave' : operation.carry ? 'take' : yours.way;
+  const change = (next: 'take' | 'leave') => {
+    if (next !== way)
+      editSheet({ ...operation, carry: next === 'take' || undefined, leave: next === 'leave' || undefined });
+  };
+  return (
+    <Ways
+      label={`Your changes (${yours.total === 1 ? '1 file' : `${yours.total.toLocaleString()} files`})`}
+      value={way}
+      options={[
+        { value: 'take', label: `Take ${them} with me`, detail: ifTaken(yours) },
+        {
+          value: 'leave',
+          label: `Leave ${them} ${yours.onBranch ? 'on' : 'at'} ${yours.from}`,
+          detail: 'Kept in a stash.',
+        },
+      ]}
+      onChange={change}
+    />
+  );
+}
+
+export function CheckoutFields({ operation, plan }: FieldProps<'checkout'>) {
+  return <ChangesInTheWay operation={operation} yours={plan?.yourChanges} />;
+}
+
+export function CreateBranchFields({ operation, plan, errors }: FieldProps<'createBranch' | 'stashBranch'>) {
   return (
     <>
       <TextField
@@ -15,11 +85,14 @@ export function CreateBranchFields({ operation, errors }: FieldProps<'createBran
         }
       />
       {operation.kind === 'createBranch' && (
-        <Checkbox
-          label="Switch to the new branch"
-          checked={!!operation.checkout}
-          onChange={(checkout) => editSheet({ ...operation, checkout })}
-        />
+        <>
+          <Checkbox
+            label="Switch to the new branch"
+            checked={!!operation.checkout}
+            onChange={(checkout) => editSheet({ ...operation, checkout })}
+          />
+          <ChangesInTheWay operation={operation} yours={operation.checkout ? plan?.yourChanges : undefined} />
+        </>
       )}
     </>
   );

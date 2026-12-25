@@ -2,8 +2,14 @@ import { FetchChoiceFields } from './FetchChoiceFields';
 import { type Operation } from '../../../../shared/operations';
 import { type FieldContext, type FieldProps } from './controls';
 import { RebaseFields } from './RebaseFields';
-import { CheckoutFields, MergeFields, CherryPickFields, ResetFields, RevertFields } from './HistoryFields';
-import { CreateBranchFields, CreateTagFields, RenameBranchFields, DeleteBranchFields } from './BranchFields';
+import { MergeFields, CherryPickFields, ResetFields, RevertFields } from './HistoryFields';
+import {
+  CheckoutFields,
+  CreateBranchFields,
+  CreateTagFields,
+  RenameBranchFields,
+  DeleteBranchFields,
+} from './BranchFields';
 import {
   FetchFields,
   PullFields,

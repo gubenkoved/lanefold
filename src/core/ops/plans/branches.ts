@@ -15,6 +15,7 @@ import { summarizePaths } from '../../util/wording';
 import { regularBlobs } from '../checkoutReview';
 import { filesInWay, ignoredInWay, isRegularFile } from '../ignored';
 import type { PlanBuilder, PlanContext } from '../planner';
+import { commitOfChanges } from '../snapshot';
 import {
   blockIfInWorktree,
   carryAround,
@@ -29,6 +30,7 @@ import {
   orphanedBy,
   orphanedCommits,
   plural,
+  predictConflicts,
   protectIgnored,
   publishedCommits,
   quotedSubject,
@@ -147,58 +149,99 @@ function changesComeAlong(ctx: PlanContext, b: PlanBuilder): void {
   if (files > 0 && !conflicted) b.notice('info', `Your changes to ${plural(files, 'file')} come with you.`);
 }
 
+/** Files that would conflict if the uncommitted changes to `paths` came along to `target`. */
+async function foretellConflicts(
+  ctx: PlanContext,
+  target: string,
+  paths: readonly string[],
+): Promise<readonly string[] | undefined> {
+  const head = ctx.head.sha;
+  if (paths.length === 0) return [];
+  if (!head || !ctx.repo.runner.features.mergeTreeMergeBase) return undefined;
+  try {
+    const changes = await commitOfChanges(ctx.repo, head, paths);
+    return (await predictConflicts(ctx.repo, target, changes, head))?.files;
+  } catch {
+    // A file that cannot be read, say: it is not known then, and the switch itself will tell.
+    return undefined;
+  }
+}
+
+/** How a stash is called that holds changes left on a branch (the list says which one). */
+const leftFor = (where: string) => `lanefold: left when switching to ${where}`;
+
 /**
- * Wraps the switch planned so far: when uncommitted changes are in its way, either says so (and
- * offers to carry them) or, asked to carry them, stashes them first and restores them after.
+ * Wraps the switch planned so far: when uncommitted changes are in its way, asks whether to take
+ * them along or to leave them behind (unless they all fit), and does it. Taken along, they are
+ * stashed before the switch and restored after it; left behind, they stay on the stash list.
  */
 async function carryChanges(
   ctx: PlanContext,
-  op: Extract<Operation, { kind: 'checkout' }>,
+  op: Extract<Operation, { kind: 'checkout' | 'createBranch' }>,
   b: PlanBuilder,
   target: string,
   branch?: string,
 ): Promise<void> {
-  if (b.blocked) return;
+  // (A new branch still without a name is blocked too, but asks for it beside this.)
+  if (b.impossible || (b.blocked && op.kind === 'checkout')) return;
   const { files: inTheWay, tracked, untracked } = await switchOverlaps(ctx, target);
   if (inTheWay.length === 0) {
     if (branch) changesComeAlong(ctx, b);
     return;
   }
-  const where = branch ?? short(target);
-  const list = describePaths(inTheWay);
-  // An untracked file has no base for Git to merge. Keep it separate from the
-  // tracked stash, whose pop must never try to replace a newly tracked file.
-  if (untracked.length) {
-    const blobs = await regularBlobs(ctx.repo, target, untracked);
-    if (untracked.some((path) => !blobs.has(path) || !isRegularFile(ctx.repo, path))) {
-      b.block(
-        `Move ${describePaths(untracked)} to a safe place before switching. Only regular files can be compared after checkout.`,
-      );
-      return;
-    }
-  }
-  b.carryOver = untracked.length ? { files: inTheWay, untracked } : { files: inTheWay };
-  if (!op.carry) {
-    if (untracked.length) {
-      b.block(
-        `Switching would overwrite ${untracked.length === 1 ? untracked[0] : plural(untracked.length, 'untracked file')}.`,
-        {
-          detail:
-            untracked.length === 1
-              ? 'Move the file first, or carry your changes over to save a copy and compare after switching.'
-              : `${describePaths(untracked)}. Move these files first, or carry your changes over to compare after switching.`,
-        },
-      );
-    } else {
-      const single = inTheWay.length === 1;
-      b.block(`Switching would overwrite edits to ${single ? list : plural(inTheWay.length, 'file')}.`, {
-        detail: `${single ? '' : list + '. '}Commit, stash or carry over your changes first.`,
-      });
-    }
-    return;
-  }
+  // Git switches nowhere while a merge is not resolved.
   if (ctx.workingTree.conflicted > 0) {
     b.block('Resolve the conflicts first.');
+    return;
+  }
+  const where = branch ?? short(target);
+  const from = ctx.head.branch ?? short(ctx.head.sha);
+  // An untracked file has no base for Git to merge. Keep it separate from the
+  // tracked stash, whose pop must never try to replace a newly tracked file.
+  const [conflicts, blobs] = await Promise.all([
+    foretellConflicts(ctx, target, tracked),
+    untracked.length > 0 ? regularBlobs(ctx.repo, target, untracked) : undefined,
+  ]);
+  const stuck = untracked.filter((path) => !blobs?.has(path) || !isRegularFile(ctx.repo, path));
+  const fits = conflicts?.length === 0 && untracked.length === 0;
+  const way = op.leave ? 'leave' : op.carry || fits ? 'take' : undefined;
+  b.yourChanges = {
+    from,
+    onBranch: !!ctx.head.branch,
+    total: Math.max(ctx.workingTree.files, inTheWay.length),
+    conflicts,
+    compare: untracked,
+    stuck,
+    way,
+  };
+  b.carryOver = untracked.length ? { files: inTheWay, untracked } : { files: inTheWay };
+  // The switch is what this is about, whatever goes around it.
+  b.summary = b.commands[0]?.explanation;
+  if (!way) {
+    // Not refused: the review asks what to do with them, and runs nothing until it is told.
+    b.blocked = true;
+    return;
+  }
+  if (way === 'leave') {
+    const planned = b.commands.splice(0, b.commands.length);
+    b.command(
+      ['stash', 'push', '--include-untracked', '-m', leftFor(where)],
+      `Leave your changes on ${from}: they go on the stash list.`,
+      [['--include-untracked', 'new files too']],
+    );
+    // A switch that fails changed nothing: the changes come straight back.
+    for (const command of planned) b.commands.push({ ...command, onFailure: ['stash', 'pop', '--index'] });
+    b.snapshot = true;
+    b.exactUndo = true;
+    b.carries = true;
+    b.stash = { creates: true };
+    b.doneMessage = `Your changes to ${plural(b.yourChanges.total, 'file')} stay on ${from}, in a stash.`;
+    return;
+  }
+  if (stuck.length > 0) {
+    b.block(
+      `Move ${describePaths(untracked)} to a safe place before switching. Only regular files can be compared after checkout.`,
+    );
     return;
   }
   const checkIgnored = b.recheck;
@@ -253,7 +296,9 @@ async function carryChanges(
       'info',
       untracked.length
         ? `Git will reapply your edits to ${describePaths(tracked)}. Resolve any conflicts before comparing the saved files, or use Undo.`
-        : 'Git will stash your changes, switch and reapply them. If edits conflict, the stash stays available. Resolve the conflicts or use Undo.',
+        : fits
+          ? 'Git will stash your changes, switch and reapply them.'
+          : 'Git will stash your changes, switch and reapply them. If edits conflict, the stash stays available. Resolve the conflicts or use Undo.',
     );
 }
 
@@ -378,7 +423,7 @@ export async function planCreateBranch(
       true,
     );
     if (named) b.changes.push({ ref: 'HEAD', from: ctx.head.branch ?? short(ctx.head.sha), to: op.name });
-    if (clear && commit && (await changesInTheWay(ctx, commit)).length === 0) changesComeAlong(ctx, b);
+    if (clear && commit) await carryChanges(ctx, op, b, commit, named ? op.name : 'the new branch');
   } else {
     b.command(
       ['branch', op.name, commit ?? op.at],

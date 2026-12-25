@@ -159,10 +159,35 @@ export async function saveSnapshotAsStash(
 }
 
 /**
- * The working tree as a tree object, untracked (not ignored) files included. The files are
- * staged into a temporary copy of the index; the real index is not touched.
+ * The uncommitted changes to some files as a commit on `head`, the way a stash holds them, to
+ * find out what would become of them somewhere else. Nothing is touched, and nothing refers to it.
  */
-async function worktreeTree(repo: Repository, include: readonly string[] = []): Promise<string> {
+export async function commitOfChanges(
+  repo: Repository,
+  head: string,
+  paths: readonly string[],
+): Promise<string> {
+  const tree = await worktreeTree(repo, [], paths);
+  // Always at the same time: asked again, it is the same commit, not one more.
+  const time = '2000-01-01T00:00:00Z';
+  return git(
+    repo,
+    ['commit-tree', '--no-gpg-sign', '-p', head, '-F', '-', tree],
+    { ...INTERNAL_IDENTITY, GIT_AUTHOR_DATE: time, GIT_COMMITTER_DATE: time },
+    'uncommitted changes\n',
+  );
+}
+
+/**
+ * The working tree as a tree object, untracked (not ignored) files included. The files are
+ * staged into a temporary copy of the index; the real index is not touched. With `only`, the
+ * other files are as they are in the index.
+ */
+async function worktreeTree(
+  repo: Repository,
+  include: readonly string[] = [],
+  only?: readonly string[],
+): Promise<string> {
   const tempIndex = join(tmpdir(), `lanefold-${randomUUID()}.index`);
   try {
     try {
@@ -177,7 +202,14 @@ async function worktreeTree(repo: Repository, include: readonly string[] = []): 
       // No index yet (fresh repository): start from an empty one.
     }
     const env = { ...INTERNAL_IDENTITY, GIT_INDEX_FILE: tempIndex };
-    await git(repo, [...BATCH_FSYNC, 'add', '-A', '--', ':/'], env);
+    if (only)
+      await git(
+        repo,
+        [...BATCH_FSYNC, 'update-index', '--add', '--remove', '--replace', '-z', '--stdin'],
+        env,
+        only.map((path) => `${path}\0`).join(''),
+      );
+    else await git(repo, [...BATCH_FSYNC, 'add', '-A', '--', ':/'], env);
     const extra = include.filter((path) => onDisk(join(repo.root, path)));
     if (extra.length > 0)
       await git(
@@ -557,7 +589,10 @@ export async function restoreExact(
     ],
     { readOnly: true, background: true, label: 'Safety snapshot' },
   );
-  const added = stdout.split('\0').filter(Boolean);
-  // Only untracked files are cleaned: the restored index decides what is tracked.
+  // Only untracked files are cleaned: the restored index decides what is tracked. (A folder now
+  // where one of them was holds files that were just put back.)
+  const added = stdout
+    .split('\0')
+    .filter((path) => path && !lstatSync(join(repo.root, path), { throwIfNoEntry: false })?.isDirectory());
   if (added.length > 0) await git(repo, ['clean', '-f', '-q', ...filePaths(...added)]);
 }

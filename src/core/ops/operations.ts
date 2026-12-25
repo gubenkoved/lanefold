@@ -1245,7 +1245,7 @@ export class RepoOperations {
           status: 'conflicts',
           title: plan.title,
           message:
-            (plan.operation.kind === 'checkout'
+            (plan.operation.kind === 'checkout' || plan.operation.kind === 'createBranch'
               ? `Switched; your changes conflict with the new branch in ${plural(conflicted.length, 'file')}. Resolve them (they are also kept on the stash list), or Undo.`
               : `${pastTense(plan.title)}; your changes conflict with the result in ${plural(conflicted.length, 'file')}. Resolve them (they are also kept on the stash list), or Undo.`) +
             (entry?.checkoutReview ? ' After resolving, compare your saved files in Stashes.' : '') +

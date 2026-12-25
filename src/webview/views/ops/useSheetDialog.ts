@@ -117,12 +117,14 @@ export function useSheetDialog(sheet: SheetState | undefined) {
     if (destructive && dialog?.querySelector('[data-primary]') === document.activeElement)
       dialog?.querySelector<HTMLElement>('[data-cancel]')?.focus({ preventScroll: true });
   }, [destructive]);
-  // Asked to run what cannot run: the field that is wrong gets focus, to be put right.
+  // Asked to run what cannot run: the field that is wrong gets focus, to be put right, or the list
+  // in which nothing is chosen yet.
   const attempts = sheet?.attempts ?? 0;
   useEffect(() => {
     if (attempts === 0) return;
-    const invalid = dialogRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]');
-    if (invalid && document.activeElement !== invalid) invalid.focus();
+    const find = (selector: string) => dialogRef.current?.querySelector<HTMLElement>(selector);
+    const wrong = find('[aria-invalid="true"]') ?? find('[role="radio"][data-way-on]');
+    if (wrong && document.activeElement !== wrong) wrong.focus();
   }, [attempts]);
 
   return dialogRef;

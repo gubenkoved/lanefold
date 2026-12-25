@@ -10,7 +10,7 @@ import { rebaseInteractively } from '../../state/rewrite';
 import { useApp } from '../../state/store';
 import { openLinkedRepository } from '../log/submodules';
 import { inlinePath, pathLabel } from '../../components/PathText';
-import { type SheetReview, carryCheckout } from './sheetReview';
+import { type SheetReview, runsNothingYet } from './sheetReview';
 import { PlanEffects, PlanCommands, PushDestinations } from './PlanPreview';
 import { OperationFields } from './fields/OperationFields';
 import { ReviewChanges, ReviewFiles, CleanChanges } from './ReviewChanges';
@@ -33,20 +33,16 @@ export function ReviewBody({
   ) : null;
   // Keep the editable target and rename fields anchored while the choice of remote changes.
   const destinationAfterFields = sheet.form || operation.kind === 'deleteBranch';
-  const messageFirst = carryCheckout(plan);
-  const compareAfterSwitch = messageFirst && !!plan?.carryOver?.untracked;
+  const compareAfterSwitch = plan?.yourChanges?.way === 'take' && plan.yourChanges.compare.length > 0;
   const reset = operation.kind === 'reset' ? operation : undefined;
-  /** It asks for the way on first (or goes on with a pull): the push as such would not run. */
-  const notThisPush = !!plan?.diverged && !!plan.blocked;
+  const asking = runsNothingYet(plan);
   // Never show the command or the files of the mode chosen before.
   const outdated = !!reset && sheet.busy && !sheet.running;
   // Keep the branch input and discard checkbox anchored as the proposed command changes.
   const summary =
     operation.kind === 'removeWorktree' && (operation.missing || plan?.detachedReview)
       ? operation.path
-      : messageFirst
-        ? (plan?.commands.find((command) => command.args[0] === 'switch')?.explanation ?? plan?.summary)
-        : plan?.summary;
+      : plan?.summary;
   const description = summary ? (
     <p className={styles.summary} data-dimmed={blocked || undefined}>
       {inlinePath(summary)}
@@ -74,7 +70,7 @@ export function ReviewBody({
 
         <ReviewChanges sheet={sheet} />
         {!destinationAfterFields ? destinations : null}
-        {!messageFirst ? fields : null}
+        {fields}
         {destinationAfterFields ? destinations : null}
         {reset ? (
           <ResetNotices sheet={sheet} mode={reset.mode} />
@@ -84,12 +80,11 @@ export function ReviewBody({
           <PlanNotices notices={listed} soft={soft} />
         ) : null}
 
-        {messageFirst ? fields : null}
         {/* In a small panel, the mode and its risks come first. */}
         {compact && reset ? description : null}
         <Remedies sheet={sheet} />
         {/* A reset's description says where the branch goes. */}
-        {plan && !blocked && !compareAfterSwitch && !reset && !notThisPush && <PlanEffects plan={plan} />}
+        {plan && !blocked && !compareAfterSwitch && !reset && !asking && <PlanEffects plan={plan} />}
         {outdated ? null : <ReviewFiles sheet={sheet} blocked={blocked} />}
         {/* A rebase replays the commits as they are; arranged first, some can be left out. */}
         {plan && !blocked && operation.kind === 'rebase' && !sheet.running ? (
@@ -114,7 +109,7 @@ export function ReviewBody({
         {/* Never offer to copy the unrestricted commit that the squash review just blocked. */}
         {outdated ? (
           <p className={styles.summary}>Updating Git commands…</p>
-        ) : notThisPush ? null : plan &&
+        ) : asking ? null : plan &&
           !(blocked && operation.kind === 'merge' && operation.strategy === 'squash') ? (
           compareAfterSwitch ? (
             <ReviewDetails label="Git commands">

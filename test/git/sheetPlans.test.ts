@@ -183,9 +183,10 @@ describe('what review sheets say (real git)', () => {
     expect((await h.ops.plan(target)).notices).toEqual([detached, kept]);
     expect((await h.ops.plan({ kind: 'checkout', target: 'feature' })).notices).toEqual([kept]);
     await test.write('feature.txt', 'mine\n');
-    const blocked = await h.ops.plan(target);
-    expect(blocked.notices[0]?.level).toBe('danger');
-    expect(blocked.notices).not.toContainEqual(kept);
+    // One of them is in the way now: the review asks about them instead.
+    const asking = await h.ops.plan(target);
+    expect(asking.blocked).toBe(true);
+    expect(asking.notices).toEqual([detached]);
     expect((await h.ops.plan({ ...target, carry: true })).notices).not.toContainEqual(kept);
   });
 
@@ -223,8 +224,10 @@ describe('what review sheets say (real git)', () => {
     expect(await along('feature')).toEqual(four);
     // They stay where they are when the branch is only created.
     expect(await along('HEAD', false)).toEqual([]);
-    // Not said where one of them is in the way: the first commit has no file-2.txt.
+    // Asked, not said, where one of them is in the way: the first commit has no file-2.txt.
     expect(await along(c.one)).toEqual([]);
+    const asking = await h.ops.plan({ kind: 'createBranch', name: 'topic', at: c.one, checkout: true });
+    expect(asking.yourChanges).toMatchObject({ from: 'main', total: 4, conflicts: ['file-2.txt'] });
 
     await h.run({ kind: 'createBranch', name: 'topic', at: 'feature', checkout: true });
     expect(await test.git('status', '--porcelain', '-uall')).toBe(
@@ -242,7 +245,7 @@ describe('what review sheets say (real git)', () => {
     expect(plan.carryOver).toEqual({ files: ['file-3.txt', 'feature.txt'], untracked: ['feature.txt'] });
   });
 
-  it('summarizes the tracked edits blocking checkout and explains recovery once carry is selected', async () => {
+  it('asks about tracked edits in the way of a checkout and explains recovery once they are taken', async () => {
     await test.checkoutNew('layout');
     const files = ['chart.ts', 'config/theme.json', 'design/sidebar.css', 'layout.ts', 'widgets.ts'];
     await test.commit('start', { files: Object.fromEntries(files.map((path) => [path, 'start\n'])) });
@@ -251,16 +254,16 @@ describe('what review sheets say (real git)', () => {
     await test.checkout('layout');
     await test.write('config/theme.json', 'local\n');
     const checkout = { kind: 'checkout', target: 'redesign' } as const;
-    expect(blocking(await h.ops.plan(checkout))).toMatchObject({
-      headline: 'Switching would overwrite edits to config/theme.json.',
+    expect((await h.ops.plan(checkout)).yourChanges).toMatchObject({
+      total: 1,
+      conflicts: files.slice(1, 2),
     });
     for (const path of files) await test.write(path, 'local\n');
-    const blocked = await h.ops.plan(checkout);
-    expect(blocked.carryOver?.files).toEqual(files);
-    expect(blocking(blocked)).toMatchObject({
-      headline: 'Switching would overwrite edits to 5 files.',
-      text: 'Switching would overwrite edits to 5 files. chart.ts, config/theme.json and 3 more files. Commit, stash or carry over your changes first.',
-    });
+    const asking = await h.ops.plan(checkout);
+    expect(asking.carryOver?.files).toEqual(files);
+    expect(asking.yourChanges).toMatchObject({ total: 5, conflicts: files, way: undefined });
+    // Not refused: it waits for an answer, and still says what it is about.
+    expect(asking).toMatchObject({ blocked: true, notices: [], summary: 'Switch to the branch redesign.' });
     const carrying = await h.ops.plan({ ...checkout, carry: true });
     expect(carrying.blocked).toBeFalsy();
     expect(carrying.notices).toEqual([

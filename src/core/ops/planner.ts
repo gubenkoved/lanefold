@@ -260,6 +260,8 @@ export class PlanBuilder {
   pushPreview: PushPreview | undefined;
   /** A push to a branch with commits the one pushed lacks. */
   diverged: OperationPlan['diverged'];
+  /** A switch with uncommitted changes in its way: what can become of them. */
+  yourChanges: OperationPlan['yourChanges'];
   /** A merge: its two sides, for the review. */
   mergePreview: MergePreview | undefined;
   restorePaths: string[] | undefined;
@@ -635,6 +637,7 @@ export async function planOperation(ctx: PlanContext, operation: Operation): Pro
     upstreamRemote: b.upstreamRemote,
     clean: b.cleanPreview,
     diverged: b.diverged,
+    yourChanges: b.yourChanges,
   };
   return {
     plan,

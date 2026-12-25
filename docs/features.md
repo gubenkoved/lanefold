@@ -95,8 +95,11 @@ Everything Lanefold does, by area, followed by its keyboard shortcuts and settin
   uncheck **Switch to the new branch** to stay on the current branch and keep your local files.
   The review names the branch, tag or commit it starts from, and says how many changed files come
   along.
-- Uncommitted changes that are in the way of a checkout, revert or cherry-pick can be carried
-  over.
+- When uncommitted changes are in the way of a checkout, or of a new branch that starts elsewhere,
+  the review asks what to do with them: take them along, or leave them on the branch, in a stash.
+  It says beforehand which files will conflict (with Git 2.40 or newer). When they all fit, taking
+  them along is chosen for you. Undo goes back to the branch and to the changes as they were.
+- Uncommitted changes that are in the way of a revert or cherry-pick can be carried over.
 - A merge, cherry-pick or revert can stop before committing, which leaves the result staged to
   look over or adjust. A merge then waits to be concluded or aborted, from the banner or the
   commit box; a cherry-pick or revert leaves the changes of all its commits staged with nothing in

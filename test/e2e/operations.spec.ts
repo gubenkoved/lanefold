@@ -143,40 +143,37 @@ test('blocked checkout discloses every ignored path and keeps the action disable
   for (const path of paths) expect(readFileSync(join(repo, path), 'utf8')).toBe('personal\n');
 });
 
-test('checking out a branch that local changes are in the way of carries them over', async ({ page }) => {
+test('checking out a branch asks what becomes of changes that would conflict there', async ({ page }) => {
   const repo = copyDemo();
   await open(page, repo);
-  // src/dashboard.css is changed here, and feature/login has its own version of it.
+  // src/dashboard.css is changed here, and feature/login has no such file.
   await page
     .getByRole('complementary', { name: 'Branches' })
     .getByRole('treeitem', { name: 'login' })
     .dblclick();
   const sheet = page.getByRole('dialog');
-  const warning = sheet.locator('li[data-level="danger"]');
-  await expect(warning.locator('strong')).toHaveText('Switching would overwrite edits to src/dashboard.css.');
-  await expect(warning).toHaveCSS('border-top-width', '0px');
-  await expect(sheet.getByRole('button', { name: 'Not possible' })).toBeDisabled();
-  const carry = sheet.getByRole('checkbox', { name: 'Carry my changes over', exact: true });
+  const ways = sheet.getByRole('radiogroup', { name: 'Your changes (2 files)' });
+  const take = ways.getByRole('radio', { name: 'Take them with me' });
   const summary = sheet.locator('header p');
-  const destination = await summary.innerText();
-  expect((await warning.boundingBox())!.y).toBeLessThan((await carry.boundingBox())!.y);
-  await carry.check();
-  const info = sheet.locator('li[data-level="info"]');
-  await expect(info).toContainText('Resolve the conflicts or use Undo.');
-  await expect(warning).toHaveCount(0);
-  await expect(info).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
-  expect((await info.boundingBox())!.y).toBeLessThan((await carry.boundingBox())!.y);
-  await expect(summary).toHaveText(destination);
-  await expect(carry).toBeFocused();
-  await carry.uncheck();
-  await expect(warning).toBeVisible();
-  await carry.check();
+  await expect(summary).toHaveText('Switch to the branch feature/login.');
+  await expect(sheet).toContainText('1 of the 2 will conflict: dashboard.css.');
+  // It is a question, not a refusal: nothing is chosen, nothing is red, and no command shows yet.
+  await expect(ways.getByRole('radio', { checked: true })).toHaveCount(0);
+  await expect(sheet.locator('li[data-level]')).toHaveCount(0);
+  await expect(sheet).not.toContainText('git switch');
+  await expect(sheet.getByRole('button', { name: 'Check out', exact: true })).toBeDisabled();
+  await expect(take).toBeFocused();
+  await page.keyboard.press('Space');
+  await expect(take).toBeChecked();
+  await expect(sheet.locator('li[data-level="info"]')).toContainText('Resolve the conflicts or use Undo.');
+  await expect(summary).toHaveText('Switch to the branch feature/login.');
+  await expect(take).toBeFocused();
   await expect(sheet).toContainText('stash push');
   await expect(sheet).toContainText('stash pop --index');
   await sheet.getByRole('button', { name: 'Check out' }).click();
   await expect(sheet).toBeHidden();
   expect(git(repo, 'branch', '--show-current')).toBe('feature/login');
-  // feature/login has no such file: the edit conflicts there, and is kept on the stash list too.
+  // The edit conflicts there, and is kept on the stash list too.
   const status = page.getByRole('status');
   await expect(status).toContainText('your changes conflict with the new branch in 1 file');
   expect(git(repo, 'stash', 'list')).toContain('lanefold: carried to feature/login');

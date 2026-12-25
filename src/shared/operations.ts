@@ -25,11 +25,22 @@ export type Operation =
       readonly trackAs?: string;
       /**
        * Carry uncommitted changes that are in the way over to the target ("smart checkout"):
-       * they are stashed, the switch is made, and they are restored there.
+       * they are stashed, the switch is made, and they are restored there. With neither this nor
+       * `leave`, the plan carries them if they all fit there (`OperationPlan.yourChanges`).
        */
       readonly carry?: boolean;
+      /** Leave them where they are now instead: they stay on the stash list. */
+      readonly leave?: boolean;
     }
-  | { readonly kind: 'createBranch'; readonly name: string; readonly at: string; readonly checkout?: boolean }
+  /** `carry` and `leave`: as for a checkout, when it switches to the new branch. */
+  | {
+      readonly kind: 'createBranch';
+      readonly name: string;
+      readonly at: string;
+      readonly checkout?: boolean;
+      readonly carry?: boolean;
+      readonly leave?: boolean;
+    }
   /** Tell git who you are (user.name, user.email): for every repository, or just this one. */
   | { readonly kind: 'setIdentity'; readonly name: string; readonly email: string; readonly global: boolean }
   | {
@@ -568,6 +579,8 @@ export interface OperationPlan {
   readonly clean?: CleanPreview;
   /** A push to a branch with commits the one pushed lacks: which they are, and the ways on. */
   readonly diverged?: DivergedPush;
+  /** A switch with uncommitted changes in its way: what can become of them. */
+  readonly yourChanges?: YourChanges;
 }
 
 /**
@@ -1024,4 +1037,24 @@ export interface DivergedPush {
   readonly shared: boolean;
   /** The way chosen: asked for, else the one that fits (none, when that cannot be told). */
   readonly way?: 'replace' | 'pull';
+}
+
+/**
+ * Uncommitted changes some of which are in the way of a switch to another branch. There are two
+ * ways on, for all of them: to take them along, or to leave them where they are.
+ */
+export interface YourChanges {
+  /** Where they are: the branch, else the commit checked out (its short name). */
+  readonly from: string;
+  readonly onBranch: boolean;
+  /** How many files were changed, with those that are not in the way. */
+  readonly total: number;
+  /** The files that would conflict, taken along. Undefined when git cannot tell that before. */
+  readonly conflicts?: readonly string[];
+  /** Untracked files the target has too: git cannot merge those, they are to be compared after. */
+  readonly compare: readonly string[];
+  /** Those among them that cannot be compared (a link, a folder): they cannot be taken along. */
+  readonly stuck: readonly string[];
+  /** The way chosen: asked for, else to take them if they all fit. */
+  readonly way?: 'take' | 'leave';
 }

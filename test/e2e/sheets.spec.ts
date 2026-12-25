@@ -720,7 +720,10 @@ for (const theme of ['dark-modern', 'light-modern'] as const) {
       }),
     );
     const sheet = page.getByRole('dialog');
-    await sheet.getByRole('checkbox', { name: 'Carry my changes over' }).check();
+    const ways = sheet.getByRole('radiogroup', { name: /^Your changes/ });
+    await expect(ways.getByRole('radio', { checked: true })).toHaveCount(0);
+    await expect(sheet).toContainText('colors.txt and layout.txt are there too: your copies go in a stash');
+    await ways.getByRole('radio', { name: 'Take them with me' }).click();
     await expect(sheet).toContainText('layout already tracks 2 of your untracked files.');
     const details = sheet.getByRole('button', { name: 'Git commands' });
     await expect(details).toHaveAttribute('aria-expanded', 'false');

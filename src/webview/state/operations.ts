@@ -159,8 +159,9 @@ function needsDestinationReview(plan: OperationPlan): boolean {
 
 /** Whether a plan should be reviewed before running, per the `lanefold.confirm` setting. */
 function needsReview(plan: OperationPlan): boolean {
-  // (A push that has to replace commits, or to pull them first: which one is chosen there.)
-  if (plan.blocked || plan.diverged || needsDestinationReview(plan)) return true;
+  // (A push that has to replace commits, or to pull them first, and a switch with changes in its
+  // way: what to do is chosen there.)
+  if (plan.blocked || plan.diverged || plan.yourChanges || needsDestinationReview(plan)) return true;
   if (plan.operation.kind === 'removeWorktree' && plan.operation.missing) return true;
   if (plan.operation.kind === 'push' && plan.operation.noVerify) return true;
   // A rebase that starts where Lanefold picked, not where git would: never without a look.
@@ -182,7 +183,7 @@ function describeFailure(result: OperationResult): string | undefined {
 }
 
 /** Operations that can carry uncommitted changes in their way (set aside, then brought back). */
-const CARRIES = new Set<Operation['kind']>(['checkout', 'revert', 'cherryPick']);
+const CARRIES = new Set<Operation['kind']>(['revert', 'cherryPick']);
 
 /** A message that starts by repeating the headline (a sync’s summary) keeps only what follows. */
 function beyond(headline: string, message: string): string | undefined {
@@ -382,7 +383,11 @@ export function report(
                     { onDone: (done) => done.status === 'done' && retry?.() },
                   ),
               }
-            : undefined,
+            : // What to do with changes in the way is chosen in the review, and a new branch keeps
+              // the name typed for it.
+              (operation?.kind === 'checkout' || operation?.kind === 'createBranch') && retry && !retryIt
+              ? { label: 'Review again…', run: retry }
+              : undefined,
         retryIt,
         // It changed something before failing: that can be taken back.
         entry ? { label: 'Undo', run: () => void undo(entry.id, repoId) } : undefined,

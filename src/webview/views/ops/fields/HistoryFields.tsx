@@ -8,7 +8,6 @@ import { editSheet } from '../../../state/operations';
 import { CheckOption, MergeMore, StopBeforeCommitting, UnrelatedHistories } from '../CommitOptions';
 import { TextField, Choice, Checkbox, Ways, type FieldProps } from './controls';
 import { RESET_MODES } from '../resetModes';
-import { carryCheckout } from '../sheetReview';
 
 const MERGE_STRATEGIES: { value: MergeStrategy; label: string; detail: string }[] = [
   { value: 'auto', label: 'Default', detail: 'Use Git’s merge settings for the current branch.' },
@@ -35,27 +34,19 @@ function CarryOver({
   plan,
   what,
 }: {
-  operation: Extract<Operation, { kind: 'checkout' | 'revert' | 'cherryPick' }>;
+  operation: Extract<Operation, { kind: 'revert' | 'cherryPick' }>;
   plan: OperationPlan | undefined;
   what: string;
 }) {
   // Only when uncommitted changes are in the way (or were asked to be carried).
   return plan?.carryOver || operation.carry ? (
     <Checkbox
-      label={
-        carryCheckout(plan)
-          ? 'Carry my changes over'
-          : `Carry my uncommitted changes over (stash them, ${what}, then restore them)`
-      }
+      label={`Carry my uncommitted changes over (stash them, ${what}, then restore them)`}
       checked={!!operation.carry}
       wayOn={!!plan?.blocked && !operation.carry}
       onChange={(carry) => editSheet({ ...operation, carry })}
     />
   ) : null;
-}
-
-export function CheckoutFields({ operation, plan }: FieldProps<'checkout'>) {
-  return <CarryOver operation={operation} plan={plan} what="switch" />;
 }
 
 export function MergeFields({ operation, plan, errors }: FieldProps<'merge'>) {
