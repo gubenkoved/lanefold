@@ -524,6 +524,7 @@ export function LogView({ tab, repoId, active }: LogViewProps) {
         detailsBelow={stacked}
         branchesOpen={branchesRoom ? branchesOpen && branchesFit : undefined}
         onToggleBranches={toggleBranches}
+        columnFit={() => graphRef.current?.columnFit}
       />
       {navigation && (navigation.missing || backLabel) && !expanded && (
         <div

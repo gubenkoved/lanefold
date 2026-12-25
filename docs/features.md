@@ -18,6 +18,7 @@ Everything Lanefold does, by area, followed by its keyboard shortcuts and settin
   Signatures and counts are read only while their column shows, and only for the commits in view.
   In a narrow panel the graph makes room for the messages: its lanes close up, the columns that
   come switched off and the hash go first, then the author shows as an avatar and the date in short.
+  View options and the headings' menu say **No room** beside a column that is on but left out.
 
 - Rest the pointer on a commit's message, or on the graph beside it, to see its message, author, date,
   size and branches beside the pointer. The empty part of a row and the other columns stay quiet.

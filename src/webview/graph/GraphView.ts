@@ -14,6 +14,7 @@ import {
   moveColumn,
   shiftColumn,
   visibleColumns,
+  type ColumnFit,
   type ColumnId,
   type CompactColumn,
   type GraphColumns,
@@ -719,6 +720,11 @@ export class GraphView {
   /** The first row in view (for keeping the reading position across reloads). */
   get topRow(): number {
     return Math.floor(this.scrollTop / this.rowHeight);
+  }
+
+  /** The columns switched on that this width leaves out (`dropped`) or shortens (`compact`). */
+  get columnFit(): ColumnFit {
+    return { dropped: this.dropped, compact: this.compact };
   }
 
   /** Selects one row and scrolls it into view (e.g. stepping through search matches). */

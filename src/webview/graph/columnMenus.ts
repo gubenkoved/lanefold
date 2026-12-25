@@ -81,7 +81,8 @@ export function descriptionEntry(columns: GraphColumns): MenuEntry {
 
 /**
  * A checkable item per column, in their order: the message (always shown) with `message`, and
- * `dropped` ones (left out of a narrow graph) and `compact` ones (shortened in it) saying so.
+ * `dropped` ones (left out of a narrow graph) and `compact` ones (shortened in it) saying so. A
+ * dropped one says it in its row: ticking it changes nothing in the graph.
  */
 export function columnToggleEntries(
   columns: GraphColumns,
@@ -102,6 +103,7 @@ export function columnToggleEntries(
         checked: shown,
         disabled: id === 'message',
         reason: 'The commit message always shows',
+        value: shown && options.dropped?.has(id) ? 'No room' : undefined,
         hint:
           shown && options.dropped?.has(id)
             ? 'Shown when the graph is wider'

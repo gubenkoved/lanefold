@@ -348,6 +348,40 @@ test('the counts of files and lines are off, and read from git only once switche
   await expect.poll(() => headings(page)).toEqual(['COMMIT MESSAGE', 'AUTHOR', 'DATE', 'COMMIT']);
 });
 
+test('View options says which of the columns switched on have no room', async ({ page }) => {
+  // Both panes are open beside the graph.
+  await page.setViewportSize({ width: 1280, height: 560 });
+  await open(page);
+  const options = page.getByRole('button', { name: 'View options' });
+  const files = page.getByRole('menuitemcheckbox', { name: /^Files changed/ });
+  await options.click();
+  await expect(files).toHaveAccessibleName('Files changed');
+  await files.click();
+  await expect.poll(() => headings(page)).not.toContain('FILES');
+  await options.click();
+  await expect(files).toBeChecked();
+  await expect(files).toHaveAccessibleName(/No room$/);
+  await files.hover();
+  await expect(page.getByText('Shown when the graph is wider')).toBeVisible();
+  // What shows, and what is off, says nothing.
+  await expect(page.getByRole('menuitemcheckbox', { name: 'Author date', exact: true })).toBeChecked();
+  await expect(
+    page.getByRole('menuitemcheckbox', { name: 'Lines changed', exact: true, checked: false }),
+  ).toBeVisible();
+  await page.keyboard.press('Escape');
+
+  // The headings' own menu says it in the same words.
+  await heading(page, 'Date').click({ button: 'right' });
+  await expect(files).toHaveAccessibleName(/No room$/);
+  await page.keyboard.press('Escape');
+
+  // Once there is room, the column shows and the words go.
+  await page.setViewportSize({ width: 1600, height: 560 });
+  await expect.poll(() => headings(page)).toContain('FILES');
+  await options.click();
+  await expect(files).toHaveAccessibleName('Files changed');
+});
+
 test('a narrow graph leaves out the counts first, and reads none of them', async ({ page }) => {
   const asked: string[] = [];
   page.on('websocket', (socket) =>

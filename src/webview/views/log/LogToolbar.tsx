@@ -7,6 +7,7 @@ import { openPicker } from '../../components/Picker';
 import { segmentedClass } from '../../components/Segmented';
 import { SCOPE_ICONS } from '../../components/TabStrip';
 import { columnToggleEntries, descriptionEntry, useGraphColumns } from '../../graph/columnMenus';
+import type { ColumnFit } from '../../graph/columns';
 import type { LogModel } from '../../graph/logModel';
 import { placementEntries } from '../../state/detailsPlacement';
 import { useApp } from '../../state/store';
@@ -305,6 +306,8 @@ export interface LogToolbarProps {
   /** The branches pane: shown, or undefined when the view is too narrow for it. */
   readonly branchesOpen?: boolean;
   readonly onToggleBranches?: () => void;
+  /** Which columns the graph has no room for now, or shortens. */
+  readonly columnFit?: () => ColumnFit | undefined;
 }
 
 export function LogToolbar({
@@ -319,6 +322,7 @@ export function LogToolbar({
   detailsBelow,
   branchesOpen,
   onToggleBranches,
+  columnFit,
 }: LogToolbarProps) {
   const view = tab.view!;
   const refs = source?.refs.refs;
@@ -454,6 +458,7 @@ export function LogToolbar({
       { kind: 'header', label: 'Columns' },
       descriptionEntry(useGraphColumns.getState().columns),
       ...columnToggleEntries(useGraphColumns.getState().columns, {
+        ...columnFit?.(),
         hint: 'In every view; drag a column heading to move it',
       }),
       { kind: 'separator' },
