@@ -1,0 +1,27 @@
+/* Asked in the place of a file's buttons… */
+.question {
+  display: flex;
+  flex: 1 1 auto;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  min-width: 0;
+}
+
+.text {
+  flex: 0 1 auto;
+  min-width: 0;
+  color: color-mix(in srgb, var(--lf-conflict) 60%, var(--lf-fg-strong));
+  font-size: var(--lf-text-sm);
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+/* …or above the list of files. */
+.above {
+  margin: 2px 12px 4px;
+  padding: 3px 8px;
+  scroll-margin: 2px;
+  border: 1px solid color-mix(in srgb, var(--lf-conflict) 45%, transparent);
+  border-radius: var(--lf-radius-sm);
+}

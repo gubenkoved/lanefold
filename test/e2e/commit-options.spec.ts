@@ -305,8 +305,20 @@ test('a conflicted file’s menu opens it and marks it resolved', async ({ page 
     'History of this file',
     'Copy path',
   ]);
+  // It still has the conflict marked: asked above the list first, with the focus on the safe answer.
   await page.getByRole('menuitem', { name: 'Mark resolved (stage)' }).click();
+  const question = details.getByRole('group', { name: 'README.md still has 1 conflict marked' });
+  await expect(question).toContainText('README.md still has 1 conflict marked. Mark it as resolved anyway?');
+  await expect(question.getByRole('button', { name: 'Open the file' })).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(question).toBeHidden();
+  expect(git(repo, 'diff', '--name-only', '--diff-filter=U')).toBe('README.md');
+
+  await fileRow(details, 'README.md').hover();
+  await details.getByRole('button', { name: 'Mark README.md resolved (stage)' }).click();
+  await question.getByRole('button', { name: 'Mark as resolved' }).click();
   await expect.poll(() => git(repo, 'diff', '--name-only', '--diff-filter=U')).toBe('');
+  await expect(question).toBeHidden();
 });
 
 test('options keep the repository, counts and commit controls in place and name active overrides', async ({

@@ -40,6 +40,7 @@ import type {
 import type {
   CheckoutChoice,
   CheckoutReview,
+  ConflictsLeft,
   FetchProgress,
   WorkState,
   Operation,
@@ -543,8 +544,13 @@ export interface HostApi {
     fingerprint: string;
     selection: LineSelection;
   }): void;
-  /** Marks conflicted files as resolved (stages them). */
-  'conflict.markResolved'(params: { repoId: string; paths: readonly string[] }): void;
+  /**
+   * Marks conflicted files as resolved (stages them). When some of them still have conflicts
+   * marked, none is staged and `left` names those: `anyway` stages them as they are.
+   */
+  'conflict.markResolved'(params: { repoId: string; paths: readonly string[]; anyway?: boolean }): {
+    left: readonly ConflictsLeft[];
+  };
   /** Opens a file in an editor: the working-tree file, or (read-only) its content at `rev`. */
   'file.open'(params: { repoId: string; path: string; rev?: string }): void;
   /**

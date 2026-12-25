@@ -104,7 +104,8 @@ Everything Lanefold does, by area, followed by its keyboard shortcuts and settin
   file or stash, every one selected with it, a name in the graph, a heading, a tab or a button.
   After a drop, that is what was dropped and the commit it was dropped on.
 - Conflicts name both sides by branch, open in VS Code's merge editor, and are continued, skipped
-  or aborted from a banner.
+  or aborted from a banner. A file that still has conflicts marked is staged as resolved only
+  after Lanefold has asked, with their number.
 
 ## History editing
 

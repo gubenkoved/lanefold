@@ -975,3 +975,9 @@ export interface UndoInfo {
   readonly undo?: string;
   readonly redo?: string;
 }
+
+/** A file that still has conflicts marked in it, and how many. */
+export interface ConflictsLeft {
+  readonly path: string;
+  readonly conflicts: number;
+}

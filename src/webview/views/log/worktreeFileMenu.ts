@@ -11,7 +11,7 @@ interface WorktreeFileActions {
   readonly stage: (paths: string[]) => void;
   readonly unstage: (paths: string[]) => void;
   readonly discard: (paths: string[]) => void;
-  readonly markResolved: (paths: string[]) => void;
+  readonly markResolved: (path: string) => void;
 }
 
 export function worktreeFileMenu(
@@ -41,7 +41,7 @@ export function worktreeFileMenu(
         label: 'Mark resolved (stage)',
         icon: 'check',
         hint: `git add -- ${path}`,
-        onSelect: () => actions.markResolved([path]),
+        onSelect: () => actions.markResolved(path),
       },
       { kind: 'separator' },
       ...fileHistoryEntries(file),

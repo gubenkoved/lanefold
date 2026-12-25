@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import type { Autolink, CodeHost } from '../../../shared/codeHosts';
 import type { ChangedFile, CommitMeta, CompareSummary } from '../../../shared/models';
+import type { ConflictsLeft } from '../../../shared/operations';
 import { errorText } from '../../bridge/errorText';
 import { ArrowKey } from '../../components/ArrowKey';
 import { EmptyState } from '../../components/EmptyState';
@@ -27,6 +28,7 @@ import { changeIndex } from '../../state/indexChanges';
 import { runOperation } from '../../state/operations';
 import { useCommitDetails, useQuery, useRepoVersion } from '../../state/queries';
 import { showStashes, useApp } from '../../state/store';
+import { ConflictsLeftQuestion } from '../ops/ConflictsLeft';
 import { openStats, STATS_ICON } from '../stats/statsTab';
 import { fileLinkEntries } from './codeLinks';
 import { CommitBox } from './CommitBox';
@@ -488,13 +490,25 @@ function WorkingTreeDetails({ repoId, model }: DetailsPaneProps) {
   const head = model.refs.head;
   const headRev = head.unborn ? undefined : 'HEAD';
 
-  const call = (method: 'index.stage' | 'index.unstage' | 'conflict.markResolved', paths: string[]) =>
+  const call = (method: 'index.stage' | 'index.unstage', paths: string[]) =>
     void changeIndex(repoId, host.rpc.call(method, { repoId, paths })).catch((error: unknown) =>
       toast(method === 'index.unstage' ? 'Could not unstage' : 'Could not stage', {
         kind: 'error',
         detail: errorText(error),
       }),
     );
+  // A file to mark as resolved that still has conflicts marked: asked above the list, until the
+  // file is off it.
+  const [asked, setAsked] = useState<{ file: ConflictsLeft; from: Element | null }>();
+  if (asked && data && !data.conflicted.some((file) => file.path === asked.file.path)) setAsked(undefined);
+  const markResolved = (path: string, anyway = false) => {
+    void changeIndex(repoId, host.rpc.call('conflict.markResolved', { repoId, paths: [path], anyway })).then(
+      ({ left }) => {
+        if (left[0]) setAsked({ file: left[0], from: document.activeElement });
+      },
+      (error: unknown) => toast('Could not mark it resolved', { kind: 'error', detail: errorText(error) }),
+    );
+  };
   const stage = (paths: string[]) => call('index.stage', paths);
   const unstage = (paths: string[]) => call('index.unstage', paths);
   const discard = (paths: string[]) => void runOperation({ kind: 'discard', paths });
@@ -577,7 +591,7 @@ function WorkingTreeDetails({ repoId, model }: DetailsPaneProps) {
             icon="check"
             label="Mark resolved (stage)"
             name={`Mark ${path} resolved (stage)`}
-            onClick={() => call('conflict.markResolved', [path])}
+            onClick={() => markResolved(path)}
           />
         );
     }
@@ -732,6 +746,20 @@ function WorkingTreeDetails({ repoId, model }: DetailsPaneProps) {
                     </>
                   }
                 >
+                  {group.kind === 'conflicts' && asked ? (
+                    <ConflictsLeftQuestion
+                      file={asked.file}
+                      onOpen={() => {
+                        setAsked(undefined);
+                        void host.rpc.call('file.open', { repoId, path: asked.file.path });
+                      }}
+                      onMark={() => markResolved(asked.file.path, true)}
+                      onCancel={() => {
+                        setAsked(undefined);
+                        if (asked.from instanceof HTMLElement) asked.from.focus();
+                      }}
+                    />
+                  ) : null}
                   <FileList
                     files={group.files}
                     untracked={group.kind === 'untracked'}
@@ -747,7 +775,7 @@ function WorkingTreeDetails({ repoId, model }: DetailsPaneProps) {
                           stage,
                           unstage,
                           discard,
-                          markResolved: (paths) => call('conflict.markResolved', paths),
+                          markResolved,
                         },
                       )
                     }

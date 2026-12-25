@@ -1,6 +1,7 @@
 import { AnimatePresence, motion } from 'motion/react';
 import { useEffect, useRef, useState } from 'react';
-import type { OpState, SplitState } from '../../../shared/operations';
+import { flushSync } from 'react-dom';
+import type { ConflictsLeft, OpState, SplitState } from '../../../shared/operations';
 import { errorText } from '../../bridge/errorText';
 import { Icon } from '../../components/Icon';
 import { toast } from '../../components/Toast';
@@ -9,6 +10,7 @@ import { useHost } from '../../hostContext';
 import { refreshOpState, runOperation, stopDeciding, useOperations } from '../../state/operations';
 import type { RevealShow } from '../../state/reveal';
 import { showInLog, useApp } from '../../state/store';
+import { ConflictsLeftQuestion } from './ConflictsLeft';
 import { SubmoduleConflictRow } from './SubmoduleConflict';
 import { inlinePath, pathLabel } from '../../components/PathText';
 import styles from './OpBanner.module.css';
@@ -308,6 +310,15 @@ export function OpBanner() {
     });
     return () => cancelAnimationFrame(frame);
   }, [stop, showFiles, compact]);
+
+  // A file to mark as resolved that still has conflicts marked: its row asks first, until the
+  // file is off the list.
+  const [asked, setAsked] = useState<ConflictsLeft>();
+  if (asked && !state?.conflicts.includes(asked.path)) setAsked(undefined);
+  const markResolved = async (path: string, anyway = false) => {
+    const { left } = await host.rpc.call('conflict.markResolved', { repoId: repoId!, paths: [path], anyway });
+    if (left[0]) setAsked(left[0]);
+  };
 
   const call = async (action: () => Promise<unknown>, failure: string) => {
     try {
@@ -639,63 +650,81 @@ export function OpBanner() {
                         >
                           <Icon name="go-to-file" />
                         </button>
-                        {/* Right-aligned; on a line of their own when the banner is narrow. */}
-                        <span className={styles.actions}>
-                          <button
-                            type="button"
-                            className={styles.small}
-                            title={`${sides.currentTitle}: replace the file with it (the conflict stays open until you mark it resolved)`}
-                            onClick={() =>
-                              void call(
-                                () => host.rpc.call('conflict.take', { repoId: repoId!, path, side: 'ours' }),
-                                'Could not take that side',
-                              )
+                        {asked?.path === path ? (
+                          <ConflictsLeftQuestion
+                            file={asked}
+                            inRow
+                            onOpen={() => {
+                              setAsked(undefined);
+                              void host.rpc.call('file.open', { repoId: repoId!, path });
+                            }}
+                            onMark={() =>
+                              void call(() => markResolved(path, true), 'Could not mark it resolved')
                             }
-                          >
-                            {sides.current}
-                          </button>
-                          <button
-                            type="button"
-                            className={styles.small}
-                            title={`${sides.incomingTitle}: replace the file with it (the conflict stays open until you mark it resolved)`}
-                            onClick={() =>
-                              void call(
-                                () =>
-                                  host.rpc.call('conflict.take', { repoId: repoId!, path, side: 'theirs' }),
-                                'Could not take that side',
-                              )
-                            }
-                          >
-                            {sides.incoming}
-                          </button>
-                          <button
-                            type="button"
-                            className={styles.small}
-                            title="Bring back the conflict markers"
-                            onClick={() =>
-                              void call(
-                                () => host.rpc.call('conflict.restore', { repoId: repoId!, path }),
-                                'Could not restore the markers',
-                              )
-                            }
-                          >
-                            <Icon name="discard" />
-                          </button>
-                          <button
-                            type="button"
-                            className={[styles.small, styles.resolve].join(' ')}
-                            title="Stage the file as resolved"
-                            onClick={() =>
-                              void call(
-                                () =>
-                                  host.rpc.call('conflict.markResolved', { repoId: repoId!, paths: [path] }),
-                                'Could not mark it resolved',
-                              )
-                            }
-                          >
-                            <Icon name="check" /> Resolved
-                          </button>
-                        </span>
+                            onCancel={() => {
+                              // The buttons come back: the focus goes to the one that asked.
+                              const row = document.activeElement?.closest('li');
+                              flushSync(() => setAsked(undefined));
+                              row?.querySelector<HTMLElement>('[data-resolved]')?.focus();
+                            }}
+                          />
+                        ) : (
+                          /* Right-aligned; on a line of their own when the banner is narrow. */
+                          <span className={styles.actions}>
+                            <button
+                              type="button"
+                              className={styles.small}
+                              title={`${sides.currentTitle}: replace the file with it (the conflict stays open until you mark it resolved)`}
+                              onClick={() =>
+                                void call(
+                                  () =>
+                                    host.rpc.call('conflict.take', { repoId: repoId!, path, side: 'ours' }),
+                                  'Could not take that side',
+                                )
+                              }
+                            >
+                              {sides.current}
+                            </button>
+                            <button
+                              type="button"
+                              className={styles.small}
+                              title={`${sides.incomingTitle}: replace the file with it (the conflict stays open until you mark it resolved)`}
+                              onClick={() =>
+                                void call(
+                                  () =>
+                                    host.rpc.call('conflict.take', { repoId: repoId!, path, side: 'theirs' }),
+                                  'Could not take that side',
+                                )
+                              }
+                            >
+                              {sides.incoming}
+                            </button>
+                            <button
+                              type="button"
+                              className={styles.small}
+                              title="Bring back the conflict markers"
+                              onClick={() =>
+                                void call(
+                                  () => host.rpc.call('conflict.restore', { repoId: repoId!, path }),
+                                  'Could not restore the markers',
+                                )
+                              }
+                            >
+                              <Icon name="discard" />
+                            </button>
+                            <button
+                              type="button"
+                              className={[styles.small, styles.resolve].join(' ')}
+                              title="Stage the file as resolved"
+                              data-resolved
+                              onClick={() =>
+                                void call(() => markResolved(path), 'Could not mark it resolved')
+                              }
+                            >
+                              <Icon name="check" /> Resolved
+                            </button>
+                          </span>
+                        )}
                       </li>
                     ))}
                     {state.submodules?.map((conflict) => (

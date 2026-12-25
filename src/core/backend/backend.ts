@@ -25,6 +25,7 @@ import { takeSnapshot } from '../ops/snapshot';
 import { readRecentAuthors } from '../repo/authors';
 import { readCodeHosts } from '../repo/codeHosts';
 import { tagChoices, type TagChoice } from '../repo/commandChoices';
+import { conflictsLeft } from '../repo/conflictMarkers';
 import { addIgnorePatterns, ignoreFile } from '../repo/ignore';
 import {
   applyToIndex,
@@ -917,13 +918,17 @@ export class Backend implements Disposable {
         this.changed(repoId);
         return result;
       },
-      'conflict.markResolved': async ({ repoId, paths }) => {
-        if (checkFilePaths(paths).length === 0) return;
+      'conflict.markResolved': async ({ repoId, paths, anyway }) => {
+        if (checkFilePaths(paths).length === 0) return { left: [] };
         const repo = this.repo(repoId);
-        await this.ops(repoId).enqueue(() =>
-          repo.git(['add', ...filePaths(...paths)], { label: 'Mark resolved' }),
-        );
-        this.changed(repoId);
+        const left = await this.ops(repoId).enqueue(async () => {
+          const marked = anyway === true ? [] : await conflictsLeft(repo, paths);
+          if (marked.length === 0)
+            await repo.git(['add', ...filePaths(...paths)], { label: 'Mark resolved' });
+          return marked;
+        });
+        if (left.length === 0) this.changed(repoId);
+        return { left };
       },
       'index.stage': async ({ repoId, paths }) => {
         if (checkFilePaths(paths).length === 0) return;
