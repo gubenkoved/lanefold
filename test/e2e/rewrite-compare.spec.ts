@@ -60,6 +60,62 @@ test('after a history edit, the toast compares the branch with what it was befor
   await expect(panel).toContainText(`${before.slice(0, 8)} and main are the same commit.`);
 });
 
+test('a commit made while the graph was out of sight is shown there from the comparison', async ({
+  page,
+}) => {
+  const repo = copyDemo({ stash: true });
+  await page.goto(harnessUrl({ repo }));
+  await graphRow(page, 'Add dark mode toggle').click();
+  await page.keyboard.press('F2');
+  const message = historyEditor(page).getByRole('textbox', { name: 'Commit message' });
+  await expect(message).toBeFocused();
+  await message.fill('Dark mode, at last');
+  await historyEditor(page)
+    .getByRole('button', { name: /^Apply/ })
+    .click();
+  await page.getByRole('status').getByRole('button', { name: 'Compare with before' }).click();
+  const panel = page.getByRole('tabpanel', { name: /^Rewrite from/ });
+  await expect(panel).toContainText('1 commit: 1 message only');
+
+  // The branch is rewritten again behind the graph, which reads nothing while it is out of sight.
+  git(repo, 'commit', '-q', '--amend', '-m', 'Dark mode, once more');
+  const after = git(repo, 'rev-parse', 'HEAD');
+  await expect.poll(() => pairs(page)).toEqual([expect.stringContaining(`now ${after.slice(0, 8)}`)]);
+  await panel.getByRole('button', { name: 'Show in the graph' }).click();
+  await expect(page.getByRole('tab', { name: 'All', exact: true })).toHaveAttribute('aria-selected', 'true');
+  await expect(graphRow(page, 'Dark mode, once more')).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByText('That commit is not in this view')).toHaveCount(0);
+});
+
+test('a commit made while a filtered graph was out of sight is shown there from the reflog', async ({
+  page,
+}) => {
+  const repo = copyDemo({ stash: true });
+  await page.goto(harnessUrl({ repo }));
+  await expect(graphRow(page, 'Improve README')).toBeVisible();
+  await page.getByRole('radio', { name: 'Filter' }).click();
+  await page.getByRole('textbox', { name: /Search/ }).fill('dark');
+  await expect(graphRow(page, 'Improve README')).toHaveCount(0);
+  await page.getByRole('button', { name: 'New view' }).click();
+  await page.getByRole('menuitem', { name: /Reflog/ }).click();
+  const list = page.getByRole('listbox', { name: 'Reflog' });
+  const show = page.getByRole('button', { name: 'Show in the graph' });
+
+  // It matches the search, which finds it once the graph has reloaded.
+  git(repo, 'commit', '-q', '--allow-empty', '-m', 'Darker dark mode');
+  await list.getByRole('option', { name: /Darker dark mode/ }).click();
+  await show.click();
+  await expect(graphRow(page, 'Darker dark mode')).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByText('That commit is not in this view')).toHaveCount(0);
+
+  // This one does not: that is still said, once it is known.
+  await page.getByRole('tab', { name: /Reflog/ }).click();
+  git(repo, 'commit', '-q', '--allow-empty', '-m', 'Lighter mode');
+  await list.getByRole('option', { name: /Lighter mode/ }).click();
+  await show.click();
+  await expect(page.getByText('That commit is not in this view')).toBeVisible();
+});
+
 test('a reflog entry compares the branch with what it was there', async ({ page }) => {
   const repo = copyDemo({ stash: true });
   const before = git(repo, 'rev-parse', 'HEAD');

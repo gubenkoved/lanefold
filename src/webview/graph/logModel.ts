@@ -106,6 +106,8 @@ export class LogModel {
   private inflightMeta = new Set<string>();
   /** The streamed model a filtered model was derived from. */
   source: LogModel | undefined;
+  /** The history changed since this was read: the model that takes its place may have more. */
+  outdated = false;
   private readonly listeners = new Set<() => void>();
   private layoutScheduled = false;
   private notifyScheduled = false;
@@ -744,9 +746,10 @@ export class LogModel {
   /**
    * Everything this view shows is here, or will not come: a commit that has no row now is not in
    * it. Until then it may still stream in, be laid out, or come with the complete load that
-   * follows a partial one.
+   * follows a partial one, or with the reload that follows a change.
    */
   get settled(): boolean {
+    if ((this.source ?? this).outdated) return false;
     if (this.phase === 'error') return true;
     return (
       this.phase === 'ready' && this.rowCount >= this.topology.rowCount && this.missingRefs().length === 0

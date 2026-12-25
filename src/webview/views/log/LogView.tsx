@@ -379,7 +379,8 @@ export function LogView({ tab, repoId, active }: LogViewProps) {
         else graph.focus();
         return true;
       }
-      if (model.phase === 'ready' || model.phase === 'error') {
+      // Not there yet: a reload may bring it, or the search, which then runs again for a filter.
+      if (model.settled && !waitingForFilter) {
         if (isWorkingTreeSha(reveal.sha)) {
           // Filtered out by the search, which keeps matching commits only: say so, with the way
           // to them.

@@ -14,6 +14,8 @@ export interface LoadedModel {
 /** How long a reload may take before the new model is shown even if not fully streamed. */
 const SWAP_TIMEOUT_MS = 1500;
 const CHANGE_DEBOUNCE_MS = 180;
+/** Changes that leave the history as it is: the model shown takes them in. */
+const IN_PLACE: ReadonlySet<RepoChangeKind> = new Set(['config', 'remoteTags', 'index', 'worktree']);
 
 /**
  * Loads one log view and keeps it current. A reload streams into a second model while the
@@ -68,6 +70,7 @@ export class LogLoader {
       this.swap(next, false);
       return;
     }
+    this.displayed.outdated = true;
     const needed = this.topRow() + 300;
     const covers = () => next.phase === 'ready' || next.phase === 'error' || next.topology.rowCount >= needed;
     const show = () => {
@@ -151,6 +154,8 @@ export class LogLoader {
   onRepoChanged(kinds: readonly RepoChangeKind[]): void {
     for (const kind of kinds) this.changedKinds.add(kind);
     if (this.changedKinds.size === 0) return;
+    // Known at once, though the reload waits for more changes, or for the view to be shown.
+    if (this.displayed && kinds.some((kind) => !IN_PLACE.has(kind))) this.displayed.outdated = true;
     clearTimeout(this.changeTimer);
     this.changeTimer = setTimeout(() => this.applyChanges(), CHANGE_DEBOUNCE_MS);
   }

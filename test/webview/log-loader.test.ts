@@ -17,6 +17,7 @@ const TAG_ONLY_HERE: RefsSnapshot = {
 /** A log model whose loading the test plays out. */
 class FakeModel {
   phase: 'opening' | 'streaming' | 'ready' = 'opening';
+  outdated = false;
   readonly topology = { rowCount: 0 };
   complete: boolean | undefined;
   disposed = false;
@@ -117,6 +118,38 @@ describe('a reload of a log view', () => {
     finish(TAG_HERE);
     await vi.advanceTimersByTimeAsync(0);
     expect(shown[0]!.refs).toBe(TAG_ONLY_HERE);
+  });
+
+  it('leaves the history on screen outdated until the new one shows, from the change on', async () => {
+    const { loader, models, shown } = setUp();
+    expect(models[0]!.outdated).toBe(false);
+    loader.onRepoChanged(['refs']);
+    // Before the reload, which waits for more changes.
+    expect(models).toHaveLength(1);
+    expect(models[0]!.outdated).toBe(true);
+    await vi.advanceTimersByTimeAsync(200);
+    models[1]!.stream(21, []);
+    expect(shown).toEqual([models[0], models[1]]);
+    expect(models[1]!.outdated).toBe(false);
+  });
+
+  it('out of sight, stays outdated until it is shown again and has reloaded', async () => {
+    const { loader, models, shown } = setUp();
+    loader.setActive(false);
+    loader.onRepoChanged(['head', 'refs']);
+    await vi.advanceTimersByTimeAsync(200);
+    expect(models).toHaveLength(1);
+    loader.setActive(true);
+    expect(models[0]!.outdated).toBe(true);
+    models[1]!.stream(21, []);
+    expect(shown).toEqual([models[0], models[1]]);
+    expect(models[1]!.outdated).toBe(false);
+  });
+
+  it('is not outdated by changes the history on screen takes in', () => {
+    const { loader, models } = setUp();
+    loader.onRepoChanged(['config', 'remoteTags', 'index', 'worktree']);
+    expect(models[0]!.outdated).toBe(false);
   });
 
   it('reads the refs again once it shows, when they changed in place while it was on its way', async () => {
