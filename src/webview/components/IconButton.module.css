@@ -34,6 +34,50 @@
   color: var(--vscode-inputOption-activeForeground, var(--lf-fg));
 }
 
+/* Off, with a label that says why. */
+.button[aria-disabled='true'],
+.button[aria-disabled='true']:hover,
+.button[aria-disabled='true']:active {
+  position: relative;
+  background: transparent;
+  color: var(--lf-fg-muted);
+  transform: none;
+  cursor: default;
+}
+
+.button[aria-disabled='true'] > :global(.codicon) {
+  opacity: 0.4;
+}
+
+.mirrored {
+  transform: scaleX(-1);
+}
+
+/* The label under a button that is off, while the keyboard is on it. */
+.why {
+  display: none;
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 0;
+  z-index: 50;
+  width: max-content;
+  max-width: 220px;
+  padding: 3px 8px;
+  border: 1px solid var(--lf-hairline);
+  border-radius: var(--lf-radius-sm);
+  background: var(--lf-bg-overlay);
+  color: var(--lf-fg);
+  font-size: var(--lf-text-sm);
+  line-height: 1.4;
+  text-align: left;
+  overflow-wrap: anywhere;
+  box-shadow: 0 4px 12px -4px var(--lf-shadow-color);
+}
+
+.button:focus-visible > .why {
+  display: block;
+}
+
 /*
  * High contrast themes give a pressed option no background: their option border shows it, as on
  * VS Code's own toggles.

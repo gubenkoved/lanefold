@@ -193,7 +193,8 @@ Everything Lanefold does, by area, followed by its keyboard shortcuts and settin
   or only those. Expand a folder to see its contents. Lanefold checks the list again before
   running Git. If it changed, Clean stops and marks new paths for a fresh review. Undo can
   restore untracked files from the snapshot. It cannot restore ignored files.
-- Save, apply, pop and drop stashes, or start a branch from one (`git stash branch`): it begins at
+- The top bar counts the stashes, beside what there is to pull and push, and opens their list. Save,
+  apply, pop and drop stashes, or start a branch from one (`git stash branch`): it begins at
   the commit the stash was made on, with its changes back there. Undo puts a stash back where it
   was on the list.
 

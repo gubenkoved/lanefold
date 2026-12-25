@@ -195,13 +195,14 @@ function UndoButtons() {
       <IconButton
         icon="reply"
         label={info.undo ? `Undo: ${info.undo}${paused}` : 'Nothing to undo'}
-        disabled={!info.undo || editing}
+        off={!info.undo || editing}
         onClick={() => void undo()}
       />
       <IconButton
-        icon="redo"
+        icon="reply"
+        mirrored
         label={info.redo ? `Redo: ${info.redo}${paused}` : 'Nothing to redo'}
-        disabled={!info.redo || editing}
+        off={!info.redo || editing}
         onClick={() => void redo()}
       />
     </>
@@ -379,17 +380,20 @@ function StashButton() {
   );
   const count = list.data?.length ?? 0;
   if (count === 0) return null;
+  const label = `${count} ${count === 1 ? 'stash' : 'stashes'}: show the list`;
   return (
-    <button
-      type="button"
-      className={styles.stash}
-      title="Show the stash list"
-      aria-label={`Stashes (${count})`}
-      onClick={showStashes}
-    >
-      <Icon name="git-stash" />
-      {count} {count === 1 ? 'stash' : 'stashes'}
-    </button>
+    <div className={`${styles.sync} ${styles.stashes}`}>
+      <button
+        type="button"
+        className={styles.syncButton}
+        title={label}
+        aria-label={label}
+        onClick={showStashes}
+      >
+        <Icon name="git-stash" />
+        <Count>{count}</Count>
+      </button>
+    </div>
   );
 }
 

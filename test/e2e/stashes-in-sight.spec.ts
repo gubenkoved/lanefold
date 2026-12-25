@@ -249,7 +249,7 @@ test('a branch from a stash is blocked, with the reason, while uncommitted chang
   appendFileSync(join(repo, 'src/dashboard.css'), '/* mine */\n');
   await page.goto(harnessUrl({ repo }));
   // From the Stashes tab this time.
-  await page.getByRole('button', { name: 'Stashes (1)' }).click();
+  await page.getByRole('button', { name: '1 stash: show the list' }).click();
   await page
     .getByRole('complementary', { name: 'Stash details' })
     .getByRole('button', { name: 'Branch…' })

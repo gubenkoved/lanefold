@@ -339,7 +339,7 @@ test('finds a dropped stash no reflog remembers, and puts it back on the stash l
   await expect(page.getByRole('status')).toContainText('It is stash@{0} now.');
   // Listed again, it is lost no more.
   await expect(panel.getByRole('heading', { name: 'No lost commits' })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Stashes (1)' })).toBeVisible();
+  await expect(page.getByRole('button', { name: '1 stash: show the list' })).toBeVisible();
 
   // Undo takes it off the list again, and a new search finds it.
   await page.getByRole('status').getByRole('button', { name: 'Undo' }).click();

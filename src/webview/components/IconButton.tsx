@@ -16,6 +16,10 @@ export interface IconButtonProps {
    */
   readonly open?: boolean;
   readonly disabled?: boolean;
+  /** Off for now, but still in reach of the pointer and the Tab key: the label says why. */
+  readonly off?: boolean;
+  /** The icon's mirror image. */
+  readonly mirrored?: boolean;
   readonly small?: boolean;
   readonly spin?: boolean;
   readonly className?: string;
@@ -29,6 +33,8 @@ export function IconButton({
   pressed,
   open,
   disabled,
+  off,
+  mirrored,
   small,
   spin,
   className,
@@ -42,10 +48,17 @@ export function IconButton({
       aria-pressed={pressed ?? open}
       data-open={open}
       disabled={disabled}
-      onClick={onClick}
+      aria-disabled={off || undefined}
+      onClick={off ? undefined : onClick}
       onContextMenu={onContextMenu}
     >
-      <Icon name={icon} spin={spin} />
+      <Icon name={icon} spin={spin} className={mirrored ? styles.mirrored : undefined} />
+      {/* The browser's own tooltip only comes for the pointer. */}
+      {off ? (
+        <span className={styles.why} aria-hidden="true">
+          {label}
+        </span>
+      ) : null}
     </button>
   );
 }

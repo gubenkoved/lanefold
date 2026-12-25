@@ -37,7 +37,7 @@ test('stashes the changes with a message, pops them back from the stash list, an
   await expect(graphRow(page, 'Uncommitted changes')).toBeHidden();
 
   // The top bar counts the stash and opens the stash list.
-  await page.getByRole('button', { name: 'Stashes (1)' }).click();
+  await page.getByRole('button', { name: '1 stash: show the list' }).click();
   const list = page.getByRole('listbox', { name: 'Stashes' });
   await expect(list.getByRole('option', { name: /Dashboard experiment/ })).toBeVisible();
   const stashDetails = page.getByRole('complementary', { name: 'Stash details' });
@@ -63,7 +63,7 @@ test('drops a stash after review, from the keyboard', async ({ page }) => {
   const repo = copyDemo();
   git(repo, 'stash', 'push', '-q', '-m', 'Throwaway');
   await page.goto(harnessUrl({ repo }));
-  await page.getByRole('button', { name: 'Stashes (1)' }).click();
+  await page.getByRole('button', { name: '1 stash: show the list' }).click();
   const list = page.getByRole('listbox', { name: 'Stashes' });
   await list.getByRole('option', { name: /Throwaway/ }).click();
   await page.keyboard.press('Delete');
@@ -80,7 +80,7 @@ test('the stash list takes focus when it opens, so the arrow keys work right awa
   writeFileSync(join(repo, 'README.md'), 'Second thoughts\n');
   git(repo, 'stash', 'push', '-q', '-m', 'Second');
   await page.goto(harnessUrl({ repo }));
-  await page.getByRole('button', { name: 'Stashes (2)' }).click();
+  await page.getByRole('button', { name: '2 stashes: show the list' }).click();
   const list = page.getByRole('listbox', { name: 'Stashes' });
   await expect(list).toBeFocused();
   await expect(list.getByRole('option', { selected: true })).toContainText('Second');

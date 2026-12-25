@@ -1,6 +1,8 @@
+import { appendFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { harnessUrl } from './paths';
-import { copyDemo, graphRow } from './support';
+import { copyDemo, git, graphRow } from './support';
 
 /*
  * What the buttons of the top bar and the toolbars say by their look: color means that something is
@@ -89,4 +91,55 @@ test('the usual order chosen by hand is nothing out of the ordinary', async ({ p
   await expect(options).toHaveAttribute('aria-pressed', 'true');
   await choose(/Keep branches together/);
   await expect(options).toHaveAttribute('aria-pressed', 'false');
+});
+
+test('the stashes are counted beside the commits to pull and push', async ({ page }) => {
+  const repo = copyDemo({ stash: true });
+  appendFileSync(join(repo, 'README.md'), 'Another.\n');
+  git(repo, 'stash', '-q');
+  await page.goto(harnessUrl({ repo }));
+  const stashes = button(page, /: show the list$/);
+  await expect(stashes).toHaveAccessibleName('2 stashes: show the list');
+  await expect(stashes).toHaveAttribute('title', '2 stashes: show the list');
+  await expect(stashes.locator('.codicon-git-stash')).toBeVisible();
+  await expect(stashes).toHaveText('2');
+  await stashes.click();
+  await expect(page.getByRole('tab', { name: /Stashes/ })).toHaveAttribute('aria-selected', 'true');
+});
+
+test('Undo and Redo say why they are off, to the pointer and the keyboard', async ({ page }) => {
+  const repo = copyDemo({ stash: true });
+  await page.goto(harnessUrl({ repo }));
+  await expect(graphRow(page, 'Add dark mode toggle')).toBeVisible();
+  const [undo, redo] = [button(page, 'Nothing to undo'), button(page, 'Nothing to redo')];
+  for (const off of [undo, redo]) {
+    await expect(off).toBeDisabled();
+    // The browser shows a tooltip only where the pointer meets the button.
+    await expect(off).toHaveCSS('pointer-events', 'auto');
+    await expect(off).toHaveAttribute('title', /^Nothing to/);
+    await off.click({ force: true });
+    await expect(off.getByText(/^Nothing to/)).toBeHidden();
+  }
+  // One drawing, and its mirror image.
+  await expect(undo.locator('.codicon-reply')).toBeVisible();
+  await expect(redo.locator('.codicon-reply')).toHaveCSS('transform', 'matrix(-1, 0, 0, 1, 0, 0)');
+
+  await button(page, 'Refresh').focus();
+  await page.keyboard.press('Shift+Tab');
+  await expect(redo).toBeFocused();
+  await expect(redo.getByText('Nothing to redo')).toBeInViewport({ ratio: 1 });
+  await page.keyboard.press('Shift+Tab');
+  await expect(undo.getByText('Nothing to undo')).toBeInViewport({ ratio: 1 });
+  await expect(redo.getByText('Nothing to redo')).toBeHidden();
+
+  // Once there is something to undo, it does; pressed from the keyboard, focus stays where it was.
+  git(repo, 'branch', 'spare', 'main~1');
+  await page.getByRole('treeitem', { name: 'spare' }).dblclick();
+  const back = button(page, /^Undo: Check out spare/);
+  await expect(back).toBeEnabled();
+  await back.focus();
+  await page.keyboard.press('Enter');
+  await expect(button(page, /^Redo: Check out spare/)).toBeEnabled();
+  await expect(undo).toBeFocused();
+  expect(git(repo, 'branch', '--show-current')).toBe('main');
 });
