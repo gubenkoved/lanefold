@@ -51,15 +51,9 @@ test('a merge stops before committing when asked under More options, and is conc
   await expect(sheet).toContainText('merge --no-ff --no-commit feature/search');
   await expect(sheet).toContainText('a fast-forward leaves nothing to stop before');
   await expect(sheet).toContainText('the merge stays in progress, its result staged');
-  // A fast-forward has no commit to stop before: the options go with it, and come back unchosen.
-  await sheet.getByRole('radio', { name: 'Fast-forward' }).click();
-  await expect(more).toHaveCount(0);
-  await expect(sheet).not.toContainText('--no-commit');
-  await sheet.getByRole('radio', { name: 'Default' }).click();
-  await expect(more).toHaveAttribute('aria-expanded', 'true');
-  await expect(stop).not.toBeChecked();
-  await stop.check();
-  await expect(sheet).toContainText('--no-commit');
+  // Git's own way here is a merge commit; a fast-forward, which would have none to stop before, is
+  // not possible (what it does to these options: see merge-ways.spec.ts).
+  await expect(sheet.getByRole('radio', { name: 'Fast-forward' })).toBeDisabled();
   await sheet.getByRole('button', { name: 'Merge', exact: true }).click();
 
   const banner = page.getByRole('region', { name: 'Operation in progress' });
@@ -97,8 +91,9 @@ test('a merge keeps one side’s lines where both changed the same ones, named b
   await sheet.getByRole('button', { name: 'More options' }).click();
   const conflict = sheet.getByRole('radiogroup', { name: 'On a conflict' });
   await expect(conflict.getByRole('radio', { name: 'Stop to resolve it' })).toBeChecked();
-  await conflict.getByRole('radio', { name: 'Keep readme-rewrite’s lines' }).click();
-  await expect(conflict).toHaveAccessibleDescription(
+  const theirs = conflict.getByRole('radio', { name: 'Keep readme-rewrite’s lines' });
+  await theirs.click();
+  await expect(theirs).toHaveAccessibleDescription(
     'Where main and readme-rewrite changed the same lines, readme-rewrite’s are kept and main’s dropped, without stopping (-X theirs).',
   );
   await expect(sheet).toContainText('merge -X theirs --no-edit readme-rewrite');

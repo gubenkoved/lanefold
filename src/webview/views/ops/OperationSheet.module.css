@@ -94,16 +94,64 @@
 
 .body {
   --body-inset: 16px;
+  --body-end: 14px;
   display: flex;
   flex-direction: column;
   gap: 14px;
-  padding: 14px var(--body-inset);
+  padding: 14px var(--body-inset) var(--body-end);
   overflow-y: auto;
   transition: opacity var(--lf-dur-2) var(--lf-ease-out);
 }
 
 .body[data-busy='true'] {
   opacity: 0.75;
+}
+
+/* While there is more below, the text fades out at the lower edge, beside the scroll bar. (In a
+   browser that cannot tie this to scrolling, the bar alone says it. A reset has its own layout.) */
+@supports (animation-timeline: scroll()) {
+  .dialog:not([data-reset]) .body {
+    /* What takes focus from the keyboard is scrolled clear of it. */
+    scroll-padding-bottom: 32px;
+  }
+
+  .dialog:not([data-reset]) .body::after {
+    content: '';
+    position: sticky;
+    /* Down to the edge: what is sticky stops at the padding. */
+    bottom: calc(-1 * var(--body-end));
+    z-index: 1;
+    flex: none;
+    height: 30px;
+    /* It takes no room of its own: the gap before it counts as well. */
+    margin: -44px calc(-1 * var(--body-inset)) 0;
+    background: linear-gradient(
+      to top,
+      var(--vscode-editorWidget-background, var(--lf-bg-overlay)) 10%,
+      transparent
+    );
+    pointer-events: none;
+    /* Not there at all while nothing scrolls. */
+    opacity: 0;
+    animation: more-below linear both;
+    animation-timeline: scroll();
+    animation-range: calc(100% - 20px) calc(100% - 4px);
+  }
+
+  /* High contrast keeps its texts whole: the line above the buttons and the bar say it. */
+  :global(body:is(.vscode-high-contrast, .vscode-high-contrast-light)) .dialog .body::after {
+    display: none;
+  }
+}
+
+@keyframes more-below {
+  from {
+    opacity: 1;
+  }
+
+  to {
+    opacity: 0;
+  }
 }
 
 .staging {

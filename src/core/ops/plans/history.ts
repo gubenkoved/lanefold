@@ -458,12 +458,10 @@ export async function planMerge(ctx: PlanContext, op: Extract<Operation, { kind:
   const ffOnly = op.strategy === 'ff-only';
   // Stop before committing: a merge stays in progress, a squash leaves its changes staged.
   const stop = op.noCommit === true;
-  b.mergePreview = { branch: name, source: label, fastForward: canFastForward, unrelated };
   const useDefault = op.strategy === 'auto' && !stop;
   // An annotated tag outside its normal place can force a merge commit even with --ff.
   // The peeled commit alone cannot tell us whether Git will take that path.
-  const tag =
-    useDefault &&
+  const oddTag =
     canFastForward &&
     policy.mode === 'ff' &&
     op.source !== source &&
@@ -474,9 +472,29 @@ export async function planMerge(ctx: PlanContext, op: Extract<Operation, { kind:
         label: 'Check merge source',
       })
     ).stdout.trim() !== source;
+  const refusing = policy.mode === 'ff-only' && !canFastForward;
+  b.mergePreview = {
+    branch: name,
+    source: label,
+    fastForward: canFastForward,
+    unrelated,
+    own:
+      oddTag || policy.mode === 'unknown'
+        ? 'unknown'
+        : refusing
+          ? 'none'
+          : policy.mode === 'no-ff' || !canFastForward
+            ? 'no-ff'
+            : 'ff-only',
+    ...(policy.mode === 'ff' ? {} : { setting: policy.setting }),
+    ...(refusing || policy.mode === 'no-ff' ? { noSquash: true } : {}),
+  };
+  const tag = useDefault && oddTag;
   const unknown =
     tag || (policy.mode === 'unknown' && (useDefault || squash || policy.setting !== 'merge.ff'));
   const willFastForward = canFastForward && (ffOnly || (useDefault && policy.mode !== 'no-ff'));
+  // (A message typed for another way waits in the form: a fast-forward makes no commit for it.)
+  const message = willFastForward && !unknown ? undefined : op.message?.trim();
   const args = ['merge'];
   const flags: [string, string][] = [];
   switch (op.strategy) {
@@ -539,8 +557,8 @@ export async function planMerge(ctx: PlanContext, op: Extract<Operation, { kind:
     flags.push(['--allow-unrelated-histories', 'merge although the two have no commit in common']);
   }
   if (!squash && !ffOnly) {
-    if (op.message?.trim()) {
-      args.push('-m', op.message.trim());
+    if (message) {
+      args.push('-m', message);
       flags.push(['-m', stop ? 'the message prepared for the merge commit' : 'the merge commit message']);
     } else if (!stop) {
       args.push('--no-edit');
@@ -558,7 +576,6 @@ export async function planMerge(ctx: PlanContext, op: Extract<Operation, { kind:
     flags,
   );
   if (squash && !stop) {
-    const message = op.message?.trim();
     b.command(message ? ['commit', '-m', message] : ['commit', '--no-edit'], 'Commit the squashed changes.', [
       message
         ? ['-m', 'the commit message']
@@ -587,19 +604,12 @@ export async function planMerge(ctx: PlanContext, op: Extract<Operation, { kind:
       'warning',
       `Git will apply ${policy.setting}. Lanefold cannot predict how this will change ${name}.`,
     );
-  } else if ((useDefault || squash) && policy.mode === 'ff-only' && !canFastForward && head) {
+  } else if ((useDefault || squash) && refusing && head) {
     b.block(
       `${policy.setting} allows only fast-forwards. ${name} cannot fast-forward to ${label}. Choose “Merge commit” to merge the histories.`,
     );
   } else if (squash && policy.mode === 'no-ff') {
     b.block(`Git cannot combine Squash with the no-fast-forward rule from ${policy.setting}.`);
-  } else if (useDefault && canFastForward) {
-    if (policy.mode === 'no-ff')
-      b.notice(
-        'info',
-        `${policy.setting} requires a merge commit even though ${name} can fast-forward to ${label}.`,
-      );
-    else b.notice('info', `${name} will simply move forward to ${label} (fast-forward, no merge commit).`);
   }
   if (stop && squash) {
     // Nothing is in progress afterwards: Undo takes the staged changes out again, exactly.

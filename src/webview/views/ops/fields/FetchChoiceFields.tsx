@@ -1,11 +1,10 @@
 import { useId, useMemo, useState } from 'react';
 import { matcher, patternError, type FetchChoice, type SharedPattern } from '../../../../shared/fetchChoice';
 import { Icon } from '../../../components/Icon';
-import { useViewport } from '../../../components/useViewport';
 import { useHost } from '../../../hostContext';
 import { editSheet } from '../../../state/operations';
 import { useQuery } from '../../../state/queries';
-import { Choice, ChoiceList, type FieldProps } from './controls';
+import { ChoiceList, type FieldProps } from './controls';
 import controls from './controls.module.css';
 import styles from './FetchChoiceFields.module.css';
 
@@ -70,7 +69,6 @@ export function FetchChoiceFields({ operation, plan, errors, repoId }: FieldProp
   const id = useId();
   const [text, setText] = useState('');
   const [all, setAll] = useState(false);
-  const roomy = useViewport('(min-width: 600px) and (min-height: 440px)');
   const refs = useQuery(`${repoId}:${remote}`, () => rpc.call('repo.refs', { repoId }));
   /** The names of its branches here (as they are there). */
   const here = useMemo(
@@ -172,11 +170,7 @@ export function FetchChoiceFields({ operation, plan, errors, repoId }: FieldProp
   const error = errors.patterns;
   return (
     <>
-      {roomy ? (
-        <ChoiceList label="Which branches" value={mode} options={modes} onChange={change} />
-      ) : (
-        <Choice label="Which branches" value={mode} options={modes} onChange={change} />
-      )}
+      <ChoiceList label="Which branches" value={mode} options={modes} onChange={change} />
       {mode === 'all' ? null : (
         <div className={controls.field}>
           <label className={controls.fieldLabel} htmlFor={id}>

@@ -72,15 +72,18 @@ function secondRepository(next: string): string {
 /**
  * Waits until nothing has animated for a few frames in a row: no CSS transition or animation, and
  * none of the fades motion plays as Web Animations (it starts them a frame after an element
- * appears). Endless animations, like spinners, do not count.
+ * appears). Endless animations, like spinners, do not count, nor do those that follow scrolling:
+ * they are there as long as their element is.
  */
 async function animationsFinished(page: Page): Promise<void> {
   await page.evaluate(async () => {
     // The test project has no DOM types: what is used of them, typed as far as needed.
     const scope = globalThis as unknown as {
       document: {
+        timeline: unknown;
         getAnimations(): {
           playState: string;
+          timeline: unknown;
           effect: { getComputedTiming(): { endTime?: unknown } } | null;
         }[];
       };
@@ -91,7 +94,9 @@ async function animationsFinished(page: Page): Promise<void> {
         .getAnimations()
         .some(
           (animation) =>
-            animation.playState === 'running' && animation.effect?.getComputedTiming().endTime !== Infinity,
+            animation.playState === 'running' &&
+            animation.timeline === scope.document.timeline &&
+            animation.effect?.getComputedTiming().endTime !== Infinity,
         );
     let still = 0;
     while (still < 3) {

@@ -156,7 +156,6 @@ for (const theme of ['dark-modern', 'light-modern', 'dark-hc'])
     await expect(ways).toContainText('1 of the 3 will conflict: README.md.');
     await expect.poll(() => lowContrast(sheet)).toEqual([]);
     await page.setViewportSize({ width: 420, height: 360 });
-    await expect(ways).not.toContainText('will conflict');
-    await expect(sheet).toContainText('Take them with me: 1 of the 3 will conflict: README.md.');
+    await expect(ways).toContainText('1 of the 3 will conflict: README.md.');
     await expect.poll(() => lowContrast(sheet)).toEqual([]);
   });

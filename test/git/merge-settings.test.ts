@@ -68,10 +68,13 @@ describe('merge policy in the review (real git)', () => {
     expect(plan.changes).toEqual([
       { ref: 'refs/heads/main', from: base, ...(forward ? { to: feature } : { toNew: 'a merge commit' }) },
     ]);
-    if (!forward)
-      expect(plan.notices.map((n) => n.text).join(' ')).toContain(
-        branch ? 'branch.main.mergeOptions' : 'merge.ff',
-      );
+    // The way chosen in advance is the one git takes, and what sets it is named.
+    expect(plan.merge?.own).toBe(forward ? 'ff-only' : 'no-ff');
+    if (!forward) {
+      expect(plan.merge?.setting).toBe(branch ? 'branch.main.mergeOptions' : 'merge.ff');
+      expect(plan.merge?.noSquash).toBe(true);
+    }
+    expect(plan.commands[0]!.args).toEqual(['merge', '--no-edit', 'feature']);
     expect((await h.ops.execute(plan.id)).status).toBe('done');
     if (forward) expect(await test.rev('HEAD')).toBe(feature);
     else expect(await test.git('show', '-s', '--format=%P', 'HEAD')).toBe(base + ' ' + feature);
@@ -88,6 +91,10 @@ describe('merge policy in the review (real git)', () => {
       expect(plan.blocked).toBe(true);
       expect(plan.changes).toEqual([]);
       expect(plan.notices.find((n) => n.level === 'danger')?.text).toContain(key);
+      // Git takes no way by itself, and no squash either.
+      expect(plan.merge).toMatchObject({ own: 'none', setting: key, noSquash: true, fastForward: false });
+      const squash = await h.ops.plan({ ...merge, strategy: 'squash' });
+      expect(squash.blocked).toBe(true);
       expect((await h.ops.execute(plan.id)).status).toBe('refused');
       expect(await test.rev('HEAD')).toBe(head);
       expect((await h.run({ ...merge, strategy: 'no-ff' })).status).toBe('done');
@@ -112,6 +119,7 @@ describe('merge policy in the review (real git)', () => {
     expect(plan.blocked).toBeFalsy();
     expect(plan.changes).toEqual([]);
     expect(plan.notices.find((n) => n.level === 'warning')?.text).toContain('branch.main.mergeOptions');
+    expect(plan.merge).toMatchObject({ own: 'unknown', setting: 'branch.main.mergeOptions' });
     expect((await h.ops.execute(plan.id)).status).toBe('done');
     expect(await test.git('show', '-s', '--format=%P', 'HEAD')).toBe(base + ' ' + feature);
     expect(await test.git('rev-parse', 'HEAD^{tree}')).toBe(await test.git('rev-parse', 'main~1^{tree}'));
@@ -150,9 +158,23 @@ describe('merge policy in the review (real git)', () => {
     await test.git('tag', '-d', 'release');
     const plan = await h.ops.plan({ ...merge, source: 'origin/release' });
     expect(plan.changes).toEqual([]);
+    // Nobody can tell what git does by itself, whichever way is chosen meanwhile.
+    for (const strategy of ['auto', 'no-ff', 'ff-only', 'squash'] as const) {
+      const { merge: preview } = await h.ops.plan({ ...merge, source: 'origin/release', strategy });
+      expect(preview).toMatchObject({ own: 'unknown', fastForward: true });
+      expect(preview?.setting).toBeUndefined();
+    }
     expect(plan.notices.find((n) => n.level === 'warning')?.text).toContain('annotated tag');
     expect((await h.ops.execute(plan.id)).status).toBe('done');
     expect(await test.git('show', '-s', '--format=%P', 'HEAD')).toBe(base + ' ' + feature);
+  });
+
+  it('leaves out a message typed for a merge commit where git moves forward instead', async () => {
+    const typed = { ...merge, message: 'Bring the feature in' };
+    const plan = await h.ops.plan(typed);
+    expect(plan.commands[0]!.args).toEqual(['merge', '--no-edit', 'feature']);
+    const recorded = await h.ops.plan({ ...typed, strategy: 'no-ff' });
+    expect(recorded.commands[0]!.args).toEqual(['merge', '--no-ff', '-m', 'Bring the feature in', 'feature']);
   });
 
   it('flags a configured --no-ff that Git refuses to combine with --squash', async () => {

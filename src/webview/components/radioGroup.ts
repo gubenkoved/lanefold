@@ -5,7 +5,7 @@ import { flushSync } from 'react-dom';
  * The buttons of a radio group: one tab stop, arrow keys, Home and End move the choice, and focus
  * with it. Gives the props of the button at an index; the group itself takes `role="radiogroup"`.
  * Without a `value` nothing is chosen yet: the first is where the group is entered, and in a
- * review the way on (see `useSheetDialog`).
+ * review the way on (see `useSheetDialog`). One that is `disabled` cannot be chosen.
  */
 export function useRadioGroup<T extends string>(
   options: readonly { readonly value: T; readonly disabled?: boolean }[],
@@ -13,10 +13,14 @@ export function useRadioGroup<T extends string>(
   onChange: (value: T) => void,
 ) {
   const buttons = useRef<(HTMLButtonElement | null)[]>([]);
-  const current = Math.max(
-    0,
-    options.findIndex((option) => option.value === value),
-  );
+  const chosen = options.findIndex((option) => option.value === value);
+  const current =
+    chosen >= 0
+      ? chosen
+      : Math.max(
+          0,
+          options.findIndex((option) => !option.disabled),
+        );
   const onKeyDown = (event: KeyboardEvent, index: number) => {
     const enabled = options.map((_, i) => i).filter((i) => !options[i]!.disabled);
     const at = enabled.indexOf(index);
@@ -43,7 +47,9 @@ export function useRadioGroup<T extends string>(
     'aria-checked': options[index]!.value === value,
     'data-way-on': (value === undefined && index === current) || undefined,
     tabIndex: index === current ? 0 : -1,
-    onClick: () => onChange(options[index]!.value),
+    onClick: () => {
+      if (!options[index]!.disabled) onChange(options[index]!.value);
+    },
     onKeyDown: (event: KeyboardEvent) => onKeyDown(event, index),
   });
 }

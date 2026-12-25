@@ -8,7 +8,7 @@ import { relativeTime } from '../../../../shared/time';
 import { Icon } from '../../../components/Icon';
 import { openPicker } from '../../../components/Picker';
 import { editSheet } from '../../../state/operations';
-import { TextField, Choice, Checkbox, Ways, type FieldProps } from './controls';
+import { TextField, ChoiceList, Checkbox, type FieldProps } from './controls';
 import { type FieldError } from '../sheetReview';
 import styles from './controls.module.css';
 
@@ -136,7 +136,7 @@ export function PullFields({ operation, plan }: FieldProps<'pull'>) {
   const mode = operation.mode ?? plan?.pull?.mode;
   if (!mode) return null;
   return (
-    <Choice
+    <ChoiceList
       label="How"
       value={mode}
       options={PULL_MODES}
@@ -216,7 +216,7 @@ function PushWays({
           {more > 0 ? <li>and {commits(more)} more</li> : null}
         </ul>
       </div>
-      <Ways label="How" value={way} options={ways} onChange={change} />
+      <ChoiceList label="How" value={way} options={ways} onChange={change} />
       {way ? null : (
         <span className={styles.hint}>
           {shared

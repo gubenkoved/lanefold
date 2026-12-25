@@ -1,9 +1,9 @@
 import { useId, useState } from 'react';
 import type { MergePreference, MergePreview, Operation } from '../../../shared/operations';
 import { Icon } from '../../components/Icon';
-import { Segmented } from '../../components/Segmented';
 import { editSheet } from '../../state/operations';
 import styles from './CommitOptions.module.css';
+import { ChoiceList } from './fields/controls';
 import sheet from './fields/controls.module.css';
 
 type MergeOperation = Extract<Operation, { kind: 'merge' }>;
@@ -100,10 +100,17 @@ const thoseOf = (side: string) => (side.startsWith('“') ? `those of ${side}` :
 
 /**
  * The rarer choices of a merge, folded away until one is made: stopping before the commit, and
- * whose lines to keep where both sides changed the same ones. A fast-forward has neither.
+ * whose lines to keep where both sides changed the same ones. Not for a way that is `plain`.
  */
-export function MergeMore({ operation, preview }: { operation: MergeOperation; preview: MergePreview }) {
-  const id = useId();
+export function MergeMore({
+  operation,
+  preview,
+  plain,
+}: {
+  operation: MergeOperation;
+  preview: MergePreview;
+  plain: boolean;
+}) {
   const chosen = !!operation.noCommit || operation.prefer !== undefined;
   const [open, setOpen] = useState(chosen);
   const { branch, source } = preview;
@@ -126,9 +133,8 @@ export function MergeMore({ operation, preview }: { operation: MergeOperation; p
       detail: `Where ${branch} and ${source} changed the same lines, ${thoseOf(source)} are kept and ${thoseOf(branch)} dropped, without stopping (-X theirs).`,
     },
   ];
-  const prefer = operation.prefer ?? 'ask';
-  // Nothing of it applies to a fast-forward; opened, it stays open for the other ways to merge.
-  if (operation.strategy === 'ff-only' || (squash && preview.fastForward)) return null;
+  // Opened, it stays open for the ways it applies to.
+  if (plain || (squash && preview.fastForward)) return null;
   return (
     <>
       <button type="button" className={sheet.more} aria-expanded={open} onClick={() => setOpen(!open)}>
@@ -141,34 +147,18 @@ export function MergeMore({ operation, preview }: { operation: MergeOperation; p
             <CheckOption
               label="Stop before committing"
               checked={!!operation.noCommit}
-              hint={`The merge is left in progress with its result staged, to look over or adjust: conclude it from the banner or the commit box, or abort it.${
-                preview.fastForward && operation.strategy === 'auto'
-                  ? ` A merge commit is prepared, though ${branch} could just move forward: that would leave nothing to stop before.`
-                  : ''
-              }`}
+              hint="The merge is left in progress with its result staged, to look over or adjust: conclude it from the banner or the commit box, or abort it."
               onChange={(noCommit) => set(noCommit ? { noCommit } : {}, 'noCommit')}
             />
           )}
           {/* Only where lines are merged: a branch that just moves forward has no conflicts. */}
           {preview.fastForward ? null : (
-            <div className={sheet.field}>
-              <span className={sheet.fieldLabel} id={`${id}-label`}>
-                On a conflict
-              </span>
-              <Segmented
-                label="On a conflict"
-                labelledBy={`${id}-label`}
-                describedBy={`${id}-hint`}
-                value={prefer}
-                options={options}
-                onChange={(next) => set(next === 'ask' ? {} : { prefer: next }, 'prefer')}
-                size="large"
-                className={sheet.segmented}
-              />
-              <span className={sheet.hint} id={`${id}-hint`}>
-                {options.find((option) => option.value === prefer)?.detail}
-              </span>
-            </div>
+            <ChoiceList
+              label="On a conflict"
+              value={operation.prefer ?? 'ask'}
+              options={options}
+              onChange={(next) => set(next === 'ask' ? {} : { prefer: next }, 'prefer')}
+            />
           )}
         </>
       ) : null}

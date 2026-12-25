@@ -78,10 +78,6 @@
   line-height: 1.4;
 }
 
-.each {
-  display: block;
-}
-
 /* A git setting named in a hint (“pull.rebase”). */
 .hint code {
   font-family: var(--lf-mono);
@@ -146,12 +142,6 @@
   max-width: 100%;
 }
 
-/* With nothing chosen yet, high contrast has no edge to show that these are buttons. */
-:global(body:is(.vscode-high-contrast, .vscode-high-contrast-light))
-  .segmented:not(:has([aria-checked='true'])) {
-  box-shadow: inset 0 0 0 1px var(--vscode-contrastBorder);
-}
-
 /* Long choices must all stay in view. Keep the same tab stop and source order. */
 @media (max-width: 440px) {
   .field .segmented {
@@ -179,8 +169,8 @@
 /* A list of choices: a row each, with a radio button, its name and what it means. */
 .list {
   display: grid;
-  /* The names share a column, so that what they mean lines up. */
-  grid-template-columns: auto auto minmax(0, 1fr);
+  /* The names share a column, so that what they mean lines up. A long one leaves it room. */
+  grid-template-columns: auto fit-content(45%) minmax(0, 1fr);
   column-gap: 12px;
   overflow: hidden;
   border: 1px solid var(--lf-hairline);
@@ -199,6 +189,7 @@
   color: var(--lf-fg);
   font-size: var(--lf-text-sm);
   text-align: start;
+  overflow-wrap: anywhere;
   transition: background-color var(--lf-dur-2) var(--lf-ease-out);
 }
 
@@ -232,6 +223,33 @@
 
 .list > button[aria-checked='true'] > .radio {
   border: 4px solid var(--lf-accent);
+}
+
+/* Not possible here: it says why, and cannot be chosen. */
+.list > button[aria-disabled] {
+  background: transparent;
+  color: var(--lf-fg-muted);
+  cursor: default;
+}
+
+.list > button[aria-disabled] > .radio {
+  opacity: 0.45;
+}
+
+/* In a narrow panel, what a choice means stands under its name. */
+@media (max-width: 480px) {
+  .list {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+
+  .list > button {
+    row-gap: 1px;
+  }
+
+  .listDetail {
+    grid-column: 2;
+    font-size: var(--lf-text-xs);
+  }
 }
 
 /* What a rebase goes onto: a button that opens the list of branches to choose another. */

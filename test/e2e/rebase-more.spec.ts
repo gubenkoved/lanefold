@@ -22,23 +22,25 @@ test('the rarer choices of a rebase are folded away, and say what they do when c
   await expect(sheet.getByRole('checkbox', { name: 'Sign off each commit' })).toHaveCount(0);
   await expect(sheet).not.toContainText('--signoff');
   await more.click();
+  // What the command is given; what a choice would add stands beside it all the time.
+  const flag = (name: string) => sheet.getByRole('term').filter({ hasText: name });
 
   // The sides of a conflict are named by their branches, not as "ours" and "theirs".
   const conflict = sheet.getByRole('radiogroup', { name: 'On a conflict' });
   await expect(conflict.getByRole('radio', { name: 'Stop to resolve it' })).toBeChecked();
   await conflict.getByRole('radio', { name: 'Keep main’s lines' }).click();
-  await expect(sheet).toContainText('-X theirs');
+  await expect(flag('-X theirs')).toBeVisible();
   await expect(sheet).toContainText('main’s are kept and the other side’s are dropped, without stopping');
   await conflict.getByRole('radio', { name: 'Stop to resolve it' }).click();
-  await expect(sheet).not.toContainText('-X theirs');
+  await expect(flag('-X theirs')).toHaveCount(0);
 
   await sheet
     .getByRole('radiogroup', { name: 'Dates' })
     .getByRole('radio', { name: 'Committed when written' })
     .click();
-  await expect(sheet).toContainText('--committer-date-is-author-date');
+  await expect(flag('--committer-date-is-author-date')).toBeVisible();
   await sheet.getByRole('checkbox', { name: 'Sign off each commit' }).check();
-  await expect(sheet).toContainText('--signoff');
+  await expect(flag('--signoff')).toBeVisible();
   await sheet.locator('[data-primary]').click();
 
   await expect(sheet).toBeHidden();

@@ -1,6 +1,6 @@
 import type { Operation, YourChanges } from '../../../../shared/operations';
 import { editSheet } from '../../../state/operations';
-import { TextField, Checkbox, Ways, type FieldProps } from './controls';
+import { TextField, Checkbox, ChoiceList, type FieldProps } from './controls';
 
 const fileName = (path: string) => path.slice(path.lastIndexOf('/') + 1);
 
@@ -51,7 +51,7 @@ function ChangesInTheWay({
       editSheet({ ...operation, carry: next === 'take' || undefined, leave: next === 'leave' || undefined });
   };
   return (
-    <Ways
+    <ChoiceList
       label={`Your changes (${yours.total === 1 ? '1 file' : `${yours.total.toLocaleString()} files`})`}
       value={way}
       options={[

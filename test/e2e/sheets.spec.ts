@@ -404,8 +404,8 @@ test('a merge the branch already has reads as not possible, with nothing to choo
   // Named by the branch there, not by its hash.
   await expect(sheet.getByRole('heading', { name: 'Merge origin/main into main' })).toBeVisible();
   await expect(sheet.locator('[data-level="danger"]')).toContainText('main already contains origin/main');
-  await expect(sheet.getByRole('radio', { name: 'Merge commit' })).toBeDisabled();
-  await expect(sheet.getByRole('textbox', { name: 'Merge message' })).toBeDisabled();
+  await expect(sheet.getByRole('radio')).toHaveCount(0);
+  await expect(sheet.getByRole('textbox')).toHaveCount(0);
   await expect(sheet.getByRole('button', { name: 'Not possible' })).toBeDisabled();
 });
 
@@ -665,7 +665,9 @@ test('a commit taken apart puts committing a part first', async ({ page }) => {
 });
 
 for (const policy of ['false', 'only', 'custom'] as const) {
-  test(`Default merge reviews the Git policy (${policy}) and allows an explicit choice`, async ({ page }) => {
+  test(`a merge left to git reviews its policy (${policy}) and allows an explicit choice`, async ({
+    page,
+  }) => {
     const repo = copyDemo({ stash: 'including untracked' });
     git(repo, 'switch', '-qc', 'search-v2');
     git(repo, 'commit', '--allow-empty', '-qm', 'New search feature');
@@ -679,10 +681,6 @@ for (const policy of ['false', 'only', 'custom'] as const) {
     await graphRow(page, 'New search feature').getByText('search-v2', { exact: true }).click();
     await page.getByRole('menuitem', { name: 'Merge search-v2 into main' }).click();
     const sheet = page.getByRole('dialog');
-    await expect(sheet.getByRole('radiogroup', { name: 'How' })).toHaveAccessibleDescription(
-      'Use Git’s merge settings for the current branch.',
-    );
-    await expect(sheet).not.toContainText('simply move forward');
     if (policy === 'only') {
       await expect(sheet).toContainText('merge.ff allows only fast-forwards');
       await expect(sheet.getByRole('button', { name: 'Not possible' })).toBeDisabled();
@@ -692,7 +690,8 @@ for (const policy of ['false', 'only', 'custom'] as const) {
       await expect(sheet).toContainText('Git will apply branch.main.mergeOptions');
       await expect(sheet).not.toContainText('What changes');
     } else {
-      await expect(sheet).toContainText('merge.ff requires a merge commit');
+      await expect(sheet.getByRole('radio', { name: 'Merge commit' })).toBeChecked();
+      await expect(sheet).toContainText('As git is set to: merge.ff');
       await expect(sheet.getByText('a merge commit', { exact: true })).toBeVisible();
     }
     await sheet.getByRole('button', { name: 'Merge', exact: true }).click();

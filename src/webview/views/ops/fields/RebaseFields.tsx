@@ -12,7 +12,7 @@ import { forgetRebases, useExecHistory, useRememberedOptions } from '../../../st
 import { hostRpc } from '../../../state/store';
 import { showChanges } from '../../rewrite/actions';
 import { RebaseStartField } from '../RebaseStart';
-import { TextField, Choice, Checkbox, type FieldProps } from './controls';
+import { TextField, ChoiceList, Checkbox, type FieldProps } from './controls';
 import styles from './controls.module.css';
 
 type RebaseOperation = Extract<Operation, { kind: 'rebase' }>;
@@ -140,7 +140,7 @@ function RebaseMore({
       </button>
       {open ? (
         <>
-          <Choice
+          <ChoiceList
             label="On a conflict"
             value={operation.prefer ?? 'ask'}
             options={[
@@ -158,7 +158,7 @@ function RebaseMore({
             ]}
             onChange={(prefer) => set(prefer === 'ask' ? {} : { prefer }, 'prefer')}
           />
-          <Choice
+          <ChoiceList
             label="Dates"
             value={operation.dates ?? 'keep'}
             options={[

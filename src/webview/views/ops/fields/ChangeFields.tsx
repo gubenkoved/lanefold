@@ -1,6 +1,6 @@
 import { type CleanScope } from '../../../../shared/operations';
 import { editSheet } from '../../../state/operations';
-import { TextField, Choice, Checkbox, type FieldProps } from './controls';
+import { TextField, ChoiceList, Checkbox, type FieldProps } from './controls';
 
 type PatchMode = 'changes' | 'commits';
 const PATCH_MODES: { value: PatchMode; label: string; detail: string }[] = [
@@ -56,7 +56,7 @@ export function StashPushFields({ operation }: FieldProps<'stashPush'>) {
         onChange={(message) => editSheet({ ...operation, message })}
       />
       {operation.paths?.length ? null : (
-        <Choice
+        <ChoiceList
           label="What"
           value={operation.stagedOnly ? 'staged' : 'all'}
           options={STASH_SCOPES}
@@ -89,7 +89,7 @@ export function StashPushFields({ operation }: FieldProps<'stashPush'>) {
 
 export function ApplyPatchFields({ operation }: FieldProps<'applyPatch'>) {
   return (
-    <Choice
+    <ChoiceList
       label="How"
       value={operation.commit ? 'commits' : 'changes'}
       options={PATCH_MODES}
@@ -110,7 +110,7 @@ export function StopTrackingFields({ operation }: FieldProps<'stopTracking'>) {
 
 export function CleanFields({ operation }: FieldProps<'clean'>) {
   return (
-    <Choice
+    <ChoiceList
       label="Delete"
       value={operation.what ?? 'untracked'}
       options={CLEAN_SCOPES}

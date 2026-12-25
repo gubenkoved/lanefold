@@ -96,8 +96,10 @@ test('on main nothing is chosen: Enter does nothing, and Space and the arrows ch
   await expect(button('Push')).toBeDisabled();
   await expect(way('Replace')).toBeFocused();
   // Both are explained, also in this low panel.
-  await expect(sheet).toContainText('Replace: Your branch takes the place of origin/main.');
-  await expect(sheet).toContainText('Pull first: Bring that commit into your branch, then push.');
+  await expect(way('Replace')).toHaveAccessibleDescription(/^Your branch takes the place of origin\/main\./);
+  await expect(way('Pull first')).toHaveAccessibleDescription(
+    'Bring that commit into your branch, then push.',
+  );
   await page.keyboard.press('Enter');
   await page.keyboard.press('Control+Enter');
   await expect(sheet.getByRole('radio', { checked: true })).toHaveCount(0);
@@ -194,10 +196,9 @@ for (const theme of ['dark-modern', 'light-modern', 'dark-hc'])
     await expect(way('Replace')).toBeChecked();
     await expect(ways).toContainText('takes the place of');
     await expect.poll(() => lowContrast(sheet)).toEqual([]);
-    // A row of buttons there, with the chosen one explained below.
+    // Both are explained there too.
     await page.setViewportSize({ width: 860, height: 320 });
-    await expect(ways).not.toContainText('takes the place of');
-    await expect(sheet).toContainText('Your branch takes the place of origin/feature/search.');
-    await expect(sheet).not.toContainText('Bring that commit into your branch');
+    await expect(ways).toContainText('Your branch takes the place of origin/feature/search.');
+    await expect(ways).toContainText('Bring that commit into your branch');
     await expect.poll(() => lowContrast(sheet)).toEqual([]);
   });

@@ -3,7 +3,6 @@ import { type Operation, type OperationPlan } from '../../../../shared/operation
 import { Icon } from '../../../components/Icon';
 import { useRadioGroup } from '../../../components/radioGroup';
 import { Segmented } from '../../../components/Segmented';
-import { useViewport } from '../../../components/useViewport';
 import { type FieldError, type FieldErrors } from '../sheetReview';
 import styles from './controls.module.css';
 
@@ -19,22 +18,19 @@ export interface FieldProps<K extends Operation['kind'] = Operation['kind']> ext
 }
 
 /**
- * One of a few choices (a radio group: arrow keys move the choice), with what it means below.
- * While nothing is chosen, that is what each of them means.
+ * One of a few choices in a row (a radio group: arrow keys move the choice), with what the chosen
+ * one means below: only for where a {@link ChoiceList} would push what follows out of view.
  */
-export function Choice<T extends string>({
+export function ChoiceRow<T extends string>({
   label,
   value,
   options,
   onChange,
-  note,
 }: {
   label: string;
-  value: T | undefined;
-  options: readonly { value: T; label: string; detail: string; title?: string }[];
+  value: T;
+  options: readonly { value: T; label: string; detail: string }[];
   onChange: (value: T) => void;
-  /** What chose the value, when nobody did here (“As git is set to: …”). */
-  note?: ReactNode;
 }) {
   const id = useId();
   return (
@@ -47,39 +43,36 @@ export function Choice<T extends string>({
         labelledBy={`${id}-label`}
         describedBy={`${id}-hint`}
         value={value}
-        options={options}
+        options={options.map((option) => ({ ...option, title: option.detail }))}
         onChange={onChange}
         size="large"
         className={styles.segmented}
       />
       <span className={styles.hint} id={`${id}-hint`}>
-        {value === undefined
-          ? options.map((option) => (
-              <span key={option.value} className={styles.each}>
-                {option.label}: {option.detail}
-              </span>
-            ))
-          : options.find((o) => o.value === value)?.detail}
+        {options.find((o) => o.value === value)?.detail}
       </span>
-      {note ? <span className={styles.hint}>{note}</span> : null}
     </div>
   );
 }
 
 /**
  * One of a few choices, each with what it means beside it, to compare them before choosing.
- * Without a `value` nothing is chosen yet: the review cannot go on until something is.
+ * Without a `value` nothing is chosen yet: the review cannot go on until something is. One that
+ * is not possible here (`disabled`) says why in its `detail`, and stays there to be read.
  */
 export function ChoiceList<T extends string>({
   label,
   value,
   options,
   onChange,
+  note,
 }: {
   label: string;
   value: T | undefined;
-  options: readonly { value: T; label: string; detail: string }[];
+  options: readonly { value: T; label: string; detail: string; disabled?: boolean }[];
   onChange: (value: T) => void;
+  /** What chose the value, when nobody did here (“As git is set to: …”). */
+  note?: ReactNode;
 }) {
   const id = useId();
   const radio = useRadioGroup(options, value, onChange);
@@ -93,6 +86,7 @@ export function ChoiceList<T extends string>({
           <button
             key={option.value}
             {...radio(index)}
+            aria-disabled={option.disabled || undefined}
             aria-labelledby={`${id}-${option.value}`}
             aria-describedby={`${id}-${option.value}-detail`}
           >
@@ -104,28 +98,8 @@ export function ChoiceList<T extends string>({
           </button>
         ))}
       </div>
+      {note ? <span className={styles.hint}>{note}</span> : null}
     </div>
-  );
-}
-
-/**
- * The ways to go about something, each with what comes of it: a list, or, in a small panel, where
- * that would push what follows out of view, a row of buttons with the chosen one explained.
- */
-export function Ways<T extends string>({
-  options,
-  ...choice
-}: {
-  label: string;
-  value: T | undefined;
-  options: readonly { value: T; label: string; detail: string }[];
-  onChange: (value: T) => void;
-}) {
-  const roomy = useViewport('(min-width: 600px) and (min-height: 440px)');
-  return roomy ? (
-    <ChoiceList {...choice} options={options} />
-  ) : (
-    <Choice {...choice} options={options.map((option) => ({ ...option, title: option.detail }))} />
   );
 }
 

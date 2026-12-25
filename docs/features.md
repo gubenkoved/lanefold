@@ -140,6 +140,12 @@ Everything Lanefold does, by area, followed by its keyboard shortcuts and settin
   look over or adjust. A merge then waits to be concluded or aborted, from the banner or the
   commit box; a cherry-pick or revert leaves the changes of all its commits staged with nothing in
   progress, and Undo takes them out again.
+- A merge lists its ways, each with what it does to the two branches: a merge commit, a
+  fast-forward or a squash. The one git would take by itself is chosen in advance, and a setting
+  that decides it is named (`merge.ff`, the branch's `mergeOptions`). A way that is not possible
+  says why.
+- Where a review offers several ways to do a thing, they stand one under the other, each with
+  what it means. While a review has more below, its text fades out at the lower edge.
 - The rarer choices of a merge sit under More options: stopping before the commit, and whose
   lines to keep where both sides changed the same ones, named by their branches. Histories with
   no commit in common are merged when told to (`--allow-unrelated-histories`): the review offers

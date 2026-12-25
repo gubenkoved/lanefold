@@ -520,8 +520,13 @@ describe('merge, cherry-pick and revert options (real git)', () => {
         meaning:
           'prepare a merge commit even when a fast-forward is possible: a fast-forward leaves nothing to stop before',
       });
-      expect(plan.merge).toEqual({ branch: 'main', source: 'feature', fastForward: true, unrelated: false });
-      expect(texts(plan)).not.toContain('simply move forward');
+      expect(plan.merge).toEqual({
+        branch: 'main',
+        source: 'feature',
+        fastForward: true,
+        unrelated: false,
+        own: 'ff-only',
+      });
       expect((await h.ops.execute(plan.id)).status).toBe('stopped');
       expect(await test.rev('HEAD')).toBe(head);
       expect((await h.run({ kind: 'continue' })).status).toBe('done');
@@ -673,7 +678,13 @@ describe('merge, cherry-pick and revert options (real git)', () => {
       expect(plan.blocked).toBe(true);
       // The form can change it: the option is offered.
       expect(plan.impossible).toBeUndefined();
-      expect(plan.merge).toEqual({ branch: 'main', source: 'other', fastForward: false, unrelated: true });
+      expect(plan.merge).toEqual({
+        branch: 'main',
+        source: 'other',
+        fastForward: false,
+        unrelated: true,
+        own: 'no-ff',
+      });
       // Said at the option that changes it.
       expect(blocking(plan)).toEqual([
         {

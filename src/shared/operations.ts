@@ -618,6 +618,15 @@ export interface MergePreview {
   readonly fastForward: boolean;
   /** The two have no commit in common: git merges them only when told to. */
   readonly unrelated: boolean;
+  /**
+   * The way git takes by itself: nobody can tell where a setting cannot be read, or where an
+   * annotated tag can force a merge commit; it takes none where its settings refuse the merge.
+   */
+  readonly own: 'no-ff' | 'ff-only' | 'unknown' | 'none';
+  /** The git setting that says so, if one does. */
+  readonly setting?: string;
+  /** Git's settings rule out a squash here. */
+  readonly noSquash?: true;
 }
 
 /** A rebase's commits, for choosing where it starts: the review shows them. */
