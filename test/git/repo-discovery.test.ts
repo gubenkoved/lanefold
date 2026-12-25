@@ -59,6 +59,8 @@ describe('repository discovery in a multi-root workspace', () => {
       repositories: [gitRepo(test.path)],
       onDidOpenRepository: opened.event,
       onDidCloseRepository: closed.event,
+      getRepository: () => null,
+      toGitUri: (uri) => uri,
     };
   });
 

@@ -2,7 +2,7 @@ import * as vscode from 'vscode';
 
 /**
  * The tiny slice of VS Code's built-in Git extension API that Lanefold uses: the configured
- * git path and the repositories it has discovered. It is a soft dependency — when the built-in
+ * git path, the repositories it has discovered, and its address of a file at a revision. It is a soft dependency — when the built-in
  * extension is disabled, Lanefold falls back to its own discovery and `git` on PATH.
  */
 export interface BuiltinGitRepository {
@@ -16,6 +16,8 @@ export interface BuiltinGitApi {
   readonly repositories: readonly BuiltinGitRepository[];
   readonly onDidOpenRepository: vscode.Event<BuiltinGitRepository>;
   readonly onDidCloseRepository: vscode.Event<BuiltinGitRepository>;
+  getRepository(uri: vscode.Uri): BuiltinGitRepository | null;
+  toGitUri(uri: vscode.Uri, ref: string): vscode.Uri;
 }
 
 interface GitExtensionExports {

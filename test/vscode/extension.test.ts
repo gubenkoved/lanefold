@@ -3,6 +3,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import * as vscode from 'vscode';
+import type { Repository } from '../../src/core/repo/repository';
 import type { LanefoldExtensionApi } from '../../src/extension/extension';
 import { VscodePlatform } from '../../src/extension/vscodePlatform';
 import type { Settings } from '../../src/shared/models';
@@ -378,6 +379,67 @@ suite('Lanefold', () => {
     );
     assert.equal(git('ls-files', '--', 'src/forecast.ts'), 'src/forecast.ts');
     assert.ok(!testing!.consoleHistory().some((entry) => entry.args[0] === 'rm'));
+  });
+
+  test('Complete Merge in the merge editor Lanefold opens saves the file and stages it', async () => {
+    const { testing } = await api();
+    const root = await waitFor(() => testing!.repositories().find((repo) => repo.endsWith('aurora')));
+    const git = gitIn(root);
+    const relative = 'README.md';
+    const before = git('show', `:${relative}`);
+    const blob = (text: string) =>
+      execFileSync('git', ['-C', root, 'hash-object', '-w', '--stdin'], {
+        encoding: 'utf8',
+        input: text,
+      }).trim();
+    const [same, theirs] = [blob(before), blob(`${before}From the other side.\n`)];
+    const unmerged = () => git('ls-files', '--unmerged', '--', relative).trim();
+    try {
+      // A conflict without a merge: the other side alone changed the file, so nothing is left to choose.
+      execFileSync('git', ['-C', root, 'update-index', '--index-info'], {
+        input: [
+          `0 ${'0'.repeat(40)}\t${relative}`,
+          ...[same, same, theirs].map((oid, at) => `100644 ${oid} ${at + 1}\t${relative}`),
+          '',
+        ].join('\n'),
+      });
+      // As git leaves the file: with its markers, the merge editor merges what it can.
+      writeFileSync(
+        join(root, relative),
+        `${before}<<<<<<< HEAD\n=======\nFrom the other side.\n>>>>>>> other\n`,
+      );
+      await vscode.commands.executeCommand('git.refresh');
+      const label = (title: string) => ({ title, detail: undefined });
+      const platform = new VscodePlatform({
+        asAbsolutePath: (path: string) => path,
+      } as unknown as vscode.ExtensionContext);
+      const opened = await platform.openMergeEditor({
+        repo: { root } as Repository,
+        path: relative,
+        current: label('main'),
+        incoming: label('other'),
+        hasBase: true,
+      });
+      assert.ok(opened, 'this VS Code has a merge editor');
+      // (A text merge, which the types do not have.)
+      const base = await waitFor(
+        () =>
+          (vscode.window.tabGroups.activeTabGroup.activeTab?.input as { base?: vscode.Uri } | undefined)
+            ?.base,
+      );
+      // What the Git extension asks of the merge editors it shows its button in.
+      assert.equal(base.scheme, 'git');
+      assert.equal((await vscode.workspace.openTextDocument(base)).getText(), before);
+      await waitFor(async () => {
+        await vscode.commands.executeCommand('git.acceptMerge');
+        return unmerged() === '';
+      });
+      assert.equal(git('show', `:${relative}`), `${before}From the other side.\n`);
+    } finally {
+      git('checkout', 'HEAD', '--', relative);
+      await vscode.commands.executeCommand('workbench.action.revertAndCloseActiveEditor');
+      await vscode.commands.executeCommand('workbench.action.closeAllEditors');
+    }
   });
 
   test('a commit’s change to a file opens as a patch, made to compare with another commit’s', async () => {

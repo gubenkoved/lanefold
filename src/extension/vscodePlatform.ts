@@ -13,6 +13,7 @@ import {
   type Settings,
 } from '../shared/models';
 import type { HostCommand } from '../shared/protocol';
+import { getBuiltinGitApi } from './builtinGit';
 import { emptyUri, revisionUri } from './revisionFs';
 
 /** What VS Code calls the settings Lanefold changes itself. */
@@ -119,11 +120,18 @@ export class VscodePlatform implements Platform {
       title: label.title,
       description: label.detail,
     });
+    const output = vscode.Uri.file(path.join(repo.root, filePath));
+    // The Git extension offers its Complete Merge, which saves and stages the file, only where the
+    // common version comes from itself.
+    const git = await getBuiltinGitApi();
+    const base = git?.getRepository(output)
+      ? git.toGitUri(output, ':1')
+      : revisionUri(repo, { path: filePath, rev: ':1' });
     await vscode.commands.executeCommand('_open.mergeEditor', {
-      base: hasBase ? revisionUri(repo, { path: filePath, rev: ':1' }) : emptyUri(repo, filePath),
+      base: hasBase ? base : emptyUri(repo, filePath),
       input1: side(':2', current),
       input2: side(':3', incoming),
-      output: vscode.Uri.file(path.join(repo.root, filePath)),
+      output,
     });
     return true;
   }
