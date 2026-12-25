@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -154,7 +154,7 @@ describe('a push to a branch with commits this one lacks (real git)', () => {
     await amend();
     const log = join(local.path, '.git/logs/refs/heads/topic');
     const gone = 'dead'.repeat(10);
-    execFileSync('sh', ['-c', `sed -i.bak '1s/^[0-9a-f]* [0-9a-f]*/${gone} ${gone}/' "$1"`, 'sh', log]);
+    await writeFile(log, (await readFile(log, 'utf8')).replace(/^[0-9a-f]+ [0-9a-f]+/, `${gone} ${gone}`));
     expect((await plan()).diverged).toMatchObject({ total: 1, unseen: 0, way: 'replace' });
   });
 
