@@ -140,7 +140,8 @@
 }
 
 .primary,
-.secondary {
+.secondary,
+.small {
   display: inline-flex;
   align-items: center;
   gap: 4px;
@@ -189,6 +190,19 @@
 .conflictIcon {
   color: var(--lf-conflict);
   font-size: 13px;
+}
+
+.small {
+  height: 20px;
+  padding: 0 7px;
+  background: transparent;
+  border: 1px solid var(--lf-hairline);
+  color: var(--lf-fg);
+  font-size: var(--lf-text-xs);
+}
+
+.small:hover {
+  background: var(--lf-hover);
 }
 
 /* Splitting a commit: what to do, and the parts so far. */

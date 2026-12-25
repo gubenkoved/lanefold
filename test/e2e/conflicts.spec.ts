@@ -432,8 +432,14 @@ const misplaced = (list: Locator) =>
         }),
       );
       if (row.getBoundingClientRect().height > 28) wrong.push(`${row.dataset.path} takes two lines`);
-      const name = row.querySelector('[class*="name"]')!;
-      if (name.clientWidth < Math.min(name.scrollWidth, 60)) wrong.push(`${row.dataset.path} is cut short`);
+      const cut = (part: string) => {
+        const element = row.querySelector(`[class*="${part}"]`);
+        return !!element && element.scrollWidth > element.clientWidth + 1;
+      };
+      // The folder gives way before what is said of the file, and that before its name.
+      const folder = row.querySelector('[class*="dir"]')?.getBoundingClientRect().width ?? 0;
+      if (cut('state') && folder > 1) wrong.push(`${row.dataset.path}: its folder takes room from its state`);
+      if (cut('file')) wrong.push(`${row.dataset.path} is cut short`);
       for (const [index, { name, box }] of boxes.entries()) {
         if (box.left < edge.left || box.right > edge.right + 0.5) wrong.push(`${name} sticks out`);
         for (const other of boxes.slice(index + 1))

@@ -256,9 +256,14 @@ function ConflictRow({
         title={`${pathLabel(path)}\n${tip}`}
         onClick={(event) => again(event) || action()}
       >
-        <span className={styles.name}>{inlinePath(path.slice(slash))}</span>
-        {slash > 0 ? <span className={styles.dir}>{inlinePath(path.slice(0, slash - 1))}</span> : null}
+        {inlinePath(path.slice(slash))}
       </button>
+      {slash > 0 ? (
+        // (Part of the button's name already.)
+        <span className={styles.dir} title={pathLabel(path)} aria-hidden>
+          {inlinePath(path.slice(0, slash - 1))}
+        </span>
+      ) : null}
       {asked ? (
         <ConflictsLeftQuestion
           file={asked}

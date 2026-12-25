@@ -18,10 +18,14 @@
   background: var(--lf-hover);
 }
 
-/* What it asks stands below the name. */
+/* What it asks stands below the name, which has the line to itself. */
 .row[data-asked] {
   flex-wrap: wrap;
   padding-block: 3px 6px;
+}
+
+.row[data-asked] > .file {
+  max-width: calc(100% - 22px);
 }
 
 .row[data-asked] > [role='group'] {
@@ -47,19 +51,19 @@
   color: var(--lf-success);
 }
 
-/* The folder gives way first, then what is said of the file, and its name last. */
+/* Where room is short the folder gives way first, then what is said of the file, its name last. */
 .file {
-  display: flex;
-  flex: 1 1 0;
-  align-items: baseline;
-  gap: 8px;
-  min-width: 38%;
+  flex: 0 0 auto;
+  /* All but the icon, the button and the shortest state. */
+  max-width: calc(100% - 178px);
   padding: 0;
+  overflow: hidden;
   border: none;
   background: none;
   color: inherit;
   font: inherit;
   text-align: left;
+  text-overflow: ellipsis;
   white-space: nowrap;
   cursor: pointer;
 }
@@ -69,42 +73,38 @@
   cursor: default;
 }
 
+.file:hover:not(:disabled) {
+  text-decoration: underline;
+}
+
 .file:focus-visible {
   border-radius: var(--lf-radius-sm);
   outline: 1px solid var(--lf-focus);
   outline-offset: 2px;
 }
 
-.name {
-  flex: 0 0 auto;
-  max-width: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.file:hover:not(:disabled) > .name {
-  text-decoration: underline;
-}
-
 /* The end of a long folder stays visible. */
 .dir {
-  flex: 0 1 auto;
+  flex: 0 1000 auto;
   min-width: 0;
   overflow: hidden;
   color: var(--lf-fg-muted);
   direction: rtl;
   font-size: var(--lf-text-xs);
   text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 /* How far the file is: what is left, or whose version it has. A long one is whole in its tooltip. */
 .state,
 .attention {
   flex: 0 1 auto;
-  min-width: 0;
+  min-width: 56px;
+  margin-left: auto;
   overflow: hidden;
   color: var(--lf-fg-muted);
   font-size: var(--lf-text-xs);
+  text-align: right;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -116,6 +116,7 @@
 /* A submodule's two commits (current and incoming). */
 .commits {
   flex: 0 0 auto;
+  margin-left: auto;
   color: var(--lf-fg-muted);
   font-family: var(--lf-mono);
   font-size: var(--lf-text-xs);
