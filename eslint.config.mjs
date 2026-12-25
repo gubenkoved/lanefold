@@ -16,6 +16,7 @@ export default defineConfig(
     // Scratch copies, worktrees and what editor extensions generate: ESLint does not read .gitignore,
     // and walking a large tmp/ takes minutes.
     'tmp/',
+    '.local/',
     'vsix/',
     '.claude/',
     '.github/modernize/',
