@@ -181,7 +181,7 @@ Everything Lanefold does, by area, followed by its keyboard shortcuts and settin
 
 - A branches pane with folders, remotes, tags, stashes, favorites and ahead/behind counts. Headings
   and folders say how many branches they hold, and a heading stays in sight while its branches
-  scroll.
+  scroll. The scroll bar shows only while you scroll or point at the pane's right edge.
 - Select several branches and act on all of them: hide or show them, open a view of only these,
   compare two, copy their names, or delete them after a review. A folder's menu does the same for
   every branch in it, and starts a new one there.

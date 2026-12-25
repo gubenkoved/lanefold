@@ -85,7 +85,8 @@
   font-weight: 600;
 }
 
-.section:first-child {
+/* The first in its list: only the list's bar is before it. */
+.section:nth-child(2) {
   margin-top: 0;
 }
 

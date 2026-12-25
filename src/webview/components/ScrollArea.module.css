@@ -1,0 +1,53 @@
+/* The browser's own bar would take its width from the rows, and be there all the time. */
+.area {
+  scrollbar-width: none;
+}
+
+.area::-webkit-scrollbar {
+  display: none;
+}
+
+/* Stays at the top of what is in sight, without a height of its own: over the rows and headings. */
+.bar {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  height: 0;
+}
+
+/* What a row leaves free after its buttons, until the pointer is on it. */
+.track {
+  position: absolute;
+  right: 0;
+  width: 6px;
+  touch-action: none;
+}
+
+.track:hover,
+.bar[data-dragging] .track {
+  width: 10px;
+}
+
+.thumb {
+  position: absolute;
+  top: 0;
+  right: 1px;
+  width: 4px;
+  border-radius: 4px;
+  background: var(--lf-scroll-thumb);
+  opacity: 0;
+  transition:
+    opacity var(--lf-dur-3) var(--lf-ease-out),
+    width var(--lf-dur-1) var(--lf-ease-out);
+}
+
+.bar[data-lf-scroll='moving'] .thumb,
+.track:hover .thumb,
+.bar[data-dragging] .thumb {
+  opacity: 1;
+}
+
+.track:hover .thumb,
+.bar[data-dragging] .thumb {
+  width: 8px;
+}

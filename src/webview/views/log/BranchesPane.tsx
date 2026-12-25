@@ -13,6 +13,7 @@ import {
   type MenuEntry,
   type MenuPoint,
 } from '../../components/Menu';
+import { ScrollArea } from '../../components/ScrollArea';
 import { SyncCount } from '../../components/SyncCount';
 import type { LogModel } from '../../graph/logModel';
 import { useHost } from '../../hostContext';
@@ -725,7 +726,7 @@ export function BranchesPane({
           }}
         />
       </div>
-      <div
+      <ScrollArea
         ref={treeRef}
         className={styles.tree}
         role="tree"
@@ -1006,9 +1007,9 @@ export function BranchesPane({
             </div>
           );
         })}
-      </div>
+      </ScrollArea>
       {worktrees && (worktrees.length > 1 || worktrees.some((tree) => tree.prunable)) ? (
-        <div className={styles.worktrees} role="group" aria-label="Worktrees">
+        <ScrollArea className={styles.worktrees} role="group" aria-label="Worktrees">
           <div
             className={styles.section}
             aria-expanded={!collapsed.has('worktrees')}
@@ -1050,7 +1051,7 @@ export function BranchesPane({
                   {tree.locked ? <Icon name="lock" className={styles.elsewhere} title={tree.locked} /> : null}
                 </div>
               ))}
-        </div>
+        </ScrollArea>
       ) : null}
       <SubmodulesSection
         repoId={repoId}

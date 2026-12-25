@@ -67,6 +67,8 @@
   --lf-track: color-mix(in srgb, var(--lf-fg) 8%, transparent);
   --lf-thumb: color-mix(in srgb, var(--lf-fg) 13%, transparent);
   --lf-thumb-shadow: var(--lf-shadow-1);
+  /* The thin bar of a list (ScrollArea): stronger than the theme's own, which is made for a wide one. */
+  --lf-scroll-thumb: color-mix(in srgb, var(--lf-fg) 48%, transparent);
 
   /*
    * What a search matched: amber, soft behind the words, and solid where they stand on the
@@ -232,6 +234,7 @@ body.vscode-high-contrast-light {
   --lf-track: transparent;
   --lf-thumb: var(--lf-bg);
   --lf-thumb-shadow: 0 0 0 1px var(--lf-hairline);
+  --lf-scroll-thumb: var(--lf-hairline);
   --lf-count-bg: transparent;
   --lf-count-edge: inset 0 0 0 1px var(--lf-hairline);
   /* A match has an edge in place of a fill. */

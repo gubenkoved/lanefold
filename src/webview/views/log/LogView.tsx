@@ -578,6 +578,7 @@ export function LogView({ tab, repoId, active }: LogViewProps) {
               <Splitter
                 orientation="vertical"
                 before
+                gripAfter
                 size={branchesWidth}
                 min={160}
                 max={Math.max(200, Math.round(width * 0.35))}

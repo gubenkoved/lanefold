@@ -4,6 +4,7 @@ import { Count } from '../../components/Count';
 import { Icon } from '../../components/Icon';
 import { inlinePath, pathLabel } from '../../components/PathText';
 import { NOWHERE, pointOf, type MenuAnchor } from '../../components/Menu';
+import { ScrollArea } from '../../components/ScrollArea';
 import { useHost } from '../../hostContext';
 import { useQuery, useRepoVersion } from '../../state/queries';
 import {
@@ -80,7 +81,7 @@ export function SubmodulesSection({ repoId, collapsed, onToggle }: SubmodulesSec
   };
 
   return (
-    <div
+    <ScrollArea
       className={styles.submodules}
       role="tree"
       aria-label="Submodules"
@@ -158,6 +159,6 @@ export function SubmodulesSection({ repoId, collapsed, onToggle }: SubmodulesSec
               </span>
             </div>
           ))}
-    </div>
+    </ScrollArea>
   );
 }

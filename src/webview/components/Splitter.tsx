@@ -42,6 +42,8 @@ export interface SplitterProps {
   readonly label: string;
   /** The pane is before the splitter (left or top) instead of after it. */
   readonly before?: boolean;
+  /** Its grip lies over the view only: the pane before it has a scroll bar at that edge. */
+  readonly gripAfter?: boolean;
 }
 
 /** Draggable, keyboard-accessible divider between a view and its side pane. */
@@ -55,6 +57,7 @@ export function Splitter({
   onReset,
   label,
   before,
+  gripAfter,
 }: SplitterProps) {
   const sign = before ? -1 : 1;
   const [dragging, setDragging] = useState(false);
@@ -102,6 +105,7 @@ export function Splitter({
       className={styles.splitter}
       data-orientation={orientation}
       data-dragging={dragging}
+      data-grip={gripAfter ? 'after' : undefined}
       role="separator"
       aria-orientation={orientation}
       aria-label={label}

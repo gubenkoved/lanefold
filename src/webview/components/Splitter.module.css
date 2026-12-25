@@ -29,6 +29,11 @@
   inset: 0 -3px;
 }
 
+/* As wide, on one side: beside a list whose own bar is at that edge (see ScrollArea). */
+.splitter[data-orientation='vertical'][data-grip='after']::before {
+  inset: 0 -6px 0 0;
+}
+
 .splitter[data-orientation='horizontal']::before {
   inset: -3px 0;
 }
@@ -38,6 +43,8 @@
   position: absolute;
   background: var(--vscode-sash-hoverBorder, var(--lf-focus));
   opacity: 0;
+  /* The grip is what takes the pointer. */
+  pointer-events: none;
   transition: opacity var(--lf-dur-2) var(--lf-ease-out) 120ms;
 }
 
