@@ -222,9 +222,11 @@
   color: var(--lf-fg);
 }
 
-/* Rows with actions: the buttons slide in over the end of the row. */
+/* Rows with actions: the buttons slide in over the end of the row. What lies over a row stays
+   within it: its expander and its diff's line numbers go under a heading that stays in sight. */
 .item {
   position: relative;
+  isolation: isolate;
 }
 
 /* The row itself (an expanded row has its diff under it). */

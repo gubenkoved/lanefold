@@ -257,8 +257,12 @@ export function Section({
           </span>
         ) : stats && (stats.additions > 0 || stats.deletions > 0) ? (
           <span className={styles.stats}>
-            <span className={styles.plus}>+{stats.additions.toLocaleString()}</span>
-            <span className={styles.minus}>−{stats.deletions.toLocaleString()}</span>
+            {stats.additions > 0 ? (
+              <span className={styles.plus}>+{stats.additions.toLocaleString()}</span>
+            ) : null}
+            {stats.deletions > 0 ? (
+              <span className={styles.minus}>−{stats.deletions.toLocaleString()}</span>
+            ) : null}
           </span>
         ) : null}
         <span className={styles.flex} />

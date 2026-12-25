@@ -73,6 +73,47 @@ test('file controls keep a full hit area beside the splitter and the open-file a
   await expect.poll(async () => (await openedDiffs(page)).length).toBe(1);
 });
 
+test('rows go under the heading that stays in sight, with their expanders and line numbers', async ({
+  page,
+}) => {
+  const repo = copyDemo();
+  twoHunks(repo);
+  // Tall enough that headings stay in sight with a file expanded, low enough to scroll.
+  await page.setViewportSize({ width: 1280, height: 520 });
+  const details = await openChanges(page, repo);
+  const changes = group(details, 'Changes');
+  await changes.getByRole('button', { name: 'Show changes in forecast.ts' }).click();
+  const expander = changes.getByRole('button', { name: 'Hide changes in forecast.ts' });
+  const number = changes.getByRole('option').first().locator('span[aria-hidden]').first();
+  for (const part of [expander, number]) {
+    await expect(part).toBeVisible();
+    // Scrolled until the part is where the heading is.
+    const covered = await part.evaluate((element) => {
+      const header = element.closest('section')!.querySelector('header')!;
+      const pane = header.closest('section')!.parentElement!;
+      const middle = (of: typeof header) => {
+        const { top, height } = of.getBoundingClientRect();
+        return top + height / 2;
+      };
+      // More than once: the heading moves too, until it is at the top.
+      for (let n = 0; n < 4; n++) pane.scrollTop += middle(element) - middle(header);
+      const { left, width } = element.getBoundingClientRect();
+      if (Math.abs(middle(element) - middle(header)) > 1) return 'not under the heading';
+      return header.contains(element.ownerDocument.elementFromPoint(left + width / 2, middle(element)));
+    });
+    expect(covered).toBe(true);
+  }
+});
+
+test('a heading leaves out a zero, as the rows do', async ({ page }) => {
+  const repo = copyDemo();
+  const details = await openChanges(page, repo);
+  // A new file of one line; and one line replaced by another.
+  await expect(group(details, 'Staged').locator('header')).toContainText('+1');
+  await expect(group(details, 'Staged').locator('header')).not.toContainText('−');
+  await expect(group(details, 'Changes').locator('header')).toContainText('+1−1');
+});
+
 test('expands a file, stages one hunk, then the other: the file moves to Staged', async ({ page }) => {
   const repo = copyDemo();
   twoHunks(repo);
