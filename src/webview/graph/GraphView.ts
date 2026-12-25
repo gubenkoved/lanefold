@@ -133,6 +133,15 @@ export type PillTarget =
   /** The stashes made on this commit. */
   | { readonly kind: 'stash'; readonly stash: StashMark };
 
+/** A count of uncommitted changes, as their row shows it. */
+interface ChangeCount {
+  readonly text: string;
+  /** The class of its color. */
+  readonly tone: string;
+  /** What a count of several kinds is made of. */
+  readonly title?: string;
+}
+
 /** One pill of a row from another, whatever its row was filled with. */
 export function pillKey(pill: PillTarget): string {
   return pill.kind === 'ref' ? `ref:${pill.ref.name}` : pill.kind;
@@ -1355,6 +1364,8 @@ export class GraphView {
       this.fillWorkingTree(model, slot);
       return;
     }
+    // The uncommitted changes, which the slot may have shown, have their counts after their words.
+    if (slot.refs.previousSibling) slot.cells.message.prepend(slot.refs);
     slot.el.classList.toggle(styles.loading!, !meta);
     const found = this.search?.shas.has(sha) ? this.search.marks : undefined;
     // What a search matched is marked in the row's words; other commits that stand out are bold.
@@ -1576,24 +1587,19 @@ export class GraphView {
 
   private fillWorkingTree(model: LogModel, slot: Slot): void {
     slot.el.classList.remove(styles.loading!);
-    slot.refs.replaceChildren();
-    const tree = model.workingTree;
-    const chips: [number, string, string][] = tree
-      ? [
-          [tree.conflicted, 'conflicted', styles.wipConflicted!],
-          [tree.staged, 'staged', styles.wipStaged!],
-          [tree.unstaged, 'modified', styles.wipModified!],
-          [tree.untracked, 'untracked', styles.wipUntracked!],
-        ]
-      : [];
-    for (const [count, label, cls] of chips) {
-      if (count <= 0) continue;
-      const chip = el('span', `${styles.wipChip} ${cls}`);
-      chip.textContent = `${count} ${label}`;
-      slot.refs.append(chip);
-    }
+    // What the row is comes first and shows whole; the counts have what is left.
     slot.subject.className = `${styles.subject} ${styles.wipSubject}`;
-    slot.subject.textContent = 'Uncommitted changes';
+    slot.subject.textContent = UNCOMMITTED;
+    slot.subject.after(slot.refs);
+    const room = this.messageRoom() - this.subjectWidth(slot, UNCOMMITTED, false);
+    slot.refs.replaceChildren(
+      ...this.changeCounts(model.workingTree, room).map(({ text, tone, title }) => {
+        const chip = el('span', `${styles.wipChip} ${tone}`);
+        chip.textContent = text;
+        if (title) chip.title = title;
+        return chip;
+      }),
+    );
     slot.quotes.replaceChildren();
     slot.el.removeAttribute('data-quoted');
     slot.description.textContent = '';
@@ -1610,6 +1616,39 @@ export class GraphView {
     }
     slot.sha.textContent = '';
     this.fillStats(slot, 'none');
+  }
+
+  /**
+   * The uncommitted changes counted, for `room` px: each kind where that fits; else what a commit
+   * would take now and what it would not; and where even that could not be read, all in one number.
+   */
+  private changeCounts(tree: LogModel['workingTree'], room: number): ChangeCount[] {
+    if (!tree) return [];
+    const { conflicted, staged, unstaged, untracked } = tree;
+    const some = (count: number, label: string, tone: string): ChangeCount[] =>
+      count > 0 ? [{ text: `${count} ${label}`, tone }] : [];
+    const ready = [
+      ...some(conflicted, 'conflicted', styles.wipConflicted!),
+      ...some(staged, 'staged', styles.wipStaged!),
+    ];
+    const rest = [
+      ...some(unstaged, 'modified', styles.wipModified!),
+      ...some(untracked, 'untracked', styles.wipUntracked!),
+    ];
+    const kinds = [...ready, ...rest];
+    const width = kinds.reduce(
+      (sum, { text }) => sum + this.textWidth(text, 400) + CHIP_CHROME + PILL_GAP,
+      0,
+    );
+    if (width <= room) return kinds;
+    const named = (counts: readonly ChangeCount[]) => counts.map(({ text }) => text).join(', ');
+    const short =
+      rest.length > 1
+        ? [...ready, { text: `${unstaged + untracked} not staged`, tone: rest[0]!.tone, title: named(rest) }]
+        : kinds;
+    if (short.length * (CHIP_LEAST + PILL_GAP) <= room) return short;
+    const tone = conflicted > 0 ? styles.wipConflicted! : '';
+    return [{ text: String(conflicted + staged + unstaged + untracked), tone, title: named(kinds) }];
   }
 
   /**
@@ -1703,10 +1742,14 @@ export class GraphView {
     const stashed = this.stashes?.get(slot.shownSha);
     const stashPill = stashed ? this.stashPill(slot.shownSha, stashed) : undefined;
     const chip = status && this.markChip(status);
+    // Written as a number, the stashes take less than in words: what that saves is the subject's.
+    const saved = stashed
+      ? this.textWidth(stashWords(stashed), 400) - this.textWidth(String(stashed.count), 400)
+      : 0;
     const others =
       (stashPill ? this.pillWidth(stashPill) + PILL_GAP : 0) +
       (status ? this.textWidth(status.label, 600, 10) + MARK_CHROME + PILL_GAP : 0);
-    const budget = this.refsBudget(subject) - others;
+    const budget = this.refsBudget(subject, saved) - others;
     const { shown, width } = this.fitPills(pills, budget);
     const matches = (pill: HTMLElement) => {
       const target = this.pillTargets.get(pill);
@@ -1782,12 +1825,15 @@ export class GraphView {
     return { shown, width: used };
   }
 
-  /** The pill of the stashes made on a commit: one pill, with their number when several were. */
+  /** The pill of the stashes made on a commit: one pill, with their number. */
   private stashPill(sha: string, stashed: StashMark): HTMLSpanElement {
     const pill = el('span', `${styles.pill} ${styles.pillStash}`);
     const label = el('span', styles.pillText!);
-    label.textContent = stashed.count === 1 ? 'stash' : `${stashed.count} stashes`;
+    label.textContent = String(stashed.count);
     pill.append(icon('git-stash'), label);
+    // In words for those who do not see the icon.
+    pill.setAttribute('role', 'img');
+    pill.setAttribute('aria-label', stashWords(stashed));
     pill.title = stashed.title;
     pill.dataset.lfKey = `stash ${sha}`;
     this.pillTargets.set(pill, { kind: 'stash', stash: stashed });
@@ -1806,11 +1852,12 @@ export class GraphView {
   /**
    * Pixels the pills of a row may take: all the room its subject (`subject` px wide) leaves, and
    * where that is short, up to 62% of the message column and never so much that the subject has
-   * less than SUBJECT_ROOM (the first pill still shows, at its least).
+   * less than SUBJECT_ROOM (the first pill still shows, at its least). `saved`: what a cut subject
+   * has besides.
    */
-  private refsBudget(subject: number | undefined): number {
+  private refsBudget(subject: number | undefined, saved: number): number {
     const message = this.messageRoom();
-    const least = Math.min(message * 0.62, message - SUBJECT_ROOM);
+    const least = Math.min(message * 0.62, message - SUBJECT_ROOM) - saved;
     return Math.max(0, least, subject === undefined ? 0 : message - subject - SUBJECT_SLACK);
   }
 
@@ -2587,7 +2634,7 @@ export class GraphView {
     } else if (item.kind === 'changes') {
       ghost.append(icon('diff-multiple'));
       const label = el('span', '');
-      label.textContent = 'Uncommitted changes';
+      label.textContent = UNCOMMITTED;
       ghost.append(label);
     } else {
       ghost.append(icon('git-commit'));
@@ -2888,6 +2935,10 @@ const PILL_CHROME = 27;
 const PILL_MAX_WIDTH = 220;
 /** A badge's gap before it (3px), margin (2px) and padding (4px each side). */
 const BADGE_CHROME = 13;
+/** A count of uncommitted changes: its padding (6px each side). */
+const CHIP_CHROME = 12;
+/** The least such a count is cut to: its number and the start of its word. */
+const CHIP_LEAST = 40;
 /** A status chip's icon (12px) and gap (3px), padding (4px and 6px). */
 const MARK_CHROME = 25;
 /** The message cell's padding (8px each side and 2px more) and the gap between pills and subject. */
@@ -2908,6 +2959,14 @@ const QUOTE_SIZE = 12;
 const CODE_SIZE = 11;
 /** Rows past the screen whose matches are read ahead. */
 const MATCHES_AHEAD = 10;
+
+/** What the row of the uncommitted changes says. */
+const UNCOMMITTED = 'Uncommitted changes';
+
+/** How many stashes were made on a commit, in words. */
+function stashWords(stashed: StashMark): string {
+  return stashed.count === 1 ? 'stash' : `${stashed.count} stashes`;
+}
 
 /** The weight a pill's name is written in: the current branch's in bold. */
 function pillWeight(pill: HTMLElement): number {

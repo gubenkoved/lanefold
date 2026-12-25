@@ -767,7 +767,7 @@ test.describe('accessibility', () => {
     const tree = page.getByRole('complementary', { name: 'Branches' }).getByRole('tree');
     await tree.getByRole('treeitem', { name: /^Stashes/ }).click();
     await expect(tree.getByRole('treeitem', { name: /WIP on main/ })).toBeVisible();
-    const pill = graphRow(page, 'Add dark mode toggle').getByText('stash', { exact: true });
+    const pill = graphRow(page, 'Add dark mode toggle').getByRole('img', { name: 'stash', exact: true });
     await expect(pill).toBeVisible();
     await audit(page, 'stashes in the branches pane, a stash pill in the graph');
     await pill.click({ button: 'right' });

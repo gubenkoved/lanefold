@@ -76,6 +76,8 @@ Everything Lanefold does, by area, followed by its keyboard shortcuts and settin
   commits to push or pull, or that it is local only or its upstream is gone; a remote branch's
   names the local branches that track it. The cards in the graph stay while the pointer is on
   them, to be read or have their text selected, and one shows at a time.
+- The first row says that there are uncommitted changes, however narrow the graph, and then counts
+  them: staged, modified and untracked where there is room, else staged and not staged.
 - The pill of the branch checked out is filled with the color of its lane, deep enough for its name
   and counts to be read, also where you chose the lane colors yourself.
 - A signed commit's details say what its signature is worth: whose it is, that its key is not
@@ -286,7 +288,8 @@ Everything Lanefold does, by area, followed by its keyboard shortcuts and settin
   - The form says how many come with the fetch, and offers a pattern such as `alice/*` when the names
     chosen are all the branches it stands for.
 - Stashes show where they were made: the branches pane lists them with message, branch and age,
-  and the commit a stash was made on carries a stash pill in the graph. Both have the stash's menu.
+  and the commit a stash was made on carries a pill with their number in the graph. Both have the
+  stash's menu.
 - Fetch, pull and push, with results in plain words. Force pushes, and deleting or renaming
   branches on a remote, always use `--force-with-lease`.
 - See what came: **Show** in the message after a fetch or a pull, and later on **Show the 5 commits

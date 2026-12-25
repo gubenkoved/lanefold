@@ -380,7 +380,7 @@
 }
 
 /* No wider than its text; it still gives way before the pills do. */
-.root[data-description] .row:not(.loading) .subject {
+.root[data-description] .row:not(.loading) .subject:not(.wipSubject) {
   flex: 0 1000000 auto;
 }
 
@@ -581,7 +581,7 @@
   color: var(--lf-fg);
   /* In a narrow column they give way with an ellipsis rather than being cut. */
   flex: 0 1 auto;
-  min-width: 26px;
+  min-width: 0;
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
@@ -603,9 +603,9 @@
   color: var(--lf-conflict);
 }
 
+/* Its counts give way first: the row says what it is however narrow. */
 .wipSubject {
-  font-style: italic;
-  color: var(--lf-fg-muted);
+  flex: none;
 }
 
 .author,

@@ -145,16 +145,16 @@ test('the commit a stash was made on carries a stash pill, which opens the newes
   const repo = demoWithStashes();
   await page.goto(harnessUrl({ repo }));
   const head = graphRow(page, 'Add dark mode toggle');
-  const pill = head.getByText('2 stashes', { exact: true });
-  // One pill for both, and its card names them; a commit with one says “stash”.
-  await expect(pill).toBeVisible();
+  const pill = head.getByRole('img', { name: '2 stashes', exact: true });
+  // One pill for both, with their number, and its card names them.
+  await expect(pill).toHaveText('2');
   await pill.hover();
   const card = page.getByRole('tooltip');
   await expect(card).toContainText('2 stashes made on this commit');
   await expect(card).toContainText(
     /stash@\{1\}: README idea · on main · .*stash@\{2\}: Dashboard experiment · on main · /,
   );
-  const single = graphRow(page, 'Remember the last sign').getByText('stash', { exact: true });
+  const single = graphRow(page, 'Remember the last sign').getByRole('img', { name: 'stash', exact: true });
   await single.hover();
   await expect(card).toContainText('A stash made on this commit');
   await expect(card).toContainText(/stash@\{0\}: Login form half done · on feature\/login · /);
@@ -185,10 +185,10 @@ test('the commit a stash was made on carries a stash pill, which opens the newes
   // Popped, it leaves the pill; the last one gone, the pill goes too.
   await page.getByRole('tab', { name: 'All' }).click();
   git(repo, 'stash', 'drop', '-q', 'stash@{1}');
-  await expect(head.getByText('stash', { exact: true })).toBeVisible();
+  await expect(head.getByRole('img', { name: 'stash', exact: true })).toHaveText('1');
   expect(await graphRows(page).count()).toBe(rows);
   git(repo, 'stash', 'drop', '-q', 'stash@{1}');
-  await expect(head.getByText(/stash/)).toHaveCount(0);
+  await expect(head.getByRole('img', { name: /stash/ })).toHaveCount(0);
 });
 
 test('a branch from a stash: reviewed with a name, the changes back there, and Undo puts everything back', async ({
