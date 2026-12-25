@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.7.6
+
+- A commit that changed thousands of files lists them almost at once, ready to open, and a spinner
+  shows while git counts their lines. So do stashes, selected commits and Compare.
+- The branches pane no longer has a scroll bar all the time. A thin one shows while you scroll or
+  point at the pane's right edge, where you can drag it, and branch names have the room the old bar
+  took. Worktrees and submodules under the branches work the same way.
+- Fixed: git kept working on commits, searches and comparisons you had already left, which slowed
+  down what you opened next. It now stops when you move on.
+- Fixed: a remote's menu in the branches pane, opened while the repository was still loading, said it
+  was "no longer a remote", and the Tags menu said there was no remote to fetch from.
+
 ## 1.7.5
 
 - A search shows what it matched. The words are marked in the subject, author, hash, branch or tag,
