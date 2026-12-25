@@ -1,12 +1,12 @@
 import { randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
-import { readFile, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
 import { isReadOnlyGitCommand } from '../../shared/commandLine';
 import { isObjectId } from '../../shared/oid';
 import type {
+  AppliedChanges,
   CheckoutChoice,
   CheckoutReview,
+  ConflictSide,
   FetchProgress,
   JournalEntry,
   Operation,
@@ -66,6 +66,7 @@ import { fetchedRemote, FetchTracker } from './fetchTracker';
 import { putBackHalfDone, staleFiles, writtenVersions, type HalfDone } from './halfDone';
 import { describeHookRefusal, hookRefusal } from './hooks';
 import { ignoredInWay, incomingPaths, isRegularFile } from './ignored';
+import { ConflictFiles, markerNames, openConflicts, type ConflictOrigin } from './conflictFiles';
 import {
   conflictedPaths,
   HISTORY_EDIT_MARKER,
@@ -206,6 +207,9 @@ export class RepoOperations {
   private pending: PendingEntry | undefined;
   /** What git left at the last stop of an operation Lanefold ran. */
   private stop: StopRecord | undefined;
+  /** Conflicts seen with no operation in progress (see {@link appliedOrigin}). */
+  private conflictsSeen: string | undefined;
+  private readonly conflictFiles: ConflictFiles;
   private readonly journalId: string;
   /** Title of the operation being run right now. */
   private running: string | undefined;
@@ -237,6 +241,7 @@ export class RepoOperations {
     this.redoStack = saved?.redo ?? [];
     this.pending = saved?.pending;
     this.stop = saved?.stop;
+    this.conflictFiles = new ConflictFiles(repo);
     this.journalId = saved?.id && /^[0-9a-f-]{36}$/.test(saved.id) ? saved.id : randomUUID();
   }
 
@@ -265,8 +270,12 @@ export class RepoOperations {
 
   async opState(): Promise<OpState> {
     const running = this.running;
+    const stopped = await readOpState(this.repo);
     const read = await this.withStopReason(
-      await withSubmoduleConflicts(this.repo, await readOpState(this.repo)),
+      await withSubmoduleConflicts(
+        this.repo,
+        stopped.kind || running ? stopped : await this.appliedConflicts(stopped),
+      ),
     );
     if (running) {
       // A command deciding a bisect: how far it is shows, and it can be stopped.
@@ -276,8 +285,21 @@ export class RepoOperations {
         : { ...read, running };
     }
     if (!read.kind && this.pending) await this.enqueue(() => this.settlePending());
-    const started = await this.startedHere(read);
-    const state = started ? { ...read, started } : read;
+    const [started, files] = await Promise.all([
+      this.startedHere(read),
+      read.files ??
+        (read.kind && read.kind !== 'bisect'
+          ? this.conflictFiles
+              // A step that failed, a command after a commit, a commit taken apart: git is past the
+              // conflicts of the commit before.
+              .read(!read.failedStep && !read.failedExec && !read.split?.opened)
+          : []),
+    ]);
+    const state = {
+      ...read,
+      ...(started ? { started } : {}),
+      ...(files.length > 0 ? { files } : {}),
+    };
     // At an edit stop, while splitting, and while applying patches, what is staged decides what
     // Continue does.
     if (state.editStop || state.kind === 'am' || state.split) {
@@ -288,6 +310,51 @@ export class RepoOperations {
       };
     }
     return state;
+  }
+
+  /**
+   * The conflicts left by changes that were applied with no operation in progress (a stash, say):
+   * the open ones, and those settled as long as HEAD stays where it was then.
+   */
+  private async appliedConflicts(state: OpState): Promise<OpState> {
+    const open = (await openConflicts(this.repo)).size > 0;
+    if (!open && !this.conflictsSeen && !this.stop) return state;
+    const origin = await this.appliedOrigin();
+    const recorded = !!origin && this.stop?.origin === origin;
+    if (open) this.conflictsSeen = origin;
+    else if (!recorded && (!origin || this.conflictsSeen !== origin)) return state;
+    const [files, head] = await Promise.all([this.conflictFiles.read(true), this.repo.head()]);
+    if (files.length === 0) return state;
+    return {
+      ...state,
+      branch: head.branch,
+      conflicts: files.filter((file) => !file.settled).map((file) => file.path),
+      files,
+      ...(recorded && this.stop?.applied ? { applied: this.stop.applied } : {}),
+    };
+  }
+
+  /** Tells the conflicts of applied changes from others, as `operationOrigin` does operations. */
+  private async appliedOrigin(): Promise<string | undefined> {
+    const [conflicts, head] = await Promise.all([this.conflictFiles.identity(), this.repo.head()]);
+    return conflicts && `applied+${head.sha ?? ''}+${conflicts}`;
+  }
+
+  /** Records what changes applied with conflicts left, as for an operation that stopped. */
+  private async noteApplied(applied: AppliedChanges): Promise<void> {
+    const origin = await this.appliedOrigin().catch(() => undefined);
+    if (!origin) return;
+    this.stop = { origin, applied, ...(await this.leftByGit()) };
+    this.persist();
+  }
+
+  /** The files and the conflicts as git just left them. */
+  private async leftByGit(): Promise<Pick<StopRecord, 'files' | 'conflicts'>> {
+    const [files, conflicts] = await Promise.all([
+      readWorkState(this.repo).catch(() => ({ index: '', worktree: '' })),
+      this.conflictFiles.identity().catch(() => undefined),
+    ]);
+    return { files, ...(conflicts ? { conflicts } : {}) };
   }
 
   /** A failed step with git's reason, kept from when Lanefold ran it (if that is this stop). */
@@ -999,7 +1066,7 @@ export class RepoOperations {
       if (!typedStep)
         this.stop = {
           origin,
-          files: await readWorkState(this.repo).catch(() => ({ index: '', worktree: '' })),
+          ...(await this.leftByGit()),
           ...(reason ? { reason } : {}),
         };
       if (control && this.pending?.rewrite) {
@@ -1094,7 +1161,8 @@ export class RepoOperations {
         conflicts: stateAfter.conflicts,
       };
     }
-    if (this.stop) {
+    // (Conflicts of applied changes are still there after a fetch, say.)
+    if (this.stop && !(this.stop.applied && this.stop.origin === (await this.appliedOrigin()))) {
       this.stop = undefined;
       this.persist();
     }
@@ -1265,6 +1333,7 @@ export class RepoOperations {
     if (record.carries) {
       const conflicted = (await this.data.worktreeChanges()).conflicted.map((file) => file.path);
       if (conflicted.length > 0) {
+        await this.noteApplied('carried');
         return {
           status: 'conflicts',
           title: plan.title,
@@ -1283,6 +1352,7 @@ export class RepoOperations {
       // Nothing is in progress: what git applied is staged, with the conflicts to resolve.
       const conflicted = (await this.data.worktreeChanges()).conflicted.map((file) => file.path);
       if (conflicted.length > 0) {
+        await this.noteApplied('patch');
         return {
           status: 'conflicts',
           title: plan.title,
@@ -1300,6 +1370,7 @@ export class RepoOperations {
       // Git applies what it can and leaves conflict markers (a stash stays on the list).
       const conflicted = (await this.data.worktreeChanges()).conflicted.map((file) => file.path);
       if (conflicted.length > 0) {
+        await this.noteApplied(plan.operation.kind === 'stashApply' ? 'stash' : 'patch');
         return {
           status: 'conflicts',
           title: plan.title,
@@ -2161,51 +2232,41 @@ export class RepoOperations {
     }
   }
 
-  /**
-   * Rewrites a conflicted file with one side, or with its conflict markers again. The file stays
-   * conflicted until it is marked resolved. If it was edited since git stopped, that version is
-   * kept next to it as `<file>.orig` (as `git mergetool` does): it may be someone's resolution.
-   */
-  resolveConflict(path: string, take: 'ours' | 'theirs' | 'markers'): Promise<{ readonly backup?: string }> {
+  /** See `conflict.take` in the protocol. */
+  takeSide(paths: readonly string[], side: ConflictSide, edited?: 'ask' | 'leave') {
     return this.enqueue(async () => {
-      if (take !== 'ours' && take !== 'theirs' && take !== 'markers')
-        throw new Error(`Unknown side: ${String(take)}`);
-      const state = await readOpState(this.repo);
-      if (!state.conflicts.includes(path)) throw new Error(`${path} is not conflicted.`);
-      if ((await readSubmoduleConflicts(this.repo, [path])).length > 0)
-        throw new Error(
-          `${path} is a submodule: it has no text to take or merge. Record one side’s commit for it.`,
-        );
-      const file = join(this.repo.root, path);
-      let backup: string | undefined;
-      if (existsSync(file)) {
-        const current = await readFile(file);
-        const stop = this.stop;
-        let untouched = false;
-        if (stop?.origin && stop.origin === (await operationOrigin(this.repo, state))) {
-          const atStop = await this.repo
-            .gitBuffer(['cat-file', 'blob', `${stop.files.worktree}:${path}`], {
-              readOnly: true,
-              background: true,
-              okExitCodes: [0, 128],
-            })
-            .catch(() => undefined);
-          untouched = !!atStop && atStop.exitCode === 0 && Buffer.compare(atStop.stdout, current) === 0;
-        }
-        if (!untouched) {
-          backup = `${path}.orig`;
-          for (let n = 2; existsSync(join(this.repo.root, backup)); n++) backup = `${path}.orig${n}`;
-          await writeFile(join(this.repo.root, backup), current);
-        }
-      }
-      await this.repo.git(['checkout', take === 'markers' ? '-m' : `--${take}`, ...filePaths(path)], {
-        label:
-          take === 'markers'
-            ? 'Restore conflict markers'
-            : `Take the ${take === 'ours' ? 'current' : 'incoming'} side`,
-      });
-      return { backup };
+      if (side !== 'ours' && side !== 'theirs') throw new Error(`Unknown side: ${String(side)}`);
+      return this.conflictFiles.take(paths, side, await this.conflictOrigin(), edited);
     });
+  }
+
+  /** See `conflict.reopen` in the protocol. */
+  reopenConflicts(paths: readonly string[]) {
+    return this.enqueue(async () => this.conflictFiles.reopen(paths, await this.conflictOrigin()));
+  }
+
+  /** Forgets the conflicts settled where there is no operation to continue: the list is done with. */
+  forgetConflicts(): Promise<void> {
+    return this.enqueue(async () => {
+      if ((await readOpState(this.repo)).kind) return;
+      await this.conflictFiles.forget();
+      this.conflictsSeen = undefined;
+      if (!this.stop) return;
+      this.stop = undefined;
+      this.persist();
+    });
+  }
+
+  /** What is known of the stop the conflicts are from. */
+  private async conflictOrigin(): Promise<ConflictOrigin> {
+    const read = await readOpState(this.repo);
+    const state = read.kind ? read : await this.appliedConflicts(read);
+    // The very conflicts of the record: a rebase may have gone on elsewhere to another step.
+    const seen =
+      this.stop?.conflicts &&
+      this.stop.conflicts === (await this.conflictFiles.identity()) &&
+      this.stop.origin === (read.kind ? await operationOrigin(this.repo, read) : await this.appliedOrigin());
+    return { files: (seen && this.stop?.files.worktree) || undefined, names: markerNames(state) };
   }
 
   /**

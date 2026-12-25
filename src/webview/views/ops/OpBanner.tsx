@@ -1,18 +1,16 @@
 import { AnimatePresence, motion } from 'motion/react';
 import { useEffect, useRef, useState } from 'react';
-import { flushSync } from 'react-dom';
-import type { ConflictsLeft, OpState, SplitState } from '../../../shared/operations';
-import { errorText } from '../../bridge/errorText';
+import type { OpState, SplitState } from '../../../shared/operations';
 import { Icon } from '../../components/Icon';
-import { toast } from '../../components/Toast';
 import { shortSha } from '../../graph/format';
 import { useHost } from '../../hostContext';
-import { refreshOpState, runOperation, stopDeciding, useOperations } from '../../state/operations';
+import { runOperation, stopDeciding, useOperations } from '../../state/operations';
 import type { RevealShow } from '../../state/reveal';
 import { showInLog, useApp } from '../../state/store';
-import { ConflictsLeftQuestion } from './ConflictsLeft';
-import { SubmoduleConflictRow } from './SubmoduleConflict';
-import { inlinePath, pathLabel } from '../../components/PathText';
+import { onConflicts, takeForAll, type AskedSide } from './conflictActions';
+import { ConflictFiles, TakeOneSide } from './ConflictFiles';
+import { EditedFilesQuestion } from './ConflictsLeft';
+import type { ConflictSides } from './SubmoduleConflict';
 import styles from './OpBanner.module.css';
 
 /** A patch git stopped at without applying any of it (nothing staged, no conflicts). */
@@ -168,26 +166,59 @@ export function describeOperation(state: OpState): { icon: string; title: string
           : undefined,
       };
     }
+    case undefined:
+      // Nothing of git's is in progress: changes were applied, and some did not fit.
+      return {
+        icon: 'warning',
+        title:
+          state.applied === 'stash'
+            ? 'The stash you applied conflicts'
+            : state.applied === 'carried'
+              ? 'The changes you brought along conflict'
+              : 'Applied changes conflict',
+        detail: state.branch ? `with ${state.branch}` : undefined,
+      };
     default:
       return { icon: 'info', title: 'Operation in progress' };
   }
+}
+
+/** How many conflicts are open, and of how many once some are settled. */
+function conflictCount({ conflicts, files }: OpState): string {
+  const total = files?.length ?? 0;
+  return total > conflicts.length
+    ? `${conflicts.length} of ${total} conflicts left`
+    : `${conflicts.length} conflict${conflicts.length === 1 ? '' : 's'}`;
 }
 
 /**
  * Sides of a conflict in plain words, named by what they are — a branch, or the commit being
  * applied by its subject: never "ours/theirs", which flip meaning in a rebase.
  */
-export function sideLabels(state: OpState): {
-  /** Button labels. */
-  current: string;
-  incoming: string;
-  /** Short names of the sides (merge editor titles). */
-  currentName: string;
-  incomingName: string;
-  /** What each side is, in a sentence. */
-  currentTitle: string;
-  incomingTitle: string;
-} {
+export function sideLabels(state: OpState): ConflictSides {
+  const named = nameSides(state);
+  const short = (label: string) => label.replace(/^(?:Keep|Use) /, '');
+  const current = short(named.current);
+  const incoming = short(named.incoming);
+  const version = (name: string) =>
+    name === 'your changes'
+      ? 'your version'
+      : name.startsWith('“')
+        ? `the version of ${name}`
+        : `${name}’s version`;
+  return {
+    ...named,
+    currentShort: current === 'current' ? 'the current branch' : current,
+    incomingShort: incoming === 'incoming' ? 'the incoming side' : incoming,
+    currentVersion: current === 'current' ? 'the current version' : version(current),
+    incomingVersion: incoming === 'incoming' ? 'the incoming version' : version(incoming),
+  };
+}
+
+/** The buttons, and what each side is. */
+function nameSides(
+  state: OpState,
+): Omit<ConflictSides, 'currentShort' | 'incomingShort' | 'currentVersion' | 'incomingVersion'> {
   const subject = state.commitSubject ? ` “${state.commitSubject}”` : '';
   // The commit being applied, as a button names it: its subject, else its short name.
   const applied = quoted(state.commitSubject) ?? (shortSha(state.commit) || undefined);
@@ -205,6 +236,24 @@ export function sideLabels(state: OpState): {
         ? `The version in ${onto}, before this commit`
         : `The version in ${onto}, which the commits are replayed onto`,
       incomingTitle: `The version in ${shortSha(state.commit) || 'the commit being replayed'}${subject}`,
+    };
+  }
+  if (!state.kind) {
+    const incoming =
+      state.applied === 'stash' ? 'the stash' : state.applied === 'carried' ? 'your changes' : 'incoming';
+    return {
+      current: `Keep ${state.branch ?? 'current'}`,
+      incoming: `Use ${incoming}`,
+      currentName: state.branch ?? 'Current',
+      incomingName: `${incoming.charAt(0).toUpperCase()}${incoming.slice(1)}`,
+      currentTitle: `The version in ${state.branch ?? 'the current branch'}, before the changes were applied`,
+      incomingTitle: `The version ${
+        state.applied === 'stash'
+          ? 'in the stash'
+          : state.applied === 'carried'
+            ? 'you brought along'
+            : 'in the applied changes'
+      }`,
     };
   }
   const incomingName = state.incomingRef ?? (shortSha(state.commit) || 'incoming');
@@ -270,7 +319,9 @@ export function OpBanner() {
   const repoId = useApp((s) => s.activeRepoId);
   // While Lanefold itself runs the operation, git's state files are only mid-flight: but for a
   // command deciding a bisect, which goes from commit to commit until it is through or stopped.
-  const visible = !!state?.kind && (!state.running || !!state.bisect?.running) && !!repoId;
+  const files = state?.files?.length ?? 0;
+  const visible =
+    !!repoId && (state?.kind ? !state.running || !!state.bisect?.running : files > 0 && !state?.running);
   // One step at a time: a second click while the first runs does nothing.
   const starting = useOperations((s) => !!s.starting || !!s.running);
 
@@ -281,12 +332,12 @@ export function OpBanner() {
   }, [splitting, repoId]);
 
   // A new stop (conflicts, say) takes focus when nothing else has it: after the history editor
-  // or a sheet that started it closes, focus would otherwise fall to the page. So does what is
-  // left once a file is resolved (its row, which had focus, is gone), and the way to stop a
+  // or a sheet that started it closes, focus would otherwise fall to the page. So does the way on
+  // once the last file is settled (its button, which had focus, is gone), and the way to stop a
   // command that started deciding a bisect (the button that started it is gone too).
   const bannerRef = useRef<HTMLElement>(null);
   const { compact, showFiles, backLabel, toggle } = useConflictView(
-    visible && state?.conflicts.length
+    visible && state && files > 0
       ? `${repoId}:${state.kind}:${state.commit ?? ''}:${state.step ?? ''}`
       : undefined,
   );
@@ -303,7 +354,10 @@ export function OpBanner() {
       if (active && active !== document.body && !openingFiles) return;
       const banner = bannerRef.current;
       const target =
-        banner?.querySelector<HTMLElement>('[data-conflict-file], [data-conflict-list] button:enabled') ??
+        banner?.querySelector<HTMLElement>(
+          '[data-path]:not([data-settled]) :is([data-conflict-file], button):enabled',
+        ) ??
+        banner?.querySelector<HTMLElement>('[data-way-on]:enabled') ??
         banner?.querySelector<HTMLElement>('button:not(:disabled)') ??
         banner;
       target?.focus({ preventScroll: !compact });
@@ -311,27 +365,10 @@ export function OpBanner() {
     return () => cancelAnimationFrame(frame);
   }, [stop, showFiles, compact]);
 
-  // A file to mark as resolved that still has conflicts marked: its row asks first, until the
-  // file is off the list.
-  const [asked, setAsked] = useState<ConflictsLeft>();
-  if (asked && !state?.conflicts.includes(asked.path)) setAsked(undefined);
-  const markResolved = async (path: string, anyway = false) => {
-    const { left } = await host.rpc.call('conflict.markResolved', { repoId: repoId!, paths: [path], anyway });
-    if (left[0]) setAsked(left[0]);
-  };
-
-  const call = async (action: () => Promise<unknown>, failure: string) => {
-    try {
-      const result = (await action()) as { backup?: string } | undefined;
-      if (repoId) void refreshOpState(repoId);
-      if (result?.backup)
-        toast(`Your edited version is kept as ${result.backup}`, {
-          detail: 'The file had changes since git stopped; they are in that copy.',
-        });
-    } catch (error) {
-      toast(failure, { kind: 'error', detail: errorText(error) });
-    }
-  };
+  // One side for all, held up by files that were edited since git stopped: asked about first,
+  // until one of them is settled.
+  const [asked, setAsked] = useState<AskedSide>();
+  if (asked && !asked.edited.every((path) => state?.conflicts.includes(path))) setAsked(undefined);
 
   return (
     <AnimatePresence initial={false}>
@@ -346,14 +383,25 @@ export function OpBanner() {
           animate={{ height: 'auto', opacity: 1 }}
           exit={{ height: 0, opacity: 0 }}
           transition={{ type: 'spring', stiffness: 420, damping: 40 }}
+          // Held down, a key presses once: the focus goes on from file to file, and to Continue.
+          onKeyDown={(event) => {
+            if (event.repeat && (event.key === 'Enter' || event.key === ' ')) event.preventDefault();
+          }}
         >
           {(() => {
             const { icon, title, detail } = describeOperation(state);
             const sides = sideLabels(state);
             const conflicts = state.conflicts;
-            // Submodules are listed apart: a commit to choose for each, never a text merge.
-            const submodulePaths = new Set(state.submodules?.map((conflict) => conflict.path));
-            const fileConflicts = conflicts.filter((path) => !submodulePaths.has(path));
+            const take = async (choice: Omit<AskedSide, 'edited'>, edited?: 'ask' | 'leave') =>
+              setAsked(await takeForAll(repoId!, choice, sides, edited));
+            const takeOneSide = (className: string) => (
+              <TakeOneSide
+                state={state}
+                sides={sides}
+                className={className}
+                onTake={(side, paths) => void take({ side, paths }, 'ask')}
+              />
+            );
             // Splitting: Continue commits what is left of the commit (it amends nothing).
             const split = conflicts.length === 0 ? state.split : undefined;
             // A step git could not carry out (a file it could not write): Retry runs it again.
@@ -386,9 +434,18 @@ export function OpBanner() {
                     <strong>{title}</strong>
                   </span>
                   {detail && !compact ? <span className={styles.detail}>{detail}</span> : null}
+                  {files > 0 ? (
+                    <span className="visually-hidden" aria-live="polite">
+                      {conflicts.length > 0 ? `${conflictCount(state)}.` : 'All conflicts are settled.'}
+                    </span>
+                  ) : null}
                   {conflicts.length > 0 ? (
-                    <span className={styles.count}>
-                      {conflicts.length} conflict{conflicts.length === 1 ? '' : 's'}
+                    <span className={styles.count} aria-hidden={files > 0}>
+                      {conflictCount(state)}
+                    </span>
+                  ) : !state.kind ? (
+                    <span className={styles.ready}>
+                      <Icon name="pass" /> all settled
                     </span>
                   ) : notApplied ? (
                     <span
@@ -426,6 +483,27 @@ export function OpBanner() {
                         )}
                       </button>
                     )}
+                    {compact ? null : takeOneSide(styles.secondary)}
+                    {state.kind ? null : (
+                      <button
+                        type="button"
+                        data-way-on
+                        className={styles.primary}
+                        disabled={conflicts.length > 0}
+                        title={
+                          conflicts.length > 0
+                            ? 'Resolve the conflicts first'
+                            : 'Close this list: the files stay as they are, staged'
+                        }
+                        onClick={() =>
+                          void onConflicts(repoId!, [], 'Could not close the list', () =>
+                            host.rpc.call('conflict.done', { repoId: repoId! }),
+                          )
+                        }
+                      >
+                        Done
+                      </button>
+                    )}
                     {split && !split.opened ? (
                       <button
                         type="button"
@@ -448,9 +526,10 @@ export function OpBanner() {
                         <Icon name="git-commit" /> Commit part 1…
                       </button>
                     ) : null}
-                    {state.kind !== 'bisect' ? (
+                    {state.kind && state.kind !== 'bisect' ? (
                       <button
                         type="button"
+                        data-way-on
                         className={(split && !split.opened) || firstPart ? styles.secondary : styles.primary}
                         disabled={conflicts.length > 0 || notApplied || starting}
                         title={
@@ -569,7 +648,7 @@ export function OpBanner() {
                       </button>
                     ) : null}
                     {/* The command is stopped first: the bisect is then stopped like any other. */}
-                    {deciding ? null : (
+                    {deciding || !state.kind ? null : (
                       <button
                         type="button"
                         className={styles.secondary}
@@ -613,130 +692,24 @@ export function OpBanner() {
                   </p>
                 ) : null}
                 {split ? <SplitNote state={state} split={split} repoId={repoId} /> : null}
-                {conflicts.length > 0 && showFiles ? (
-                  <ul className={styles.files} data-conflict-list>
-                    {fileConflicts.map((path) => (
-                      <li key={path} className={styles.file}>
-                        <Icon name="warning" className={styles.conflictIcon} />
-                        <button
-                          type="button"
-                          className={styles.path}
-                          data-conflict-file
-                          title={`Resolve in the 3-way merge editor: ${sides.currentTitle.toLowerCase()} and ${sides.incomingTitle.toLowerCase()}, side by side`}
-                          onClick={() =>
-                            void host.rpc
-                              .call('conflict.mergeEditor', {
-                                repoId: repoId!,
-                                path,
-                                current: { title: sides.currentName, detail: sides.currentTitle },
-                                incoming: { title: sides.incomingName, detail: sides.incomingTitle },
-                              })
-                              .catch((error: unknown) =>
-                                toast('Could not open the merge editor', {
-                                  kind: 'error',
-                                  detail: errorText(error),
-                                }),
-                              )
-                          }
-                        >
-                          {inlinePath(path)}
-                        </button>
-                        <button
-                          type="button"
-                          className={[styles.small, styles.iconOnly].join(' ')}
-                          title="Open the file with its conflict markers"
-                          aria-label={`Open ${pathLabel(path)} with its conflict markers`}
-                          onClick={() => void host.rpc.call('file.open', { repoId: repoId!, path })}
-                        >
-                          <Icon name="go-to-file" />
-                        </button>
-                        {asked?.path === path ? (
-                          <ConflictsLeftQuestion
-                            file={asked}
-                            inRow
-                            onOpen={() => {
-                              setAsked(undefined);
-                              void host.rpc.call('file.open', { repoId: repoId!, path });
-                            }}
-                            onMark={() =>
-                              void call(() => markResolved(path, true), 'Could not mark it resolved')
-                            }
-                            onCancel={() => {
-                              // The buttons come back: the focus goes to the one that asked.
-                              const row = document.activeElement?.closest('li');
-                              flushSync(() => setAsked(undefined));
-                              row?.querySelector<HTMLElement>('[data-resolved]')?.focus();
-                            }}
-                          />
-                        ) : (
-                          /* Right-aligned; on a line of their own when the banner is narrow. */
-                          <span className={styles.actions}>
-                            <button
-                              type="button"
-                              className={styles.small}
-                              title={`${sides.currentTitle}: replace the file with it (the conflict stays open until you mark it resolved)`}
-                              onClick={() =>
-                                void call(
-                                  () =>
-                                    host.rpc.call('conflict.take', { repoId: repoId!, path, side: 'ours' }),
-                                  'Could not take that side',
-                                )
-                              }
-                            >
-                              {sides.current}
-                            </button>
-                            <button
-                              type="button"
-                              className={styles.small}
-                              title={`${sides.incomingTitle}: replace the file with it (the conflict stays open until you mark it resolved)`}
-                              onClick={() =>
-                                void call(
-                                  () =>
-                                    host.rpc.call('conflict.take', { repoId: repoId!, path, side: 'theirs' }),
-                                  'Could not take that side',
-                                )
-                              }
-                            >
-                              {sides.incoming}
-                            </button>
-                            <button
-                              type="button"
-                              className={styles.small}
-                              title="Bring back the conflict markers"
-                              onClick={() =>
-                                void call(
-                                  () => host.rpc.call('conflict.restore', { repoId: repoId!, path }),
-                                  'Could not restore the markers',
-                                )
-                              }
-                            >
-                              <Icon name="discard" />
-                            </button>
-                            <button
-                              type="button"
-                              className={[styles.small, styles.resolve].join(' ')}
-                              title="Stage the file as resolved"
-                              data-resolved
-                              onClick={() =>
-                                void call(() => markResolved(path), 'Could not mark it resolved')
-                              }
-                            >
-                              <Icon name="check" /> Resolved
-                            </button>
-                          </span>
-                        )}
-                      </li>
-                    ))}
-                    {state.submodules?.map((conflict) => (
-                      <SubmoduleConflictRow
-                        key={conflict.path}
-                        repoId={repoId!}
-                        kind={state.kind}
-                        conflict={conflict}
-                        sides={sides}
-                      />
-                    ))}
-                  </ul>
+                {asked && showFiles ? (
+                  <EditedFilesQuestion
+                    edited={asked.edited}
+                    total={asked.paths.length}
+                    version={asked.side === 'ours' ? sides.currentVersion : sides.incomingVersion}
+                    onAll={() => void take(asked)}
+                    onOthers={() => void take(asked, 'leave')}
+                    onCancel={() => setAsked(undefined)}
+                  />
+                ) : null}
+                {files > 0 && showFiles ? (
+                  <div className={styles.files} data-conflict-list>
+                    {/* A short panel has no room for it above: it scrolls with the files. */}
+                    {compact && conflicts.length > 1 ? (
+                      <div className={styles.all}>{takeOneSide(styles.small)}</div>
+                    ) : null}
+                    <ConflictFiles repoId={repoId!} state={state} sides={sides} />
+                  </div>
                 ) : null}
               </div>
             );

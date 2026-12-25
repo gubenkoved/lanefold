@@ -919,11 +919,12 @@ export class Backend implements Disposable {
           onto === undefined ? undefined : checkRev(onto),
           prefer === 'target' || prefer === 'branch' ? prefer : undefined,
         ),
-      // Taking a side rewrites the file only: it stays conflicted (restorable with its markers)
-      // until marked resolved.
-      'conflict.take': async ({ repoId, path, side }) => {
-        if (side !== 'ours' && side !== 'theirs') throw new Error(`Unknown side: ${String(side)}`);
-        const result = await this.ops(repoId).resolveConflict(path, side);
+      'conflict.take': async ({ repoId, paths, side, edited }) => {
+        const result = await this.ops(repoId).takeSide(
+          checkFilePaths(paths),
+          side,
+          edited === 'ask' || edited === 'leave' ? edited : undefined,
+        );
         this.changed(repoId);
         return result;
       },
@@ -957,10 +958,14 @@ export class Backend implements Disposable {
         await platform.openFile(repo, path);
         return { opened: 'file' as const };
       },
-      'conflict.restore': async ({ repoId, path }) => {
-        const result = await this.ops(repoId).resolveConflict(path, 'markers');
+      'conflict.reopen': async ({ repoId, paths }) => {
+        const result = await this.ops(repoId).reopenConflicts(checkFilePaths(paths));
         this.changed(repoId);
         return result;
+      },
+      'conflict.done': async ({ repoId }) => {
+        await this.ops(repoId).forgetConflicts();
+        this.changed(repoId);
       },
       'conflict.recordSubmodule': async ({ repoId, path, side }) => {
         const result = await this.ops(repoId).recordSubmoduleConflict(path, side);

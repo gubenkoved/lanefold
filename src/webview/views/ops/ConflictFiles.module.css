@@ -1,0 +1,53 @@
+/* In a wide panel the files stand in two columns: more of them in sight, and the buttons near their file. */
+.list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 580px), 1fr));
+  align-content: start;
+  gap: 2px 32px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* Rows out of sight are not laid out: there may be hundreds. */
+.list > li {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 24px;
+}
+
+/* How far the file is: what is left, or whose version it has. */
+/* A long one gives way before the buttons go to a line of their own: its tooltip has it whole. */
+.state,
+.attention {
+  flex: 1 1 9ch;
+  min-width: 0;
+  overflow: hidden;
+  font-size: var(--lf-text-xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.state {
+  color: var(--lf-fg-muted);
+}
+
+.attention {
+  color: color-mix(in srgb, var(--lf-conflict) 60%, var(--lf-fg-strong));
+}
+
+.settled {
+  color: var(--lf-success);
+  font-size: 13px;
+}
+
+li[data-settled] > button:first-of-type {
+  color: var(--lf-fg);
+}
+
+/* A side is named in full by the button's tooltip. */
+.side {
+  display: block;
+  max-width: 30ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}

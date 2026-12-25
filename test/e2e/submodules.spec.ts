@@ -310,6 +310,10 @@ test('a conflicted submodule offers each side’s commit, never a text merge', a
     .poll(() => git(app, 'ls-files', '--stage', '--', 'libs/lib'))
     .toBe(`160000 ${theirs} 0\tlibs/lib`);
   await expect(banner).toContainText('ready to continue');
+  // Its row stays, and opens the conflict again.
+  await expect(item).toContainText(`side’s version, ${short(theirs)}`);
+  await item.getByRole('button', { name: 'Reopen' }).click();
+  await expect(item).toContainText(`${short(ours)} and ${short(theirs)}`);
   // No editor was asked to open anything.
   expect(await openedDiffs(page)).toEqual([]);
 });

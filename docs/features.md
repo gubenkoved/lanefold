@@ -149,9 +149,15 @@ Everything Lanefold does, by area, followed by its keyboard shortcuts and settin
 - While a menu is open, what it acts on stays clear and the rest is tinted: the commit, branch,
   file or stash, every one selected with it, a name in the graph, a heading, a tab or a button.
   After a drop, that is what was dropped and the commit it was dropped on.
-- Conflicts name both sides by branch, open in VS Code's merge editor, and are continued, skipped
-  or aborted from a banner. A file that still has conflicts marked is staged as resolved only
-  after Lanefold has asked, with their number.
+- Conflicts name both sides by branch and open in VS Code's merge editor. Keep or Use takes a side
+  and settles the file with one click; **Take one side for all** settles the files that are still
+  open, and asks first when it would replace something you edited since git stopped. A settled file
+  keeps its row, which says whose version it has or that it was merged by hand, until the operation
+  is over. **Reopen** brings the conflict back as git left it. <kbd>Enter</kbd> goes on to the next
+  open file.
+- A file that still has conflicts marked is staged as resolved only after Lanefold has asked, with
+  their number. The operation is continued, skipped or aborted from the same banner. A stash applied
+  with conflicts has the list too, though git has nothing to continue then: **Done** closes it.
 
 ## History editing
 

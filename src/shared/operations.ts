@@ -956,6 +956,37 @@ export interface OpState {
   readonly bisect?: BisectState;
   /** The conflicts over submodules (also in `conflicts`): a commit to choose, not text to merge. */
   readonly submodules?: readonly SubmoduleConflict[];
+  /** The files git stopped on, by path: the open ones (`conflicts`) and those settled since. */
+  readonly files?: readonly ConflictFile[];
+  /**
+   * With no operation in progress: what was applied and left the conflicts (undefined: not known,
+   * it was done outside Lanefold).
+   */
+  readonly applied?: AppliedChanges;
+}
+
+/** Changes applied on top of the files, without an operation of git's to continue or abort. */
+export type AppliedChanges = 'stash' | 'carried' | 'patch';
+
+/** The sides of a conflict: HEAD's version ('ours') and the incoming one ('theirs'). */
+export type ConflictSide = 'ours' | 'theirs';
+
+/** A file git stopped on: still open, or settled (staged). */
+export interface ConflictFile {
+  readonly path: string;
+  /** What it was settled with: a side's version (or its deletion), a deletion, or anything else. */
+  readonly settled?: ConflictSide | 'removed' | 'edited';
+  /** The conflicts still marked in it: on disk while it is open, in what is staged once settled. */
+  readonly marked: number;
+  /** Settled, and changed on disk since: what is staged lacks that. */
+  readonly changedSince?: boolean;
+  /** The side that has no such file. */
+  readonly missing?: ConflictSide | 'both';
+  /** Neither side changed a common version: one of them, or both, added the file. */
+  readonly added?: boolean;
+  readonly binary?: boolean;
+  /** It is a submodule; `recorded`: the commit it was settled with. */
+  readonly submodule?: { readonly recorded?: string };
 }
 
 /** A conflict over a submodule: the commit each side records for it, and the one checked out. */

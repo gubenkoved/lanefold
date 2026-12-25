@@ -365,8 +365,6 @@ describe('submodules (real git)', () => {
     expect((await ops.opState()).submodules).toEqual([
       { path: 'libs/lib', ours: libCommits[1], theirs: libCommits[0], checkedOut: libCommits[1] },
     ]);
-    // No text to take a side of or to merge.
-    await expect(ops.resolveConflict('libs/lib', 'ours')).rejects.toThrow('libs/lib is a submodule');
     // Recording the incoming side's commit resolves it; the folder keeps its checkout.
     expect(await ops.recordSubmoduleConflict('libs/lib', 'theirs')).toEqual({
       recorded: libCommits[0],
@@ -381,6 +379,18 @@ describe('submodules (real git)', () => {
     await expect(ops.recordSubmoduleConflict('libs/lib', 'ours')).rejects.toThrow(
       'not a conflicted submodule',
     );
+    // It stays listed with the commit it records, and can be opened again.
+    expect(after.files).toEqual([
+      { path: 'libs/lib', settled: 'theirs', marked: 0, submodule: { recorded: libCommits[0] } },
+    ]);
+    await ops.reopenConflicts(['libs/lib']);
+    expect((await ops.opState()).conflicts).toEqual(['libs/lib']);
+    // One side for all records its commit as well, and leaves the folder alone.
+    expect(await ops.takeSide(['libs/lib'], 'theirs')).toMatchObject({ taken: ['libs/lib'], copies: [] });
+    expect(await test.git('ls-files', '--stage', '--', 'libs/lib')).toBe(
+      `160000 ${libCommits[0]} 0\tlibs/lib`,
+    );
+    expect(await sub('rev-parse', 'HEAD')).toBe(libCommits[1]);
   });
 
   it('tells a deleted folder apart from a submodule never set up, and checks it out again', async () => {

@@ -1085,7 +1085,8 @@ export function connectOperations(): void {
     // The banner shows the active repository only.
     if (repoId !== activeRepo()) return;
     // While git is stopped mid-operation, any edit can matter (resolved files, changes to amend).
-    const stopped = !!useOperations.getState().opState?.kind;
+    const { opState } = useOperations.getState();
+    const stopped = !!opState?.kind || !!opState?.files?.length;
     if (stopped || kinds.some((kind) => kind === 'opState' || kind === 'index' || kind === 'head'))
       void refreshOpState(repoId);
   });

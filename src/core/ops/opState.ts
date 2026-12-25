@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { isObjectId } from '../../shared/oid';
-import type { BisectState, OpState, WorkState } from '../../shared/operations';
+import type { AppliedChanges, BisectState, OpState, WorkState } from '../../shared/operations';
 import { filePaths } from '../git/args';
 import { resolveCommit } from '../git/queries';
 import { readSplit } from '../rebase/split';
@@ -383,8 +383,12 @@ export interface StopRecord {
   /** The stopped operation (see {@link operationOrigin}). */
   readonly origin?: string;
   readonly files: WorkState;
+  /** The conflicts it left (see `ConflictFiles.identity`). */
+  readonly conflicts?: string;
   /** Why the last step failed, in plain words (a step git could not carry out). */
   readonly reason?: string;
+  /** Not an operation that stopped: these changes were applied, and left conflicts. */
+  readonly applied?: AppliedChanges;
 }
 
 /**

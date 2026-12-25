@@ -41,6 +41,7 @@ import type {
 import type {
   CheckoutChoice,
   CheckoutReview,
+  ConflictSide,
   ConflictsLeft,
   FetchProgress,
   WorkState,
@@ -508,12 +509,30 @@ export interface HostApi {
     prefer?: ReplayOptions['prefer'];
   }): RewriteSimulation;
   /**
-   * Rewrites a conflicted file with one side ('ours': HEAD's, 'theirs': incoming); it stays
-   * unresolved. `backup`: where the file's edited version was kept (`<file>.orig`), if it had edits.
+   * Settles conflicted files with one side: they get its version (or are deleted, when it has
+   * none) and are staged. Files that are settled already are left alone. A file changed by hand
+   * since git stopped is copied to `<file>.orig` first (`copies`); with `edited: 'ask'` nothing is
+   * done when there are such files, and they are named instead; with 'leave' they stay open.
+   * `open`: submodules left open, because that side has no commit for them.
    */
-  'conflict.take'(params: { repoId: string; path: string; side: 'ours' | 'theirs' }): { backup?: string };
-  /** Recreates a conflicted file with conflict markers (`git checkout -m`). */
-  'conflict.restore'(params: { repoId: string; path: string }): { backup?: string };
+  'conflict.take'(params: {
+    repoId: string;
+    paths: readonly string[];
+    side: ConflictSide;
+    edited?: 'ask' | 'leave';
+  }): {
+    edited?: readonly string[];
+    taken: readonly string[];
+    copies: readonly string[];
+    open: readonly string[];
+  };
+  /**
+   * Brings conflicts back as git left them, in the index and in the file: of settled files, and of
+   * open ones that lost their markers. `copies`: as for `conflict.take`.
+   */
+  'conflict.reopen'(params: { repoId: string; paths: readonly string[] }): { copies: readonly string[] };
+  /** Forgets the settled files of a stop that has no operation to continue (a stash applied, say). */
+  'conflict.done'(params: { repoId: string }): void;
   /**
    * Resolves a conflicted submodule by recording one side's commit for it (it has no contents to
    * merge). Says which commit is checked out in it (undefined: none).

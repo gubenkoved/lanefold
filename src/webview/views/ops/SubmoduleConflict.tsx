@@ -17,6 +17,11 @@ export interface ConflictSides {
   readonly incomingName: string;
   readonly currentTitle: string;
   readonly incomingTitle: string;
+  /** The sides in a sentence (“main”, “the stash”), and the version a file has from them. */
+  readonly currentShort: string;
+  readonly incomingShort: string;
+  readonly currentVersion: string;
+  readonly incomingVersion: string;
 }
 
 /**
@@ -25,6 +30,7 @@ export interface ConflictSides {
  */
 function commitLabel(label: string): string {
   if (label === 'Keep current') return 'Keep the current commit';
+  if (label === 'Use incoming') return 'Use the incoming commit';
   const quoted = /^(Keep|Use) (“.*”)$/.exec(label);
   return quoted ? `${quoted[1]} the commit ${quoted[2]} records` : `${label}’s commit`;
 }
@@ -39,17 +45,26 @@ export function SubmoduleConflictRow({
   kind,
   conflict,
   sides,
+  onPress,
 }: {
   repoId: string;
   kind: OperationInProgress | undefined;
   conflict: SubmoduleConflict;
   sides: ConflictSides;
+  /** A button that settles it is pressed (`data-act` names it): the list moves the focus on then. */
+  onPress: (act: string) => void;
 }) {
   const host = useHost();
   const { path, ours, theirs, checkedOut } = conflict;
-  const done = kind === 'am' ? 'once the patches are applied' : `once the ${kind ?? 'operation'} is done`;
+  const done =
+    kind === 'am'
+      ? 'once the patches are applied'
+      : kind
+        ? `once the ${kind} is done`
+        : 'once this is committed';
 
   const record = async (side: 'ours' | 'theirs') => {
+    onPress(side);
     try {
       const result = await host.rpc.call('conflict.recordSubmodule', { repoId, path, side });
       void refreshOpState(repoId);
@@ -69,6 +84,7 @@ export function SubmoduleConflictRow({
   };
 
   const markResolved = async () => {
+    onPress('resolved');
     try {
       await host.rpc.call('conflict.markResolved', { repoId, paths: [path] });
       void refreshOpState(repoId);
@@ -78,11 +94,12 @@ export function SubmoduleConflictRow({
   };
 
   return (
-    <li className={styles.file}>
+    <li className={styles.file} data-path={path}>
       <Icon name="file-submodule" className={styles.conflictIcon} />
       <button
         type="button"
         className={styles.path}
+        data-conflict-file
         disabled={!ours || !theirs}
         title={
           ours && theirs
@@ -103,6 +120,7 @@ export function SubmoduleConflictRow({
         <button
           type="button"
           className={styles.small}
+          data-act="ours"
           disabled={!ours}
           title={`${sides.currentTitle}: record its commit ${shortSha(ours)} for the submodule (this resolves the conflict)`}
           onClick={() => void record('ours')}
@@ -112,6 +130,7 @@ export function SubmoduleConflictRow({
         <button
           type="button"
           className={styles.small}
+          data-act="theirs"
           disabled={!theirs}
           title={`${sides.incomingTitle}: record its commit ${shortSha(theirs)} for the submodule (this resolves the conflict)`}
           onClick={() => void record('theirs')}
@@ -121,6 +140,7 @@ export function SubmoduleConflictRow({
         <button
           type="button"
           className={[styles.small, styles.resolve].join(' ')}
+          data-act="resolved"
           disabled={!checkedOut}
           title={
             checkedOut
@@ -129,7 +149,7 @@ export function SubmoduleConflictRow({
           }
           onClick={() => void markResolved()}
         >
-          <Icon name="check" /> Resolved
+          <Icon name="check" /> Mark resolved
         </button>
       </span>
     </li>

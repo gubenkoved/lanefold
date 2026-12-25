@@ -396,16 +396,22 @@ test('a short panel opens conflicts first and keeps every file reachable', async
   await expect(button('Open conflicts')).toBeVisible();
   await expect(page.getByRole('tabpanel')).toBeVisible();
   await button('Open conflicts').click();
-  for (const count of [3, 2, 1]) {
-    const row = banner.getByRole('listitem').last();
+  // The button for all files is here as well, above them.
+  await button('Take one side for all').click();
+  await expect(page.getByRole('menuitem', { name: 'Keep main in all 3 files' })).toBeInViewport({ ratio: 1 });
+  await page.keyboard.press('Escape');
+  for (const count of [2, 1, 0]) {
+    const row = banner.getByRole('listitem').nth(count);
     await row.getByRole('button', { name: 'Keep main' }).click();
-    // The merge was started outside Lanefold, so taking a side backs up the old contents.
-    await page.getByRole('status').getByRole('button', { name: 'Dismiss' }).click();
-    await row.getByRole('button', { name: 'Resolved', exact: true }).click();
-    await expect(banner.getByRole('listitem')).toHaveCount(count - 1);
+    // One click, and the row says so. Nothing was edited: there is no copy to tell of.
+    await expect(row).toContainText('main’s version');
+    await expect(page.getByRole('status')).toBeHidden();
+    await expect(banner.getByRole('listitem')).toHaveCount(3);
   }
-  await expect(button('Continue')).toBeEnabled();
-  await expect(button('Open conflicts')).toBeHidden();
+  await expect(button('Continue')).toBeFocused();
+  // The settled files stay in reach until the merge goes on.
+  await button('Back to view').click();
+  await expect(button('Open conflicts')).toBeVisible();
   await expect(page.getByRole('main')).toBeVisible();
   expect(git(repo, 'diff', '--name-only', '--diff-filter=U')).toBe('');
 });

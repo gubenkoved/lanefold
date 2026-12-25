@@ -149,15 +149,17 @@
   background: var(--lf-secondary-hover);
 }
 
+/* However many conflicts there are, the history keeps the larger part of the panel. */
 .files {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  max-height: 160px;
+  max-height: min(160px, 34vh);
   overflow-y: auto;
+}
+
+/* In a short panel the button for all files scrolls with them. */
+.all {
+  display: flex;
+  justify-content: flex-end;
+  padding: 1px 3px 3px;
 }
 
 .file {

@@ -48,22 +48,70 @@ export function conflictCounter(size = MARKER_SIZE): { add(line: string): void; 
   };
 }
 
-/** How many conflicts are marked in a file (none in one that is binary, deleted or not a file). */
-async function countConflicts(file: string, size: number): Promise<number> {
-  if (!(await lstat(file).catch(() => undefined))?.isFile()) return 0;
+/** What is known of the conflicts in a file: how many are marked, and whether it is binary. */
+export interface Marked {
+  readonly conflicts: number;
+  readonly binary: boolean;
+}
+
+const NONE: Marked = { conflicts: 0, binary: false };
+const BINARY: Marked = { conflicts: 0, binary: true };
+
+/** The conflicts marked in a file (none in one that is binary, deleted or not a file). */
+async function markedInFile(file: string, size: number): Promise<Marked> {
+  if (!(await lstat(file).catch(() => undefined))?.isFile()) return NONE;
+  return markedIn(createReadStream(file, { encoding: 'latin1' }) as AsyncIterable<string>, size);
+}
+
+/** The conflicts marked in a text given in parts, so that a large one is never in memory as a whole. */
+export async function markedIn(
+  chunks: AsyncIterable<string> | Iterable<string>,
+  size: number,
+): Promise<Marked> {
   const counter = conflictCounter(size);
   let rest = '';
   let first = true;
-  // Read in parts, so that a large file is never in memory as a whole.
-  for await (const chunk of createReadStream(file, { encoding: 'latin1' }) as AsyncIterable<string>) {
-    if (first && chunk.slice(0, BINARY_HEAD).includes('\0')) return 0;
+  for await (const chunk of chunks) {
+    if (first && chunk.slice(0, BINARY_HEAD).includes('\0')) return BINARY;
     first = false;
     const lines = (rest + chunk).split('\n');
     rest = lines.pop()!.slice(0, LINE_HEAD);
     for (const line of lines) counter.add(line);
   }
   counter.add(rest);
-  return counter.count;
+  return { conflicts: counter.count, binary: false };
+}
+
+/** How long the conflict markers of each file are. */
+export async function markerSizes(repo: Repository, files: readonly string[]): Promise<number[]> {
+  // "<path> NUL <attribute> NUL <value> NUL", in the order asked for.
+  const { stdout } = await repo.git(['check-attr', '-z', '--stdin', 'conflict-marker-size'], {
+    readOnly: true,
+    background: true,
+    label: 'Conflict markers',
+    stdin: files.map((path) => `${path}\0`).join(''),
+  });
+  const fields = stdout.split('\0');
+  return files.map((_, index) => Number(fields[index * 3 + 2]) || MARKER_SIZE);
+}
+
+/** How many files are read at once. */
+const AT_ONCE = 32;
+
+/** The conflicts marked in each file, as it is on disk. */
+export async function markedInFiles(repo: Repository, files: readonly string[]): Promise<Marked[]> {
+  if (files.length === 0) return [];
+  const sizes = await markerSizes(repo, files);
+  const marked: Marked[] = [];
+  for (let start = 0; start < files.length; start += AT_ONCE)
+    marked.push(
+      ...(await Promise.all(
+        files
+          .slice(start, start + AT_ONCE)
+          .map((path, index) => markedInFile(join(repo.root, path), sizes[start + index]!)),
+      )),
+    );
+  return marked;
 }
 
 /** The files among `files` that still have conflicts marked, with how many. */
@@ -71,19 +119,8 @@ export async function conflictsLeft(
   repo: Repository,
   files: readonly string[],
 ): Promise<readonly ConflictsLeft[]> {
-  if (files.length === 0) return [];
-  // "<path> NUL <attribute> NUL <value> NUL", in the order asked for.
-  const { stdout } = await repo.git(['check-attr', '-z', 'conflict-marker-size', '--', ...files], {
-    readOnly: true,
-    background: true,
-    label: 'Conflict markers',
-  });
-  const fields = stdout.split('\0');
-  const left = await Promise.all(
-    files.map(async (path, index) => ({
-      path,
-      conflicts: await countConflicts(join(repo.root, path), Number(fields[index * 3 + 2]) || MARKER_SIZE),
-    })),
-  );
-  return left.filter(({ conflicts }) => conflicts > 0);
+  const marked = await markedInFiles(repo, files);
+  return files
+    .map((path, index) => ({ path, conflicts: marked[index]!.conflicts }))
+    .filter(({ conflicts }) => conflicts > 0);
 }

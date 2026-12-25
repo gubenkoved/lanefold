@@ -520,13 +520,13 @@ describe('safety (real git)', () => {
 
   it('taking a side checks the file is conflicted and keeps an edited version as .orig', async () => {
     await stopOnConflict();
-    await expect(ops.resolveConflict('a.txt', 'theirs')).rejects.toThrow(/not conflicted/);
-    await expect(ops.resolveConflict('shared.txt', 'force' as 'ours')).rejects.toThrow(/Unknown side/);
+    await expect(ops.takeSide(['a.txt'], 'theirs')).rejects.toThrow(/not conflicted/);
+    await expect(ops.takeSide(['shared.txt'], 'force' as 'ours')).rejects.toThrow(/Unknown side/);
     // Untouched since git stopped: nothing to keep.
-    expect(await ops.resolveConflict('shared.txt', 'theirs')).toEqual({ backup: undefined });
+    expect(await ops.takeSide(['shared.txt'], 'theirs')).toMatchObject({ copies: [] });
     expect(await read('shared.txt')).toBe('side\n');
     await writeFile(join(test.path, 'shared.txt'), 'my careful resolution\n');
-    expect(await ops.resolveConflict('shared.txt', 'markers')).toEqual({ backup: 'shared.txt.orig' });
+    expect(await ops.reopenConflicts(['shared.txt'])).toEqual({ copies: ['shared.txt.orig'] });
     expect(await read('shared.txt.orig')).toBe('my careful resolution\n');
     expect(await read('shared.txt')).toContain('<<<<<<<');
   });
