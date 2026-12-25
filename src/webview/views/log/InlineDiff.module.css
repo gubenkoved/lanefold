@@ -1,8 +1,5 @@
 /* One file's diff under its row in the uncommitted-changes lists, in the editor's diff colours. */
 .root {
-  --lf-diff-surface: var(--vscode-editor-background, var(--lf-bg));
-  --lf-diff-added: var(--vscode-diffEditor-insertedLineBackground, rgba(155, 185, 85, 0.2));
-  --lf-diff-removed: var(--vscode-diffEditor-removedLineBackground, rgba(255, 0, 0, 0.2));
   --lf-diff-added-edge: transparent;
   --lf-diff-removed-edge: transparent;
   /* Picked lines look like selected text in the editor. */
@@ -235,7 +232,7 @@
   display: flex;
   flex: 0 0 auto;
   background: linear-gradient(var(--line-bg), var(--line-bg)), var(--lf-diff-surface);
-  color: var(--vscode-editorLineNumber-foreground, var(--lf-fg-faint));
+  color: var(--lf-diff-number);
 }
 
 .number {

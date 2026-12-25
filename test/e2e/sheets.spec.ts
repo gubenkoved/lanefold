@@ -699,7 +699,7 @@ for (const policy of ['false', 'only', 'custom'] as const) {
   });
 }
 
-for (const theme of ['dark-modern', 'light-modern'] as const) {
+for (const theme of ['dark-modern', 'light-modern', 'light-hc'] as const) {
   test(`smart checkout compares the saved files and undoes both choices with the switch in ${theme}`, async ({
     page,
   }) => {

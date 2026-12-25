@@ -1,5 +1,6 @@
 .notice {
   --tone: var(--lf-info);
+  --band: var(--lf-band-info);
   --accent: color-mix(in srgb, var(--tone) 65%, var(--lf-fg));
   display: flex;
   align-items: flex-start;
@@ -11,9 +12,11 @@
 
 .notice[data-level='warning'] {
   --tone: var(--lf-warning);
+  --band: var(--lf-band-warning);
 }
 .notice[data-level='danger'] {
   --tone: var(--lf-error);
+  --band: var(--lf-band-danger);
 }
 
 .notice > :global(.codicon) {
@@ -35,7 +38,7 @@
 .notice[data-variant='band'] {
   margin-inline: calc(-1 * var(--body-inset, 0px));
   padding: var(--notice-padding, 8px var(--body-inset, 0px));
-  background: color-mix(in srgb, var(--tone) 10%, transparent);
+  background: var(--band);
 }
 
 .notice[data-variant='guidance'] {

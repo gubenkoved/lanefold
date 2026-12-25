@@ -1,17 +1,5 @@
 /* The history editor covers its log tab (the graph stays mounted underneath). */
 .root {
-  --lf-act-pick: var(--lf-fg-muted);
-  --lf-act-reword: var(--vscode-charts-blue, #3794ff);
-  --lf-act-edit: var(--vscode-charts-yellow, #cca700);
-  --lf-act-squash: var(--vscode-charts-purple, #b180d7);
-  --lf-act-fixup: var(--vscode-charts-purple, #b180d7);
-  --lf-act-drop: var(--vscode-charts-red, #f14c4c);
-  /* Orange from the theme's red and yellow: its charts.orange can be translucent. */
-  --lf-act-split: color-mix(
-    in srgb,
-    var(--vscode-charts-red, #f14c4c) 50%,
-    var(--vscode-charts-yellow, #cca700)
-  );
   --col-author: 132px;
   --col-date: 104px;
   --col-sha: 76px;
@@ -71,7 +59,7 @@
 }
 
 .titleIcon {
-  color: var(--lf-accent);
+  color: var(--lf-accent-icon);
 }
 
 .title {
@@ -591,7 +579,10 @@ button.predict:focus-visible {
 }
 
 .row[data-selected] {
+  /* Labels keep their own look on the selection: what is behind them is the page's color. */
+  --lf-plate: var(--lf-bg);
   background: var(--lf-selection-inactive);
+  color: var(--lf-fg-selected);
 }
 
 .rows:focus-within .row[data-selected] {
@@ -621,6 +612,10 @@ button.predict:focus-visible {
 .row:hover .handle,
 .row[data-selected] .handle {
   opacity: 1;
+}
+
+.row[data-selected] .handle {
+  color: inherit;
 }
 
 .handle:active {
@@ -773,7 +768,7 @@ button.predict:focus-visible {
   padding: 0 4px 0 6px;
   border: 1px solid color-mix(in srgb, var(--act) 55%, transparent);
   border-radius: var(--lf-radius-pill);
-  background: color-mix(in srgb, var(--act) 15%, transparent);
+  background: color-mix(in srgb, var(--act) 15%, var(--lf-plate, transparent));
   color: var(--lf-fg);
   font: inherit;
   font-size: var(--lf-text-xs);
@@ -790,24 +785,24 @@ button.predict:focus-visible {
 }
 
 .chip:hover {
-  background: color-mix(in srgb, var(--act) 28%, transparent);
+  background: color-mix(in srgb, var(--act) 28%, var(--lf-plate, transparent));
 }
 
 .chip[data-action='pick'] {
-  background: transparent;
+  background: var(--lf-plate, transparent);
   border-color: var(--lf-hairline);
   color: var(--lf-fg-muted);
   font-weight: 500;
 }
 
 .chip[data-action='fixup'] {
-  background: transparent;
+  background: var(--lf-plate, transparent);
   border-style: dashed;
 }
 
 .chip .chipCaret {
   font-size: 10px;
-  color: var(--lf-fg-faint);
+  color: var(--lf-fg-muted);
 }
 
 .message {
@@ -871,7 +866,7 @@ button.predict:focus-visible {
   /* The subject gives way first, as with the pills. */
   max-width: 50%;
   border-color: color-mix(in srgb, var(--lf-success) 55%, transparent);
-  background: color-mix(in srgb, var(--lf-success) 12%, transparent);
+  background: color-mix(in srgb, var(--lf-success) 12%, var(--lf-plate, transparent));
   color: var(--lf-fg);
 }
 
@@ -888,7 +883,7 @@ button.predict:focus-visible {
 /* Left out: the change is in no other commit. */
 .row[data-role='drop'] .ownChange {
   border-color: color-mix(in srgb, var(--lf-warning) 60%, transparent);
-  background: color-mix(in srgb, var(--lf-warning) 13%, transparent);
+  background: color-mix(in srgb, var(--lf-warning) 13%, var(--lf-plate, transparent));
 }
 
 .row[data-role='drop'] .ownChange :global(.codicon) {
@@ -914,7 +909,8 @@ button.predict:focus-visible {
   padding: 0 6px 0 4px;
   border-radius: 9px;
   border: 1px solid color-mix(in srgb, var(--c) 55%, transparent);
-  background: color-mix(in srgb, var(--c) 15%, transparent);
+  background: color-mix(in srgb, var(--c) 15%, var(--lf-plate, transparent));
+  color: var(--lf-fg);
   font-size: var(--lf-text-xs);
   white-space: nowrap;
   flex: 0 0 auto;
@@ -929,7 +925,7 @@ button.predict:focus-visible {
 .pill :global(.codicon) {
   flex: none;
   font-size: 11px;
-  color: var(--c);
+  color: color-mix(in srgb, var(--c) var(--lf-lane-icon), var(--lf-fg));
 }
 
 .pillName {
@@ -945,7 +941,7 @@ button.predict:focus-visible {
 
 .pillRemote {
   border-style: dashed;
-  background: transparent;
+  background: var(--lf-plate, transparent);
   color: var(--lf-fg-muted);
 }
 
@@ -956,7 +952,7 @@ button.predict:focus-visible {
 .pillMore {
   --c: var(--lf-fg-muted);
   padding: 0 5px;
-  background: transparent;
+  background: var(--lf-plate, transparent);
 }
 
 .author {
@@ -993,8 +989,6 @@ button.predict:focus-visible {
 .row[data-selected] .author,
 .row[data-selected] .date,
 .row[data-selected] .sha,
-.row[data-selected] .pillRemote,
-.row[data-selected] .chip[data-action='pick'],
 .row[data-selected][data-role='member'] .subject,
 .row[data-selected][data-role='drop'] .subject {
   color: inherit;
@@ -1024,6 +1018,11 @@ button.predict:focus-visible {
 
 .step[data-status='problem'] {
   color: var(--lf-error);
+}
+
+/* On the selection's own color the icon says it, not its color. */
+.rows:focus-within .row[data-selected] :is(.step, .reworded) {
+  color: inherit;
 }
 
 /* The commit the arrangement cannot be applied because of. */
@@ -1500,10 +1499,6 @@ button.predict:focus-visible {
   color: var(--lf-input-fg);
   font-family: var(--lf-mono);
   font-size: var(--lf-text-xs);
-}
-
-.exec::placeholder {
-  color: var(--lf-input-placeholder);
 }
 
 .exec:focus-visible {

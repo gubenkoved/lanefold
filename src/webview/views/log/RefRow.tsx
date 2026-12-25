@@ -202,7 +202,11 @@ export function RefRow({
         onMenu(event);
       }}
     >
-      <Icon name={icon} className={styles.refIcon} style={color && eye.shown ? { color } : undefined} />
+      <Icon
+        name={icon}
+        className={styles.refIcon}
+        style={color && eye.shown ? { ['--c' as string]: color } : undefined}
+      />
       <span className={styles.name}>
         <Name text={row.label} marks={row.marks} />
       </span>

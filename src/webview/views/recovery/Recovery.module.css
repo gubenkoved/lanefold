@@ -84,6 +84,7 @@
 
 .row[aria-selected='true'] {
   background: var(--lf-selection-inactive);
+  color: var(--lf-fg-selected);
 }
 
 /* Its own flow: the room of rows not drawn is a margin, which would move the list itself. */
@@ -150,6 +151,7 @@
 }
 
 .row[aria-selected='true'] .rowMeta,
+.row[aria-selected='true']:not([data-lost='true']) .rowIcon,
 .row[aria-selected='true'] .rowTime {
   color: var(--lf-fg-muted-selected);
 }
@@ -157,8 +159,7 @@
 .options:focus .row[aria-selected='true'] .rowMeta,
 .options:focus .row[aria-selected='true'] .rowIcon,
 .options:focus .row[aria-selected='true'] .rowTime {
-  color: inherit;
-  opacity: 0.85;
+  color: var(--lf-selection-muted);
 }
 
 .rowTime {
@@ -191,7 +192,7 @@
   border-radius: 8px;
   background: var(--lf-count-bg);
   box-shadow: var(--lf-count-edge);
-  color: var(--lf-fg);
+  color: var(--lf-count-fg);
   font-size: 10px;
   line-height: 16px;
 }

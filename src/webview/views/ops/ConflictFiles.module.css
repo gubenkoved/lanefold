@@ -32,7 +32,7 @@
 }
 
 .attention {
-  color: color-mix(in srgb, var(--lf-conflict) 60%, var(--lf-fg-strong));
+  color: var(--lf-conflict-text);
 }
 
 .settled {

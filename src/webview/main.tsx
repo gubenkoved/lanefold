@@ -17,6 +17,7 @@ import {
   useRewrite,
 } from './state/rewrite';
 import { connectStore, tabsLoaded, useApp } from './state/store';
+import { keepReadable } from './styles/readable';
 
 const host = connectHost();
 host.rpc.emit('ui.ready', {});
@@ -98,6 +99,7 @@ const reportReview = () => {
 useOperations.subscribe(reportReview);
 useRewrite.subscribe(reportReview);
 
+keepReadable();
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <HostContext.Provider value={host}>

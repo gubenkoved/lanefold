@@ -1,10 +1,9 @@
 import axe, { type AxeResults, type RunOptions } from 'axe-core';
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { chmodSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import type { ThemeSnapshot } from '../../src/shared/protocol';
 import { lowContrast } from './contrast';
 import { OWN_CHANGE, withMerge } from './mergeFixture';
 import { DEMO_REMOTE, DEMO_REPO, harnessUrl } from './paths';
@@ -21,6 +20,7 @@ import {
   setSettings,
   tickOption,
 } from './support';
+import { setTheme } from './themes';
 
 /**
  * Accessibility audit: axe (WCAG 2.1 A and AA) over every view and the transient UI (menus,
@@ -35,10 +35,6 @@ type Theme = (typeof THEMES)[number];
 
 /** The theme the pages open in, and are in between audits. */
 const theme: Theme = 'dark-modern';
-
-const SNAPSHOTS = Object.fromEntries(
-  THEMES.map((name) => [name, JSON.parse(readFileSync(`dev/harness/themes/${name}.json`, 'utf8'))]),
-) as Record<Theme, ThemeSnapshot>;
 
 // Reduced motion: moves and resizes are instant and CSS fades shorter, so audits wait less for them.
 test.use({ reducedMotion: 'reduce' });
@@ -104,30 +100,6 @@ async function animationsFinished(page: Page): Promise<void> {
       still = animating() ? 0 : still + 1;
     }
   });
-}
-
-/** Switches the page's theme as VS Code does: the variables on <html>, the class and kind on <body>. */
-async function setTheme(page: Page, name: Theme): Promise<void> {
-  await page.evaluate(({ variables, bodyClass, themeKind }) => {
-    // The test project has no DOM types: what is used of them, typed as far as needed.
-    const { document } = globalThis as unknown as {
-      document: {
-        documentElement: {
-          style: ArrayLike<string> & {
-            setProperty(name: string, value: string): void;
-            removeProperty(name: string): void;
-          };
-        };
-        body: { className: string; dataset: Record<string, string> };
-      };
-    };
-    const { style } = document.documentElement;
-    for (const name of Array.from(style))
-      if (name.startsWith('--vscode-') && !(name in variables)) style.removeProperty(name);
-    for (const [name, value] of Object.entries(variables)) style.setProperty(name, value);
-    document.body.className = bodyClass;
-    document.body.dataset.vscodeThemeKind = themeKind;
-  }, SNAPSHOTS[name]);
 }
 
 /** Runs a check of the page as it is in every theme, then goes back to the theme it opened in. */

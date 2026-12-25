@@ -49,10 +49,6 @@
   outline: none;
 }
 
-.input::placeholder {
-  color: var(--lf-input-placeholder);
-}
-
 .input:focus {
   border-color: var(--lf-focus);
 }

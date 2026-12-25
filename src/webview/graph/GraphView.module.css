@@ -169,7 +169,10 @@
 }
 
 .row.selected {
+  /* Labels keep their own look on the selection: what is behind them is the page's color. */
+  --lf-plate: var(--lf-bg);
   background: var(--lf-selection-inactive);
+  color: var(--lf-fg-selected);
 }
 
 .root:focus-within .row.selected {
@@ -190,12 +193,44 @@
   opacity: 1;
 }
 
-.row.dim {
-  opacity: 0.38;
+/*
+ * A search does not match it: all of it in one grey that can still be read, and no color of its
+ * own but for its lane, so that the matches stand out. (An avatar's color is set where it is made.)
+ */
+.row.dim:not(.selected),
+.row.dim:not(.selected) :is(.description, .signature, .date, .committed, .sha, .count, .pill, .avatar) {
+  color: var(--lf-fg-out);
 }
 
-.row.match .subject {
-  font-weight: 600;
+.row.dim:not(.selected) .avatar {
+  background: var(--lf-bg-muted) !important;
+}
+
+.row.dim:not(.selected) .pill {
+  background: transparent;
+}
+
+.row.dim:not(.selected) .pill:not(.pillTag) {
+  border-color: color-mix(in srgb, var(--c) 45%, transparent);
+}
+
+.row.dim:not(.selected) :is(.pill, .signature) :global(.codicon) {
+  color: inherit;
+}
+
+.row.dim:not(.selected) .pillUpstream {
+  background: transparent;
+  opacity: 1;
+}
+
+/* Beside the grey rows, those found have the strongest text. */
+.root[data-highlight] .row:not(.dim, .selected) .subject {
+  color: var(--lf-fg-strong);
+}
+
+/* Selected, while the search box still has the focus. */
+.row.selected mark {
+  color: var(--lf-match-fg);
 }
 
 /* On the selected row's own color a soft mark is lost: it is solid there. */
@@ -330,7 +365,7 @@
 /* Muted words: what matched in them reads as the text around does not. */
 .quote mark,
 .sha mark {
-  color: var(--lf-fg);
+  color: var(--lf-match-fg);
 }
 
 /* Muted text is hard to read on a selected row's color, whether the log has the focus or not. */
@@ -408,7 +443,7 @@
   padding: 0 6px 0 4px;
   border-radius: 9px;
   border: 1px solid color-mix(in srgb, var(--c) 55%, transparent);
-  background: color-mix(in srgb, var(--c) 16%, transparent);
+  background: color-mix(in srgb, var(--c) 16%, var(--lf-plate, transparent));
   color: var(--lf-fg);
   font-size: var(--lf-text-xs);
   line-height: 16px;
@@ -429,12 +464,12 @@
 }
 
 .pill:hover {
-  background: color-mix(in srgb, var(--c) 30%, transparent);
+  background: color-mix(in srgb, var(--c) 30%, var(--lf-plate, transparent));
 }
 
 .pill :global(.codicon) {
   font-size: 12px;
-  color: var(--c);
+  color: color-mix(in srgb, var(--c) var(--lf-lane-icon), var(--lf-fg));
   flex: 0 0 auto;
 }
 
@@ -465,7 +500,7 @@
 }
 
 .pillRemote {
-  background: transparent;
+  background: var(--lf-plate, transparent);
   border-style: dashed;
   color: var(--lf-fg-muted);
 }
@@ -497,12 +532,12 @@
   border-radius: var(--lf-radius-xs);
   border-style: dotted;
   border-color: color-mix(in srgb, var(--c) 70%, transparent);
-  background: transparent;
+  background: var(--lf-plate, transparent);
   color: var(--lf-fg);
 }
 
 .pillStash:hover {
-  background: color-mix(in srgb, var(--c) 18%, transparent);
+  background: color-mix(in srgb, var(--c) 18%, var(--lf-plate, transparent));
 }
 
 .pillTracking {
@@ -552,7 +587,7 @@
   flex-shrink: 0;
   min-width: auto;
   padding: 0 6px;
-  background: transparent;
+  background: var(--lf-plate, transparent);
 }
 
 /* The branch or tag a search named, on any lane's color; or it is among those left out. */
@@ -592,15 +627,15 @@
 }
 
 .wipModified {
-  color: var(--lf-modified);
+  color: var(--lf-modified-text);
 }
 
 .wipUntracked {
-  color: var(--lf-untracked);
+  color: var(--lf-untracked-text);
 }
 
 .wipConflicted {
-  color: var(--lf-conflict);
+  color: var(--lf-conflict-text);
 }
 
 /* Its counts give way first: the row says what it is however narrow. */
@@ -629,7 +664,7 @@
   font-size: 9px;
   font-weight: 700;
   letter-spacing: 0.02em;
-  color: var(--lf-fg);
+  color: var(--lf-avatar-fg);
 }
 
 .authorName,
@@ -689,13 +724,12 @@
   color: var(--lf-fg-muted);
 }
 
-.root:focus-within .row.selected .description,
-.root:focus-within .row.selected .signature,
-.root:focus-within .row.selected .date,
-.root:focus-within .row.selected .committed,
-.root:focus-within .row.selected .sha {
-  color: inherit;
-  opacity: 0.85;
+.row.selected :is(.description, .date, .committed, .sha) {
+  color: var(--lf-fg-muted-selected);
+}
+
+.root:focus-within .row.selected :is(.description, .signature, .date, .committed, .sha) {
+  color: var(--lf-selection-muted);
 }
 
 /* How many files and lines a commit changed. */
@@ -764,7 +798,7 @@
 }
 
 .root:focus-within .row.selected .count.countNone {
-  opacity: 0.85;
+  color: var(--lf-selection-muted);
 }
 
 /* Until a commit's counts are read: a skeleton in their place, and no counts. */
@@ -1021,11 +1055,6 @@
     opacity: 0;
     transform: translateY(6px);
   }
-}
-
-:global(body.vscode-high-contrast) .row.dim,
-:global(body.vscode-high-contrast-light) .row.dim {
-  opacity: 0.6;
 }
 
 /* Just rewritten (history edit): a soft glow that fades. */

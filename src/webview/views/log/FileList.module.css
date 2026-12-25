@@ -41,32 +41,37 @@
   font-family: var(--lf-mono);
   font-size: 10px;
   font-weight: 700;
-  color: var(--c);
   background: color-mix(in srgb, var(--c) 16%, transparent);
 }
 
 .added {
   --c: var(--lf-added);
+  color: var(--lf-added-text);
 }
 
 .modified {
   --c: var(--lf-modified);
+  color: var(--lf-modified-text);
 }
 
 .deleted {
   --c: var(--lf-deleted);
+  color: var(--lf-deleted-text);
 }
 
 .renamed {
   --c: var(--lf-renamed);
+  color: var(--lf-renamed-text);
 }
 
 .untracked {
   --c: var(--lf-untracked);
+  color: var(--lf-untracked-text);
 }
 
 .conflict {
   --c: var(--lf-conflict);
+  color: var(--lf-conflict-text);
 }
 
 /* The name gives way last: a long folder path shrinks first. */
@@ -107,7 +112,7 @@
 }
 
 .dir mark {
-  color: var(--lf-fg);
+  color: var(--lf-match-fg);
 }
 
 .flex {
@@ -195,7 +200,7 @@
 }
 
 .inside {
-  color: var(--lf-modified);
+  color: var(--lf-modified-text);
   font-family: var(--lf-font);
 }
 

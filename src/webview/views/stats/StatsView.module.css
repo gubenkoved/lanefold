@@ -152,12 +152,12 @@
   gap: 12px;
   max-width: 1680px;
   padding: 12px 16px 16px;
-  transition: opacity var(--lf-dur-3) var(--lf-ease-out);
+  transition: filter var(--lf-dur-3) var(--lf-ease-out);
 }
 
-/* Another selection is loading: the last one's numbers stay, dimmed. */
+/* Another selection is loading: the last one's numbers stay, without their colors. */
 .content[data-stale] {
-  opacity: 0.55;
+  filter: grayscale(1);
 }
 
 .notice {
@@ -564,7 +564,7 @@
 }
 
 .list:focus-visible [aria-selected='true'] :is(.email, .muted, .folder, .percent, .dates, .days, .noLines) {
-  color: var(--lf-fg-muted-selected);
+  color: var(--lf-selection-muted);
 }
 
 .who {

@@ -27,10 +27,6 @@
   outline: none;
 }
 
-.message::placeholder {
-  color: var(--lf-input-placeholder);
-}
-
 .message:focus {
   border-color: var(--lf-focus);
 }

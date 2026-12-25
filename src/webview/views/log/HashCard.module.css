@@ -15,8 +15,8 @@
   max-width: min(420px, calc(100vw - 16px));
   padding: var(--lf-1);
   border-radius: var(--lf-radius);
-  background: var(--vscode-editorHoverWidget-background, var(--lf-bg-overlay));
-  color: var(--vscode-editorHoverWidget-foreground, var(--lf-fg));
+  background: var(--lf-bg-card);
+  color: var(--lf-card-fg);
   border: 1px solid var(--vscode-editorHoverWidget-border, transparent);
   box-shadow: var(--lf-shadow-3);
   font-size: var(--lf-text-sm);
@@ -61,8 +61,8 @@
 
 .action:hover,
 .action:focus-visible {
-  background: var(--vscode-menu-selectionBackground, var(--lf-selection));
-  color: var(--vscode-menu-selectionForeground, var(--lf-selection-fg));
+  background: var(--lf-menu-selection);
+  color: var(--lf-menu-selection-fg);
   outline: 1px solid var(--vscode-menu-selectionBorder, transparent);
   outline-offset: -1px;
 }

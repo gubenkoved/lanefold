@@ -97,13 +97,13 @@
 }
 
 .item[data-active='true'] {
-  background: var(--vscode-quickInputList-focusBackground, var(--lf-selection));
-  color: var(--vscode-quickInputList-focusForeground, var(--lf-selection-fg));
+  background: var(--lf-picker-selection);
+  color: var(--lf-picker-selection-fg);
 }
 
 /* In a muted description too. */
 .item mark {
-  color: var(--lf-fg);
+  color: var(--lf-match-fg);
 }
 
 /* On the active item's own color a soft mark is lost: it is solid there, as on a selected commit. */

@@ -2,7 +2,7 @@
   flex: 0 0 auto;
   overflow: hidden;
   border-bottom: 1px solid var(--lf-hairline);
-  background: color-mix(in srgb, var(--lf-warning) 9%, var(--lf-bg));
+  background: var(--lf-bg-attention);
 }
 
 .inner {
@@ -59,7 +59,7 @@
   padding: 0 7px;
   border-radius: var(--lf-radius-pill);
   background: color-mix(in srgb, var(--lf-conflict) 12%, transparent);
-  color: color-mix(in srgb, var(--lf-conflict) 60%, var(--lf-fg-strong));
+  color: var(--lf-conflict-text);
   font-size: var(--lf-text-xs);
   font-weight: 600;
   line-height: 18px;
@@ -84,7 +84,7 @@
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  color: var(--lf-success);
+  color: var(--lf-success-text);
   font-size: var(--lf-text-xs);
 }
 
@@ -258,13 +258,7 @@
 
 .resolve {
   border-color: color-mix(in srgb, var(--lf-success) 50%, transparent);
-  color: var(--lf-success);
-}
-
-/* The testing icon green alone is too faint for small text on the warning tint. */
-:global(body.vscode-light) .resolve,
-:global(body.vscode-light) .ready {
-  color: color-mix(in srgb, var(--lf-success) 25%, var(--lf-fg-strong));
+  color: var(--lf-success-text);
 }
 
 /* Splitting a commit: what to do, and the parts so far. */

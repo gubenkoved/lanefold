@@ -11,7 +11,7 @@
 .text {
   flex: 0 1 auto;
   min-width: 0;
-  color: color-mix(in srgb, var(--lf-conflict) 60%, var(--lf-fg-strong));
+  color: var(--lf-conflict-text);
   font-size: var(--lf-text-sm);
   line-height: 1.45;
   overflow-wrap: anywhere;

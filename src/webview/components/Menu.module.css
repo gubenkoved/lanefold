@@ -12,8 +12,8 @@
   max-height: calc(100vh - 12px);
   overflow: hidden;
   border-radius: var(--lf-radius);
-  background: var(--vscode-menu-background, var(--lf-bg-overlay));
-  color: var(--vscode-menu-foreground, var(--lf-fg));
+  background: var(--lf-bg-menu);
+  color: var(--lf-menu-fg);
   box-shadow: var(--lf-shadow-3);
   border: 1px solid var(--vscode-menu-border, transparent);
   font-size: var(--lf-text-md);
@@ -52,8 +52,8 @@
 }
 
 .item[data-active='true'] {
-  background: var(--vscode-menu-selectionBackground, var(--lf-selection));
-  color: var(--vscode-menu-selectionForeground, var(--lf-selection-fg));
+  background: var(--lf-menu-selection);
+  color: var(--lf-menu-selection-fg);
   /* High contrast themes mark the active item with a border instead. */
   outline: 1px solid var(--vscode-menu-selectionBorder, transparent);
   outline-offset: -1px;
@@ -193,7 +193,7 @@
   min-width: 100%;
   padding: 5px 10px;
   border-top: 1px solid var(--vscode-menu-separatorBackground, var(--lf-hairline));
-  background: var(--vscode-menu-background, var(--lf-bg-overlay));
+  background: var(--lf-bg-menu);
   font-size: var(--lf-text-xs);
   line-height: 1.4;
   min-height: 24px;
@@ -210,7 +210,7 @@
 .comparison code {
   font: inherit;
   font-family: var(--lf-mono);
-  color: var(--vscode-menu-foreground, var(--lf-fg));
+  color: var(--lf-menu-fg);
 }
 
 .comparison svg {
@@ -251,7 +251,7 @@
   display: flex;
   align-items: flex-start;
   gap: 6px;
-  color: var(--vscode-menu-foreground, var(--lf-fg));
+  color: var(--lf-menu-fg);
 }
 
 .reasonIcon {

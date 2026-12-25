@@ -41,10 +41,6 @@
   outline: none;
 }
 
-.searchInput::placeholder {
-  color: var(--lf-input-placeholder);
-}
-
 .tree {
   flex: 1 1 auto;
   min-height: 0;
@@ -114,6 +110,7 @@
 .row[aria-selected='true'],
 .folder[aria-selected='true'] {
   background: var(--lf-selection-inactive);
+  color: var(--lf-fg-selected);
 }
 
 :global(body.vscode-high-contrast) .row[aria-selected='true'],
@@ -142,7 +139,7 @@
 
 /* In muted names, what the filter matched reads as the others do. */
 .row mark {
-  color: var(--lf-fg);
+  color: var(--lf-match-fg);
 }
 
 /* The view leaves it out. */
@@ -155,7 +152,7 @@
 
 .row[data-shown='false'][aria-selected='true'] .name,
 .row[data-shown='false'][aria-selected='true'] .refIcon,
-.folder[aria-selected='true'] .name {
+.folder[aria-selected='true'] :is(.name, .folderIcon) {
   color: var(--lf-fg-muted-selected);
 }
 
@@ -170,6 +167,15 @@
   flex: 0 0 auto;
   font-size: 14px;
   color: var(--lf-fg-muted);
+}
+
+/* A branch in the graph: in its lane's color. */
+.refIcon[style] {
+  color: color-mix(in srgb, var(--c) var(--lf-lane-icon), var(--lf-fg));
+}
+
+.row[aria-selected='true'] .refIcon[style] {
+  color: color-mix(in srgb, var(--c) min(var(--lf-lane-icon), 85%), var(--lf-fg-selected));
 }
 
 .name {
@@ -209,7 +215,7 @@
 
 .row[aria-selected='true'] .folders,
 .row[aria-selected='true'] .slash {
-  color: color-mix(in srgb, var(--lf-fg) 55%, var(--lf-fg-quiet));
+  color: var(--lf-fg-muted-selected);
 }
 
 .row[data-shown='false'] .folders,
@@ -273,7 +279,7 @@
 }
 
 .rowAction[data-on='true'] {
-  color: var(--lf-accent);
+  color: var(--lf-accent-icon);
 }
 
 .row:not(:hover, [data-focused='true']) .rowAction[data-stays='false'],
@@ -502,6 +508,10 @@
 
 .stashAge {
   font-variant-numeric: tabular-nums;
+}
+
+.row[aria-selected='true'] :is(.stashBranch, .stashAge) {
+  color: var(--lf-fg-muted-selected);
 }
 
 .worktrees {

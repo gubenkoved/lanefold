@@ -125,6 +125,7 @@
 
 .row[aria-selected='true'] {
   background: var(--lf-selection-inactive);
+  color: var(--lf-fg-selected);
 }
 
 .options:focus .row[aria-selected='true'] {
@@ -216,7 +217,7 @@
 }
 
 .options:focus .row[aria-selected='true'] :is(.hash, .absent, .sideTag) {
-  opacity: 0.85;
+  color: var(--lf-selection-muted);
 }
 
 @container rewrite-list (max-width: 560px) {

@@ -4,16 +4,17 @@ import type { Locator } from '@playwright/test';
  * The texts in an element whose colour contrast against what is behind them is under `minimum`
  * (WCAG AA: 4.5:1 for body text). Backgrounds are composed up the tree, translucent colours and
  * opacity included; texts hidden from assistive technology or part of a disabled control are
- * exempt, as WCAG exempts them. With `hidden`, texts hidden from assistive technology are
- * measured as well: those that show in pieces what is read out in one.
+ * exempt, as WCAG exempts them. The hints in empty fields count as texts. With `hidden`, texts
+ * hidden from assistive technology are measured as well: those that show in pieces what is read
+ * out in one. With `icons`, icons are measured too, which need 3:1.
  */
 export async function lowContrast(
   target: Locator,
   minimum = 4.5,
-  { hidden = false } = {},
+  { hidden = false, icons = false } = {},
 ): Promise<string[]> {
   return target.evaluate(
-    (root, [min, all]) => {
+    (root, [min, all, withIcons]) => {
       type Rgba = [number, number, number, number];
       const parse = (value: string): Rgba => {
         const numbers = (text: string) =>
@@ -48,21 +49,39 @@ export async function lowContrast(
         readonly parentElement: Box | null;
         readonly childNodes: ArrayLike<{ readonly nodeType: number; readonly textContent: string | null }>;
         readonly textContent: string | null;
+        readonly classList: ArrayLike<string> & { contains(name: string): boolean };
+        readonly value?: string;
+        readonly placeholder?: string;
         closest(selector: string): unknown;
         getClientRects(): ArrayLike<unknown>;
       }
       const { getComputedStyle } = globalThis as unknown as {
-        getComputedStyle(element: Box): { backgroundColor: string; color: string; opacity: string };
+        getComputedStyle(
+          element: Box,
+          pseudo?: string,
+        ): { backgroundColor: string; color: string; opacity: string };
       };
       const TEXT_NODE = 3;
       const failures: string[] = [];
+      const isIcon = (element: Box) => element.classList.contains('codicon');
+      const hintOf = (element: Box) => (element.value === '' && element.placeholder) || undefined;
+      const name = (element: Box) =>
+        isIcon(element)
+          ? Array.from(element.classList).find((part) => part.startsWith('codicon-'))
+          : (hintOf(element) ?? element.textContent!.trim());
       const leaves = (Array.from(root.querySelectorAll('*')) as Box[]).filter(
         (element) =>
-          Array.from(element.childNodes).some(
-            (node) => node.nodeType === TEXT_NODE && node.textContent!.trim(),
+          (isIcon(element)
+            ? withIcons
+            : hintOf(element) !== undefined ||
+              Array.from(element.childNodes).some(
+                (node) => node.nodeType === TEXT_NODE && node.textContent!.trim(),
+              )) &&
+          // Hidden from assistive technology (as icons are), or part of a control that is off: WCAG
+          // exempts both.
+          !element.closest(
+            `${all || isIcon(element) ? '' : '[aria-hidden="true"], '}:disabled, [aria-disabled="true"]`,
           ) &&
-          // Hidden from assistive technology, or part of a control that is off (WCAG exempts both).
-          !element.closest(`${all ? '' : '[aria-hidden="true"], '}:disabled, [aria-disabled="true"]`) &&
           element.getClientRects().length > 0,
       );
       for (const element of leaves) {
@@ -75,17 +94,19 @@ export async function lowContrast(
           background = over(parse(style.backgroundColor), background);
           opacity *= Number(style.opacity);
         }
-        const color = parse(getComputedStyle(element).color);
+        const hint = hintOf(element);
+        const shown = getComputedStyle(element, hint === undefined ? undefined : '::placeholder').color;
+        const color = parse(shown);
         const text = over([color[0], color[1], color[2], color[3] * opacity], background);
         const [light, dark] = [luminance(text), luminance(background)].sort((a, b) => b - a);
         const ratio = (light! + 0.05) / (dark! + 0.05);
-        if (ratio < min)
-          failures.push(
-            `“${element.textContent!.trim()}” ${ratio.toFixed(2)}:1 (${getComputedStyle(element).color})`,
-          );
+        // An icon that shows only while its row is pointed at is not there yet.
+        if (opacity === 0) continue;
+        if (ratio < (isIcon(element) ? 3 : min))
+          failures.push(`“${name(element)}” ${ratio.toFixed(2)}:1 (${shown})`);
       }
       return failures;
     },
-    [minimum, hidden] as const,
+    [minimum, hidden, icons] as const,
   );
 }

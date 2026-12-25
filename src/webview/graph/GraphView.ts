@@ -617,6 +617,7 @@ export class GraphView {
 
   setHighlight(highlight: Highlight | undefined): void {
     this.highlight = highlight;
+    this.root.toggleAttribute('data-highlight', !!highlight);
     this.highlightRows = highlight && this.model ? this.model.rowsOf(highlight.shas) : undefined;
     this.contentVersion++;
     this.markersKey = '';

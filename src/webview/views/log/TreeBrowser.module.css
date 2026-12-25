@@ -33,10 +33,6 @@
   outline: none;
 }
 
-.filterInput::placeholder {
-  color: var(--lf-input-placeholder);
-}
-
 /* A line about a folder: it is being read, or could not be. */
 .note {
   display: flex;

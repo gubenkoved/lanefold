@@ -517,6 +517,9 @@ suite('Lanefold', () => {
       'light-modern': 'Default Light Modern',
       'dark-hc': 'Default High Contrast',
       'light-hc': 'Default High Contrast Light',
+      'dark-2026': 'Dark 2026',
+      'light-plus': 'Light+',
+      'solarized-light': 'Solarized Light',
     };
     const config = vscode.workspace.getConfiguration('workbench');
     mkdirSync(target!, { recursive: true });

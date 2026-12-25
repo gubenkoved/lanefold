@@ -428,7 +428,8 @@ Everything Lanefold does, by area, followed by its keyboard shortcuts and settin
   Command…** puts the cursor there.
 
 Lanefold follows the VS Code theme, including high contrast, and works entirely from the
-keyboard.
+keyboard. Where a color of the theme is too weak to read on the row or button it is used on,
+Lanefold makes it stronger, only as much as it takes.
 
 ## Opening Lanefold
 

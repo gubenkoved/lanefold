@@ -6,7 +6,7 @@
   border-radius: var(--lf-radius-pill);
   background: var(--lf-count-bg);
   box-shadow: var(--lf-count-edge);
-  color: var(--lf-fg);
+  color: var(--lf-count-fg);
   font-size: var(--lf-text-xs);
   font-weight: 400;
   font-variant-numeric: tabular-nums;

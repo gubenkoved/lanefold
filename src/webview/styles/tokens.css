@@ -1,6 +1,7 @@
 /*
  * Lanefold design tokens. Every color derives from VS Code's theme variables, so the UI is native
  * in any theme (including high contrast). Components use only --lf-* tokens, never raw colors.
+ * Where a theme leaves one too weak to read, readable.ts moves it (on <body>).
  */
 :root {
   /* Surfaces */
@@ -9,9 +10,24 @@
   --lf-bg-overlay: var(--vscode-quickInput-background, var(--lf-bg-elevated));
   --lf-bg-subtle: color-mix(in srgb, var(--lf-fg) 3.5%, var(--lf-bg));
   --lf-bg-muted: color-mix(in srgb, var(--lf-fg) 7%, var(--lf-bg));
+  /* Menus, and the pop-ups about a commit, a branch or a tag. */
+  --lf-bg-menu: var(--vscode-menu-background, var(--lf-bg-overlay));
+  --lf-menu-fg: var(--vscode-menu-foreground, var(--lf-fg));
+  --lf-bg-card: var(--vscode-editorHoverWidget-background, var(--lf-bg-overlay));
+  --lf-card-fg: var(--vscode-editorHoverWidget-foreground, var(--lf-fg));
+  /* Behind an operation in progress. */
+  --lf-bg-attention: color-mix(in srgb, var(--lf-warning) 9%, var(--lf-bg));
+  /* Behind a notice across a dialog. */
+  --lf-band-info: color-mix(in srgb, var(--lf-info) 10%, transparent);
+  --lf-band-warning: color-mix(in srgb, var(--lf-warning) 10%, transparent);
+  --lf-band-danger: color-mix(in srgb, var(--lf-error) 10%, transparent);
   --lf-hover: var(--vscode-list-hoverBackground, color-mix(in srgb, var(--lf-fg) 8%, transparent));
   --lf-selection: var(--vscode-list-activeSelectionBackground, #04395e);
   --lf-selection-fg: var(--vscode-list-activeSelectionForeground, var(--lf-fg));
+  --lf-menu-selection: var(--vscode-menu-selectionBackground, var(--lf-selection));
+  --lf-menu-selection-fg: var(--vscode-menu-selectionForeground, var(--lf-selection-fg));
+  --lf-picker-selection: var(--vscode-quickInputList-focusBackground, var(--lf-selection));
+  --lf-picker-selection-fg: var(--vscode-quickInputList-focusForeground, var(--lf-selection-fg));
   --lf-selection-inactive: var(--vscode-list-inactiveSelectionBackground, var(--lf-bg-muted));
 
   /* Text */
@@ -25,12 +41,21 @@
   --lf-fg-faint: color-mix(in srgb, var(--lf-fg-muted) 86%, var(--lf-bg));
   /* The lesser part of a name (the folders a branch is in), beside the part in the text's color. */
   --lf-fg-quiet: var(--lf-fg-muted);
-  /* Secondary text on a selected row, whose background is darker (or lighter) than the panel's. */
+  /*
+   * On a selected row, whose background is darker (or lighter) than the panel's: its text and what
+   * is secondary there, first while its list does not have the focus, then while it does.
+   */
+  --lf-fg-selected: var(--lf-fg);
   --lf-fg-muted-selected: color-mix(in srgb, var(--lf-fg) 55%, var(--lf-fg-muted));
+  --lf-selection-muted: color-mix(in srgb, var(--lf-selection-fg) 85%, var(--lf-selection));
   /* What a list still names but leaves out (a branch the view hides): paler than the rest, and
    * paler than muted text, which is not left out. Reads at 4.5:1. */
   --lf-fg-out: color-mix(in srgb, var(--lf-fg) 62%, var(--lf-bg));
   --lf-link: var(--vscode-textLink-foreground, #4daafc);
+  /* An author's initials, on a color of their own. */
+  --lf-avatar-fg: #f0f0f0;
+  /* How much of a lane's color an icon in it keeps, beside the text's color. */
+  --lf-lane-icon: 100%;
 
   /* Lines */
   --lf-border: var(
@@ -42,6 +67,8 @@
 
   /* Accents */
   --lf-accent: var(--vscode-focusBorder, #0078d4);
+  /* An icon in it: the fills and lines keep the theme's own. */
+  --lf-accent-icon: var(--lf-accent);
   --lf-primary-bg: var(--vscode-button-background, #0078d4);
   --lf-primary-fg: var(--vscode-button-foreground, #ffffff);
   --lf-primary-hover: var(--vscode-button-hoverBackground, #026ec1);
@@ -58,11 +85,18 @@
   --lf-disabled-fg: var(--vscode-disabledForeground, var(--lf-fg-faint));
   /* Behind a number (Count): a step off its surface, or an edge in high contrast (below). */
   --lf-count-bg: color-mix(in srgb, var(--lf-fg) 13%, transparent);
+  --lf-count-fg: var(--lf-fg);
   --lf-count-edge: none;
   --lf-input-bg: var(--vscode-input-background, #313131);
   --lf-input-fg: var(--vscode-input-foreground, #cccccc);
   --lf-input-border: var(--vscode-input-border, transparent);
   --lf-input-placeholder: var(--vscode-input-placeholderForeground, #989898);
+
+  /* A diff's lines, and their numbers. */
+  --lf-diff-surface: var(--vscode-editor-background, var(--lf-bg));
+  --lf-diff-added: var(--vscode-diffEditor-insertedLineBackground, rgba(155, 185, 85, 0.2));
+  --lf-diff-removed: var(--vscode-diffEditor-removedLineBackground, rgba(255, 0, 0, 0.2));
+  --lf-diff-number: var(--vscode-editorLineNumber-foreground, var(--lf-fg-faint));
   /*
    * Segmented controls (one choice of a few): a translucent track, a step off whatever surface it
    * sits on, and a thumb on the chosen segment, raised above the track. Raised reads lighter in a
@@ -81,6 +115,7 @@
    */
   --lf-match: var(--vscode-editorWarning-foreground, #cca700);
   --lf-match-bg: color-mix(in srgb, var(--lf-match) 26%, transparent);
+  --lf-match-fg: var(--lf-fg);
   --lf-match-solid: var(--lf-match);
   --lf-match-solid-fg: #111111;
   --lf-match-edge: none;
@@ -96,6 +131,8 @@
   --lf-warning: var(--vscode-editorWarning-foreground, #cca700);
   --lf-success: var(--vscode-testing-iconPassed, #73c991);
   --lf-info: var(--vscode-editorInfo-foreground, #3794ff);
+  /* Words in it: its icons are as the theme has them. */
+  --lf-success-text: var(--lf-success);
   /*
    * The git colours above suit bars, icons and borders; text (counts, labels) mixes in some of
    * the foreground so it stays readable on every surface, selected rows included.
@@ -103,6 +140,23 @@
   --lf-added-text: color-mix(in srgb, var(--lf-added) 72%, var(--lf-fg));
   --lf-modified-text: color-mix(in srgb, var(--lf-modified) 72%, var(--lf-fg));
   --lf-deleted-text: color-mix(in srgb, var(--lf-deleted) 72%, var(--lf-fg));
+  --lf-renamed-text: color-mix(in srgb, var(--lf-renamed) 72%, var(--lf-fg));
+  --lf-untracked-text: color-mix(in srgb, var(--lf-untracked) 72%, var(--lf-fg));
+  --lf-conflict-text: color-mix(in srgb, var(--lf-conflict) 72%, var(--lf-fg));
+
+  /* What the history editor does with a commit. */
+  --lf-act-pick: var(--lf-fg-muted);
+  --lf-act-reword: var(--vscode-charts-blue, #3794ff);
+  --lf-act-edit: var(--vscode-charts-yellow, #cca700);
+  --lf-act-squash: var(--vscode-charts-purple, #b180d7);
+  --lf-act-fixup: var(--vscode-charts-purple, #b180d7);
+  --lf-act-drop: var(--vscode-charts-red, #f14c4c);
+  /* Orange from the theme's red and yellow: its charts.orange can be translucent. */
+  --lf-act-split: color-mix(
+    in srgb,
+    var(--vscode-charts-red, #f14c4c) 50%,
+    var(--vscode-charts-yellow, #cca700)
+  );
 
   /*
    * Syntax for command lines: the theme's token colors (so they match the editor), with a little
@@ -210,12 +264,15 @@
  * surface's white, lifted by a shadow and an edge.
  */
 body.vscode-light {
+  --lf-avatar-fg: #262626;
+  --lf-lane-icon: 50%;
   --lf-fg-faint: var(--lf-fg-muted);
   /* Light Modern's description color is its text color: this is a mid grey at the darkest. */
   --lf-fg-quiet: rgb(from var(--lf-fg-muted) max(r, 99) max(g, 99) max(b, 99));
   --lf-fg-out: color-mix(in srgb, var(--lf-fg) 72%, var(--lf-bg));
   --lf-error: color-mix(in srgb, var(--vscode-errorForeground, #e51400) 70%, var(--lf-fg));
   --lf-success: color-mix(in srgb, var(--vscode-testing-iconPassed, #388a34) 75%, var(--lf-fg));
+  --lf-success-text: color-mix(in srgb, var(--lf-success) 25%, var(--lf-fg-strong));
   --lf-warning: color-mix(in srgb, var(--vscode-editorWarning-foreground, #bf8803) 60%, var(--lf-fg));
   --lf-thumb: var(--lf-bg);
   --lf-thumb-shadow: var(--lf-shadow-1), 0 0 0 1px var(--lf-hairline);
@@ -250,4 +307,9 @@ body.vscode-high-contrast-light {
   --lf-match-solid: transparent;
   --lf-match-solid-fg: currentcolor;
   --lf-match-edge: inset 0 0 0 1px var(--lf-match);
+}
+
+body.vscode-high-contrast-light {
+  --lf-avatar-fg: #262626;
+  --lf-lane-icon: 50%;
 }

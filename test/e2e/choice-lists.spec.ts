@@ -52,6 +52,7 @@ for (const theme of ['dark-modern', 'light-modern', 'dark-hc', 'light-hc'])
       await test.step(`${operation.kind}: ${name}`, async () => {
         await page.setViewportSize({ width: 900, height: 360 });
         const sheet = await openReview(page, repo, operation);
+        await expect(sheet).toHaveCSS('opacity', '1'); // it fades in
         if (more) await sheet.getByRole('button', { name: 'More options' }).click();
         const list = sheet.getByRole('radiogroup', { name, exact: true });
         await expect(list.getByRole('radio')).toHaveCount(ways.length);

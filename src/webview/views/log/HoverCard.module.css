@@ -11,8 +11,8 @@
   max-width: min(460px, calc(100vw - 16px));
   padding: 10px 12px;
   border-radius: var(--lf-radius);
-  background: var(--vscode-editorHoverWidget-background, var(--lf-bg-overlay));
-  color: var(--vscode-editorHoverWidget-foreground, var(--lf-fg));
+  background: var(--lf-bg-card);
+  color: var(--lf-card-fg);
   border: 1px solid var(--vscode-editorHoverWidget-border, transparent);
   box-shadow: var(--lf-shadow-3);
   font-size: var(--lf-text-sm);

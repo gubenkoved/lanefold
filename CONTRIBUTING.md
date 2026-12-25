@@ -32,8 +32,9 @@ npm run harness -- --repo out/demo/aurora
 ```
 
 Repeat `--repo` (or `&repo=` in the URL) to open several repositories at once. The themes
-(`dark-modern`, `light-modern`, `dark-hc`, `light-hc`) are snapshots of the variables VS Code
-gives webviews, captured by the integration tests with `LANEFOLD_CAPTURE_THEMES=dev/harness/themes`.
+(`dark-modern`, `light-modern`, `dark-hc`, `light-hc`, `dark-2026`, `light-plus`,
+`solarized-light`) are snapshots of the variables VS Code gives webviews, captured by the
+integration tests with `LANEFOLD_CAPTURE_THEMES=dev/harness/themes`.
 
 ## Tests
 

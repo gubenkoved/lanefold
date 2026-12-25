@@ -413,7 +413,7 @@ export function StatsView({ tab, repoId, active }: StatsViewProps) {
     files: limits.files,
     timeZone,
   };
-  // What the numbers are of: while another selection loads, the last one's numbers are dimmed.
+  // What the numbers are of: while another selection loads, the last one's numbers are grey.
   const selection = JSON.stringify([config.scope, config.range, config.author, version]);
   // Lines are counted while the tab is in front; leaving it (or another scope) stops that.
   const counting = useQuery(

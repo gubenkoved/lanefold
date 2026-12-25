@@ -47,10 +47,6 @@
   outline: none;
 }
 
-.search input::placeholder {
-  color: var(--lf-input-placeholder);
-}
-
 /* A very large count in a narrow box ends in an ellipsis rather than mid-digit. */
 .search input:placeholder-shown {
   text-overflow: ellipsis;

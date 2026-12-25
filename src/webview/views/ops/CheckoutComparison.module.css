@@ -112,8 +112,8 @@ dialog.dialog {
   height: auto;
 }
 .dialog button[aria-pressed='true'] {
-  background: var(--vscode-list-activeSelectionBackground, var(--lf-primary-bg));
-  color: var(--vscode-list-activeSelectionForeground, var(--lf-primary-fg));
+  background: var(--lf-selection);
+  color: var(--lf-selection-fg);
 }
 .dialog button[aria-pressed='true'] span:last-child {
   color: inherit;

@@ -64,10 +64,6 @@
   outline: none;
 }
 
-.search input::placeholder {
-  color: var(--lf-input-placeholder);
-}
-
 .found {
   flex: 0 0 auto;
   font-size: var(--lf-text-xs);
@@ -383,6 +379,7 @@
 
 .row[aria-selected='true'] {
   background: var(--lf-selection-inactive);
+  color: var(--lf-fg-selected);
 }
 
 :global(body.vscode-high-contrast) .row[aria-selected='true'],
@@ -528,7 +525,7 @@
 
 /* In muted names, what the search matched reads as the others do. */
 .row mark {
-  color: var(--lf-fg);
+  color: var(--lf-match-fg);
 }
 
 .subject {

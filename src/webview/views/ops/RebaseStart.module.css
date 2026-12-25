@@ -67,7 +67,7 @@
 }
 
 .row[data-start] .mark {
-  color: var(--lf-accent);
+  color: var(--lf-link);
 }
 
 .more {

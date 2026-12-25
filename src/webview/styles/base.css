@@ -133,6 +133,12 @@ bdi {
   text-transform: none;
 }
 
+/* What a field is for, while it is empty. */
+::placeholder {
+  color: var(--lf-input-placeholder);
+  opacity: 1;
+}
+
 /* What a search matched, wherever it shows. */
 mark {
   border-radius: var(--lf-radius-xs);
