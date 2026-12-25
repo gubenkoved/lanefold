@@ -894,9 +894,9 @@ test.describe('accessibility', () => {
     await list.getByRole('option', { name: /^Message only/ }).click();
     await expect(differs.getByRole('group', { name: 'The message before and after' })).toBeVisible();
     await audit(page, 'rewrite comparison, a reworded pair');
-    await list.getByRole('option', { name: /^Dropped/ }).click();
+    await list.getByRole('option', { name: /^Only before/ }).click();
     await expect(differs.getByRole('button', { name: /recent\.ts/ })).toBeVisible();
-    await audit(page, 'rewrite comparison, a dropped commit');
+    await audit(page, 'rewrite comparison, a commit only before');
     await list
       .getByRole('option', { name: /^Unchanged/ })
       .first()
@@ -905,7 +905,7 @@ test.describe('accessibility', () => {
     await audit(page, 'rewrite comparison, an unchanged pair selected in the unfocused list');
     await page.setViewportSize({ width: 520, height: 300 });
     const details = page.getByRole('button', { name: 'View details' });
-    await list.getByRole('option', { name: /^Dropped/ }).click();
+    await list.getByRole('option', { name: /^Only before/ }).click();
     await expect(details).toBeVisible();
     await audit(page, 'compact rewrite list');
     await details.click();
