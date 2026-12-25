@@ -49,6 +49,7 @@ function CarryOver({
           : `Carry my uncommitted changes over (stash them, ${what}, then restore them)`
       }
       checked={!!operation.carry}
+      wayOn={!!plan?.blocked && !operation.carry}
       onChange={(carry) => editSheet({ ...operation, carry })}
     />
   ) : null;

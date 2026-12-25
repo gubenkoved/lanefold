@@ -37,6 +37,7 @@ export function ReviewChanges({ sheet }: { sheet: SheetState }) {
             <Checkbox
               label="I reviewed the updated staged changes"
               checked={!!sheet.stagingAccepted}
+              wayOn
               onChange={(accepted) =>
                 useOperations.setState({ sheet: { ...sheet, stagingAccepted: accepted } })
               }
@@ -71,6 +72,7 @@ export function ReviewFiles({ sheet, blocked }: { sheet: SheetState; blocked: bo
           disabled={sheet.busy}
           label="I reviewed the updated list and want to delete these files."
           checked={!!sheet.cleanAccepted}
+          wayOn
           onChange={(cleanAccepted) => useOperations.setState({ sheet: { ...sheet, cleanAccepted } })}
         />
       ) : null}

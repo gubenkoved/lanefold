@@ -368,6 +368,11 @@ the one used last, brought forward. The panel opens only when there is neither.
 editor, dropping a commit onto another squashes it (<kbd>Alt</kbd> for fixup). In a menu,
 <kbd>Shift</kbd>+click or <kbd>Shift</kbd>+<kbd>Enter</kbd> opens the review of the operation first.
 
+A review starts on its text field, or else on the button that runs it, so <kbd>Enter</kbd> goes on.
+One that takes something away starts on **Cancel**, and <kbd>Enter</kbd> in its text field only
+goes to the button. <kbd>Ctrl</kbd>+<kbd>Enter</kbd> runs a review from anywhere, and <kbd>Esc</kbd>
+cancels it.
+
 ## Settings
 
 | Setting                           | Default       | What it does                                                                                |

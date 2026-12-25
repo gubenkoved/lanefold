@@ -180,11 +180,14 @@ export function Checkbox({
   disabled,
   label,
   checked,
+  wayOn,
   onChange,
 }: {
   label: string;
   disabled?: boolean;
   checked: boolean;
+  /** The review cannot run until it is ticked: it opens with the focus here. */
+  wayOn?: boolean;
   onChange: (value: boolean) => void;
 }) {
   return (
@@ -193,6 +196,7 @@ export function Checkbox({
         type="checkbox"
         disabled={disabled}
         checked={checked}
+        data-way-on={wayOn || undefined}
         onChange={(event) => onChange(event.target.checked)}
       />
       <span>{label}</span>

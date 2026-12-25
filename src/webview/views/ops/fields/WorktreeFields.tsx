@@ -106,6 +106,7 @@ export function RemoveWorktreeFields({ operation, plan, errors }: FieldProps<'re
         <Checkbox
           label={`Delete ${loss} too (Undo cannot bring them back)`}
           checked={!!operation.force}
+          wayOn={!!plan?.blocked && !operation.force}
           onChange={(force) => editSheet({ ...operation, force })}
         />
       ) : null}

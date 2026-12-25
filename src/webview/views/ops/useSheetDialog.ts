@@ -19,16 +19,8 @@ export function useSheetDialog(sheet: SheetState | undefined) {
       if (event.target instanceof Element && event.target.closest('[data-lf-picker]')) return;
       // Enter that confirms an input method's word (Japanese, Chinese…) is not a submit.
       if (event.isComposing || event.keyCode === 229) return;
-      // Holding Enter to create a branch must never confirm the next removal.
-      if (
-        event.repeat &&
-        event.key === 'Enter' &&
-        (sheet.operation.kind === 'removeWorktree' ||
-          sheet.operation.kind === 'clean' ||
-          sheet.operation.kind === 'reset' ||
-          sheet.plan?.pushDestinations ||
-          sheet.destinationsChanged)
-      ) {
+      // The Enter that opened this review, held a little long, must not answer it as well.
+      if (event.repeat && event.key === 'Enter' && !(event.target instanceof HTMLTextAreaElement)) {
         event.preventDefault();
         return;
       }
@@ -41,7 +33,10 @@ export function useSheetDialog(sheet: SheetState | undefined) {
         void confirmSheet();
       } else if (event.key === 'Enter' && (event.target as HTMLElement).dataset?.submit !== undefined) {
         event.preventDefault();
-        void confirmSheet();
+        // What takes something away is not run from a field: Enter goes to its button first.
+        const run = dialog?.querySelector<HTMLElement>('[data-primary]:enabled');
+        if (sheet.plan?.destructive && run) run.focus();
+        else void confirmSheet();
       } else if (event.key === 'Tab' && dialog) {
         // A modal keeps focus inside: Tab wraps around its controls.
         const focusable = [
@@ -64,8 +59,9 @@ export function useSheetDialog(sheet: SheetState | undefined) {
     return () => window.removeEventListener('keydown', onKeyDown, true);
   }, [sheet]);
 
-  // Reset starts on Cancel. Other reviews prefer the first field, then a safe default
-  // once the plan arrives. Plain Enter must not confirm a destructive action on open.
+  // A review starts on what one came for: its text field, else, once the plan arrives, the button
+  // that runs it, or Cancel when it takes something away (and in a Reset). A checkbox gets the
+  // focus only where ticking it is the way on: Space presses a button, and would tick it instead.
   const open = !!sheet;
   const ready = !!plan && !sheet?.busy;
   const destructive = plan?.destructive;
@@ -101,14 +97,22 @@ export function useSheetDialog(sheet: SheetState | undefined) {
     if (!element) return;
     const active = document.activeElement;
     if (active && element.contains(active) && active !== element) return;
+    const find = (selector: string) => element.querySelector<HTMLElement>(selector);
     const target =
-      (element.hasAttribute('data-reset') ? element.querySelector<HTMLElement>('[data-cancel]') : null) ??
-      element.querySelector<HTMLElement>('input:not(:disabled), textarea:not(:disabled)') ??
-      (ready && !destructive ? element.querySelector<HTMLElement>('[data-primary]:enabled') : null) ??
-      (ready ? element.querySelector<HTMLElement>('[data-cancel]') : null) ??
+      (element.hasAttribute('data-reset') ? find('[data-cancel]') : null) ??
+      find('input:not([type="checkbox"], :disabled), textarea:not(:disabled)') ??
+      find('[data-way-on]:not(:disabled)') ??
+      (ready && !destructive ? find('[data-primary]:enabled') : null) ??
+      (ready ? find('[data-cancel]') : null) ??
       element;
     target.focus({ preventScroll: true });
   }, [open, ready, destructive]);
+  useEffect(() => {
+    // It takes something away since the repository changed: not with the Enter meant for before.
+    const dialog = dialogRef.current;
+    if (destructive && dialog?.querySelector('[data-primary]') === document.activeElement)
+      dialog?.querySelector<HTMLElement>('[data-cancel]')?.focus({ preventScroll: true });
+  }, [destructive]);
   // Asked to run what cannot run: the field that is wrong gets focus, to be put right.
   const attempts = sheet?.attempts ?? 0;
   useEffect(() => {
