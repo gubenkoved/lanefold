@@ -262,6 +262,7 @@ test('tag navigation stays visible and deletion targets only the chosen copy', a
     'Add to favorites',
     /Hide in this view/,
     'Check out (detached)',
+    'New branch from here…',
     'Push to backup',
     'Push to origin',
     'Move to…',

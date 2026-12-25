@@ -59,7 +59,11 @@ export interface GraphViewCallbacks {
    * the hover goes.
    */
   onHover(row: number | undefined, point: DOMRect | undefined): void;
-  onRefClick?(ref: RefInfo, event: MouseEvent): void;
+  /**
+   * The pill of a branch or tag was clicked, or its menu asked for (a `contextmenu` event); or a
+   * "+N", which stands for one or several.
+   */
+  onRefClick?(refs: readonly RefInfo[], event: MouseEvent): void;
   /**
    * Pointer rests on a pill, on `row`: a view that shows cards by pills takes it. Its pills then
    * have no tooltips of their own, nor do the cells whose words a commit's card has (one popup at
@@ -1767,10 +1771,9 @@ export class GraphView {
         .slice(shown)
         .map((p) => p.title)
         .join('\n');
-      this.pillTargets.set(more, {
-        kind: 'more',
-        pills: pills.slice(shown).map((pill) => this.pillTargets.get(pill)!),
-      });
+      const targets = pills.slice(shown).map((pill) => this.pillTargets.get(pill)!);
+      this.pillTargets.set(more, { kind: 'more', pills: targets });
+      this.wireMore(more, slot.shownSha, targets);
       more.classList.toggle(styles.pillFound!, pills.slice(shown).some(matches));
       slot.refs.append(...pills.slice(0, shown), more);
     } else slot.refs.append(...pills);
@@ -2501,7 +2504,7 @@ export class GraphView {
         return;
       }
       this.forgetHover();
-      this.callbacks.onRefClick?.(ref, event);
+      this.callbacks.onRefClick?.([ref], event);
     });
     pill.addEventListener('pointerdown', (event) => {
       if (event.button !== 0 || !this.callbacks.onDrop) return;
@@ -2513,8 +2516,25 @@ export class GraphView {
       event.preventDefault();
       event.stopPropagation();
       this.forgetHover();
-      this.callbacks.onRefClick(ref, event);
+      this.callbacks.onRefClick([ref], event);
     });
+  }
+
+  /** Makes the "+N" of commit `sha` open the menu of what it stands for. */
+  private wireMore(more: HTMLElement, sha: string, pills: readonly PillTarget[]): void {
+    more.dataset.lfOpener = '';
+    more.dataset.lfKey = `more ${sha}`;
+    const refs = pills.flatMap((pill) => (pill.kind === 'ref' ? [pill.ref] : []));
+    const open = (event: MouseEvent) => {
+      if (!this.callbacks.onRefClick) return;
+      event.preventDefault();
+      // Its own menu, not its commit's.
+      event.stopPropagation();
+      this.forgetHover();
+      this.callbacks.onRefClick(refs, event);
+    };
+    more.addEventListener('click', open);
+    more.addEventListener('contextmenu', open);
   }
 
   /** A press that becomes a drag once the pointer travels a few pixels. */

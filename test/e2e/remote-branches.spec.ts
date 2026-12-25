@@ -35,13 +35,14 @@ async function remoteBranchMenu(page: Page, name: string): Promise<void> {
 }
 
 test('remote branches put navigation first and deletion last at panel height', async ({ page }) => {
-  await page.setViewportSize({ width: 1280, height: 420 });
+  await page.setViewportSize({ width: 1280, height: 440 });
   await page.goto(harnessUrl());
   await remoteBranchMenu(page, 'review/maps');
   const menu = page.getByRole('menu', { name: 'Remote branch origin/review/maps' });
   const items = menu.getByRole('menuitem');
   await expect(items).toHaveText([
     'Check out as local branch',
+    'New branch from here…',
     'Compare with main',
     'Compare with…',
     'Copy name',

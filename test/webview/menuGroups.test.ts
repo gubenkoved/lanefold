@@ -108,6 +108,7 @@ function model(refs: readonly RefInfo[], { detached = false, staged = 0 } = {}):
     sha: (row: number) => shas[row],
     rowOf: (sha: string) => shas.indexOf(sha),
     metaOf: () => undefined,
+    refsAt: (row: number) => refs.filter((ref) => ref.target === shas[row]),
     firstParent: (row: number) => (topo.parentCount(row) ? shas[topo.parentRow(row, 0)] : undefined),
     childrenOf: (row: number) => shas.flatMap((_, child) => (parentsOf(child).includes(row) ? [child] : [])),
     sourceAt: () => ({ repoId: 'repo', name: 'aurora', heads: [] }),
@@ -219,6 +220,9 @@ beforeAll(async () => {
             if (refs.includes(remoteTopic)) count('remote branch', where, show(remoteTopic));
           }
 
+  // As a comparison has it, which adds the least to the menus of the names on a commit.
+  const extraOf = (ref: RefInfo) => (ref.kind === 'tag' ? [] : [favoriteEntry('repo', ref, [])]);
+
   // Commits: alone, and two or three selected, with and without the working tree.
   const refs = [branch('main', 'm3', { isHead: true }), onOrigin('main', 'm2')];
   for (const operation of [undefined, 'bisect', 'merge'] as const)
@@ -234,7 +238,7 @@ beforeAll(async () => {
           const show = (menu: string, row: number, selection: readonly string[]) => {
             const at = context(['origin'], refs, { detached, staged, selection });
             const which = `${HISTORY[row]![0]}${row === 0 ? ' (checked out)' : ''}`;
-            count(menu, `${which}, ${state}`, () => showRowMenu(at, row, POINT, () => undefined));
+            count(menu, `${which}, ${state}`, () => showRowMenu(at, row, POINT, () => undefined, extraOf));
           };
           for (const [row, sha] of shas.entries()) {
             show('commit', row, [sha]);
@@ -247,6 +251,28 @@ beforeAll(async () => {
           }
         }
   useOperations.setState({ opState: undefined });
+
+  // A commit with names on it: each opens its own menu, and four or more are in a group but the first.
+  const names = [
+    branch('topic', 'f2'),
+    onOrigin('topic', 'f2'),
+    ...['v1', 'v2', 'v3', 'v4'].map((short): RefInfo => ({
+      name: `refs/tags/${short}`,
+      short,
+      kind: 'tag',
+      target: fakeOid('f2'),
+    })),
+  ];
+  for (let few = 1; few <= names.length; few++)
+    count('commit with names', `${few} on it`, () =>
+      showRowMenu(
+        context(['origin'], [...refs, ...names.slice(0, few)], { selection: [fakeOid('f2')] }),
+        shas.indexOf(fakeOid('f2')),
+        POINT,
+        () => undefined,
+        extraOf,
+      ),
+    );
 
   // Commits in the log of several repositories.
   for (const row of shas.keys())

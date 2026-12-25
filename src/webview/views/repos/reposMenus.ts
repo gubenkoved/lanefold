@@ -1,7 +1,7 @@
 import type { RefInfo } from '../../../shared/models';
 import { errorText } from '../../bridge/errorText';
 import type { HostRpc } from '../../bridge/host';
-import { openMenu, pointOf, type MenuEntry, type MenuPoint } from '../../components/Menu';
+import { openMenu, type MenuEntry, type MenuPoint } from '../../components/Menu';
 import { toast } from '../../components/Toast';
 import { shortSha } from '../../graph/format';
 import type { GraphView } from '../../graph/GraphView';
@@ -256,25 +256,11 @@ export function showReposRowMenu(context: ReposMenuContext, row: number, anchor:
 }
 
 /** The menu of a branch or tag pill: where it is, and where it can be changed. */
-export function showReposRefMenu(
-  context: ReposMenuContext,
-  pill: RefInfo,
-  event: {
-    readonly currentTarget: EventTarget | null;
-    readonly clientX: number;
-    readonly clientY: number;
-    readonly type?: string;
-  },
-): void {
-  const origin = context.model.refOrigin(pill);
-  if (!origin) return;
+export function reposRefEntries(model: ReposLogModel, pill: RefInfo): MenuEntry[] {
+  const origin = model.refOrigin(pill);
+  if (!origin) return [];
   const { source, ref } = origin;
-  // A right click opens the menu where it happened, like any context menu.
-  const anchor =
-    event.currentTarget instanceof Element && event.type !== 'contextmenu'
-      ? event.currentTarget
-      : pointOf(event);
-  openMenu(anchor, [
+  return [
     { kind: 'title', label: `${KIND_LABEL[ref.kind]} ${ref.short} · ${source.name}` },
     {
       id: 'show-in',
@@ -285,5 +271,5 @@ export function showReposRefMenu(
     elsewhere(ref.kind === 'tag' ? 'Push, delete' : 'Check out, merge, push, delete', source),
     { kind: 'separator' },
     { id: 'copy', label: 'Copy name', icon: 'copy', onSelect: () => void copyWithToast(ref.short, 'name') },
-  ]);
+  ];
 }

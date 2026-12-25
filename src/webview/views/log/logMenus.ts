@@ -11,7 +11,6 @@ import type { HostRpc } from '../../bridge/host';
 import {
   directionTitle,
   openMenu,
-  pointOf,
   type MenuAnchor,
   type MenuEntry,
   type MenuPoint,
@@ -52,6 +51,7 @@ import {
   historyScope,
   mergeSince,
 } from './reach';
+import { pillAnchor, refLines, type PillEvent } from './refLines';
 import { selectionLabel, selectionRange } from './selectionRange';
 import { deleteGoneEntries } from './remoteMenu';
 import { goneBranches, remoteOfName, upstreamLabel } from './upstreams';
@@ -375,11 +375,46 @@ function selectionHeading(model: LogModel, selection: readonly string[]): string
   }
 }
 
+/** The most names on a commit that its menu lists itself. */
+const MOST_NAMES = 3;
+
+/** The branches and tags a commit's row has pills for (its branch's pill stands for a remote one in sync). */
+function namesAt(model: LogModel, row: number): readonly RefInfo[] {
+  const refs = model.refsAt(row) ?? [];
+  const tracked = new Set(refs.map((ref) => ref.kind === 'branch' && ref.upstream));
+  return refs.filter((ref) => ref.kind !== 'remote' || !tracked.has(ref.short));
+}
+
+/** The names on a commit, first in its menu: each opens the menu its pill has. */
+function nameEntries(
+  refs: readonly RefInfo[],
+  entriesOf: (ref: RefInfo) => readonly MenuEntry[],
+): MenuEntry[] {
+  if (refs.length === 0) return [];
+  const lines = refLines(refs, entriesOf);
+  if (lines.length <= MOST_NAMES) return [...lines, { kind: 'separator' }];
+  return [
+    lines[0]!,
+    {
+      kind: 'submenu',
+      id: 'more-names',
+      label: `${lines.length - 1} more branches and tags`,
+      icon: 'list-unordered',
+      entries: lines.slice(1),
+    },
+    { kind: 'separator' },
+  ];
+}
+
+/** What a view adds to a branch's or tag's menu (`showRefMenu`'s `extra`). */
+export type ExtraEntries = (ref: RefInfo) => readonly MenuEntry[];
+
 export function showRowMenu(
   context: MenuContext,
   row: number,
   anchor: MenuPoint,
   reviewSelection: (shas: readonly string[]) => void,
+  extraOf: ExtraEntries = () => [],
 ): void {
   const { rpc, repoId, model, graph } = context;
   const sha = model.sha(row);
@@ -621,6 +656,11 @@ export function showRowMenu(
   // With a merge after it, a rebase onto it is not nothing: it lays the commits after it out in
   // a straight line.
   const settled = already && mergeSince(model, sha) !== true ? already : undefined;
+  // Where one local branch stands (besides the one checked out), checking out, merging and rebasing
+  // onto the commit take the branch, as a drop on it does.
+  const names = namesAt(model, row);
+  const standing = names.filter((ref) => ref.kind === 'branch' && !ref.isHead);
+  const named = standing.length === 1 ? standing[0] : undefined;
   const pick: MenuEntry[] = isHead
     ? []
     : [
@@ -634,30 +674,37 @@ export function showRowMenu(
           onSelect: () => void runOperation({ kind: 'cherryPick', commits: [sha] }),
         },
       ];
+  // Within the branch's own line of history, "Edit history" arranges the commits after it.
+  const interactive = interactiveRebaseEntry(
+    named?.name ?? sha,
+    named?.name ?? shortSha(sha),
+    unborn ?? settled,
+  );
   const onto: MenuEntry[] = isHead
     ? []
-    : [
-        {
-          id: 'merge',
-          label: `Merge into ${current}`,
-          icon: 'git-merge',
-          hint: `git merge ${shortSha(sha)}`,
-          disabled: !!(unborn ?? already),
-          reason: unborn ?? already,
-          onSelect: () => void runOperation({ kind: 'merge', source: sha, strategy: 'auto' }),
-        },
-        {
-          id: 'rebase',
-          label: `Rebase ${current} onto here`,
-          icon: 'git-pull-request',
-          hint: `git rebase ${shortSha(sha)}`,
-          disabled: !!(unborn ?? settled),
-          reason: unborn ?? settled,
-          onSelect: () => void runOperation({ kind: 'rebase', onto: sha }),
-        },
-        // Within the branch's own line of history, "Edit history" arranges the commits after it.
-        interactiveRebaseEntry(sha, shortSha(sha), unborn ?? settled),
-      ];
+    : named
+      ? [...intoHeadEntries(model, named), interactive]
+      : [
+          {
+            id: 'merge',
+            label: `Merge into ${current}`,
+            icon: 'git-merge',
+            hint: `git merge ${shortSha(sha)}`,
+            disabled: !!(unborn ?? already),
+            reason: unborn ?? already,
+            onSelect: () => void runOperation({ kind: 'merge', source: sha, strategy: 'auto' }),
+          },
+          {
+            id: 'rebase',
+            label: `Rebase ${current} onto here`,
+            icon: 'git-pull-request',
+            hint: `git rebase ${shortSha(sha)}`,
+            disabled: !!(unborn ?? settled),
+            reason: unborn ?? settled,
+            onSelect: () => void runOperation({ kind: 'rebase', onto: sha }),
+          },
+          interactive,
+        ];
   // A commit of the branch that its upstream lacks: the commits up to it can be pushed, and the
   // newer ones kept back. (Where the loaded rows cannot tell, the review does.)
   const branch = head.branch
@@ -689,6 +736,7 @@ export function showRowMenu(
   // In the history of a file, folder or lines, Enter opens what the commit did to that.
   const about = followedChanges(model);
   openMenu(anchor, [
+    ...nameEntries(names, (ref) => refMenuEntries(context, ref, anchor, extraOf(ref))),
     ...(about
       ? [
           {
@@ -765,10 +813,11 @@ export function showRowMenu(
     },
     ...copyCommitEntries(sha, links && { ...links.copy, icon: undefined }),
     { kind: 'separator' },
+    ...(named ? [checkoutEntry(named, `Check out ${named.short}`)] : []),
     {
-      id: 'checkout',
-      label: 'Check out this commit',
-      icon: 'target',
+      id: named ? 'checkout-detached' : 'checkout',
+      label: named ? 'Check out this commit (detached)' : 'Check out this commit',
+      icon: named ? 'git-commit' : 'target',
       hint: `git switch --detach ${shortSha(sha)}`,
       disabled: isHead && head.detached,
       reason: 'It is checked out',
@@ -996,30 +1045,46 @@ function interactiveRebaseEntry(onto: string, label: string, reason?: string): M
   };
 }
 
+/** Switches to a local branch. */
+function checkoutEntry(branch: RefInfo, label: string): MenuEntry {
+  return {
+    id: 'checkout',
+    label,
+    icon: 'target',
+    hint: `git switch ${branch.short}`,
+    onSelect: () => void runOperation({ kind: 'checkout', target: branch.short }),
+  };
+}
+
+/** Away from a graph, going to a branch's upstream opens one. */
+type RefMenuContext = Omit<MenuContext, 'graph'> & { readonly graph?: GraphView };
+
+/** The menu of a branch or tag, where its pill or row was clicked. */
 export function showRefMenu(
-  // Away from a graph, going to its upstream opens one.
-  context: Omit<MenuContext, 'graph'> & { readonly graph?: GraphView },
+  context: RefMenuContext,
   ref: RefInfo,
-  event: {
-    readonly currentTarget: EventTarget | null;
-    readonly clientX: number;
-    readonly clientY: number;
-    /** A right click opens the menu where it happened, like any context menu. */
-    readonly type?: string;
-  },
+  event: PillEvent,
   extra: readonly MenuEntry[] = [],
   /** For a local branch, before what changes it. */
   more: readonly MenuEntry[] = [],
 ): void {
+  const anchor = pillAnchor(event);
+  openMenu(anchor, refMenuEntries(context, ref, anchor, extra, more));
+}
+
+/** What the menu of a branch or tag offers; what it opens itself (a picker) goes to `anchor`. */
+export function refMenuEntries(
+  context: RefMenuContext,
+  ref: RefInfo,
+  anchor: MenuAnchor,
+  extra: readonly MenuEntry[] = [],
+  more: readonly MenuEntry[] = [],
+): MenuEntry[] {
   const { model, graph } = context;
   const links = refLinkEntries(context, ref);
   const revision = distinctRefName(ref, model.refs.refs);
   const head = model.refs.refs.find((r) => r.isHead);
   const currentRev = head ? distinctRefName(head, model.refs.refs) : 'HEAD';
-  const anchor =
-    event.currentTarget instanceof Element && event.type !== 'contextmenu'
-      ? event.currentTarget
-      : pointOf(event);
   const current = model.refs.head.branch;
   const upstream = ref.upstream
     ? model.refs.refs.find((r) => r.kind === 'remote' && r.short === ref.upstream)
@@ -1109,6 +1174,13 @@ export function showRefMenu(
       ...(extra.length ? [{ kind: 'separator' } as const, ...extra] : []),
     ],
   };
+  const branchFrom: MenuEntry = {
+    id: 'new-branch',
+    label: 'New branch from here…',
+    icon: 'git-branch-create',
+    hint: `git switch -c <name> ${revision}`,
+    onSelect: () => void runOperation({ kind: 'createBranch', name: '', at: revision, checkout: true }),
+  };
   // Interactive rebase can still edit commits when a plain rebase would do nothing.
   const interactive = interactiveRebaseEntry(ref.name, ref.name, unbornReason(model));
 
@@ -1150,20 +1222,11 @@ export function showRefMenu(
         ? deleteGoneEntries(model.refs.refs, [])
         : []),
     ];
-    openMenu(anchor, [
+    return [
       title,
       // The branch checked out is not checked out, merged or rebased onto again.
-      ...(ref.isHead
-        ? []
-        : ([
-            {
-              id: 'checkout',
-              label: 'Check out',
-              icon: 'target',
-              hint: `git switch ${ref.short}`,
-              onSelect: () => void runOperation({ kind: 'checkout', target: ref.short }),
-            },
-          ] satisfies MenuEntry[])),
+      ...(ref.isHead ? [] : [checkoutEntry(ref, 'Check out')]),
+      branchFrom,
       ...navigation,
       { kind: 'separator' },
       ...intoHeadEntries(model, ref),
@@ -1241,15 +1304,14 @@ export function showRefMenu(
       },
       viewing,
       ...deletion,
-    ]);
-    return;
+    ];
   }
 
   if (ref.kind === 'remote') {
     const owner =
       model.refs.refs.find((r) => r.upstream === ref.short && r.upstreamTarget)?.upstreamTarget?.remote ??
       remoteOfName(ref.short, remotes);
-    openMenu(anchor, [
+    return [
       title,
       {
         id: 'checkout',
@@ -1258,6 +1320,7 @@ export function showRefMenu(
         hint: `git switch -c … --track ${ref.name}`,
         onSelect: () => void runOperation({ kind: 'checkout', target: ref.short }),
       },
+      branchFrom,
       ...navigation,
       { kind: 'separator' },
       {
@@ -1305,8 +1368,7 @@ export function showRefMenu(
         // Always reviewed: Undo cannot bring it back.
         onSelect: () => void runOperation({ kind: 'deleteRemoteBranch', name: ref.short }, { review: true }),
       },
-    ]);
-    return;
+    ];
   }
 
   const deletion: MenuEntry[] = [
@@ -1329,7 +1391,7 @@ export function showRefMenu(
       onSelect: () => void runOperation({ kind: 'deleteRemoteTag', name: ref.short, remote }),
     })),
   ];
-  openMenu(anchor, [
+  return [
     title,
     history,
     ...navigation,
@@ -1342,6 +1404,7 @@ export function showRefMenu(
       hint: `git switch --detach ${ref.name}`,
       onSelect: () => void runOperation({ kind: 'checkout', target: ref.name, detach: true }),
     },
+    branchFrom,
     // What each remote has of the tag (as its tags were last read; unknown: both are offered).
     ...remotes.map((remote): MenuEntry =>
       ref.remotes?.[remote] === 'other'
@@ -1393,7 +1456,7 @@ export function showRefMenu(
           { kind: 'submenu', id: 'delete-tag', label: 'Delete tag', icon: 'trash', entries: deletion },
         ] satisfies MenuEntry[])
       : deletion),
-  ]);
+  ];
 }
 
 /** What a dropped branch or commits can do at the row they were dropped on. */

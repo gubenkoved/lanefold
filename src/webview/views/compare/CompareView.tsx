@@ -1,5 +1,5 @@
 import { useLayoutEffect, useMemo, useRef, useState, type Ref } from 'react';
-import type { CompareSummary, RefsSnapshot, ViewConfig } from '../../../shared/models';
+import type { CompareSummary, RefInfo, RefsSnapshot, ViewConfig } from '../../../shared/models';
 import { errorText } from '../../bridge/errorText';
 import { Count } from '../../components/Count';
 import { EmptyState } from '../../components/EmptyState';
@@ -30,9 +30,10 @@ import { DetailsPane } from '../log/DetailsPane';
 import { diffTitle, openAllDiffs, openFileDiff } from '../log/diffActions';
 import { FileList, totals, TreeToggle } from '../log/FileList';
 import { fileMenu, openFileEntry } from '../log/fileMenus';
-import { openCompareTab, showRefMenu, showRowMenu } from '../log/logMenus';
+import { openCompareTab, refMenuEntries, showRowMenu } from '../log/logMenus';
 import { fitPane, useStacked } from '../../state/detailsPlacement';
 import { favoriteEntry } from '../log/refDisplay';
+import { showPillMenu } from '../log/refLines';
 import { usePanelSize } from '../../components/usePanelSize';
 import { ActionButton, ErrorLine, LoadingLine, Section } from '../log/parts';
 import { useLogModel } from '../log/useLogModel';
@@ -141,6 +142,11 @@ function SidePane({
   const remotes = useRemotes(repoId);
   const favorites = useFavoriteRefs(repoId);
   const empty = count === 0;
+  const menuContext = () =>
+    model && graphRef.current
+      ? { rpc: host.rpc, repoId, model, graph: graphRef.current, remotes }
+      : undefined;
+  const extraOf = (ref: RefInfo) => (ref.kind === 'tag' ? [] : [favoriteEntry(repoId, ref, favorites)]);
   return (
     <section className={styles.side} data-empty={empty}>
       <header className={styles.sideHeader}>
@@ -157,23 +163,15 @@ function SidePane({
           graphRef={graphRef}
           label={title}
           onSelectionChange={(shas) => onSelect(shas)}
-          onContextMenu={(row, at) =>
-            model &&
-            graphRef.current &&
-            showRowMenu({ rpc: host.rpc, repoId, model, graph: graphRef.current, remotes }, row, at, (shas) =>
-              onSelect(shas, true),
-            )
-          }
-          onRefClick={(ref, event) =>
-            model &&
-            graphRef.current &&
-            showRefMenu(
-              { rpc: host.rpc, repoId, model, graph: graphRef.current, remotes },
-              ref,
-              event,
-              ref.kind === 'tag' ? [] : [favoriteEntry(repoId, ref, favorites)],
-            )
-          }
+          onContextMenu={(row, at) => {
+            const context = menuContext();
+            if (context) showRowMenu(context, row, at, (shas) => onSelect(shas, true), extraOf);
+          }}
+          onRefClick={(refs, event) => {
+            const context = menuContext();
+            if (context)
+              showPillMenu(refs, event, (ref, anchor) => refMenuEntries(context, ref, anchor, extraOf(ref)));
+          }}
         />
       )}
     </section>

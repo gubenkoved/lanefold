@@ -22,8 +22,9 @@ import { usePersistentFlag } from '../log/LogView';
 import { useSearchFilter } from '../log/searchMode';
 import { CommitChip, copyWithToast } from '../log/parts';
 import { PillCard } from '../log/PillCard';
+import { showPillMenu } from '../log/refLines';
 import { useFilteredModel, useLogSearch, type SearchMatches } from '../log/useLogSearch';
-import { showReposRefMenu, showReposRowMenu } from './reposMenus';
+import { reposRefEntries, showReposRowMenu } from './reposMenus';
 import { inRepository, repoStores, showInRepository, type RepoStore } from './reposTab';
 import { ReposToolbar } from './ReposToolbar';
 import { useReposLogModel } from './useReposLogModel';
@@ -384,10 +385,9 @@ export function ReposLogView({ tab, active }: ReposLogViewProps) {
           onOpen={onOpen}
           onHover={hover.onHover}
           onPillHover={hover.onPillHover}
-          onRefClick={(ref, event) => {
+          onRefClick={(refs, event) => {
             hover.dismiss();
-            const graph = graphRef.current;
-            if (graph && model) showReposRefMenu({ rpc: host.rpc, model, graph }, ref, event);
+            if (model) showPillMenu(refs, event, (ref) => reposRefEntries(model, ref));
           }}
         />
         {details}

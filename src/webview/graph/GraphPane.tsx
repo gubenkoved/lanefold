@@ -23,7 +23,7 @@ export interface GraphPaneCallbacks {
   onContextMenu?(row: number, at: MenuPoint): void;
   onOpen?(row: number): void;
   onHover?(row: number | undefined, rect: DOMRect | undefined): void;
-  onRefClick?(ref: RefInfo, event: MouseEvent): void;
+  onRefClick?(refs: readonly RefInfo[], event: MouseEvent): void;
   onStashClick?(sha: string, event: MouseEvent): void;
   onPillHover?(pill: PillTarget, row: number, rect: DOMRect): void;
   onDrop?(item: DragItem, targetRow: number, at: MenuPoint): void;
@@ -96,7 +96,7 @@ export function GraphPane({
         onContextMenu: (row, at) => callbacksRef.current.onContextMenu?.(row, at),
         onOpen: (row) => callbacksRef.current.onOpen?.(row),
         onHover: (row, rect) => callbacksRef.current.onHover?.(row, rect),
-        onRefClick: (ref, event) => callbacksRef.current.onRefClick?.(ref, event),
+        onRefClick: (refs, event) => callbacksRef.current.onRefClick?.(refs, event),
         onStashClick: (sha, event) => callbacksRef.current.onStashClick?.(sha, event),
         // Only views that show cards by pills take their hover (others leave pills their tooltips).
         onPillHover: callbacksRef.current.onPillHover

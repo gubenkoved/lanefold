@@ -77,6 +77,34 @@ test('compact log keeps all repositories reachable with oversized saved panes', 
   await expect(pane).toContainText('cannot be compared');
 });
 
+test('the names behind a +N have their menus in all repositories, and in a comparison too', async ({
+  page,
+}) => {
+  const { aurora, nimbus } = twoRepositories();
+  const names = ['a-rather-long-tag-name', 'another-quite-long-tag-name', 'one-more-quite-long-tag-name'];
+  for (const name of names) {
+    gitAsErin(nimbus, undefined, 'tag', name, 'main');
+    git(aurora, 'tag', name, 'feature/search');
+  }
+  await page.goto(`/?${params([aurora, nimbus], randomUUID())}`);
+  await graphRow(page, 'Show recent searches').getByText('feature/search', { exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Compare with main' }).click();
+  await page.setViewportSize({ width: 820, height: 700 });
+  const list = page.getByRole('menu', { name: /^\d more on this commit$/ });
+  await graphRow(page, 'Show recent searches').locator('[data-lf-key^="more "]').click();
+  await list.getByRole('menuitem').last().hover();
+  await expect(page.getByRole('menuitem', { name: 'Delete local tag' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Escape');
+  await expect(list).toHaveCount(0);
+
+  await page.getByRole('button', { name: 'New view' }).click();
+  await page.getByRole('menuitem', { name: /All repositories/ }).click();
+  await graphRow(page, 'Log slow requests').locator('[data-lf-key^="more "]').click();
+  await list.getByRole('menuitem').last().hover();
+  await expect(page.getByRole('menuitem', { name: 'Show in nimbus' })).toBeVisible();
+});
+
 test('all repositories in one graph: markers, details from each, filter, Show in', async ({ page }) => {
   const { aurora, nimbus } = twoRepositories();
   const query = params([aurora, nimbus], randomUUID());

@@ -2,7 +2,7 @@ import { AnimatePresence } from 'motion/react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { distinctRefName, FETCHED_LAST, type RefInfo, type ViewConfig } from '../../../shared/models';
 import { IconButton } from '../../components/IconButton';
-import { pointOf } from '../../components/Menu';
+import { pointOf, type MenuEntry } from '../../components/Menu';
 import { Splitter, usePersistentSize } from '../../components/Splitter';
 import { toast } from '../../components/Toast';
 import { isWorkingTreeSha } from '../../graph/format';
@@ -38,6 +38,7 @@ import {
   openHistoryTab,
   openWorkingTreeChanges,
   showDropMenu,
+  refMenuEntries,
   showRefMenu,
   showRowMenu,
   type MenuContext,
@@ -49,6 +50,7 @@ import { useLogModel } from './useLogModel';
 import { useSearchFilter } from './searchMode';
 import { useFilteredModel, useLogSearch, type SearchMatches } from './useLogSearch';
 import { favoriteEntry, shownEntry } from './refDisplay';
+import { showPillMenu } from './refLines';
 import { refShown, withRef } from './viewRefs';
 import styles from './LogView.module.css';
 
@@ -252,6 +254,16 @@ export function LogView({ tab, repoId, active }: LogViewProps) {
     select();
     return model.subscribe(select);
   }, [model, repoId]);
+
+  /** What a branch's menu has besides, opened in the graph. */
+  const extraOf = (ref: RefInfo): MenuEntry[] => {
+    // A tag's menu lists these itself instead of in a group: left to the branches pane.
+    if (ref.kind === 'tag') return [];
+    const setView = (next: ViewConfig) => {
+      if (next !== view) updateView(tab, next);
+    };
+    return [favoriteEntry(repoId, ref, favorites), shownEntry(view, ref, source?.refs.refs ?? [], setView)];
+  };
 
   const context = (): MenuContext | undefined =>
     graphRef.current && model
@@ -632,30 +644,27 @@ export function LogView({ tab, repoId, active }: LogViewProps) {
               hover.dismiss();
               const ctx = context();
               if (ctx)
-                showRowMenu(ctx, row, at, (shas) => {
-                  setSelection({ shas, review: true });
-                  setPinned(undefined);
-                  setDetailsOpen(true);
-                  setShowFull(true);
-                });
+                showRowMenu(
+                  ctx,
+                  row,
+                  at,
+                  (shas) => {
+                    setSelection({ shas, review: true });
+                    setPinned(undefined);
+                    setDetailsOpen(true);
+                    setShowFull(true);
+                  },
+                  extraOf,
+                );
             }}
             onOpen={onOpen}
             onHover={hover.onHover}
             onPillHover={hover.onPillHover}
-            onRefClick={(ref, event) => {
+            onRefClick={(refs, event) => {
               hover.dismiss();
               const ctx = context();
-              if (!ctx) return;
-              const refs = source?.refs.refs ?? [];
-              const setView = (next: ViewConfig) => {
-                if (next !== view) updateView(tab, next);
-              };
-              // A tag's menu lists these itself instead of in a group: left to the branches pane.
-              const extra =
-                ref.kind === 'tag'
-                  ? []
-                  : [favoriteEntry(repoId, ref, favorites), shownEntry(view, ref, refs, setView)];
-              showRefMenu(ctx, ref, event, extra);
+              if (ctx)
+                showPillMenu(refs, event, (ref, anchor) => refMenuEntries(ctx, ref, anchor, extraOf(ref)));
             }}
             onStashClick={(sha, event) => {
               hover.dismiss();

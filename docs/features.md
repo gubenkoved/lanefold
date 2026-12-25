@@ -106,6 +106,11 @@ Everything Lanefold does, by area, followed by its keyboard shortcuts and settin
 
 - Checkout, branches, tags, reset, revert, cherry-pick, merge and rebase, from menus or by
   dragging commits, branches and tags in the graph.
+- A commit's menu starts with the branches and tags on it, each with the menu its own pill has.
+  Where one branch stands on the commit, checking it out, merging and rebasing take the branch, so
+  you do not end up on no branch; **Check out this commit (detached)** is there too. The `+1` beside
+  a commit opens the menu of the name behind it, or a list where there are several.
+- **New branch from here…** in the menu of a branch, a remote branch or a tag starts one there.
 - A review before each operation: the git commands with an explanation of every flag, the refs
   that move, commits that would be left behind, and conflicts predicted with `git merge-tree`
   without touching the working tree. Beside the buttons it says whether Undo takes the operation

@@ -13,7 +13,7 @@ async function open(page: Page, repo?: string): Promise<void> {
 test('a single commit keeps the common actions in view at panel height', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 420 });
   await open(page);
-  await graphRow(page, 'Improve README').click({ button: 'right' });
+  await graphRow(page, 'Update dependencies').click({ button: 'right' });
   const menu = page.getByRole('menu').first();
   const items = menu.getByRole('menuitem');
   await expect(items).toHaveText([
@@ -122,7 +122,7 @@ test('commit menus: what HEAD already has is disabled, HEAD itself is not offere
 });
 
 test('local branches keep navigation and both push choices in view at panel height', async ({ page }) => {
-  await page.setViewportSize({ width: 1280, height: 420 });
+  await page.setViewportSize({ width: 1280, height: 430 });
   await open(page);
   const tree = page.getByRole('complementary', { name: 'Branches' }).getByRole('tree');
   await tree.getByRole('treeitem', { name: 'search', exact: true }).first().click({ button: 'right' });
@@ -130,6 +130,7 @@ test('local branches keep navigation and both push choices in view at panel heig
   const items = menu.getByRole('menuitem');
   await expect(items).toHaveText([
     'Check out',
+    'New branch from here…',
     'Compare with main',
     'Compare with…',
     'Copy name',
@@ -230,6 +231,94 @@ test('a right click on a branch or tag pill opens its menu, not its commit’s',
     .getByText('feature/search', { exact: true })
     .click({ button: 'right' });
   await expect(page.getByRole('menu', { name: 'Branch feature/search' })).toBeVisible();
+});
+
+test('the branch on a commit is first in its menu, and what acts on the commit takes the branch', async ({
+  page,
+}) => {
+  await open(page);
+  const commit = graphRow(page, 'Show recent searches');
+  await commit.getByText('Show recent searches').click({ button: 'right' });
+  const menu = page.getByRole('menu').first();
+  await expect(menu.getByRole('menuitem').first()).toHaveText('feature/search');
+  await expect(menu.getByRole('menuitem', { name: 'Check out feature/search' })).toBeVisible();
+  await expect(menu.getByRole('menuitem', { name: 'Check out this commit (detached)' })).toBeVisible();
+  await menu.getByRole('menuitem', { name: 'Merge or rebase' }).hover();
+  const merges = page.getByRole('menu').nth(1);
+  await expect(merges.getByRole('menuitem')).toHaveText([
+    'Merge feature/search into main',
+    'Rebase main onto feature/search',
+    'Rebase interactively…',
+  ]);
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('menu')).toHaveCount(0);
+
+  // By keyboard: the branch's own menu, as its pill opens it.
+  await commit.getByText('feature/search', { exact: true }).click();
+  const own = await page
+    .getByRole('menu', { name: 'Branch feature/search' })
+    .getByRole('menuitem')
+    .allInnerTexts();
+  await page.keyboard.press('Escape');
+  await commit.getByText('Show recent searches').click();
+  await page.keyboard.press('Shift+F10');
+  await expect(menu.getByRole('menuitem').first()).toHaveText('feature/search');
+  await page.keyboard.press('Home');
+  await page.keyboard.press('ArrowRight');
+  await expect(
+    page.getByRole('menu').nth(1).getByRole('menuitem', { name: 'New branch from here…' }),
+  ).toBeVisible();
+  expect(await page.getByRole('menu').nth(1).getByRole('menuitem').allInnerTexts()).toEqual(own);
+});
+
+test('with two branches on a commit, both are listed and the actions stay about the commit', async ({
+  page,
+}) => {
+  const repo = copyDemo();
+  git(repo, 'branch', 'second', 'feature/search');
+  await open(page, repo);
+  await graphRow(page, 'Show recent searches').getByText('Show recent searches').click({ button: 'right' });
+  const items = page.getByRole('menu').first().getByRole('menuitem');
+  await expect(items.filter({ hasText: /^(feature\/search|second)$/ })).toHaveCount(2);
+  await expect(items.filter({ hasText: /^Check out/ })).toHaveText(['Check out this commit']);
+  await items.filter({ hasText: 'Merge or rebase' }).hover();
+  await expect(page.getByRole('menuitem', { name: 'Merge into main' })).toBeVisible();
+});
+
+test('the +N of a commit opens what it stands for: a list, or the menu of the only one', async ({ page }) => {
+  const repo = copyDemo();
+  for (const name of [
+    'a-rather-long-tag-name',
+    'another-quite-long-tag-name',
+    'one-more-quite-long-tag-name',
+  ])
+    git(repo, 'tag', name, 'feature/search');
+  await open(page, repo);
+  const row = graphRow(page, 'Show recent searches');
+  const more = row.locator('[data-lf-key^="more "]');
+  const hidden = Number((await more.innerText()).slice(1));
+  expect(hidden).toBeGreaterThan(1);
+  await more.click();
+  const list = page.getByRole('menu', { name: `${hidden} more on this commit` });
+  await expect(list.getByRole('menuitem')).toHaveCount(hidden);
+  await list.getByRole('menuitem').last().hover();
+  await expect(page.getByRole('menuitem', { name: 'Delete local tag' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('menu')).toHaveCount(0);
+  await more.click({ button: 'right' });
+  await expect(list).toBeVisible();
+  await page.keyboard.press('Escape');
+
+  for (const name of ['another-quite-long-tag-name', 'one-more-quite-long-tag-name'])
+    git(repo, 'tag', '-d', name);
+  await page.reload();
+  // Narrow enough that the one tag left has no room beside the branch.
+  await page.setViewportSize({ width: 760, height: 800 });
+  await expect(more).toHaveText('+1');
+  await more.click();
+  await expect(page.getByRole('menu', { name: 'Tag a-rather-long-tag-name' })).toBeVisible();
 });
 
 test('hints read as git commands or as notes', async ({ page }) => {
