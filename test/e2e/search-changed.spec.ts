@@ -229,7 +229,8 @@ test('the regex button stays under the pointer from the first letter on', async 
 test('the buttons of a search are there while something is typed, and nothing else moves', async ({
   page,
 }) => {
-  const duringSearch = await pauseRpc(page, 'log.search');
+  // Not one for the letters typed before, which a slow machine has time to send.
+  const duringSearch = await pauseRpc(page, 'log.search', 1, '"text":"search"');
   await page.setViewportSize({ width: 800, height: 420 });
   await page.goto(harnessUrl());
   await expect(graphRow(page, 'Add dark mode toggle')).toBeVisible();

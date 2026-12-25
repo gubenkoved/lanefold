@@ -106,10 +106,10 @@ test('the chosen commit stays where it is on screen when a filter goes or comes'
   const filter = page.getByRole('radio', { name: 'Filter' });
   const clear = page.getByRole('button', { name: 'Clear search' });
   const top = async (subject: string) => (await graphRow(page, subject).boundingBox())?.y;
-  await filter.click();
 
   // With nothing chosen, the graph is back at its top.
   await searchBox(page).fill('add');
+  await filter.click();
   await expect(graphRows(page)).toHaveCount(5);
   await clear.click();
   await expect(graphRow(page, 'Add dark mode toggle')).toBeInViewport();

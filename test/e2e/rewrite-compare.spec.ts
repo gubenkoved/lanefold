@@ -93,8 +93,8 @@ test('a commit made while a filtered graph was out of sight is shown there from 
   const repo = copyDemo({ stash: true });
   await page.goto(harnessUrl({ repo }));
   await expect(graphRow(page, 'Improve README')).toBeVisible();
-  await page.getByRole('radio', { name: 'Filter' }).click();
   await page.getByRole('textbox', { name: /Search/ }).fill('dark');
+  await page.getByRole('radio', { name: 'Filter' }).click();
   await expect(graphRow(page, 'Improve README')).toHaveCount(0);
   await page.getByRole('button', { name: 'New view' }).click();
   await page.getByRole('menuitem', { name: /Reflog/ }).click();

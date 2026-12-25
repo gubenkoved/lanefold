@@ -98,7 +98,7 @@ test('edits in the way are reviewed first, as from everywhere else', async ({ pa
   await page.keyboard.type('other');
   await page.keyboard.press('Enter');
   const sheet = page.getByRole('dialog', { name: 'Check out other' });
-  await expect(sheet).toContainText('Switching would overwrite edits');
+  await expect(sheet.getByRole('radiogroup', { name: /^Your changes/ })).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(sheet).toBeHidden();
   expect(current(repo)).toBe('main');

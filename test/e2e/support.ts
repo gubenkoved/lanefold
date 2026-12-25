@@ -169,7 +169,10 @@ export async function setAnimations(page: Page, animations: 'full' | 'reduced' |
   await expect(page.locator('html')).toHaveAttribute('data-motion', animations);
 }
 
-/** Hold a reply (the request for index.stage) while the user acts in the webview. */
+/**
+ * Hold a reply (the request for index.stage) while the user acts in the webview. `including`: only
+ * a request with this in it counts.
+ */
 export async function pauseRpc(
   page: Page,
   method:
@@ -181,6 +184,7 @@ export async function pauseRpc(
     | 'log.search'
     | 'log.stats',
   occurrence = 1,
+  including = '',
 ) {
   let resume: (() => void) | undefined;
   await page.routeWebSocket(/\/rpc/, (socket) => {
@@ -189,7 +193,8 @@ export async function pauseRpc(
     socket.onMessage((message) => {
       if (typeof message === 'string' && pending === undefined) {
         const request = JSON.parse(message) as { kind: string; method: string; id: number };
-        if (request.kind === 'req' && request.method === method && --occurrence === 0) {
+        const counts = request.kind === 'req' && request.method === method && message.includes(including);
+        if (counts && --occurrence === 0) {
           if (method === 'index.stage') {
             resume = () => server.send(message);
             return;
