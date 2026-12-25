@@ -139,7 +139,8 @@ export function searchArgs(
   view: ViewConfig,
   head: HeadInfo,
   query: SearchQuery,
-  limit: number,
+  /** How many at most (undefined: all). */
+  limit: number | undefined,
   /** The earlier names of the view's file (see `revListArgs`): its history is searched under them too. */
   names: readonly string[] = [],
   /** What git reads on its input for them is the caller's to give. */
@@ -149,7 +150,7 @@ export function searchArgs(
   const base = [
     'log',
     '--format=%H',
-    `--max-count=${limit}`,
+    ...(limit === undefined ? [] : [`--max-count=${limit}`]),
     '--regexp-ignore-case',
     query.regex ? '--extended-regexp' : '--fixed-strings',
   ];
@@ -237,6 +238,25 @@ export function viewStarts(
   const names = args?.indexOf('--end-of-options') ?? -1;
   if (!args || names < 0 || lengthOf(args.slice(names)) <= MAX_NAMES) return args && { args };
   return { args: [...args.slice(0, names), '--stdin'], stdin: `${args.slice(names + 1).join('\n')}\n` };
+}
+
+/**
+ * The same starts, for the history down to `known`: neither those commits nor any before them.
+ * One that is gone by now leaves nothing out.
+ */
+export function startsAfter({ args, stdin = '' }: ViewStarts, known: readonly string[]): ViewStarts {
+  const names = args.indexOf('--end-of-options');
+  const at = names < 0 ? args.length : names;
+  const options = args.slice(0, at);
+  return {
+    args: [
+      '--ignore-missing',
+      ...options,
+      ...(options.includes('--stdin') ? [] : ['--stdin']),
+      ...args.slice(at),
+    ],
+    stdin: stdin + known.map((sha) => `^${sha}\n`).join(''),
+  };
 }
 
 /** The revision arguments selecting a view's refs, or undefined when nothing can match. */

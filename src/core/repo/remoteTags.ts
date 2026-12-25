@@ -115,6 +115,12 @@ export function remotesTalkedTo(
   return named.length > 0 ? [...new Set(named)] : 'all';
 }
 
+/** Whether a git command brings what a remote has: a fetch or a pull. */
+export function isFetch(args: readonly string[]): boolean {
+  const command = args[commandIndex(args)];
+  return command === 'fetch' || command === 'pull';
+}
+
 function commandIndex(args: readonly string[]): number {
   let at = 0;
   // Options to git itself come first (`-c name=value`, `-C folder` take a value).
@@ -338,10 +344,8 @@ export class RemoteTags implements Disposable {
 
   /** Reads anew the tags of the remotes a plan's commands talked to (fetches, pulls, pushes). */
   async refreshAfter(repo: Repository, plan: OperationPlan): Promise<void> {
-    const commands = plan.commands.map(({ args }) => args[commandIndex(args)] ?? '');
-    if (!commands.some((command) => TALKING.has(command))) return;
-    if (commands.some((command) => command === 'fetch' || command === 'pull'))
-      await this.afterFetch(repo, { plan });
+    if (!plan.commands.some(({ args }) => TALKING.has(args[commandIndex(args)] ?? ''))) return;
+    if (plan.commands.some(({ args }) => isFetch(args))) await this.afterFetch(repo, { plan });
     else await this.check(repo, { plan, afterSync: true });
   }
 

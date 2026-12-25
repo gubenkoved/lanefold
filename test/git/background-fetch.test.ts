@@ -350,6 +350,43 @@ describe('the backend fetches in the background as the settings ask (real git)',
     expect(fetches()).toHaveLength(1);
   });
 
+  it('notes what a fetch brought, for every worktree', async () => {
+    const calls = new Calls(backend);
+    const theirs = await TestRepo.create();
+    const other = `${local.path}-worktree`;
+    try {
+      await local.git('worktree', 'add', '-q', other);
+      const worktree = (await Repository.open(local.runner, other))!;
+      registry.add(worktree);
+      const told = new Set<string>();
+      registry.onDidChangeRepo(({ repo, kinds }) => {
+        if (kinds.has('lastFetch')) told.add(repo.id);
+      });
+      await theirs.addRemote('origin', remote);
+      await theirs.git('fetch', '-q', 'origin');
+      await theirs.git('reset', '-q', '--hard', 'origin/main');
+      const shas = await theirs.commits('three', 'four');
+      await theirs.git('push', '-q', 'origin', 'HEAD:main');
+      const count = (id: string) => calls.call('repo.lastFetch', { repoId: id });
+      expect(await count(worktree.id)).toBe(0);
+      turnOn();
+      await expect.poll(() => count(worktree.id)).toBe(2);
+      // More fetches, which bring nothing, leave it.
+      await severalChecks();
+      expect(await count(repoId)).toBe(2);
+      expect(told).toEqual(new Set([repoId, worktree.id]));
+      const found = await calls.call<{ shas: string[] }>('log.search', {
+        repoId: worktree.id,
+        view: { scope: { type: 'all' } },
+        query: { fetched: true },
+      });
+      expect(new Set(found.shas)).toEqual(new Set(shas));
+    } finally {
+      await theirs.dispose();
+      await local.git('worktree', 'remove', '--force', other);
+    }
+  });
+
   it('fetches nothing until the setting turns it on, and stops when it is turned off', async () => {
     await severalChecks();
     expect(fetches()).toHaveLength(0);

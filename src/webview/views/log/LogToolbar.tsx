@@ -1,5 +1,5 @@
 import { useEffect, useId, useState, type RefObject } from 'react';
-import { followedPath, type RefScope, type ViewConfig } from '../../../shared/models';
+import { FETCHED_LAST, followedPath, type RefScope, type ViewConfig } from '../../../shared/models';
 import { Icon } from '../../components/Icon';
 import { IconButton } from '../../components/IconButton';
 import { openMenu, pointOf, type MenuEntry } from '../../components/Menu';
@@ -42,6 +42,7 @@ const OPERATORS: readonly { token: string; label: string }[] = [
   { token: 'changed:', label: 'adds or removes text' },
   { token: 'after:', label: 'date' },
   { token: 'before:', label: 'date' },
+  { token: FETCHED_LAST, label: 'what the last fetch brought' },
 ];
 
 /** A search or a load that takes longer than this says that it is still running. */

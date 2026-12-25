@@ -8,6 +8,7 @@ import type { BranchesOf } from '../../shared/fetchChoice';
 import type { Operation, OperationPlan, RefState } from '../../shared/operations';
 import { outputLines, type GitError } from '../git/errors';
 import { remoteNames } from '../git/queries';
+import { readTips } from '../repo/lastFetch';
 import type { Repository } from '../repo/repository';
 import { plural, short } from '../util/wording';
 
@@ -29,18 +30,8 @@ export function isSyncOperation(operation: Operation): boolean {
   return SYNC_KINDS.has(operation.kind);
 }
 
-export async function readSyncRefs(repo: Repository): Promise<SyncRefs> {
-  const { stdout } = await repo.git(
-    ['for-each-ref', '--format=%(refname)%00%(objectname)%00%(symref)', 'refs/remotes', 'refs/tags'],
-    { readOnly: true, background: true, label: 'Remote branches and tags' },
-  );
-  const refs = new Map<string, string>();
-  for (const line of stdout.split('\n')) {
-    const [name, object, symref] = line.split('\0');
-    // Symbolic refs (origin/HEAD) only follow the others.
-    if (name && object && !symref) refs.set(name, object);
-  }
-  return refs;
+export function readSyncRefs(repo: Repository): Promise<SyncRefs> {
+  return readTips(repo, ['refs/remotes', 'refs/tags']);
 }
 
 /** How the refs under a prefix moved (full names). */

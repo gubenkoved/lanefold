@@ -33,6 +33,13 @@ describe('parseSearch', () => {
     expect(parseSearch('sha:DEADBEEF')).toMatchObject({ hash: 'deadbeef' });
   });
 
+  it('knows the search for what the last fetch brought, as a whole word', () => {
+    expect(parseSearch('fetched:last')).toMatchObject({ fetched: true, text: undefined });
+    expect(parseSearch('Fetched:Last @bob fix')).toMatchObject({ fetched: true, author: 'bob', text: 'fix' });
+    expect(parseSearch('fetched:')).toMatchObject({ fetched: undefined, text: 'fetched:' });
+    expect(parseSearch('fetched:lately')).toMatchObject({ fetched: undefined, text: 'fetched:lately' });
+  });
+
   it('supports quoted values and keeps unknown prefixes as text', () => {
     expect(parseSearch('author:"Jane Doe" "exact phrase"')).toMatchObject({
       author: 'Jane Doe',

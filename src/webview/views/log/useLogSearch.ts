@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
-import { parseSearch, type ViewConfig } from '../../../shared/models';
+import { FETCHED_LAST, parseSearch, type ViewConfig } from '../../../shared/models';
 import { LogModel } from '../../graph/logModel';
 import { SearchMarks, type FoundCommits } from '../../graph/searchMarks';
 import { useHost } from '../../hostContext';
-import { useQuery } from '../../state/queries';
+import { useQuery, useRepoVersion } from '../../state/queries';
 import { useModelPhase } from './parts';
 
 export interface SearchMatches {
@@ -13,6 +13,8 @@ export interface SearchMatches {
 }
 
 const SEARCH_LIMIT = 5000;
+/** What a fetch brought is found at once, however much it is: as many as the host gives. */
+const FETCHED_LIMIT = 20_000;
 const DEBOUNCE_MS = 220;
 /** A search for what commits changed reads every commit: it waits for a longer pause in the typing. */
 const CONTENT_DEBOUNCE_MS = 500;
@@ -47,8 +49,10 @@ export function useLogSearch(
   }, [text]);
 
   const ready = !!source && phase === 'ready';
+  // Another fetch brought something: what the last one brought is another search then.
+  const fetches = useRepoVersion(host.rpc, repoIds, ['lastFetch']);
   // The same words are another search as regular expressions.
-  const asked = `${regex ? 'regex' : 'words'}\0${debounced}`;
+  const asked = `${regex ? 'regex' : 'words'}\0${debounced}${parseSearch(debounced).fetched ? `\0${fetches}` : ''}`;
   const key = debounced && ready ? `${source.id}\0${asked}` : undefined;
   const result = useQuery<SearchMatches>(key, async (signal) => {
     const { hash, ...parsed } = parseSearch(debounced);
@@ -62,13 +66,13 @@ export function useLogSearch(
       query.changed ||
       query.paths ||
       query.after ||
-      query.before
+      query.before ||
+      query.fetched
     );
+    const limit = query.fetched ? FETCHED_LIMIT : SEARCH_LIMIT;
     if (needsGit) {
       const settled = await Promise.allSettled(
-        repoIds.map((id) =>
-          host.rpc.call('log.search', { repoId: id, view, query, limit: SEARCH_LIMIT }, { signal }),
-        ),
+        repoIds.map((id) => host.rpc.call('log.search', { repoId: id, view, query, limit }, { signal })),
       );
       // A repository that cannot be searched does not hide the others' matches.
       const found = settled.flatMap((result) => (result.status === 'fulfilled' ? [result.value] : []));
@@ -118,9 +122,25 @@ export function useLogSearch(
     () => (shas && marks ? { shas, marks } : undefined),
     [shas, marks],
   );
+  /** What was typed when what the last fetch brought took its place: ending that brings it back. */
+  const [behind, setBehind] = useState('');
+  const [timesShown, setTimesShown] = useState(0);
   return {
     text,
     setText,
+    /** Searches for what the last fetch brought, until the search is ended. */
+    showFetched() {
+      if (!parseSearch(text).fetched) setBehind(text);
+      setText(FETCHED_LAST);
+      setTimesShown((times) => times + 1);
+    },
+    /** Counts the times it was asked for: each goes to the first of them. */
+    timesShown,
+    /** Ends the search. */
+    end() {
+      setText(parseSearch(text).fetched ? behind : '');
+      setBehind('');
+    },
     /** The query the matches are for (debounced). */
     query: active ? debounced : '',
     /** The query is being typed or run. */

@@ -172,6 +172,14 @@ describe('a reload of a log view', () => {
     expect(models[1]!.outdated).toBe(false);
   });
 
+  it('does not reload for which commits came last, which only a search asks', async () => {
+    const { loader, models } = setUp();
+    loader.onRepoChanged(['lastFetch']);
+    await vi.advanceTimersByTimeAsync(200);
+    expect(models).toHaveLength(1);
+    expect(models[0]!.outdated).toBe(false);
+  });
+
   it('is not outdated by changes the history on screen takes in', () => {
     const { loader, models } = setUp();
     loader.onRepoChanged(['config', 'remoteTags', 'index', 'worktree']);

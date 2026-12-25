@@ -39,6 +39,7 @@ import {
 } from '../repo/lineStaging';
 import { formatPatches, patchFileName } from '../repo/patches';
 import { readLostCommits } from '../repo/lostCommits';
+import { LastFetch } from '../repo/lastFetch';
 import { readPullSettings } from '../repo/pullSettings';
 import { readReflog, readReflogRefs } from '../repo/reflog';
 import type { RepositoryRegistry } from '../repo/registry';
@@ -135,6 +136,8 @@ export class Backend implements Disposable {
   private readonly repoData = new Map<string, RepoData>();
   /** What the remotes have of tags, per repository (its worktrees share it: by common git dir). */
   private readonly remoteTags = new Map<string, RemoteTags>();
+  /** The commits the last fetch brought, per repository in the same way. */
+  private readonly lastFetches = new Map<string, LastFetch>();
   private readonly repoOps = new Map<string, RepoOperations>();
   /** Repositories running an operation: changes seen meanwhile, broadcast once it is over. */
   private readonly held = new Map<string, Set<RepoChangeKind>>();
@@ -162,12 +165,17 @@ export class Backend implements Disposable {
   private readonly backgroundFetch = new BackgroundFetch({
     repositories: () => this.options.registry.all,
     quiet: (repo) => this.quiet(repo),
-    // It fetched: what the remotes have of tags is read too, as after a fetch asked for.
-    fetched: (repo) => {
-      if (this.options.registry.get(repo.id) === repo)
-        void this.remoteTagsOf(repo)
-          .afterFetch(repo)
+    // It fetched: what it brought is noted, and what the remotes have of tags is read too, as
+    // after a fetch asked for.
+    fetched: (repo, before) => {
+      if (this.options.registry.get(repo.id) !== repo) return;
+      if (before)
+        void this.lastFetchOf(repo)
+          .note(repo, before)
           .catch(() => undefined);
+      void this.remoteTagsOf(repo)
+        .afterFetch(repo)
+        .catch(() => undefined);
     },
   });
 
@@ -192,6 +200,12 @@ export class Backend implements Disposable {
             this.remoteTags.delete(commonDir);
           }
         }
+        for (const [commonDir, last] of this.lastFetches) {
+          if (!registry.all.some((repo) => repo.commonDir === commonDir)) {
+            last.dispose();
+            this.lastFetches.delete(commonDir);
+          }
+        }
         this.stats.retain((id) => registry.get(id) !== undefined);
         this.broadcast('repos.changed', this.reposPayload());
       }),
@@ -199,8 +213,9 @@ export class Backend implements Disposable {
     this.store.add(
       registry.onDidChangeRepo(({ repo, kinds }) => {
         this.repoData.get(repo.id)?.changed();
-        // What the remotes have of tags is no history.
-        if ([...kinds].some((kind) => kind !== 'remoteTags')) this.stats.changed(repo.id);
+        // What the remotes have of tags is no history, nor is which commits came last.
+        if ([...kinds].some((kind) => kind !== 'remoteTags' && kind !== 'lastFetch'))
+          this.stats.changed(repo.id);
         // While an operation runs, git's intermediate states are not worth reloading for.
         const held = this.held.get(repo.id);
         if (held) for (const kind of kinds) held.add(kind);
@@ -423,7 +438,7 @@ export class Backend implements Disposable {
     let data = this.repoData.get(repoId);
     if (!data) {
       const repo = this.repo(repoId);
-      data = new RepoData(repo, this.remoteTagsOf(repo));
+      data = new RepoData(repo, this.remoteTagsOf(repo), this.lastFetchOf(repo));
       this.repoData.set(repoId, data);
     }
     return data;
@@ -451,6 +466,25 @@ export class Backend implements Disposable {
       tags.configurationChanged(repo);
     }
     return tags;
+  }
+
+  /** The commits the last fetch brought, kept and shared as {@link remoteTagsOf} is. */
+  private lastFetchOf(repo: Repository): LastFetch {
+    let last = this.lastFetches.get(repo.commonDir);
+    if (!last) {
+      const { platform, registry } = this.options;
+      const key = `lastFetch:${repo.commonDir}`;
+      last = new LastFetch({
+        load: () => platform.storageGet(key),
+        save: (value) => void platform.storageSet(key, value),
+      });
+      last.onDidChange(() => {
+        for (const other of registry.all)
+          if (other.commonDir === repo.commonDir) registry.notifyChange(other.id, ['lastFetch']);
+      });
+      this.lastFetches.set(repo.commonDir, last);
+    }
+    return last;
   }
 
   private ops(repoId: string): RepoOperations {
@@ -779,6 +813,7 @@ export class Backend implements Disposable {
         return read.fetched;
       },
       'remote.branches': ({ repoId, remote }) => this.data(repoId).askForBranches(String(remote)),
+      'repo.lastFetch': ({ repoId }) => this.data(repoId).lastFetch.count,
       'repo.pullSetting': async ({ repoId, branch }) =>
         (await readPullSettings(this.repo(repoId), checkRefName(branch))).configured,
       'repo.codeHosts': ({ repoId }) => readCodeHosts(this.repo(repoId), platform.getSettings().links),
@@ -1045,6 +1080,8 @@ export class Backend implements Disposable {
     this.repoData.clear();
     for (const tags of this.remoteTags.values()) tags.dispose();
     this.remoteTags.clear();
+    for (const last of this.lastFetches.values()) last.dispose();
+    this.lastFetches.clear();
     for (const running of this.typed.values()) for (const controller of running) controller.abort();
     this.typed.clear();
     for (const ops of this.repoOps.values()) ops.dispose();

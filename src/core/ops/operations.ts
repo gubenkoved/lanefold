@@ -41,6 +41,7 @@ import {
 } from '../rebase/rewrite';
 import { editStopCommit, runSplitStep } from '../rebase/split';
 import { removeBranchSettings, restoreBranchSettings } from '../repo/branchSettings';
+import { isFetch } from '../repo/remoteTags';
 import type { RepoData } from '../repo/repoData';
 import type { Repository } from '../repo/repository';
 import { readStashList, readStashUntracked, restoreStash, stashAt, stashTop } from '../repo/stash';
@@ -679,10 +680,12 @@ export class RepoOperations {
         'stale',
       );
     // A fetch, pull or push moves remote branches the journal does not compare: read them first,
-    // to tell afterwards what happened.
-    const syncBefore = isSyncOperation(plan.operation)
-      ? await readSyncRefs(this.repo).catch(() => undefined)
-      : undefined;
+    // to tell afterwards what happened. (Other operations fetch too: a remote added, a command typed.)
+    const fetches = plan.commands.some(({ args }) => isFetch(args));
+    const syncBefore =
+      fetches || isSyncOperation(plan.operation)
+        ? await readSyncRefs(this.repo).catch(() => undefined)
+        : undefined;
 
     // A typed command writes git's own words into the reflog, as it would from a terminal
     // (`git checkout -` reads them to find the branch before).
@@ -865,6 +868,13 @@ export class RepoOperations {
     // show it with the rest); the remotes it talked to are asked anew meanwhile.
     if (!failure) await this.data.remoteTags.noteDone(this.repo, plan).catch(() => undefined);
     void this.data.remoteTags.refreshAfter(this.repo, plan).catch(() => undefined);
+    // What came is noted whatever became of the rest: a pull can stop on a conflict.
+    let brought = 0;
+    if (fetches && syncBefore) {
+      const here = new Map([...Object.entries(before.refs), ...syncBefore]);
+      if (before.head) here.set('HEAD', before.head);
+      brought = await this.data.lastFetch.note(this.repo, here).catch(() => 0);
+    }
     // Files git went on past (a checkout does), with their old content still.
     const stale = await staleFiles(this.repo, printed.join('\n'), before.head, { env, label: plan.title });
     // Git stopped at a commit to split: take it apart right away (that is what the plan said).
@@ -1209,6 +1219,7 @@ export class RepoOperations {
           plan.operation.kind === 'checkout' && after.branch && after.branch !== before.branch
             ? await changesLeftOn(this.repo, after.branch).catch(() => undefined)
             : undefined,
+        fetched: brought || undefined,
       };
     }
     if (record.carries) {

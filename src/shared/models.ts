@@ -23,10 +23,20 @@ export interface HeadInfo {
 
 /**
  * Categories of repository change, derived from which files in the git dir changed; and
- * `remoteTags`: what Lanefold knows of the remotes' tags (read from them, not from a file).
+ * `remoteTags`: what Lanefold knows of the remotes' tags (read from them, not from a file);
+ * `lastFetch`: another fetch brought commits (see {@link SearchQuery.fetched}).
  */
 export type RepoChangeKind =
-  'head' | 'refs' | 'fetchHead' | 'index' | 'worktree' | 'opState' | 'config' | 'stash' | 'remoteTags';
+  | 'head'
+  | 'refs'
+  | 'fetchHead'
+  | 'index'
+  | 'worktree'
+  | 'opState'
+  | 'config'
+  | 'stash'
+  | 'remoteTags'
+  | 'lastFetch';
 
 export type ConfirmLevel = 'always' | 'destructive' | 'never';
 export type AnimationLevel = 'full' | 'reduced' | 'off';
@@ -687,7 +697,12 @@ export interface SearchQuery {
   /** Dates in any format git understands ("2024-01-01", "2 weeks ago"). */
   readonly after?: string;
   readonly before?: string;
+  /** Only commits that the last fetch brought, of those that brought any (`fetched:last`). */
+  readonly fetched?: boolean;
 }
+
+/** The search for what the last fetch brought, as it is typed. */
+export const FETCHED_LAST = 'fetched:last';
 
 export interface SearchResult {
   readonly shas: readonly string[];
@@ -707,6 +722,7 @@ export function parseSearch(input: string): SearchQuery & { readonly hash?: stri
   let hash: string | undefined;
   let after: string | undefined;
   let before: string | undefined;
+  let fetched: boolean | undefined;
   const paths: string[] = [];
   // Tokens may be quoted: author:"Jane Doe".
   for (const match of input.matchAll(/(\S+?:)?("([^"]*)"|\S+)/g)) {
@@ -720,6 +736,7 @@ export function parseSearch(input: string): SearchQuery & { readonly hash?: stri
     else if (key === 'file' || key === 'path' || key === 'f') paths.push(value);
     else if (key === 'after' || key === 'since') after = value;
     else if (key === 'before' || key === 'until') before = value;
+    else if (raw.toLowerCase() === FETCHED_LAST) fetched = true;
     else if (key === 'commit' || key === 'sha' || key === 'hash') hash = value.toLowerCase();
     else if (raw.startsWith('@') && raw.length > 1) author = raw.slice(1);
     else if (raw.startsWith('#') && /^#[0-9a-f]{4,64}$/i.test(raw)) hash = raw.slice(1).toLowerCase();
@@ -735,6 +752,7 @@ export function parseSearch(input: string): SearchQuery & { readonly hash?: stri
     paths: paths.length > 0 ? paths : undefined,
     after,
     before,
+    fetched,
   };
 }
 

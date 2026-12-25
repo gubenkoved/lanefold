@@ -175,8 +175,8 @@ test('the search tips are reached with Tab and put their operator in the box', a
   // Past the last tip, Tab goes on to the toolbar (not to the page).
   await searchBox(page).fill('');
   await searchBox(page).focus();
-  // The switch, the seven tips, then the toolbar.
-  for (let i = 0; i < 9; i++) await page.keyboard.press('Tab');
+  // The switch, the eight tips, then the toolbar.
+  for (let i = 0; i < 10; i++) await page.keyboard.press('Tab');
   await expect(page.getByRole('button', { name: 'All branches' })).toBeFocused();
   await expect(tips).toBeHidden();
 });

@@ -18,7 +18,13 @@ export interface LoadedModel {
 const SWAP_TIMEOUT_MS = 1500;
 const CHANGE_DEBOUNCE_MS = 180;
 /** Changes that leave the history as it is: the model shown takes them in. */
-const IN_PLACE: ReadonlySet<RepoChangeKind> = new Set(['config', 'remoteTags', 'index', 'worktree']);
+const IN_PLACE: ReadonlySet<RepoChangeKind> = new Set([
+  'config',
+  'remoteTags',
+  'lastFetch',
+  'index',
+  'worktree',
+]);
 
 /**
  * Loads one log view and keeps it current. A reload streams into a second model while the
@@ -165,7 +171,8 @@ export class LogLoader {
   }
 
   onRepoChanged(kinds: readonly RepoChangeKind[]): void {
-    for (const kind of kinds) this.changedKinds.add(kind);
+    // (Which commits came last is a search's to know: see useLogSearch.)
+    for (const kind of kinds) if (kind !== 'lastFetch') this.changedKinds.add(kind);
     if (this.changedKinds.size === 0) return;
     // Known at once, though the reload waits for more changes, or for the view to be shown.
     if (this.displayed && kinds.some((kind) => !IN_PLACE.has(kind))) this.displayed.outdated = true;

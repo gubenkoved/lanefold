@@ -853,6 +853,8 @@ export interface OperationResult {
   readonly redoable?: boolean;
   /** It came back to a branch that changes were left on: the toast offers to bring them back. */
   readonly waiting?: WaitingChanges;
+  /** How many commits a fetch or a pull brought from the remotes: the toast offers to show them. */
+  readonly fetched?: number;
 }
 
 /**

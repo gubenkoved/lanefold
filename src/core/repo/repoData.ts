@@ -25,7 +25,7 @@ import { revisions } from '../git/args';
 import { CatFileReader } from '../git/catFile';
 import { GitError } from '../git/errors';
 import { EarlierNames } from '../log/follow';
-import { badPattern, hidesMany, searchArgs, viewStarts } from '../log/revList';
+import { badPattern, hidesMany, searchArgs, startsAfter, viewStarts } from '../log/revList';
 import { readSearchMatches } from '../log/searchMatches';
 import { bodyOf, excerptOf, parseCommit, subjectOf, type RawCommit } from '../parsers/commit';
 import { COMMIT_STATS_FLAGS, COMMIT_STATS_LINES_FLAG, parseCommitStats } from '../parsers/commitStats';
@@ -48,6 +48,7 @@ import { BranchChangesReader } from './branchChanges';
 import { BranchStandingsReader } from './branchStandings';
 import { parseRemoteBranches, remoteBranchesArgs } from './clone';
 import { markUnfetched } from './fetchChoice';
+import { LastFetch } from './lastFetch';
 import { RemoteTags } from './remoteTags';
 import { readConfiguredRemotes, readRemotes } from './remotes';
 import type { Repository } from './repository';
@@ -123,18 +124,22 @@ export class RepoData {
   /** What the remotes have of tags, as last read (shared by worktrees: given, then not disposed). */
   readonly remoteTags: RemoteTags;
   private readonly ownsRemoteTags: boolean;
+  /** The commits the last fetch brought (shared by worktrees). */
+  readonly lastFetch: LastFetch;
   /** The branches each remote had when it was last asked for all of them, by its name. */
   readonly remoteBranches = new Map<string, readonly string[]>();
 
   constructor(
     readonly repo: Repository,
     remoteTags?: RemoteTags,
+    lastFetch?: LastFetch,
   ) {
     this.earlierNames = new EarlierNames(repo);
     this.standings = new BranchStandingsReader(repo);
     this.branchChanges = new BranchChangesReader(repo);
     this.remoteTags = remoteTags ?? new RemoteTags();
     this.ownsRemoteTags = !remoteTags;
+    this.lastFetch = lastFetch ?? new LastFetch();
   }
 
   private catFile(): CatFileReader {
@@ -585,6 +590,7 @@ export class RepoData {
    * Commits in a view's scope matching a search. Plain text runs as two queries (message, author)
    * whose results are merged; `truncated` reports that some query hit the limit. A search for
    * what commits changed reads every commit's changes: it can take long, and `signal` stops it.
+   * What the last fetch brought is not looked for further down than where it begins.
    */
   async search(
     view: ViewConfig,
@@ -602,9 +608,13 @@ export class RepoData {
     // A file's history is searched as it is shown: under the names the file had before, too.
     const file = view.follow === false ? undefined : followedPath(view);
     const names = file === undefined ? [] : this.earlierNames.recall(starts, file).names;
-    const variants = searchArgs(view, head, query, limit, names, starts);
+    const fetched = query.fetched ? await this.lastFetch.read(this.repo, signal) : undefined;
+    if (query.fetched && !fetched?.commits.size) return { shas: [], truncated: false };
+    const from = fetched ? startsAfter(starts, fetched.known) : starts;
+    // Others may be among those git finds there: the limit is for the ones that were fetched.
+    const variants = searchArgs(view, head, query, fetched ? undefined : limit, names, from);
     if (!variants) return { shas: [], truncated: false };
-    const options = { readOnly: true, label: 'Search', signal, stdin: starts.stdin };
+    const options = { readOnly: true, label: 'Search', signal, stdin: from.stdin };
     const outputs = await Promise.all(variants.map((args) => this.repo.git(args, options))).catch(
       (error: unknown) => {
         // An expression git cannot read is the search's own mistake: told as such, with git's
@@ -617,8 +627,9 @@ export class RepoData {
     let truncated = false;
     for (const { stdout } of outputs) {
       const lines = stdout.split('\n').filter(Boolean);
-      if (lines.length >= limit) truncated = true;
-      for (const sha of lines) seen.add(sha);
+      const found = fetched ? lines.filter((sha) => fetched.commits.has(sha)) : lines;
+      if (found.length >= limit) truncated = true;
+      for (const sha of found.slice(0, limit)) seen.add(sha);
     }
     return { shas: [...seen], truncated };
   }

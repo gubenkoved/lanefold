@@ -1,6 +1,7 @@
 import type { RefInfo, RemoteInfo } from '../../shared/models';
 import type { Operation, PullMode } from '../../shared/operations';
 import { goneText } from '../graph/format';
+import { showFetched } from '../state/fetched';
 import { runOperation } from '../state/operations';
 import { hostRpc, useApp } from '../state/store';
 import { upstreamLabel } from '../views/log/upstreams';
@@ -14,7 +15,16 @@ function review(operation: SyncOperation): void {
   void runOperation(operation, { review: true });
 }
 
-export function fetchMenu(anchor: HTMLElement, remotes: readonly RemoteInfo[]): void {
+export async function fetchMenu(
+  anchor: HTMLElement,
+  repoId: string,
+  remotes: readonly RemoteInfo[],
+): Promise<void> {
+  // The host knows it at once. A slow reply must not take focus back from another control.
+  const fetched = await hostRpc()
+    .call('repo.lastFetch', { repoId })
+    .catch(() => 0);
+  if (document.activeElement !== anchor || useApp.getState().activeRepoId !== repoId) return;
   const names = remotes.map((r) => r.name);
   const scope = names.length > 1 ? 'All remotes · ' + names.join(', ') : names[0]!;
   const entries: MenuEntry[] = [
@@ -43,6 +53,17 @@ export function fetchMenu(anchor: HTMLElement, remotes: readonly RemoteInfo[]): 
           },
         }),
     });
+  if (fetched > 0)
+    entries.push(
+      { kind: 'separator' },
+      {
+        id: 'show',
+        label: `Show the ${fetched === 1 ? 'commit' : `${fetched.toLocaleString()} commits`} fetched last`,
+        icon: 'search',
+        hint: 'Marks them in the graph, as a search does.',
+        onSelect: showFetched,
+      },
+    );
   openMenu(anchor, [
     ...entries,
     { kind: 'separator' },

@@ -319,7 +319,7 @@ function SyncButtons({ snapshot }: { snapshot: RefsSnapshot | undefined }) {
         running={running}
         doing={fetching && (progress ? fetchDescription(progress) : fetchTitle(fetching.remote))}
         title="Fetch: download what is new on the remotes (your branches do not change)"
-        menu={(anchor) => fetchMenu(anchor, remotes)}
+        menu={(anchor) => void fetchMenu(anchor, repoId, remotes)}
       />
       <SyncButton
         kind="pull"

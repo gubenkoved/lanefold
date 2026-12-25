@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { hidesMany, preloadTips, revListArgs, searchArgs, viewStarts } from '../../src/core/log/revList';
+import {
+  hidesMany,
+  preloadTips,
+  revListArgs,
+  searchArgs,
+  startsAfter,
+  viewStarts,
+} from '../../src/core/log/revList';
 import type { RefInfo, RefsSnapshot } from '../../src/shared/models';
 
 const DAY = 24 * 3600;
@@ -147,6 +154,19 @@ describe('more refs than fit on a command line', () => {
     expect(searchArgs({ ...view, paths: ['src'] }, head, { author: 'a' }, 10, [], starts)).toEqual([
       expect.arrayContaining(['--author=a', '--stdin', '--', 'src']),
     ]);
+  });
+
+  it('goes down to known commits, given with the rest or on its own', () => {
+    const known = [sha(8), sha(9)];
+    expect(startsAfter(viewStarts({ scope: { type: 'local' } }, head)!, known)).toEqual({
+      args: ['--ignore-missing', '--branches', '--stdin', '--end-of-options', 'HEAD'],
+      stdin: `^${sha(8)}\n^${sha(9)}\n`,
+    });
+    const listed = viewStarts({ scope: { type: 'refs', refs: ['feature/*', ...many] } }, head)!;
+    expect(startsAfter(listed, known)).toEqual({
+      args: ['--ignore-missing', '--glob=refs/heads/feature/*', '--stdin'],
+      stdin: `${listed.stdin}^${sha(8)}\n^${sha(9)}\n`,
+    });
   });
 
   it('has nothing to show when they are all of them, before the first commit', () => {

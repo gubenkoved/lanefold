@@ -365,6 +365,8 @@ export interface HostApi {
   'remote.fetched'(params: { repoId: string; remote: string }): FetchedBranches;
   /** The names of the branches a remote has now, asked of the remote itself. */
   'remote.branches'(params: { repoId: string; remote: string }): readonly string[];
+  /** How many commits the last fetch brought, of those that brought any (0: none is known). */
+  'repo.lastFetch'(params: { repoId: string }): number;
   /** The Pull menu names the configured strategy. The planner reads it again on review. */
   'repo.pullSetting'(params: {
     repoId: string;

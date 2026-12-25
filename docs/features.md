@@ -80,12 +80,13 @@ Everything Lanefold does, by area, followed by its keyboard shortcuts and settin
   trusted here, has expired or was revoked, that it is bad, or why it cannot be checked. git
   checks it (GnuPG or SSH) for the selected commit only, unless the graph's signature column shows;
   a signed tag is checked the same way.
-- Search by text, author (`@name`), hash (`#1a2b3c`), path (`file:`), message (`message:`) and
-  date (`after:`, `before:`), and for the commits that added or removed a text (`changed:`). A
-  switch in the search box reads the search as regular expressions. **Highlight** makes the commits
-  found stand out, and **Filter** leaves only them. That choice and the buttons to step through the
-  matches show while you search, and the choice holds for every view. Choose one of the commits found
-  and clear the search: it stays where it is on screen, among its neighbors again.
+- Search by text, author (`@name`), hash (`#1a2b3c`), path (`file:`), message (`message:`) and date
+  (`after:`, `before:`), for the commits that added or removed a text (`changed:`), and for those
+  that the last fetch brought (`fetched:last`). A switch in the search box reads the search as
+  regular expressions. **Highlight** makes the commits found stand out, and **Filter** leaves only
+  them. That choice and the buttons to step through the matches show while you search, and the
+  choice holds for every view. Choose one of the commits found and clear the search: it stays where
+  it is on screen, among its neighbors again.
 - A search shows what it matched: the words are marked in the subject, author, hash, branch or tag.
   What a row does not show is quoted after the subject, with an icon for where it is from: the
   description, a file, a changed line or the author's email. The commit's details and pop-up mark
@@ -282,6 +283,10 @@ Everything Lanefold does, by area, followed by its keyboard shortcuts and settin
   and the commit a stash was made on carries a stash pill in the graph. Both have the stash's menu.
 - Fetch, pull and push, with results in plain words. Force pushes, and deleting or renaming
   branches on a remote, always use `--force-with-lease`.
+- See what came: **Show** in the message after a fetch or a pull, and later on **Show the 5 commits
+  fetched last** in Fetch's menu, search the graph of all branches for the commits it brought.
+  <kbd>Esc</kbd> ends that and brings back what you had searched for. A fetch in the background
+  counts too, one that brings nothing does not, and a reload keeps it.
 - See how far a fetch is: the Fetch button and the remote's section show which remote it is, and
   the section of a remote fetched for the first time shows the stage, percentage, size and time.
   Git does not say how far it is when it fetches all remotes at once.

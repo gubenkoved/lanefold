@@ -6,6 +6,7 @@
 
 import { stat } from 'node:fs/promises';
 import { NO_PROMPT_CONFIG, NO_PROMPT_ENV, remoteNames } from '../git/queries';
+import { readTips } from '../repo/lastFetch';
 import type { Repository } from '../repo/repository';
 import type { Disposable } from '../util/emitter';
 
@@ -55,8 +56,11 @@ export interface BackgroundFetchOptions {
    * in progress, none being reviewed.
    */
   readonly quiet: (repo: Repository) => boolean | Promise<boolean>;
-  /** A repository was fetched (all its remotes, or some: the others failed), and not stopped. */
-  readonly fetched?: (repo: Repository) => void;
+  /**
+   * A repository was fetched (all its remotes, or some: the others failed), and not stopped.
+   * `before`: where its branches and tags were (undefined: they could not be read).
+   */
+  readonly fetched?: (repo: Repository, before: ReadonlyMap<string, string> | undefined) => void;
   /** The time, in milliseconds (tests move it). */
   readonly now?: () => number;
 }
@@ -127,6 +131,7 @@ export class BackgroundFetch implements Disposable {
       if (seen.has(key)) continue;
       seen.add(key);
       if (!(await this.due(repo))) continue;
+      const before = await readTips(repo).catch(() => undefined);
       // Something goes on there, or in another working tree of it: looked at again shortly.
       const quiet = await Promise.all(
         repos.filter((other) => other.commonDir === key).map((other) => this.options.quiet(other)),
@@ -144,7 +149,7 @@ export class BackgroundFetch implements Disposable {
       this.running = undefined;
       // Stopped for an operation: due again once that is over, whatever git left of its try.
       if (controller.signal.aborted && !this.disposed) this.stopped.add(key);
-      else if (!this.disposed) this.options.fetched?.(repo);
+      else if (!this.disposed) this.options.fetched?.(repo, before);
     }
   }
 

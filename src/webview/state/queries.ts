@@ -104,25 +104,27 @@ export async function copyText(text: string): Promise<boolean> {
   }
 }
 
-/** Increments when the repository's refs or HEAD move, or a refresh is requested. */
+/** Increments when the refs or HEAD of the repository (or of one of several) move, or a refresh is requested. */
 export function useRepoVersion(
   rpc: HostRpc,
-  repoId: string,
+  repoId: string | readonly string[],
   watched: readonly RepoChangeKind[] = ['refs', 'head'],
 ): number {
   const [version, setVersion] = useState(0);
   const key = watched.join(',');
+  const repos = typeof repoId === 'string' ? repoId : repoId.join('\0');
   useEffect(() => {
     const kindsWatched = new Set(key.split(','));
+    const reposWatched = new Set(repos.split('\0'));
     const bump = () => setVersion((value) => value + 1);
     const off = rpc.on('repo.changed', ({ repoId: changed, kinds }) => {
-      if (changed === repoId && kinds.some((kind) => kindsWatched.has(kind))) bump();
+      if (reposWatched.has(changed) && kinds.some((kind) => kindsWatched.has(kind))) bump();
     });
     window.addEventListener(REFRESH_EVENT, bump);
     return () => {
       off();
       window.removeEventListener(REFRESH_EVENT, bump);
     };
-  }, [rpc, repoId, key]);
+  }, [rpc, repos, key]);
   return version;
 }

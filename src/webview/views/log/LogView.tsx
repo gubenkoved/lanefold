@@ -1,6 +1,6 @@
 import { AnimatePresence } from 'motion/react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { distinctRefName, type RefInfo, type ViewConfig } from '../../../shared/models';
+import { distinctRefName, FETCHED_LAST, type RefInfo, type ViewConfig } from '../../../shared/models';
 import { IconButton } from '../../components/IconButton';
 import { pointOf } from '../../components/Menu';
 import { Splitter, usePersistentSize } from '../../components/Splitter';
@@ -12,6 +12,7 @@ import { useHost } from '../../hostContext';
 import { useRemotes } from '../../state/remotes';
 import { useCodeHosts } from '../../state/codeHosts';
 import { useFavoriteRefs } from '../../state/favorites';
+import { useShowFetched } from '../../state/fetched';
 import { useOperations } from '../../state/operations';
 import { operationMarks } from './marks';
 import { requestReveal, takeReveal, useReveal } from '../../state/reveal';
@@ -143,8 +144,9 @@ export function LogView({ tab, repoId, active }: LogViewProps) {
   useCodeHosts(repoId);
   const search = useLogSearch(repoId, view, source, undefined, tab.search, !!tab.searchRegex);
   // A tab opened on a search (an author's commits) keeps it, as it changes, until it is cleared.
+  // (What the last fetch brought only takes its place for a while.)
   useEffect(() => {
-    if (tab.search === undefined || search.query === tab.search) return;
+    if (tab.search === undefined || search.query === tab.search || search.query === FETCHED_LAST) return;
     useApp.getState().updateTab(tab.id, { search: search.query || undefined });
   }, [search.query, tab.search, tab.id]);
   const [filterMode, setFilterMode] = useSearchFilter();
@@ -217,14 +219,22 @@ export function LogView({ tab, repoId, active }: LogViewProps) {
     if (!search.query) jumpedFor.current = undefined;
     const graph = graphRef.current;
     if (!graph || !search.matches || !model) return;
-    const key = `${search.query}\0${filterMode}`;
+    const key = `${search.query}\0${filterMode}\0${search.timesShown}`;
     if (jumpedFor.current === key) return;
     const rows = filterMode ? [0] : graph.highlightedRows;
     if (rows.length === 0) return;
     jumpedFor.current = key;
     if (search.matches.shas.size === 1 && rows.length === 1) graph.selectRow(rows[0]!);
     else graph.showRow(rows[0]!);
-  }, [search.matches, search.query, model, filterMode]);
+  }, [search.matches, search.query, search.timesShown, model, filterMode]);
+
+  useShowFetched(tab.id, active, () => {
+    setShowFull(false);
+    setPinned(undefined);
+    search.showFetched();
+    // Enter and the arrows go through them there, Escape ends it.
+    requestAnimationFrame(() => searchRef.current?.focus());
+  });
 
   // A repository without commits yet: its uncommitted changes are all there is to look at, so
   // they are selected (once: clearing the selection keeps it clear).
@@ -262,7 +272,7 @@ export function LogView({ tab, repoId, active }: LogViewProps) {
   };
 
   const clearSearch = () => {
-    search.setText('');
+    search.end();
     graphRef.current?.focus();
   };
 

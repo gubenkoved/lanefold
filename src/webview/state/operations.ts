@@ -11,6 +11,7 @@ import type {
 } from '../../shared/operations';
 import { errorText } from '../bridge/errorText';
 import { dismissInactiveRepoToasts, setToastsAside, toast, type ToastKind } from '../components/Toast';
+import { showFetched } from './fetched';
 import { fetchingIn, noteFetching } from './fetching';
 import { fetchTitle } from './fetchText';
 import { hostRpc, useApp } from './store';
@@ -316,16 +317,23 @@ export function report(
       // It replaced commits (a rebase, a history edit, an amend): what became of each, at a click.
       // A comparison is a tab of the repository on screen.
       const rewrote = undoIt && repoId === activeRepo() ? result.rewrote : undefined;
+      // What came with a fetch or a pull, in the graph.
+      const show =
+        result.fetched && repoId === activeRepo()
+          ? { label: 'Show', run: () => repoId === activeRepo() && showFetched() }
+          : undefined;
       toast(headline, {
+        repoId: show && !undoIt ? repoId : undefined,
         kind: 'success',
         detail: result.changes ? result.message : beyond(headline, result.message),
         changes: result.changes,
         // After an Undo, Redo takes it back; after a Redo, Undo does.
-        action: undoIt ?? (result.redoable ? { label: 'Redo', run: () => void redo(repoId) } : undefined),
+        action:
+          undoIt ?? (result.redoable ? { label: 'Redo', run: () => void redo(repoId) } : undefined) ?? show,
         secondary: rewrote
           ? { label: 'Compare with before', run: () => repoId === activeRepo() && compareWithBefore(rewrote) }
-          : undefined,
-        durationMs: rewrote ? 8000 : entry || result.redoable ? 6000 : undefined,
+          : undoIt && show,
+        durationMs: rewrote ? 8000 : entry || result.redoable || show ? 6000 : undefined,
         group: 'operation',
       });
       break;
