@@ -3,7 +3,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 import { fixtureDir, harnessUrl } from './paths';
-import { git, graphRow, graphRows, openedDiffs } from './support';
+import { copyDemo, git, graphRow, graphRows, openedDiffs } from './support';
 
 async function open(page: Page, repo?: string): Promise<void> {
   await page.goto(harnessUrl(repo ? { repo } : {}));
@@ -97,6 +97,62 @@ test('a filter that matches nothing says so and offers the ways back', async ({ 
   await graph.getByRole('button', { name: 'Clear search' }).click();
   await expect(searchBox(page)).toHaveValue('');
   await expect(graphRow(page, 'Add dark mode toggle')).toBeVisible();
+});
+
+test('the chosen commit stays where it is on screen when a filter goes or comes', async ({ page }) => {
+  // A panel that shows less than half of the history.
+  await page.setViewportSize({ width: 1280, height: 330 });
+  await open(page);
+  const filter = page.getByRole('radio', { name: 'Filter' });
+  const clear = page.getByRole('button', { name: 'Clear search' });
+  const top = async (subject: string) => (await graphRow(page, subject).boundingBox())?.y;
+  await filter.click();
+
+  // With nothing chosen, the graph is back at its top.
+  await searchBox(page).fill('add');
+  await expect(graphRows(page)).toHaveCount(5);
+  await clear.click();
+  await expect(graphRow(page, 'Add dark mode toggle')).toBeInViewport();
+
+  // Chosen among the results, from a list that was never scrolled.
+  await searchBox(page).fill('add');
+  await expect(graphRows(page)).toHaveCount(5);
+  const found = graphRow(page, 'Add login form component');
+  await found.click();
+  await expect(found).toHaveAttribute('aria-selected', 'true');
+  const before = await top('Add login form component');
+  await clear.click();
+  // Among its neighbors again.
+  await expect(graphRow(page, 'Validate credentials on submit')).toBeInViewport();
+  await expect(found).toHaveAttribute('aria-selected', 'true');
+  await expect.poll(() => top('Add login form component')).toBe(before);
+
+  // The same with Highlight, which marks the matches in the whole history.
+  await page.keyboard.press('Home');
+  await searchBox(page).fill('add');
+  await expect(graphRows(page)).toHaveCount(5);
+  await found.click();
+  await page.getByRole('radio', { name: 'Highlight' }).click();
+  await expect(graphRow(page, 'Validate credentials on submit')).toBeInViewport();
+  await expect.poll(() => top('Add login form component')).toBe(before);
+
+  // And back to the results, where it is in sight as well.
+  await filter.click();
+  await expect(graphRows(page)).toHaveCount(5);
+  await expect(found).toBeInViewport();
+  await expect(found).toHaveAttribute('aria-selected', 'true');
+});
+
+test('a new commit comes into view above the chosen one, in a graph that shows its top', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 330 });
+  const repo = copyDemo({ stash: true });
+  await open(page, repo);
+  const chosen = graphRow(page, 'Improve README');
+  await chosen.click();
+  await expect(chosen).toHaveAttribute('aria-selected', 'true');
+  git(repo, 'commit', '-q', '--allow-empty', '-m', 'Made in a terminal');
+  await expect(graphRow(page, 'Made in a terminal')).toBeInViewport({ ratio: 1 });
+  await expect(chosen).toHaveAttribute('aria-selected', 'true');
 });
 
 test('the search tips are reached with Tab and put their operator in the box', async ({ page }) => {

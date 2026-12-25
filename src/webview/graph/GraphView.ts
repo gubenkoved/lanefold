@@ -469,9 +469,14 @@ export class GraphView {
     const renamed = (sha: string) => renames?.get(sha) ?? sha;
     // Keep the commit at the top (or the focused one) at the same place on screen. A view at
     // the very top stays there: new commits (a commit, a pull) come into view above the others.
+    // A search filter that comes, goes or changes brings no new commits: there too the commit
+    // chosen stays in sight.
     if (previous && model) {
-      const anchorRow = this.focusRowVisible() ? this.focusRow : Math.floor(this.scrollTop / this.rowHeight);
-      if (this.scrollTop > 0 && anchorRow < previous.rowCount) {
+      const focusVisible = this.focusRowVisible();
+      const anchorRow = focusVisible ? this.focusRow : Math.floor(this.scrollTop / this.rowHeight);
+      const sameHistory = (previous.source ?? previous) === (model.source ?? model);
+      const chosen = focusVisible && this.selected.size > 0;
+      if ((this.scrollTop > 0 || (sameHistory && chosen)) && anchorRow < previous.rowCount) {
         this.pendingAnchor = {
           sha: renamed(previous.sha(anchorRow)),
           offset: anchorRow * this.rowHeight - this.scrollTop,
@@ -746,6 +751,8 @@ export class GraphView {
     // A just-activated tab can still have the zero height measured while hidden.
     // Center against its visible body before the next ResizeObserver notification.
     if (!this.viewportHeight) this.measure();
+    // The model may just have changed: the place kept from the last one gives way.
+    this.pendingAnchor = undefined;
     this.selectSingle(row);
     this.revealRow(row, 'center');
     return true;
