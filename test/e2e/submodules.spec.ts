@@ -130,6 +130,8 @@ test('submodule menu hints distinguish recorded and checked out commits even in 
   await expect(hint.getByText('Checked out', { exact: true })).toBeVisible();
   // Constrain the open menu directly. Resizing the window dismisses menus.
   await panel.evaluate((element) => {
+    // It keeps the width it opened with as its least.
+    element.style.minWidth = '0';
     element.style.width = '200px';
   });
   await expect(hint.getByText('Recorded', { exact: true })).toBeHidden();
