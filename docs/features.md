@@ -89,6 +89,8 @@ Everything Lanefold does, by area, followed by its keyboard shortcuts and settin
   something, it is back when the review closes.
 - Checkout stops if switching would overwrite ignored files. When creating a branch,
   uncheck **Switch to the new branch** to stay on the current branch and keep your local files.
+  The review names the branch, tag or commit it starts from, and says how many changed files come
+  along.
 - Uncommitted changes that are in the way of a checkout, revert or cherry-pick can be carried
   over.
 - A merge, cherry-pick or revert can stop before committing, which leaves the result staged to

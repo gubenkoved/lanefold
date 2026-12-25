@@ -177,18 +177,59 @@ describe('what review sheets say (real git)', () => {
       level: 'info',
       text: 'You won’t be on a branch. Create a branch to keep any new commits you make here.',
     };
-    const kept = { level: 'info', text: 'Your local changes will stay in place.' };
+    const kept = { level: 'info', text: 'Your changes to 1 file come with you.' };
     expect((await h.ops.plan(target)).notices).toEqual([detached]);
     await test.write('file-1.txt', 'mine\n');
     expect((await h.ops.plan(target)).notices).toEqual([detached, kept]);
-    expect((await h.ops.plan({ kind: 'checkout', target: 'feature' })).notices).toEqual([
-      { level: 'info', text: 'Your local changes will come with you to feature.' },
-    ]);
+    expect((await h.ops.plan({ kind: 'checkout', target: 'feature' })).notices).toEqual([kept]);
     await test.write('feature.txt', 'mine\n');
     const blocked = await h.ops.plan(target);
     expect(blocked.notices[0]?.level).toBe('danger');
     expect(blocked.notices).not.toContainEqual(kept);
     expect((await h.ops.plan({ ...target, carry: true })).notices).not.toContainEqual(kept);
+  });
+
+  it('says where a new branch starts: by the name it was opened from, else the commit', async () => {
+    await test.git('tag', 'v1', c.one);
+    const starts = async (at: string, checkout = true) =>
+      (await h.ops.plan({ kind: 'createBranch', name: 'topic', at, checkout })).commands[0]!.explanation;
+    expect(await starts('HEAD')).toBe('Create topic from main and switch to it.');
+    expect(await starts('feature')).toBe('Create topic from feature and switch to it.');
+    expect(await starts('v1', false)).toBe('Create the branch topic from v1.');
+    // A commit chosen in the graph is that commit, whichever branches are there too.
+    expect(await starts(c.feature)).toBe(
+      `Create topic from ${c.feature.slice(0, 8)} “feature work” and switch to it.`,
+    );
+    const { summary } = await h.ops.plan({ kind: 'createBranch', name: '', at: c.two, checkout: true });
+    expect(summary).toBe(`Create the branch from ${c.two.slice(0, 8)} “two” and switch to it.`);
+    // On no branch, HEAD is a commit.
+    await test.git('switch', '-q', '--detach', c.two);
+    expect(await starts('HEAD')).toBe(`Create topic from ${c.two.slice(0, 8)} “two” and switch to it.`);
+  });
+
+  it('says how many changed files come along to a new branch, each counted once', async () => {
+    const along = async (at: string, checkout = true) =>
+      (await h.ops.plan({ kind: 'createBranch', name: 'topic', at, checkout })).notices;
+    expect(await along('HEAD')).toEqual([]);
+    // Staged and changed again since, changed, and new.
+    await test.write('file-1.txt', 'staged\n');
+    await test.git('add', 'file-1.txt');
+    await test.write('file-1.txt', 'and changed again\n');
+    await test.write('file-2.txt', 'changed\n');
+    await test.write('drafts/new.txt', 'new\n');
+    await test.write('drafts/newer.txt', 'new\n');
+    const four = [{ level: 'info', text: 'Your changes to 4 files come with you.' }];
+    expect(await along('HEAD')).toEqual(four);
+    expect(await along('feature')).toEqual(four);
+    // They stay where they are when the branch is only created.
+    expect(await along('HEAD', false)).toEqual([]);
+    // Not said where one of them is in the way: the first commit has no file-2.txt.
+    expect(await along(c.one)).toEqual([]);
+
+    await h.run({ kind: 'createBranch', name: 'topic', at: 'feature', checkout: true });
+    expect(await test.git('status', '--porcelain', '-uall')).toBe(
+      ['MM file-1.txt', ' M file-2.txt', '?? drafts/new.txt', '?? drafts/newer.txt'].join('\n'),
+    );
   });
 
   it('distinguishes overlapping untracked files from the tracked edits Git can merge', async () => {

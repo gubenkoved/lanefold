@@ -127,7 +127,9 @@ export function summarizeStatus(status: StatusResult): WorkingTreeSummary {
   let unstaged = 0;
   let untracked = 0;
   let conflicted = 0;
+  let files = 0;
   for (const entry of status.entries) {
+    if (entry.kind !== 'ignored') files++;
     if (entry.kind === 'unmerged') conflicted++;
     else if (entry.kind === 'untracked') untracked++;
     else if (entry.kind !== 'ignored') {
@@ -135,5 +137,5 @@ export function summarizeStatus(status: StatusResult): WorkingTreeSummary {
       if (entry.worktree !== '.') unstaged++;
     }
   }
-  return { staged, unstaged, untracked, conflicted };
+  return { staged, unstaged, untracked, conflicted, files };
 }

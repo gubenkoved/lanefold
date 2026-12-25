@@ -21,6 +21,10 @@ test('creates a branch from a commit through the review sheet, then undoes it', 
   await sheet.getByRole('textbox', { name: /Branch name/ }).fill('release/1.0');
   // The plan follows the input: the command preview names the branch.
   await expect(sheet).toContainText('switch --no-overwrite-ignore -c release/1.0');
+  // It says where the branch starts, and that the changes made here come along.
+  const start = `${git(repo, 'rev-parse', 'HEAD~3').slice(0, 8)} “Polish dashboard layout”`;
+  await expect(sheet.locator('header p')).toHaveText(`Create release/1.0 from ${start} and switch to it.`);
+  await expect(sheet.locator('li[data-level="info"]')).toHaveText('Your changes to 2 files come with you.');
   await sheet.getByRole('button', { name: 'Create branch' }).click();
   await expect(sheet).toBeHidden();
 

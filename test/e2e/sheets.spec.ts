@@ -482,7 +482,7 @@ test('the checkout review separates detached guidance from safe local edits at n
   );
   const sheet = page.getByRole('dialog');
   const notes = sheet.locator('li[data-level="info"]');
-  await expect(notes).toHaveText([/You won’t be on a branch/, 'Your local changes will stay in place.']);
+  await expect(notes).toHaveText([/You won’t be on a branch/, 'Your changes to 1 file come with you.']);
   for (const note of await notes.all()) {
     await expect(note).toBeInViewport({ ratio: 1 });
     await expect(note).toHaveCSS('border-top-width', '0px');

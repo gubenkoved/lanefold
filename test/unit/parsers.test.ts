@@ -170,7 +170,13 @@ describe('parseStatus', () => {
       'untracked:??:untracked.txt',
     ]);
     expect(status.entries[2]?.origPath).toBe('old name.txt');
-    expect(summarizeStatus(status)).toEqual({ staged: 2, unstaged: 1, untracked: 1, conflicted: 1 });
+    expect(summarizeStatus(status)).toEqual({
+      staged: 2,
+      unstaged: 1,
+      untracked: 1,
+      conflicted: 1,
+      files: 5,
+    });
   });
 });
 

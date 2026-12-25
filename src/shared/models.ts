@@ -565,6 +565,8 @@ export interface WorkingTreeSummary {
   readonly unstaged: number;
   readonly untracked: number;
   readonly conflicted: number;
+  /** All of these files, each counted once (one can be staged, and changed again since). */
+  readonly files: number;
 }
 
 /** Which refs a log view starts from. */

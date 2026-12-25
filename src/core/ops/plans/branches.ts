@@ -57,7 +57,7 @@ export async function changesInTheWay(ctx: PlanContext, target: string): Promise
 
 async function switchOverlaps(ctx: PlanContext, target: string, fresh = false) {
   const tree = ctx.workingTree;
-  if (!ctx.head.sha || (!fresh && tree.staged + tree.unstaged + tree.untracked === 0))
+  if (!ctx.head.sha || target === ctx.head.sha || (!fresh && tree.files === 0))
     return { files: [], tracked: [], untracked: [] };
   const options = { readOnly: true, background: true, label: 'Changes in the way' } as const;
   const [changed, differing] = await Promise.all([
@@ -92,7 +92,10 @@ async function ignoredSwitchPaths(ctx: PlanContext, target: string): Promise<str
   return ignoredInWay(ctx.repo, stdout.split('\0'));
 }
 
-/** Review the actual destination and let Git guard against files appearing after review. */
+/**
+ * Review the actual destination and let Git guard against files appearing after review.
+ * False when ignored files are in the way.
+ */
 async function planSwitch(
   ctx: PlanContext,
   b: PlanBuilder,
@@ -101,12 +104,12 @@ async function planSwitch(
   explanation: string,
   flags: [string, string][] = [],
   creating = false,
-) {
+): Promise<boolean> {
   b.command(['switch', '--no-overwrite-ignore', ...args], explanation, [
     ...flags,
     ['--no-overwrite-ignore', 'stop if switching would overwrite ignored files'],
   ]);
-  if (!target) return;
+  if (!target) return true;
   const ignored = await ignoredSwitchPaths(ctx, target);
   if (!ignored.length) {
     b.recheck = async () => {
@@ -115,7 +118,7 @@ async function planSwitch(
         ? `Switching would overwrite the ignored file ${path}. Review the switch again.`
         : undefined;
     };
-    return;
+    return true;
   }
   const single = ignored.length === 1;
   const summary = summarizePaths(ignored);
@@ -135,6 +138,13 @@ async function planSwitch(
     detail: `${single ? '' : summary.text + '. '}${next}${followUp}`,
     paths: summary.paths,
   });
+  return false;
+}
+
+/** Says that the uncommitted changes, none of them in the way, are there after the switch too. */
+function changesComeAlong(ctx: PlanContext, b: PlanBuilder): void {
+  const { files, conflicted } = ctx.workingTree;
+  if (files > 0 && !conflicted) b.notice('info', `Your changes to ${plural(files, 'file')} come with you.`);
 }
 
 /**
@@ -151,8 +161,7 @@ async function carryChanges(
   if (b.blocked) return;
   const { files: inTheWay, tracked, untracked } = await switchOverlaps(ctx, target);
   if (inTheWay.length === 0) {
-    if (branch && dirtyCount(ctx.workingTree) + ctx.workingTree.untracked > 0)
-      b.notice('info', `Your local changes will come with you to ${branch}.`);
+    if (branch) changesComeAlong(ctx, b);
     return;
   }
   const where = branch ?? short(target);
@@ -328,11 +337,18 @@ export async function planCheckout(
   ]);
   if (commit !== ctx.head.sha) await carryChanges(ctx, op, b, commit);
   b.notice('info', 'You won’t be on a branch. Create a branch to keep any new commits you make here.');
-  if (!b.blocked && !b.carryOver && dirtyCount(ctx.workingTree) + ctx.workingTree.untracked > 0)
-    b.notice('info', 'Your local changes will stay in place.');
+  if (!b.blocked && !b.carryOver) changesComeAlong(ctx, b);
   b.changes.push({ ref: 'HEAD', from: ctx.head.branch ?? short(ctx.head.sha), to: short(commit) });
   // A tag (or another name) is named as given; a commit by its subject.
   return `Check out ${isObjectId(op.target) ? await commitTitle(ctx.repo, commit) : displayRev(op.target)}`;
+}
+
+/** Where a new branch starts, as it was asked for: a branch or tag by its name, else the commit. */
+async function startOf(ctx: PlanContext, at: string, commit: string | undefined): Promise<string> {
+  const name = at === 'HEAD' ? ctx.head.branch : findRef(ctx, at)?.short;
+  if (name || !commit) return name ?? at;
+  const subject = await subjectOf(ctx.repo, commit);
+  return subject ? `${short(commit)} ${quotedSubject(subject)}` : short(commit);
 }
 
 export async function planCreateBranch(
@@ -350,21 +366,23 @@ export async function planCreateBranch(
   if (!commit) b.block(`${op.at} is not a commit.`, { final: true });
   // Until a name is typed, the sheet says what will happen without one.
   const named = !folder && op.name !== '';
+  const from = await startOf(ctx, op.at, commit);
   if (op.checkout) {
-    await planSwitch(
+    const clear = await planSwitch(
       ctx,
       b,
       commit,
       ['-c', op.name, commit ?? op.at],
-      `Create ${named ? op.name : 'the branch'} at ${short(commit)} and switch to it.`,
+      `Create ${named ? op.name : 'the branch'} from ${from} and switch to it.`,
       [['-c', 'create the branch before switching']],
       true,
     );
     if (named) b.changes.push({ ref: 'HEAD', from: ctx.head.branch ?? short(ctx.head.sha), to: op.name });
+    if (clear && commit && (await changesInTheWay(ctx, commit)).length === 0) changesComeAlong(ctx, b);
   } else {
     b.command(
       ['branch', op.name, commit ?? op.at],
-      `Create the branch ${named ? `${op.name} ` : ''}at ${short(commit)}.`,
+      `Create the branch ${named ? `${op.name} ` : ''}from ${from}.`,
     );
   }
   if (named) b.changes.push({ ref: `refs/heads/${op.name}`, to: commit });

@@ -46,7 +46,13 @@ describe('RepoData and LogEngine on the demo repository', () => {
   });
 
   it('summarizes the working tree', async () => {
-    expect(await data.workingTree()).toEqual({ staged: 1, unstaged: 1, untracked: 0, conflicted: 0 });
+    expect(await data.workingTree()).toEqual({
+      staged: 1,
+      unstaged: 1,
+      untracked: 0,
+      conflicted: 0,
+      files: 2,
+    });
   });
 
   it('serves commit metadata through the persistent object reader', async () => {
