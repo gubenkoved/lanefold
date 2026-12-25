@@ -173,6 +173,37 @@ test('after a switch the focus stays on the branch, and the list where it was sc
   expect((await search.boundingBox())!.y).toBe(y);
 });
 
+test('the list stays as it is while git is slow to answer', async ({ page }) => {
+  let slow = false;
+  await page.routeWebSocket(/.*/, (socket) => {
+    const server = socket.connectToServer();
+    socket.onMessage((message) => {
+      const late = slow && message.toString().includes('"log.open"');
+      setTimeout(() => server.send(message), late ? 2500 : 0);
+    });
+  });
+  const repo = onLogin();
+  await page.setViewportSize({ width: 1440, height: 330 });
+  await page.goto(harnessUrl({ repo }));
+  await expect(firstOf(page, 'feature/login')).toBeVisible();
+  const tree = treeOf(page);
+  await tree.evaluate((element) => element.scrollTo({ top: 60 }));
+  // The fewest rows it ever has from here on.
+  await page.evaluate(`
+    const tree = document.querySelector('[role="tree"]');
+    window.fewest = Infinity;
+    new MutationObserver(() => {
+      window.fewest = Math.min(window.fewest, tree.querySelectorAll('[role="treeitem"]').length);
+    }).observe(tree, { childList: true, subtree: true });
+  `);
+  const { y } = (await ofBranch(page, 'feature/search').boundingBox())!;
+  slow = true;
+  git(repo, 'switch', '-q', 'main');
+  await expect(firstOf(page, 'feature/login')).toHaveCount(0);
+  expect((await ofBranch(page, 'feature/search').boundingBox())!.y).toBe(y);
+  expect(await page.evaluate('window.fewest')).toBeGreaterThan(8);
+});
+
 test('a click meant for a row does not go to the one that took its place', async ({ page }) => {
   const repo = copyDemo({ stash: true });
   await page.goto(harnessUrl({ repo }));

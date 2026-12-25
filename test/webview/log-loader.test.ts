@@ -38,6 +38,10 @@ class FakeModel {
     for (const listener of [...this.listeners]) listener();
   }
 
+  setRefs(refs: RefsSnapshot): void {
+    this.refs = refs;
+  }
+
   updateRefs(refs: RefsSnapshot): void {
     this.refs = refs;
   }
@@ -57,7 +61,8 @@ class FakeModel {
   }
 }
 
-function setUp(rpc = {} as HostRpc) {
+/** With a log on screen, or on its way to take the place of `before`, another view's. */
+function setUp(rpc = {} as HostRpc, before?: FakeModel) {
   const models: FakeModel[] = [];
   const shown: FakeModel[] = [];
   const loader = new LogLoader(
@@ -72,8 +77,8 @@ function setUp(rpc = {} as HostRpc) {
       return model as unknown as LogModel;
     },
   );
-  loader.start(undefined);
-  models[0]!.stream(20, []);
+  loader.start(before as unknown as LogModel | undefined);
+  if (!before) models[0]!.stream(20, []);
   return { loader, models, shown };
 }
 
@@ -102,6 +107,27 @@ describe('a reload of a log view', () => {
     expect(models[2]!.complete).toBe(true);
     models[2]!.stream(1010, []);
     expect(shown).toEqual([models[0], models[1], models[2]]);
+  });
+
+  it('leaves what is on screen until git has answered, however long that takes', async () => {
+    const { loader, models, shown } = setUp();
+    loader.refresh();
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(shown).toEqual([models[0]]);
+    // From then on it is not waited for any longer.
+    models[1]!.stream(5);
+    expect(shown).toEqual([models[0], models[1]]);
+  });
+
+  it('has the branches of the view before, where another view is slow to open', async () => {
+    const before = new FakeModel();
+    before.refs = TAG_ONLY_HERE;
+    const { loader, models, shown } = setUp({} as HostRpc, before);
+    expect(shown).toEqual([]);
+    await vi.advanceTimersByTimeAsync(1500);
+    expect(shown).toEqual([models[0]]);
+    expect(models[0]!.refs).toBe(TAG_ONLY_HERE);
+    expect(loader.active).toBe(true);
   });
 
   it('discards an old snapshot that arrives after newer tag status', async () => {

@@ -11,7 +11,10 @@ export interface LoadedModel {
   readonly animate: boolean;
 }
 
-/** How long a reload may take before the new model is shown even if not fully streamed. */
+/**
+ * How long a load may take before the new model is shown even if not fully streamed. A reload shows
+ * nothing before git has answered: the history on screen and its branches are better than none.
+ */
 const SWAP_TIMEOUT_MS = 1500;
 const CHANGE_DEBOUNCE_MS = 180;
 /** Changes that leave the history as it is: the model shown takes them in. */
@@ -29,6 +32,8 @@ export class LogLoader {
   private changeTimer: ReturnType<typeof setTimeout> | undefined;
   private readonly changedKinds = new Set<RepoChangeKind>();
   private stale = false;
+  /** The view was shown: another load of it is a reload. */
+  private loaded = false;
   private disposed = false;
   /** Set once a fast partial load turned out to miss refs: always load everything from then on. */
   private needsComplete = false;
@@ -87,9 +92,14 @@ export class LogLoader {
         this.load(animate);
       }
     };
-    const timer = setTimeout(show, SWAP_TIMEOUT_MS);
+    const reload = this.loaded;
+    let late = false;
+    const timer = setTimeout(() => {
+      late = true;
+      if (!reload || next.phase !== 'opening') show();
+    }, SWAP_TIMEOUT_MS);
     const unsubscribe = next.subscribe(() => {
-      if (covers() || next.namesFound) show();
+      if (covers() || next.namesFound || (late && next.phase !== 'opening')) show();
     });
     this.stopWaiting = () => {
       clearTimeout(timer);
@@ -103,7 +113,10 @@ export class LogLoader {
     this.stopWaiting = undefined;
     this.pending = undefined;
     const previous = this.displayed;
+    // Until git answers, the branches are those of the view before (the pane keeps its place).
+    if (previous && next.phase === 'opening') next.setRefs(previous.refs);
     this.displayed = next;
+    this.loaded = true;
     this.onSwap({ model: next, animate });
     // The graph captures what it needs from the old model synchronously when it switches.
     if (previous) setTimeout(() => previous.dispose(), 0);
