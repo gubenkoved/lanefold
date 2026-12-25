@@ -403,10 +403,11 @@ function CommitDetailsView({
       />
       {body ? (
         <FoldedMessage
+          text={body}
           className={styles.body}
           openAt={bodyMarks?.length ? `${sha}:${bodyMarks[0]![0]}` : undefined}
         >
-          <MessageText text={body} host={hosts?.[0]} autolinks={autolinks} marks={bodyMarks} />
+          {(text) => <MessageText text={text} host={hosts?.[0]} autolinks={autolinks} marks={bodyMarks} />}
         </FoldedMessage>
       ) : null}
       {isMerge ? (

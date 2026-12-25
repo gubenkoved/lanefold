@@ -231,7 +231,7 @@ function LostDetails({
         </div>
       </header>
       <div>
-        {data?.body ? <FoldedMessage className={styles.message}>{data.body}</FoldedMessage> : null}
+        {data?.body ? <FoldedMessage className={styles.message} text={data.body} /> : null}
         <Section
           title="Changes"
           count={data ? files.length : undefined}

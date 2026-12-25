@@ -2,6 +2,7 @@ import { useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type Re
 import styles from './FoldedMessage.module.css';
 import { Icon } from './Icon';
 import { foldHeight, hiddenLines } from './messageFold';
+import { useJoinedLines } from './useJoinedLines';
 
 // Whether long messages show whole: one choice for every message, kept until changed, so someone
 // who reads them all expands once rather than on every commit.
@@ -42,7 +43,12 @@ function scrollingPane(element: HTMLElement): HTMLElement | null {
 }
 
 export interface FoldedMessageProps {
-  readonly children: ReactNode;
+  readonly text: string;
+  /**
+   * Shows the text (as it is, unless given). Where it is too wide for its place, breaks its author
+   * made to wrap it are spaces: nothing else in it changes, so places in it stay the same.
+   */
+  readonly children?: (text: string) => ReactNode;
   /** Its look (padding, border, font, wrapping): the text inherits it. */
   readonly className?: string;
   /**
@@ -68,13 +74,21 @@ const LINES_ABOVE = 2;
  * and “Show N more lines”. It shows whole when it fits, and once expanded every message does,
  * until “Show less”.
  */
-export function FoldedMessage({ children, className, frame, share = 1, openAt }: FoldedMessageProps) {
+export function FoldedMessage({
+  text: written,
+  children,
+  className,
+  frame,
+  share = 1,
+  openAt,
+}: FoldedMessageProps) {
   const expanded = useSyncExternalStore(subscribe, expandedSnapshot);
   const wrapRef = useRef<HTMLDivElement>(null);
   const textRef = useRef<HTMLPreElement>(null);
   const toggleRef = useRef<HTMLButtonElement>(null);
   const [fold, setFold] = useState<{ readonly height: number; readonly hidden: number }>();
   const id = useId();
+  const shown = useJoinedLines(written, textRef);
 
   // Measured from layout, not from the text: what wraps and what follows depend on the pane, and
   // both change as it is resized or as what follows loads.
@@ -185,7 +199,7 @@ export function FoldedMessage({ children, className, frame, share = 1, openAt }:
         data-below={(folded && cut.below) || undefined}
         style={folded ? { maxHeight: fold.height } : undefined}
       >
-        {children}
+        {children ? children(shown) : shown}
       </pre>
       {fold ? (
         <button

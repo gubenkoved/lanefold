@@ -372,9 +372,7 @@ const ResultCard = memo(function ResultCard({
       </div>
       {focused && !editing && body ? (
         // The selected card stays a card: it takes at most half the pane before it folds.
-        <FoldedMessage className={styles.cardBody} frame={`.${styles.card}`} share={0.5}>
-          {body}
-        </FoldedMessage>
+        <FoldedMessage className={styles.cardBody} frame={`.${styles.card}`} share={0.5} text={body} />
       ) : null}
       {editing ? (
         <div className={styles.editor} ref={editorRef}>

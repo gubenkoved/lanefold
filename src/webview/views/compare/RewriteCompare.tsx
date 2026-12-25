@@ -276,7 +276,7 @@ function OwnChanges({ repoId, sha }: { repoId: string; sha: string }) {
   if (!data) return <LoadingLine text="Loading the commit…" />;
   return (
     <>
-      {data.body ? <FoldedMessage className={styles.body}>{data.body}</FoldedMessage> : null}
+      {data.body ? <FoldedMessage className={styles.body} text={data.body} /> : null}
       <Section
         title="Changes"
         count={data.files.length}

@@ -4,7 +4,7 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 import { harnessUrl } from './paths';
 import { copyDemo, git, graphRow, historyEditor, planRow } from './support';
 
-test.use({ reducedMotion: 'reduce' });
+test.use({ reducedMotion: 'reduce', permissions: ['clipboard-read', 'clipboard-write'] });
 
 const paragraph =
   'The refresh path now resolves each upstream once per repository and keeps the result until a ' +
@@ -98,4 +98,68 @@ test('the selected card in the history editor folds a long message too', async (
   await expect(planRow(page, 'Cache resolved upstreams')).toHaveAttribute('aria-selected', 'true');
   await expect(result.getByText('Last line of Cache resolved upstreams')).toBeAttached();
   await expect(result.getByRole('button', { name: 'Show less' })).toBeVisible();
+});
+
+const WRAPPED = [
+  'The refresh path now resolves each upstream once per repository and',
+  'keeps the result until a ref under refs/remotes changes, which removes',
+  'one git process per branch from every poll.',
+];
+const LISTED = [
+  '- The first poll after a fetch still reads every upstream, as it did.',
+  '- Nothing else changes.',
+];
+const TRAILER = 'Co-Authored-By: Somebody With a Rather Long Name <somebody@example.com>';
+
+const clipboard = (page: Page) =>
+  page.evaluate(() =>
+    (
+      globalThis as unknown as { navigator: { clipboard: { readText(): Promise<string> } } }
+    ).navigator.clipboard.readText(),
+  );
+
+test('a message wrapped by hand reads as paragraphs where its lines do not fit, and copies as written', async ({
+  page,
+}) => {
+  const repo = copyDemo({ stash: true });
+  const [before, after] = [`${LISTED.join('\n')}\n\n`, `\n\n${TRAILER}`];
+  const written = `${before}${WRAPPED.join('\n')}${after}`;
+  const joined = `${before}${WRAPPED.join(' ')}${after}`;
+  git(repo, 'commit', '-q', '--allow-empty', '-m', 'Resolve upstreams once', '-m', written);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto(harnessUrl({ repo }));
+  await graphRow(page, 'Resolve upstreams once').click();
+  const text = message(details(page));
+  await expect(text).toHaveText(joined, { useInnerText: true });
+
+  // It is copied as written.
+  await graphRow(page, 'Resolve upstreams once').click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'Copy more' }).hover();
+  await page.getByRole('menuitem', { name: 'Full message' }).click();
+  await expect.poll(() => clipboard(page)).toBe(`Resolve upstreams once\n\n${written}`);
+
+  // Below the graph there is room for its lines: they are as its author broke them.
+  const place = async (label: RegExp) => {
+    await page.getByRole('button', { name: /(Hide|Show) details/ }).click({ button: 'right' });
+    await page.getByRole('menuitemcheckbox', { name: label }).click();
+  };
+  await place(/Below the graph/);
+  await expect(text).toHaveText(written, { useInnerText: true });
+  await place(/Beside the graph/);
+  await expect(text).toHaveText(joined, { useInnerText: true });
+});
+
+test('joined lines keep the marks of what a search matched', async ({ page }) => {
+  const repo = copyDemo({ stash: true });
+  git(repo, 'commit', '-q', '--allow-empty', '-m', 'Resolve upstreams once', '-m', WRAPPED.join('\n'));
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto(harnessUrl({ repo }));
+  await page
+    .getByRole('textbox', { name: /Search/ })
+    .first()
+    .fill('process per branch');
+  await graphRow(page, 'Resolve upstreams once').click();
+  const text = message(details(page));
+  await expect(text).toHaveText(WRAPPED.join(' '), { useInnerText: true });
+  await expect(text.locator('mark')).toHaveText('process per branch');
 });
