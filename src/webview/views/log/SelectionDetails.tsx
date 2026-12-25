@@ -401,7 +401,7 @@ function Selection({ range, ...props }: DetailsPaneProps & { range: SelectionRan
                 onOpen={open}
                 expansion={expansion}
                 onContextMenu={(file, event) =>
-                  fileMenu(file, event, () => open(file), [openFileEntry(repoId, file.path)], scope)
+                  fileMenu(file, event, () => open(file), [openFileEntry(repoId, file.path)], { scope })
                 }
               />
             )

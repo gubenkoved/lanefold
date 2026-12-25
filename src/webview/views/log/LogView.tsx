@@ -26,6 +26,7 @@ import { openStashesMenu } from '../stash/stashMenus';
 import { stashesByCommit, stashMarks } from '../stash/stashText';
 import { BranchesPane } from './BranchesPane';
 import { DetailsPane } from './DetailsPane';
+import { followed } from './followed';
 import { useGraphHover } from './graphHover';
 import { HoverCard } from './HoverCard';
 import { LogDetails, useDetailsLayout } from './LogDetails';
@@ -372,7 +373,7 @@ export function LogView({ tab, repoId, active }: LogViewProps) {
         setNavigation(reveal.backTo ? { sha: reveal.sha, backTo: reveal.backTo, missing: false } : undefined);
         // Its details were asked for too: the pane opens for them (where both do not fit beside
         // the graph, the branches pane steps aside).
-        if (reveal.show !== 'row') setDetailsOpen(true);
+        if (reveal.show !== 'row' && reveal.show !== 'ifHere') setDetailsOpen(true);
         // The commit box takes the cursor once it is there (see below).
         setShowFull(reveal.show === 'details' || reveal.show === 'commitBox');
         if (reveal.show === 'commitBox') focusWhenShown('commitBox');
@@ -405,6 +406,7 @@ export function LogView({ tab, repoId, active }: LogViewProps) {
           return true;
         }
         takeReveal(reveal.id);
+        if (reveal.show === 'ifHere') return true;
         if (reveal.show === 'blame') {
           // Wait for streaming to finish before leaving the user's log. A miss in All can
           // still be a commit that no current branch reaches. Offer its own history there.
@@ -439,7 +441,7 @@ export function LogView({ tab, repoId, active }: LogViewProps) {
     if (!ctx) return;
     const sha = ctx.model.sha(row);
     if (isWorkingTreeSha(sha)) void openWorkingTreeChanges(ctx);
-    else void openCommitChanges(ctx, sha);
+    else void openCommitChanges(ctx, sha, followed(ctx.model));
   };
 
   const reveal = (sha: string) => {

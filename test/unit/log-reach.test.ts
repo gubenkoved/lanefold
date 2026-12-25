@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { HeadInfo, RefInfo } from '../../src/shared/models';
+import type { HeadInfo, RefInfo, RefsSnapshot, ViewConfig } from '../../src/shared/models';
 import {
   amendBlocker,
   anyContains,
@@ -7,6 +7,7 @@ import {
   editBlocker,
   editReach,
   headContains,
+  historyScope,
   lastMerge,
   mergeSince,
   type HistoryGraph,
@@ -303,5 +304,59 @@ describe('amendBlocker', () => {
     expect(amendBlocker(g, sha('elsewhere'), AMENDABLE)).toBe(
       'Only commits of main since its last merge can be amended',
     );
+  });
+});
+
+describe('historyScope', () => {
+  const g = graph();
+  const at = (...refs: string[]) => ({ type: 'refs', refs });
+
+  it('stays with what is checked out when that has the commit', () => {
+    expect(historyScope(g, sha('m3'))).toEqual({ type: 'head' });
+    expect(historyScope(g, sha('s1'))).toEqual({ type: 'head' });
+    expect(historyScope(graph({ head: { sha: sha('f2'), detached: true } }), sha('f1'))).toEqual({
+      type: 'head',
+    });
+  });
+
+  it('else starts at a branch that has it: the main one, the nearest local one, a remote one', () => {
+    expect(historyScope(g, sha('f1'))).toEqual(at('feature/x'));
+    expect(historyScope(g, sha('y1'))).toEqual(at('origin/feature/y'));
+    // f3 is on top of feature/x: a branch there has f1 too, farther away.
+    const stacked = graph({
+      history: [['f3', ['f2']], ...HISTORY],
+      refs: [ref('a-stacked', 'f3'), ref('origin/feature/x', 'f1', 'remote'), ...REFS],
+    });
+    expect(historyScope(stacked, sha('f1'))).toEqual(at('feature/x'));
+    const elsewhere = graph({ head: { sha: sha('f2'), branch: 'feature/x' } });
+    const refs: RefsSnapshot = { ...elsewhere.refs, trunk: 'main' };
+    expect(historyScope({ ...elsewhere, refs }, sha('m2'))).toEqual(at('main'));
+  });
+
+  it('else starts at the commit itself, and never at a tag', () => {
+    const tagged = graph({ refs: [...REFS.slice(0, 1), ref('v2', 'f2', 'tag')] });
+    expect(historyScope(tagged, sha('f1'))).toEqual(at(sha('f1')));
+    expect(historyScope(g, sha('elsewhere'))).toEqual(at(sha('elsewhere')));
+  });
+
+  it('takes git’s word where the loaded rows cannot tell', () => {
+    // A view without its merges: nothing leads from m3 to s1.
+    const cut = graph({ history: HISTORY.filter(([name]) => name !== 'mg') });
+    expect(historyScope(cut, sha('s1'))).toEqual(at(sha('s1')));
+    expect(historyScope(cut, sha('s1'), [REFS[0]!, REFS[1]!])).toEqual({ type: 'head' });
+    expect(historyScope(cut, sha('s1'), [REFS[1]!])).toEqual(at('feature/x'));
+  });
+
+  it('knows that a view of what is checked out has nothing else', () => {
+    // A file's history: the rows are the commits that changed it, HEAD's own not among them.
+    const file = graph({ history: [['m1', []]] });
+    const view: ViewConfig = { scope: { type: 'head' }, paths: ['a.ts'] };
+    expect(historyScope(file, sha('m1'))).toEqual(at(sha('m1')));
+    expect(historyScope({ ...file, view }, sha('m1'))).toEqual({ type: 'head' });
+  });
+
+  it('names a branch in full when another ref has its name', () => {
+    const same = graph({ refs: [...REFS, ref('feature/x', 'm1', 'tag')] });
+    expect(historyScope(same, sha('f1'))).toEqual(at('refs/heads/feature/x'));
   });
 });

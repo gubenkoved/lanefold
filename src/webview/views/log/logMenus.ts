@@ -1,4 +1,11 @@
-import { distinctRefName, type RefInfo, type RefScope, type RemoteInfo } from '../../../shared/models';
+import {
+  distinctRefName,
+  type ChangedFile,
+  type RefInfo,
+  type RefScope,
+  type RefsSnapshot,
+  type RemoteInfo,
+} from '../../../shared/models';
 import { errorText } from '../../bridge/errorText';
 import type { HostRpc } from '../../bridge/host';
 import {
@@ -17,11 +24,12 @@ import type { LogModel } from '../../graph/logModel';
 import { changeIndex } from '../../state/indexChanges';
 import { stopFetching } from '../../state/fetchChoice';
 import { runOperation, useOperations } from '../../state/operations';
+import { requestReveal } from '../../state/reveal';
 import { rebaseInteractively } from '../../state/rewrite';
 import { fetchCommitDetails } from '../../state/queries';
 import { hostRpc, showInLog, showReflog, showStashes, useApp } from '../../state/store';
 import { compareAsRewrite } from '../../state/rewriteCompare';
-import { compareTitle, scopeTitle, type CompareMode } from '../../state/tabs';
+import { compareTitle, revLabel, scopeTitle, type CompareMode } from '../../state/tabs';
 import { customRevision, refPickerItems } from '../refItems';
 import {
   amendableHistory,
@@ -30,9 +38,19 @@ import {
   selectionRewriteEntries,
 } from '../rewrite/entryPoints';
 import { commitLinkEntries, refLinkEntries } from './codeLinks';
-import { diffTitle, openAllDiffs } from './diffActions';
+import { knownContainment } from './ContainedIn';
+import { diffTitle, openAllDiffs, openFileDiff } from './diffActions';
+import { followed, followedChanges } from './followed';
 import { copyWithToast } from './parts';
-import { amendBlocker, containsCommits, editBlocker, editReach, headContains, mergeSince } from './reach';
+import {
+  amendBlocker,
+  containsCommits,
+  editBlocker,
+  editReach,
+  headContains,
+  historyScope,
+  mergeSince,
+} from './reach';
 import { selectionLabel, selectionRange } from './selectionRange';
 import { deleteGoneEntries } from './remoteMenu';
 import { goneBranches, remoteOfName, upstreamLabel } from './upstreams';
@@ -165,13 +183,39 @@ export function openInNewWorktree(repoId: string, branch: string): void {
   );
 }
 
-/** The history of a file or folder (on the current branch) in a new tab. */
-export function openFileHistoryTab(path: string, rev?: string): void {
-  useApp.getState().addTab({
+/** The commit a file's history is opened from, and where that history starts. */
+export interface HistoryFrom {
+  readonly sha: string;
+  /** What is checked out, or a branch, that has the commit; the commit itself when not said. */
+  readonly scope?: RefScope;
+}
+
+/** A commit of `model` to open the history of its files from (`refs`: its repository's, see historyScope). */
+export function historyFrom(model: LogModel, repoId: string, sha: string, refs?: RefsSnapshot): HistoryFrom {
+  const graph = refs ? { topology: (model.source ?? model).topology, refs } : model;
+  return { sha, scope: historyScope(graph, sha, knownContainment(repoId, sha, model.refs)) };
+}
+
+/** Where the history starts, as git is told: nothing for the current branch, else a word and a space. */
+export function historyStart(from: HistoryFrom | undefined): string {
+  if (!from) return '';
+  if (!from.scope) return `${shortSha(from.sha)} `;
+  return from.scope.type === 'refs' ? `${from.scope.refs.map(revLabel).join(' ')} ` : '';
+}
+
+/**
+ * The history of a file or folder in a new tab: on the current branch, or so that it has the
+ * commit it is opened `from`, which is then selected.
+ */
+export function openFileHistoryTab(path: string, from?: HistoryFrom): void {
+  const { addTab, activeRepoId } = useApp.getState();
+  const scope: RefScope = from ? (from.scope ?? { type: 'refs', refs: [from.sha] }) : { type: 'head' };
+  addTab({
     kind: 'log',
     title: path.slice(path.lastIndexOf('/') + 1) || path,
-    view: { scope: rev ? { type: 'refs', refs: [rev] } : { type: 'head' }, paths: [path] },
+    view: { scope, paths: [path] },
   });
+  if (from && activeRepoId) requestReveal(activeRepoId, from.sha, 'ifHere');
 }
 
 /** "main" when HEAD is on a branch (reads better in titles), else "HEAD". */
@@ -190,15 +234,28 @@ export function pickCompareTarget(anchor: MenuAnchor, model: LogModel, onPick: (
   });
 }
 
-/** Opens the changes of one commit (against its first parent) in the multi-file diff. */
-export async function openCommitChanges({ rpc, repoId }: MenuContext, sha: string): Promise<void> {
+/**
+ * Opens the changes of one commit (against its first parent) in the multi-file diff. With `only`,
+ * just the files it takes, one alone in the diff editor; a commit that has none of them opens whole.
+ */
+export async function openCommitChanges(
+  { rpc, repoId }: MenuContext,
+  sha: string,
+  only?: (file: ChangedFile) => boolean,
+): Promise<void> {
   try {
     const details = await fetchCommitDetails(rpc, repoId, sha);
     if (details.files.length === 0) {
       toast('This commit changes no files');
       return;
     }
-    openAllDiffs(rpc, repoId, `${shortSha(sha)} ${details.subject}`, details.files, details.diffBase, sha);
+    const chosen = only ? details.files.filter(only) : [];
+    if (chosen.length === 1) {
+      openFileDiff(rpc, repoId, chosen[0]!, details.diffBase, sha);
+      return;
+    }
+    const files = chosen.length > 0 ? chosen : details.files;
+    openAllDiffs(rpc, repoId, `${shortSha(sha)} ${details.subject}`, files, details.diffBase, sha);
   } catch (error) {
     toast('Could not load the commit', { kind: 'error', detail: errorText(error) });
   }
@@ -601,12 +658,26 @@ export function showRowMenu(
         ]
       : [];
   const links = commitLinkEntries(context, { kind: 'commit', sha }, [sha], { copy: 'Link' });
+  // In the history of a file, folder or lines, Enter opens what the commit did to that.
+  const about = followedChanges(model);
   openMenu(anchor, [
+    ...(about
+      ? [
+          {
+            id: 'open-followed',
+            label: about.label,
+            icon: 'diff',
+            shortcut: 'Enter',
+            hint: `git show ${shortSha(sha)} -- ${about.paths}`,
+            onSelect: () => void openCommitChanges(context, sha, followed(model)),
+          } satisfies MenuEntry,
+        ]
+      : []),
     {
       id: 'open',
-      label: 'Open changes',
+      label: about ? 'Open all changes' : 'Open changes',
       icon: 'diff-multiple',
-      shortcut: 'Enter',
+      shortcut: about ? undefined : 'Enter',
       hint: `git show ${shortSha(sha)}`,
       onSelect: () => void openCommitChanges(context, sha),
     },

@@ -318,7 +318,9 @@ export function ReposLogView({ tab, active }: ReposLogViewProps) {
               scope={
                 selected && {
                   repoName: selected.name,
-                  openHistory: (path) => inRepository(selected.repoId, () => openFileHistoryTab(path)),
+                  refs: selected.refs,
+                  openHistory: (path, from) =>
+                    inRepository(selected.repoId, () => openFileHistoryTab(path, from)),
                 }
               }
             />

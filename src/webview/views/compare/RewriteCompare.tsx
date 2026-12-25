@@ -313,6 +313,7 @@ function OwnChanges({ repoId, sha }: { repoId: string; sha: string }) {
               event,
               () => openFileDiff(host.rpc, repoId, file, data.diffBase, sha),
               commitFileEntries(repoId, file, sha, data.diffBase),
+              { from: { sha } },
             )
           }
         />

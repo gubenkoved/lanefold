@@ -44,8 +44,10 @@ import { ContainedIn, useContainedIn } from './ContainedIn';
 import { openAllDiffs, openFileDiff } from './diffActions';
 import { FileAction, FileList, totals, TreeToggle, type FileMatches } from './FileList';
 import { commitFileEntries, fileMenu, type FileMenuScope } from './fileMenus';
+import { followed } from './followed';
 import { HashCard } from './HashCard';
 import { useInlineDiffs } from './InlineDiff';
+import { historyFrom } from './logMenus';
 import {
   ActionButton,
   Avatar,
@@ -179,21 +181,6 @@ function SelectionHint({ model, compact }: { model: LogModel; compact?: boolean 
 }
 
 // ---- one commit -----------------------------------------------------------------------------
-
-/**
- * In a file, folder or line history view: whether a changed file is (in) what the view follows.
- * A file followed across renames is the one under the name it had in the commit.
- */
-function followed(model: LogModel): ((file: ChangedFile) => boolean) | undefined {
-  const view = model.view;
-  const paths = view.lines ? [view.lines.path] : [...(view.paths ?? []), ...(model.earlierNames ?? [])];
-  if (paths.length === 0) return undefined;
-  return (file) =>
-    paths.some(
-      (path) =>
-        file.path === path || file.oldPath === path || file.path.startsWith(`${path.replace(/\/$/, '')}/`),
-    );
-}
 
 /** What a search found a commit by, where it did: its marks, and what git knows of them. */
 function useFoundIn(search: FoundCommits | undefined, repoId: string, sha: string) {
@@ -462,8 +449,11 @@ function CommitDetailsView({
                 event,
                 () => openFileDiff(host.rpc, repoId, file, base, sha),
                 commitFileEntries(repoId, file, sha, base, scope),
-                scope,
-                fileLinkEntries({ rpc: host.rpc, repoId, model }, file, sha, base),
+                {
+                  scope,
+                  links: fileLinkEntries({ rpc: host.rpc, repoId, model }, file, sha, base),
+                  from: historyFrom(model, repoId, sha, scope?.refs),
+                },
               )
             }
           />

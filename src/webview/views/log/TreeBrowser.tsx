@@ -487,7 +487,8 @@ export function TreeBrowser({ repoId, sha, base, changed, query, model, scope }:
         label: 'History of this file',
         icon: 'history',
         hint: `git log ${shortSha(sha)} -- ${row.path}`,
-        onSelect: () => (scope ? scope.openHistory(row.path) : openFileHistoryTab(row.path, sha)),
+        onSelect: () =>
+          scope ? scope.openHistory(row.path, { sha }) : openFileHistoryTab(row.path, { sha }),
       },
       ...(links ? [links.open] : []),
       ...rest,
@@ -509,7 +510,7 @@ export function TreeBrowser({ repoId, sha, base, changed, query, model, scope }:
         label: 'History of this folder',
         icon: 'history',
         hint: `git log ${shortSha(sha)} -- ${path}`,
-        onSelect: () => (scope ? scope.openHistory(path) : openFileHistoryTab(path, sha)),
+        onSelect: () => (scope ? scope.openHistory(path, { sha }) : openFileHistoryTab(path, { sha })),
       },
       { id: 'copy-path', label: 'Copy path', icon: 'copy', onSelect: () => void copyWithToast(path, 'path') },
     ]);

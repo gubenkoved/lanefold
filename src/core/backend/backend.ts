@@ -589,7 +589,8 @@ export class Backend implements Disposable {
         // Metadata requests follow right after the first rows.
         data.warmUp();
         // The history of one path follows it across renames when it is a file: git says which.
-        const path = followedPath(view);
+        // Lines git follows by itself: there the names only tell the file in each commit.
+        const path = followedPath(view) ?? view.lines?.path;
         const [refs, workingTree, kind] = await Promise.all([
           data.refs({ shared: true }),
           data.workingTree({ shared: true }).catch(() => undefined),

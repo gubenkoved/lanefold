@@ -182,7 +182,7 @@ export function TouchedFiles({
                   ]);
               },
               [openFileEntry(repoId, file.path)],
-              scope,
+              { scope },
             )
           }
           badge={(file) => (

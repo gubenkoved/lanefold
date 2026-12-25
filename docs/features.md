@@ -29,7 +29,10 @@ Everything Lanefold does, by area, followed by its keyboard shortcuts and settin
   commit as a rewrite); stashes, the reflog of HEAD or of any branch, and statistics.
 - A file's history follows the file across renames: it goes on under the names the file had
   before, in one connected graph, and its label says how many there were. Follow renames in View
-  options keeps a tab to the one name.
+  options keeps a tab to the one name. Opened from a commit, it has that commit, selected: it is the
+  history of the current branch, or of a branch that has the commit. <kbd>Enter</kbd> or a
+  double-click opens what a commit changed in the file, folder or lines alone; **Open all changes** in
+  its menu opens the whole commit.
 - Details for one commit, two commits or a selection, with changed files that open in VS Code's
   diff editor; a file's menu opens it as it is now, in the working tree, too. For one commit,
   select the branch and tag count to see where it appears, or **Details** for the committer,

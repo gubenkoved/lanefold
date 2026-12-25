@@ -189,8 +189,8 @@ export class LogModel {
   partial = false;
 
   /**
-   * In the history of one file: the names it had before that this log includes, the latest
-   * first (undefined in any other view, a folder's history included).
+   * In the history of one file, or of its lines: the names it had before that this log includes,
+   * the latest first (undefined in any other view, a folder's history included).
    */
   earlierNames: readonly string[] | undefined;
   /** git is still looking for the file's earlier names. */
@@ -372,7 +372,11 @@ export class LogModel {
     const same =
       event.names.length === this.earlierNames.length &&
       event.names.every((name, index) => name === this.earlierNames![index]);
-    if (!same) this.namesFound = event.names;
+    if (!same) {
+      // The log of lines has the commits under every name already.
+      if (this.view.lines) this.earlierNames = event.names;
+      else this.namesFound = event.names;
+    }
     this.notify();
   }
 

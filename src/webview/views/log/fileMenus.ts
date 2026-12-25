@@ -1,4 +1,4 @@
-import type { ChangedFile } from '../../../shared/models';
+import type { ChangedFile, RefsSnapshot } from '../../../shared/models';
 import { errorText } from '../../bridge/errorText';
 import { openMenu, type MenuEntry, type MenuPoint } from '../../components/Menu';
 import { toast } from '../../components/Toast';
@@ -7,7 +7,7 @@ import { runOperation } from '../../state/operations';
 import { hostRpc } from '../../state/store';
 import type { LinkEntries } from './codeLinks';
 import { diffTitle } from './diffActions';
-import { openFileHistoryTab } from './logMenus';
+import { historyStart, openFileHistoryTab, type HistoryFrom } from './logMenus';
 import { copyWithToast } from './parts';
 import { submoduleName } from './submodules';
 
@@ -19,8 +19,18 @@ import { submoduleName } from './submodules';
 export interface FileMenuScope {
   /** The repository's name (the menu says its files are changed in its own log). */
   readonly repoName: string;
+  /** Its own refs (the log has those of every repository). */
+  readonly refs: RefsSnapshot;
   /** Opens a file's history in the repository's own log. */
-  readonly openHistory: (path: string) => void;
+  readonly openHistory: (path: string, from?: HistoryFrom) => void;
+}
+
+/** What the menu of a file knows of where its list is. */
+export interface FileMenuPlace {
+  readonly scope?: FileMenuScope;
+  readonly links?: LinkEntries;
+  /** The commit whose files are listed: the file's history has it. */
+  readonly from?: HistoryFrom;
 }
 
 /** File entries that only read: they are offered for any repository's commits. */
@@ -49,26 +59,20 @@ export function openFileEntry(repoId: string, path: string, gone?: string): Menu
 
 /**
  * The context menu of a file in a list of changes: open it, plus `extra`, history and paths, and
- * its page on the code host when `links` are given.
+ * its page on the code host when the place has `links`.
  */
 export function fileMenu(
   file: ChangedFile,
   at: MenuPoint,
   open: () => void,
   extra: readonly MenuEntry[] = [],
-  scope?: FileMenuScope,
-  links?: LinkEntries,
+  place: FileMenuPlace = {},
 ): void {
   if (file.submodule) {
-    submoduleFileMenu(file, at, open);
+    submoduleFileMenu(file, at, open, place.from);
     return;
   }
-  openMenu(at, [
-    openChangesEntry(open),
-    ...extra,
-    { kind: 'separator' },
-    ...fileHistoryEntries(file, scope, links),
-  ]);
+  openMenu(at, [openChangesEntry(open), ...extra, { kind: 'separator' }, ...fileHistoryEntries(file, place)]);
 }
 
 export function openChangesEntry(open: () => void): MenuEntry {
@@ -78,16 +82,15 @@ export function openChangesEntry(open: () => void): MenuEntry {
 /** History and paths shared by committed and uncommitted file menus. */
 export function fileHistoryEntries(
   file: ChangedFile,
-  scope?: FileMenuScope,
-  links?: LinkEntries,
+  { scope, links, from }: FileMenuPlace = {},
 ): MenuEntry[] {
   return [
     {
       id: 'history',
       label: 'History of this file',
       icon: 'history',
-      hint: `git log -- ${file.path}`,
-      onSelect: () => (scope ? scope.openHistory(file.path) : openFileHistoryTab(file.path)),
+      hint: `git log ${historyStart(from)}-- ${file.path}`,
+      onSelect: () => (scope ? scope.openHistory(file.path, from) : openFileHistoryTab(file.path, from)),
     },
     ...(links ? [links.open] : []),
     {
@@ -114,17 +117,22 @@ export function fileHistoryEntries(
  * A submodule among changes: its commits (opened in its own repository), its history here and
  * the commit it records. Contents-based actions (restore, revert a change) do not apply.
  */
-function submoduleFileMenu(file: ChangedFile, at: MenuPoint, open: () => void): void {
-  const { from, to } = file.submodule!;
+function submoduleFileMenu(
+  file: ChangedFile,
+  at: MenuPoint,
+  open: () => void,
+  from: HistoryFrom | undefined,
+): void {
+  const { from: before, to } = file.submodule!;
   const name = submoduleName(file.path);
-  const moved = !!from && !!to && from !== to;
+  const moved = !!before && !!to && before !== to;
   openMenu(at, [
     {
       id: 'open',
       label: moved ? `Show the commits in ${name}` : `Open ${name} in Lanefold`,
       icon: 'file-submodule',
       hint: moved
-        ? { from: { label: 'Before', value: shortSha(from) }, to: { label: 'After', value: shortSha(to) } }
+        ? { from: { label: 'Before', value: shortSha(before) }, to: { label: 'After', value: shortSha(to) } }
         : undefined,
       onSelect: open,
     },
@@ -133,8 +141,8 @@ function submoduleFileMenu(file: ChangedFile, at: MenuPoint, open: () => void): 
       id: 'history',
       label: 'History of this submodule',
       icon: 'history',
-      hint: `git log -- ${file.path}`,
-      onSelect: () => openFileHistoryTab(file.path),
+      hint: `git log ${historyStart(from)}-- ${file.path}`,
+      onSelect: () => openFileHistoryTab(file.path, from),
     },
     {
       id: 'copy-path',

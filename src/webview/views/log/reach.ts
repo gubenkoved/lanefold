@@ -1,5 +1,11 @@
 import type { GraphTopology } from '../../../shared/graph/topology';
-import type { RefsSnapshot } from '../../../shared/models';
+import {
+  distinctRefName,
+  type RefInfo,
+  type RefScope,
+  type RefsSnapshot,
+  type ViewConfig,
+} from '../../../shared/models';
 import { shortSha } from '../../graph/format';
 
 /*
@@ -13,6 +19,8 @@ export interface HistoryGraph {
   readonly topology: GraphTopology;
   readonly refs: RefsSnapshot;
   readonly source?: HistoryGraph | undefined;
+  /** What the graph shows, when it is a view's. */
+  readonly view?: ViewConfig;
 }
 
 /** The most commits the history editor takes. */
@@ -297,4 +305,40 @@ function elsewhere(
   return branch
     ? `Check out ${branch} to ${verb} it`
     : `Only commits of ${source.refs.head.branch ?? 'HEAD'} ${which}`;
+}
+
+/**
+ * Where to read history from so that it has `sha`: what is checked out when that has the commit;
+ * else the main branch, the nearest local branch, or the nearest remote one; the commit itself
+ * where none does. `containing` is what git said has the commit, once it was asked: without it the
+ * loaded rows tell, which a view of some commits only (a file's history) cannot always.
+ */
+export function historyScope(graph: HistoryGraph, sha: string, containing?: readonly RefInfo[]): RefScope {
+  const { topology, refs, view } = unfiltered(graph);
+  const head: RefScope = { type: 'head' };
+  if (view?.scope.type === 'head' && !view.extra?.length) return head;
+  // Which rows have the commit in their history: children come before their parents.
+  const goal = topology.rowOfHex(sha);
+  const holds = new Uint8Array(goal + 1);
+  if (goal >= 0) holds[goal] = 1;
+  for (let row = goal - 1; row >= 0; row--) {
+    for (let k = 0, count = topology.parentCount(row); k < count && !holds[row]; k++) {
+      const parent = topology.parentRow(row, k);
+      if (parent >= 0 && parent <= goal && holds[parent]) holds[row] = 1;
+    }
+  }
+  const has = (tip: string): boolean => holds[topology.rowOfHex(tip)] === 1;
+  const said = new Set(containing?.map((ref) => ref.name));
+  if (refs.head.sha && (has(refs.head.sha) || containing?.some((ref) => ref.isHead))) return head;
+
+  let best: { readonly ref: RefInfo; readonly rank: number; readonly row: number } | undefined;
+  for (const ref of refs.refs) {
+    if ((ref.kind !== 'branch' && ref.kind !== 'remote') || ref.short.endsWith('/HEAD')) continue;
+    if (!said.has(ref.name) && !has(ref.target)) continue;
+    const rank = ref.kind === 'remote' ? 2 : ref.short === refs.trunk ? 0 : 1;
+    // The nearest tip is the lowest of those above the commit.
+    const row = topology.rowOfHex(ref.target);
+    if (!best || rank < best.rank || (rank === best.rank && row > best.row)) best = { ref, rank, row };
+  }
+  return { type: 'refs', refs: [best ? distinctRefName(best.ref, refs.refs) : sha] };
 }

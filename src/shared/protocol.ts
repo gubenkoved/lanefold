@@ -76,7 +76,7 @@ export interface LogOpenResult {
    * commits are missing mean the view must be reopened with `complete: true`.
    */
   readonly partial?: boolean;
-  /** Only when the view is the history of one file (not of a folder, nor of lines). */
+  /** Only when the view is the history of one file (not of a folder), or of lines of one. */
   readonly file?: FileHistoryNames;
 }
 
@@ -85,6 +85,7 @@ export interface FileHistoryNames {
   /**
    * The earlier names the log includes besides the view's path, the latest first. None while
    * they are not known yet, when the file was never renamed, or when the view does not follow.
+   * A log of lines goes on across renames by itself: it is whole before they are known.
    */
   readonly names: readonly string[];
   /** git is still looking for them: a `log.names` event follows. */

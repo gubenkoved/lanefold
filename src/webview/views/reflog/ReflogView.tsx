@@ -267,6 +267,7 @@ function EntryDetails({ repoId, entry, of }: { repoId: string; entry: ReflogEntr
                   event,
                   () => openFileDiff(host.rpc, repoId, file, data.diffBase, entry.sha),
                   commitFileEntries(repoId, file, entry.sha, data.diffBase),
+                  { from: { sha: entry.sha } },
                 )
               }
             />

@@ -81,6 +81,14 @@ test('a file’s history goes on under the names the file had before', async ({ 
     .poll(async () => (await openedDiffs(page)).map((diff) => [diff.left, diff.right]))
     .toContainEqual([`${git(repo, 'rev-parse', `${older}^`)}:src/forecast.ts`, `${older}:src/forecast.ts`]);
 
+  // Enter opens the file’s change under the name it had there.
+  await page.getByRole('button', { name: 'Open all' }).waitFor();
+  const cached = (await openedDiffs(page)).length;
+  await graphRow(page, 'Cache forecast responses').click();
+  await page.keyboard.press('Enter');
+  await expect.poll(async () => (await openedDiffs(page)).length).toBe(cached + 1);
+  expect((await openedDiffs(page))[cached]).toMatchObject({ right: `${older}:src/forecast.ts` });
+
   // A commit from before the renames that the editor asks for (a blamed line’s, say) is found here.
   const first = git(repo, 'log', '-1', '--format=%H', '--grep=Add forecast API client');
   const reveal = { command: 'revealCommit', args: JSON.stringify({ repoId: repo, sha: first }) };
@@ -167,4 +175,26 @@ test('a folder’s history has no renames to follow, and a file never renamed sa
   await expect(page.getByTitle(/^Commits that touch src\/weather\.ts/)).toContainText('and 1 earlier name');
   await expect(graphRow(page, 'Say which units the weather uses')).toHaveAttribute('aria-rowindex', '2');
   await expect(graphRow(page, 'Add forecast API client')).toBeVisible();
+});
+
+test('the history of lines opens the file’s change under the name it had, too', async ({ page, request }) => {
+  const repo = renamedTwice();
+  await page.goto(harnessUrl({ repo }));
+  await expect(graphRow(page, 'Round the temperatures')).toBeVisible();
+  const args = JSON.stringify({ repoId: repo, path: 'src/api/weather.ts', start: 1, end: 5 });
+  await request.get(debugUrl(page, 'command', { command: 'openLineHistory', args }));
+  await expect(page.getByRole('tab', { name: /weather\.ts:1–5/ })).toHaveAttribute('aria-selected', 'true');
+
+  // Before both renames the file was src/forecast.ts, and the commit changed another file too.
+  await graphRow(page, 'Cache forecast responses').click();
+  const details = page.getByRole('complementary', { name: 'Commit details' });
+  await expect(details.getByRole('button', { name: /forecast\.ts/ })).toHaveAttribute(
+    'data-emphasized',
+    'true',
+  );
+  await page.keyboard.press('Enter');
+  const older = git(repo, 'log', '-1', '--format=%H', '--grep=Cache forecast responses');
+  await expect
+    .poll(async () => (await openedDiffs(page)).map((diff) => diff.right))
+    .toEqual([`${older}:src/forecast.ts`]);
 });
