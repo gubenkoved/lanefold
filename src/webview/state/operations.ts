@@ -294,6 +294,25 @@ export function report(
         });
         break;
       }
+      // Back on a branch that changes were left on: they are what comes next.
+      const waiting = repoId === activeRepo() ? result.waiting : undefined;
+      if (waiting) {
+        const said = result.changes ? undefined : beyond(headline, result.message);
+        const files = waiting.files === 1 ? '1 file' : `${waiting.files.toLocaleString()} files`;
+        toast(headline, {
+          repoId,
+          kind: 'success',
+          detail: `${said ? `${said} ` : ''}Your changes to ${files} are waiting here.`,
+          action: {
+            label: waiting.files === 1 ? 'Bring it back' : 'Bring them back',
+            run: () => followUp({ kind: 'stashApply', stash: waiting.stash, pop: true, index: true }),
+          },
+          secondary: undoIt,
+          durationMs: 10000,
+          group: 'operation',
+        });
+        break;
+      }
       // It replaced commits (a rebase, a history edit, an amend): what became of each, at a click.
       // A comparison is a tab of the repository on screen.
       const rewrote = undoIt && repoId === activeRepo() ? result.rewrote : undefined;

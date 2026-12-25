@@ -63,16 +63,18 @@ export async function stashTop(repo: Repository): Promise<string | undefined> {
 
 /**
  * The files a stash touches: those it changes, in the working tree or in what was staged, and
- * the untracked files it holds. Bringing it back writes these.
+ * the untracked files it holds. Bringing it back writes these. A renamed file counts as its two
+ * paths, unless asked to be `counted` as the one file that git's status makes of it.
  */
 export async function readStashPaths(
   repo: Repository,
   stash: Pick<StashEntry, 'sha' | 'base' | 'untracked'>,
+  counted = false,
 ): Promise<{ readonly changed: string[]; readonly untracked: string[] }> {
   const options = { readOnly: true, background: true, label: 'Files of a stash' } as const;
   const names = (stdout: string) => stdout.split('\0').filter(Boolean);
   const diff = (to: string) =>
-    repo.git(['diff', '--name-only', '-z', '--no-renames', stash.base, to], options);
+    repo.git(['diff', '--name-only', '-z', ...(counted ? [] : ['--no-renames']), stash.base, to], options);
   const [worktree, index, untracked] = await Promise.all([
     diff(stash.sha),
     diff(`${stash.sha}^2`),

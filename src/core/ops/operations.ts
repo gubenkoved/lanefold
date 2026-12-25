@@ -69,6 +69,7 @@ import { HISTORY_EDIT_MARKER } from './opState';
 import { planOperation, type PlanRecord } from './planner';
 import { isControl } from './planner';
 import { cleanPreview } from './cleanReview';
+import { changesLeftOn } from './plans/branches';
 import { CLEAN_LISTED } from './plans/tidy';
 import { stagedDiff, stagingChanges } from './stagedReview';
 import { isRemoteOperation, remoteResult } from './plans/remotes';
@@ -1235,6 +1236,10 @@ export class RepoOperations {
           headMoved(from, after) &&
           (from.branch !== undefined || plan.operation.kind === 'checkout')
             ? after.head
+            : undefined,
+        waiting:
+          plan.operation.kind === 'checkout' && after.branch && after.branch !== before.branch
+            ? await changesLeftOn(this.repo, after.branch).catch(() => undefined)
             : undefined,
       };
     }

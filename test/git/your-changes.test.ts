@@ -276,6 +276,33 @@ describe('uncommitted changes in the way of a switch (real git)', () => {
       expect(await stashes()).toBe('');
     });
 
+    it('are offered on coming back to the branch, newest first, until they are off the list', async () => {
+      const main = { kind: 'checkout', target: 'main' } as const;
+      await t.git('switch', '-q', '-c', 'elsewhere');
+      await t.checkout('main');
+      await work();
+      expect((await h.run({ ...to, leave: true })).waiting).toBeUndefined();
+      const first = await t.rev('refs/stash');
+      // Not on another branch, nor for a stash of one's own.
+      await t.write('own.txt', 'mine\n');
+      await t.git('stash', 'push', '-q', '-u', '-m', 'my own');
+      expect((await h.run({ kind: 'checkout', target: 'elsewhere' })).waiting).toBeUndefined();
+      expect((await h.run(main)).waiting).toEqual({ stash: first, files: 8 });
+
+      await t.write('a.txt', lines({ 6: 'later' }));
+      await h.run({ ...to, leave: true });
+      const second = await t.rev('refs/stash');
+      expect((await h.run(main)).waiting).toEqual({ stash: second, files: 1 });
+      await h.run({ kind: 'stashApply', stash: second, pop: true, index: true });
+      expect(await read('a.txt')).toBe(lines({ 6: 'later' }));
+      await t.git('reset', '-q', '--hard');
+      await h.run(to);
+      expect((await h.run(main)).waiting).toEqual({ stash: first, files: 8 });
+      await t.git('stash', 'drop', '-q', 'stash@{1}');
+      await h.run(to);
+      expect((await h.run(main)).waiting).toBeUndefined();
+    });
+
     it('from a commit checked out are named by it', async () => {
       await t.git('switch', '-q', '--detach', base);
       await t.write('a.txt', lines({ 6: 'mine' }));

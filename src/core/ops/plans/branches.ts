@@ -5,11 +5,12 @@
 import { isDeepStrictEqual } from 'node:util';
 import type { RefInfo } from '../../../shared/models';
 import { displayRev, isObjectId } from '../../../shared/oid';
-import type { Operation } from '../../../shared/operations';
+import type { Operation, WaitingChanges } from '../../../shared/operations';
 import { filePaths, revisions, validateRefName } from '../../git/args';
 import { readBranchSettings, readSettingsOfBranches } from '../../repo/branchSettings';
 import { readConfiguredRemotes, remoteBranchFor } from '../../repo/remotes';
 import type { Repository } from '../../repo/repository';
+import { readStashList, readStashPaths } from '../../repo/stash';
 import { readWorktrees } from '../../repo/worktrees';
 import { summarizePaths } from '../../util/wording';
 import { regularBlobs } from '../checkoutReview';
@@ -168,7 +169,17 @@ async function foretellConflicts(
 }
 
 /** How a stash is called that holds changes left on a branch (the list says which one). */
-const leftFor = (where: string) => `lanefold: left when switching to ${where}`;
+const LEFT = 'lanefold: left when switching to ';
+
+/** The changes last left on this branch, if they are still on the stash list. */
+export async function changesLeftOn(repo: Repository, branch: string): Promise<WaitingChanges | undefined> {
+  const stash = (await readStashList(repo)).find(
+    (entry) => entry.branch === branch && entry.message.startsWith(LEFT),
+  );
+  if (!stash) return undefined;
+  const { changed, untracked } = await readStashPaths(repo, stash, true);
+  return { stash: stash.sha, files: changed.length + untracked.length };
+}
 
 /**
  * Wraps the switch planned so far: when uncommitted changes are in its way, asks whether to take
@@ -225,7 +236,7 @@ async function carryChanges(
   if (way === 'leave') {
     const planned = b.commands.splice(0, b.commands.length);
     b.command(
-      ['stash', 'push', '--include-untracked', '-m', leftFor(where)],
+      ['stash', 'push', '--include-untracked', '-m', `${LEFT}${where}`],
       `Leave your changes on ${from}: they go on the stash list.`,
       [['--include-untracked', 'new files too']],
     );

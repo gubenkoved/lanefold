@@ -99,6 +99,7 @@ Everything Lanefold does, by area, followed by its keyboard shortcuts and settin
   the review asks what to do with them: take them along, or leave them on the branch, in a stash.
   It says beforehand which files will conflict (with Git 2.40 or newer). When they all fit, taking
   them along is chosen for you. Undo goes back to the branch and to the changes as they were.
+  When you check out a branch that you left changes on, the message offers to bring them back.
 - Uncommitted changes that are in the way of a revert or cherry-pick can be carried over.
 - A merge, cherry-pick or revert can stop before committing, which leaves the result staged to
   look over or adjust. A merge then waits to be concluded or aborted, from the banner or the

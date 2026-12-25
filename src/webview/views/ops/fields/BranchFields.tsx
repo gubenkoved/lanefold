@@ -59,7 +59,7 @@ function ChangesInTheWay({
         {
           value: 'leave',
           label: `Leave ${them} ${yours.onBranch ? 'on' : 'at'} ${yours.from}`,
-          detail: 'Kept in a stash.',
+          detail: `Kept in a stash.${yours.onBranch ? ` When you come back, Lanefold offers ${them} again.` : ''}`,
         },
       ]}
       onChange={change}

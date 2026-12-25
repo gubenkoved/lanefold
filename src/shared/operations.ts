@@ -849,6 +849,8 @@ export interface OperationResult {
   readonly detached?: string;
   /** An Undo that Redo can take back (the toast offers it). */
   readonly redoable?: boolean;
+  /** It came back to a branch that changes were left on: the toast offers to bring them back. */
+  readonly waiting?: WaitingChanges;
 }
 
 /**
@@ -1057,4 +1059,11 @@ export interface YourChanges {
   readonly stuck: readonly string[];
   /** The way chosen: asked for, else to take them if they all fit. */
   readonly way?: 'take' | 'leave';
+}
+
+/** Uncommitted changes that were left on the branch now checked out, in a stash. */
+export interface WaitingChanges {
+  readonly stash: string;
+  /** How many files they are in. */
+  readonly files: number;
 }

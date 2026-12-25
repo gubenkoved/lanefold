@@ -85,6 +85,28 @@ test('changes can be left on the branch, and Undo brings them back with it', asy
   expect(git(repo, 'stash', 'list')).not.toContain('left when switching');
 });
 
+test('changes left on a branch are offered on coming back to it', async ({ page }) => {
+  const repo = changed(true);
+  const before = status(repo);
+  const { sheet, ways, leave, button, toast, row } = await open(page, repo);
+  await row('other').dblclick();
+  await expect(ways).toHaveAccessibleName('Your changes (3 files)');
+  await leave.click();
+  await expect(sheet).toContainText('When you come back, Lanefold offers them again.');
+  await button('Check out').click();
+  await expect(toast).toContainText('in a stash');
+  await openReview(page, repo, { kind: 'checkout', target: 'main' });
+  await button('Check out').click();
+  await expect(toast).toContainText('Checked out main');
+  await expect(toast).toContainText('Your changes to 3 files are waiting here.');
+  await expect(toast.getByRole('button', { name: 'Undo' })).toBeVisible();
+  await toast.getByRole('button', { name: 'Bring them back' }).click();
+  // Nothing to look over first: they are where they were made.
+  await expect(toast).toContainText('Changes restored; the stash is off the list.');
+  expect(status(repo)).toBe(before);
+  expect(git(repo, 'stash', 'list')).not.toContain('left when switching');
+});
+
 test('a new branch elsewhere asks the same, beside the name, and keeps what was typed', async ({ page }) => {
   const repo = changed(true);
   const { sheet, ways, take, leave, button, toast } = await open(page, repo);
