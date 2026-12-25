@@ -44,6 +44,9 @@ Everything Lanefold does, by area, followed by its keyboard shortcuts and settin
 - The details sit beside the graph, and below it once the view is narrow. To keep them on one side,
   right-click the details button, or open View options, and choose **Beside the graph** or **Below
   the graph**. The choice holds for every view with details, wherever there is room for it.
+- The buttons at the two ends of the toolbar show and hide the branches and the details, and the
+  filled side of their icon says that the pane is open. A button in color means that something is set
+  out of the ordinary: on **View options** another order, or merge commits hidden.
 - Select two or more commits and choose **Selected changes** or **Compare**. Under **Selected
   changes**, **Combined** shows the net change along a first-parent chain, including the oldest
   commit. **Individual edits** groups each commit’s changes by file, even when they cancel out.

@@ -8,7 +8,13 @@ export interface IconButtonProps {
   readonly label: string;
   readonly onClick?: (event: MouseEvent<HTMLButtonElement>) => void;
   readonly onContextMenu?: (event: MouseEvent<HTMLButtonElement>) => void;
+  /** Something is set out of the ordinary: it has the color of an option that is on. */
   readonly pressed?: boolean;
+  /**
+   * What the button shows and hides is in sight. That is nothing special: it stays quiet, and its
+   * icon says it (the filled side of a pane).
+   */
+  readonly open?: boolean;
   readonly disabled?: boolean;
   readonly small?: boolean;
   readonly spin?: boolean;
@@ -21,6 +27,7 @@ export function IconButton({
   onClick,
   onContextMenu,
   pressed,
+  open,
   disabled,
   small,
   spin,
@@ -32,7 +39,8 @@ export function IconButton({
       className={[styles.button, small ? styles.small : '', className ?? ''].join(' ')}
       title={label}
       aria-label={label}
-      aria-pressed={pressed}
+      aria-pressed={pressed ?? open}
+      data-open={open}
       disabled={disabled}
       onClick={onClick}
       onContextMenu={onContextMenu}

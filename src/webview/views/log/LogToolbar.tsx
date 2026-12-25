@@ -374,6 +374,7 @@ export function LogToolbar({
   columnFit,
 }: LogToolbarProps) {
   const view = tab.view!;
+  const usualOrder = useApp((state) => state.settings.logOrder);
   const refs = source?.refs.refs;
   const shownBranches = viewLabel(view, refs);
 
@@ -455,7 +456,7 @@ export function LogToolbar({
 
   const optionsMenu = (anchor: Element) => {
     const set = (patch: Partial<ViewConfig>) => updateView(tab, { ...view, ...patch });
-    const order = view.order ?? useApp.getState().settings.logOrder;
+    const order = view.order ?? usualOrder;
     const file = followedPath(view);
     const opened = source && source.phase !== 'opening' && followedPath(source.view) === file;
     const folder = opened && source.earlierNames === undefined;
@@ -516,7 +517,13 @@ export function LogToolbar({
     ]);
   };
 
-  const optionsActive = !!(view.firstParent || view.noMerges || view.order || view.follow === false);
+  // Set out of the ordinary: the usual order chosen by hand is not.
+  const optionsActive = !!(
+    view.firstParent ||
+    view.noMerges ||
+    (view.order && view.order !== usualOrder) ||
+    view.follow === false
+  );
 
   return (
     <div className={styles.toolbar} data-simple={!pinned && !view.lines && !view.paths?.length}>
@@ -524,7 +531,7 @@ export function LogToolbar({
         <IconButton
           icon={branchesOpen ? 'layout-sidebar-left' : 'layout-sidebar-left-off'}
           label={branchesOpen ? 'Hide branches' : 'Show branches'}
-          pressed={branchesOpen}
+          open={branchesOpen}
           onClick={onToggleBranches}
         />
       ) : null}
@@ -586,7 +593,7 @@ export function DetailsButton({
     <IconButton
       icon={open ? icon : `${icon}-off`}
       label={`${open ? 'Hide details' : 'Show details'} (right-click: beside or below)`}
-      pressed={open}
+      open={open}
       onClick={onToggle}
       onContextMenu={(event) => {
         event.preventDefault();
