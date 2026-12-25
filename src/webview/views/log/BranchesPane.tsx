@@ -30,9 +30,10 @@ import { showStashes } from '../../state/store';
 import type { TabModel } from '../../state/tabs';
 import { dropStash, openStashMenu } from '../stash/stashMenus';
 import { restoresIndex, stashSummary, stashTitle } from '../stash/stashText';
-import { namesBetween, refsOf, STASHES, visibleRows, type Row, type Section } from './branchRows';
+import { indexOfRow, namesBetween, refsOf, STASHES, visibleRows, type Row, type Section } from './branchRows';
 import { FetchStatus, useFetchUntilListed } from './FetchRow';
 import { updateView } from './LogToolbar';
+import { useMeantClicks } from './meantClicks';
 import { copyWithToast, useModelVersion } from './parts';
 import {
   deleteGoneEntries,
@@ -239,6 +240,7 @@ export function BranchesPane({
   const view = tab.view!;
   const refs = useMemo(() => model?.refs.refs ?? [], [model?.refs]);
   const head = model?.refs.head;
+  const trunk = model?.refs.trunk;
   const favorites = useFavoriteRefs(repoId);
   const [collapsed, setCollapsed] = useState(loadCollapsed);
   const [filter, setFilter] = useState('');
@@ -256,6 +258,7 @@ export function BranchesPane({
   const busy = operating || !!fetching;
   const treeRef = useRef<HTMLDivElement>(null);
   const tagHover = useTagHover();
+  const meantClicks = useMeantClicks(refs);
   const [treeFocused, setTreeFocused] = useState(false);
 
   const shownOf = useMemo(() => shownIn(view), [view]);
@@ -279,12 +282,16 @@ export function BranchesPane({
         labelOf: (r) => r.short,
         folders: false,
       });
+    const local = refs.filter((ref) => ref.kind === 'branch').sort(byName);
+    const current = local.filter((ref) => ref.isHead);
     list.push({
       id: 'local',
       label: 'Branches',
       icon: 'git-branch',
-      refs: refs.filter((ref) => ref.kind === 'branch').sort(byName),
+      refs: local,
       labelOf: (r) => r.short,
+      // Where you are, then the main branch: the one to go back to.
+      first: [...current, ...local.filter((ref) => ref.short === trunk && !ref.isHead)],
       folders: true,
     });
     // One section per remote, fetched or not, and per remote whose branches outlived it.
@@ -317,7 +324,7 @@ export function BranchesPane({
         folders: false,
       });
     return list;
-  }, [refs, favorites, configuredRemotes]);
+  }, [refs, trunk, favorites, configuredRemotes]);
 
   const rows = useMemo(
     () => visibleRows(sections, collapsed, filter, stashes ?? []),
@@ -349,10 +356,7 @@ export function BranchesPane({
       [...new Set(refs.flatMap((ref) => (ref.kind === 'remote' && ref.remote ? [ref.remote] : [])))].sort(),
     [refs],
   );
-  const focusIndex = Math.max(
-    0,
-    rows.findIndex((row) => row.id === focus),
-  );
+  const focusIndex = Math.max(0, indexOfRow(rows, focus));
   // Until the remotes are known, every remote section counts as configured.
   const isConfigured = (remote: string) =>
     !configuredRemotes || configuredRemotes.some((candidate) => candidate.name === remote);
@@ -774,6 +778,7 @@ export function BranchesPane({
         onFocus={() => setTreeFocused(true)}
         onBlur={() => setTreeFocused(false)}
         onScroll={tagHover.hide}
+        {...meantClicks}
       >
         {rows.map((row, index) => {
           if (row.type === 'ref') {

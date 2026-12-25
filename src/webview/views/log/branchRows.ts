@@ -9,6 +9,8 @@ import { matchingRefs, wordsOf } from './refFilter';
 const SECTION_LIMIT = 300;
 /** The section of the stash list, after the refs' sections. */
 export const STASHES = 'stashes';
+/** In the ID of a branch's row over the folders, where it has one in its folder too. */
+const FIRST = ':first:';
 
 interface TreeNode {
   readonly name: string;
@@ -50,6 +52,8 @@ export type Row =
       /** What the filter matched in the label. */
       readonly marks?: readonly Span[];
       readonly depth: number;
+      /** Listed first, and once more in its folder. */
+      readonly again?: boolean;
     }
   /** A stash: on the stash list, not a ref (no view shows or hides it). */
   | {
@@ -83,6 +87,8 @@ export interface Section {
   readonly refs: readonly RefInfo[];
   /** Name shown for a ref: without the remote prefix in a remote's section. */
   readonly labelOf: (ref: RefInfo) => string;
+  /** Those listed before all others. One in a folder is there as well: folders stay complete. */
+  readonly first?: readonly RefInfo[];
   /** Folders by "/" (branches); flat lists otherwise. */
   readonly folders: boolean;
   readonly remote?: string;
@@ -196,9 +202,9 @@ export function visibleRows(
       rows.push({ type: 'unfetched', id: `${section.id}:unfetched`, remote: section.remote, depth: 1 });
       continue;
     }
-    let shown = 0;
+    const shown = new Set<RefInfo>();
     const push = (row: Row) => {
-      if (row.type === 'ref') shown++;
+      if (row.type === 'ref') shown.add(row.ref);
       rows.push(row);
     };
     if (!section.folders || filtering) {
@@ -217,7 +223,7 @@ export function visibleRows(
           (a, b) => Number(!a.children.size) - Number(!b.children.size) || a.name.localeCompare(b.name),
         );
         for (const child of children) {
-          if (shown >= SECTION_LIMIT) return;
+          if (shown.size >= SECTION_LIMIT) return;
           if (child.ref)
             push({
               type: 'ref',
@@ -243,13 +249,25 @@ export function visibleRows(
           }
         }
       };
-      walk(buildTree(refs, section.labelOf), 1);
+      const first = section.first ?? [];
+      const inFolder = (ref: RefInfo) => section.labelOf(ref).includes('/');
+      for (const ref of first)
+        push({
+          type: 'ref',
+          id: `${section.id}${inFolder(ref) ? FIRST : ':'}${ref.name}`,
+          ref,
+          label: section.labelOf(ref),
+          depth: 1,
+          again: inFolder(ref),
+        });
+      const others = refs.filter((ref) => !first.includes(ref) || inFolder(ref));
+      walk(buildTree(others, section.labelOf), 1);
     }
-    if (refs.length > shown && shown >= SECTION_LIMIT)
+    if (refs.length > shown.size && shown.size >= SECTION_LIMIT)
       rows.push({
         type: 'more',
         id: `${section.id}:more`,
-        count: refs.length - shown,
+        count: refs.length - shown.size,
         depth: 1,
         ...(section.id === 'local' || section.remote !== undefined
           ? { all: refs.length, here: section.id === 'local' }
@@ -288,6 +306,15 @@ export function visibleRows(
   return rows;
 }
 
+/**
+ * Where a row is (-1: nowhere). A branch that is no longer listed first is found where it is
+ * otherwise.
+ */
+export function indexOfRow(rows: readonly Row[], id: string | undefined): number {
+  const at = rows.findIndex((row) => row.id === id);
+  return at < 0 && id?.includes(FIRST) ? indexOfRow(rows, id.replace(FIRST, ':')) : at;
+}
+
 /** The refs a row stands for: its own, or all in its folder. */
 export function refsOf(row: Row): readonly RefInfo[] {
   return row.type === 'ref' ? [row.ref] : row.type === 'folder' ? row.refs : [];
@@ -299,8 +326,8 @@ export function refsOf(row: Row): readonly RefInfo[] {
  * was folded away, or filtered out), those of the other alone.
  */
 export function namesBetween(rows: readonly Row[], from: string | undefined, to: string): string[] {
-  const end = rows.findIndex((row) => row.id === to);
-  const start = rows.findIndex((row) => row.id === from);
+  const end = indexOfRow(rows, to);
+  const start = indexOfRow(rows, from);
   if (end < 0) return [];
   const between =
     start < 0 || start === end

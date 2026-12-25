@@ -1,7 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import type { RefInfo, StashEntry } from '../../src/shared/models';
 import { pieces, type Span } from '../../src/shared/searchMatch';
-import { namesBetween, refsOf, visibleRows, type Section } from '../../src/webview/views/log/branchRows';
+import {
+  indexOfRow,
+  namesBetween,
+  refsOf,
+  visibleRows,
+  type Section,
+} from '../../src/webview/views/log/branchRows';
 
 const branch = (short: string): RefInfo =>
   ({ name: `refs/heads/${short}`, short, kind: 'branch', target: 'a'.repeat(40) }) as RefInfo;
@@ -68,6 +74,58 @@ describe('the rows of the branches pane', () => {
 
   it('a filter lists matches without folders', () => {
     expect(rowsOf(NAMES, [], 'wind').map((row) => row.type)).toEqual(['ref', 'ref']);
+  });
+});
+
+describe('the branches listed first', () => {
+  const local = section(...NAMES);
+  const named = (name: string) => local.refs.find((ref) => ref.short === name)!;
+  const rowsWith = (first: string[], folded: string[] = [], filter = '') =>
+    visibleRows([{ ...local, first: first.map(named) }], new Set(folded), filter, []);
+  const labels = (rows: ReturnType<typeof rowsWith>) =>
+    rows.flatMap((row) => (row.type === 'ref' || row.type === 'folder' ? [row.label] : []));
+
+  it('come before the folders, and one in a folder stays there too', () => {
+    const rows = rowsWith(['feature/wind/b', 'main']);
+    expect(labels(rows)).toEqual(['feature/wind/b', 'main', 'feature', 'wind', 'b', 'c', 'a', 'work']);
+    expect(rows.slice(1, 3)).toMatchObject([
+      { type: 'ref', depth: 1, again: true },
+      { type: 'ref', depth: 1, again: false },
+    ]);
+    expect(new Set(rows.map((row) => row.id)).size).toBe(rows.length);
+    // The heading and the folder count it once, and count it.
+    expect(rows[0]).toMatchObject({ type: 'section', count: 5 });
+    expect(refsOf(rows[3]!)).toHaveLength(3);
+  });
+
+  it('are in no way special for a filter', () => {
+    expect(labels(rowsWith(['feature/wind/b', 'main'], [], 'wind'))).toEqual([
+      'feature/wind/b',
+      'feature/wind/c',
+    ]);
+  });
+
+  it('are one branch in a range over both of its rows', () => {
+    const rows = rowsWith(['feature/wind/b', 'main']);
+    const names = namesBetween(rows, rows[1]!.id, rows.at(-1)!.id);
+    expect(names).toHaveLength(5);
+    expect(names.slice(0, 2)).toEqual(['refs/heads/feature/wind/b', 'refs/heads/main']);
+  });
+
+  it('are found in their folder once another branch is first', () => {
+    const before = rowsWith(['feature/wind/b', 'main'])[1]!.id;
+    const rows = rowsWith(['main']);
+    expect(rows[indexOfRow(rows, before)]).toMatchObject({ label: 'b', depth: 3 });
+    // Its folder is folded: it is nowhere.
+    const folded = rowsWith(['main'], ['local/feature']);
+    expect(indexOfRow(folded, before)).toBe(-1);
+    expect(indexOfRow(rows, undefined)).toBe(-1);
+  });
+
+  it('do not add to how many are left out', () => {
+    const many = section('a/x', ...Array.from({ length: 320 }, (_, n) => `wx-${1000 + n}`));
+    const rows = visibleRows([{ ...many, first: [many.refs[0]!] }], new Set(), '', []);
+    expect(rows.find((row) => row.type === 'more')).toMatchObject({ count: 21, all: 321 });
   });
 });
 

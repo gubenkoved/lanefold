@@ -152,7 +152,11 @@ export function RefRow({
       data-at-selection={atSelection || undefined}
       style={{ paddingLeft: 23 + row.depth * 12 }}
       // A tag's card says more than a tooltip would.
-      title={onRest ? undefined : [refTitle(ref), place].filter(Boolean).join(' · ')}
+      title={
+        onRest
+          ? undefined
+          : [refTitle(ref), place, row.again && 'listed again below'].filter(Boolean).join(' · ')
+      }
       onPointerEnter={onRest && ((event) => onRest(event.currentTarget))}
       onPointerLeave={onRest && (() => onRest(null))}
       onClick={onClick}
