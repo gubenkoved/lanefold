@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react';
-import type { RefInfo, StashEntry, ViewConfig, WorktreeInfo } from '../../../shared/models';
+import type { RefInfo, RemoteInfo, StashEntry, ViewConfig, WorktreeInfo } from '../../../shared/models';
 import { tagOnlyHere } from '../../../shared/tagMarks';
 import { absoluteTime, relativeTime } from '../../../shared/time';
+import { errorText } from '../../bridge/errorText';
 import { Count } from '../../components/Count';
 import { Icon } from '../../components/Icon';
 import { Marked, MarkedLine } from '../../components/Marked';
@@ -15,6 +16,7 @@ import {
 } from '../../components/Menu';
 import { ScrollArea } from '../../components/ScrollArea';
 import { SyncCount } from '../../components/SyncCount';
+import { toast } from '../../components/Toast';
 import type { LogModel } from '../../graph/logModel';
 import { useHost } from '../../hostContext';
 import { toggleFavorite, useFavoriteRefs } from '../../state/favorites';
@@ -357,8 +359,18 @@ export function BranchesPane({
     const push = info.pushUrls?.join(' · ') ?? info.pushUrl;
     return [remote, info.url ?? 'no URL', push ? `pushes to ${push}` : ''].filter(Boolean).join(' · ');
   };
+  /** For a menu that depends on the remotes: opened before they are known, it asks for them first. */
+  const withRemotes = (open: (remotes: readonly RemoteInfo[]) => void) => {
+    if (configuredRemotes) open(configuredRemotes);
+    else
+      void host.rpc
+        .call('repo.remotes', { repoId })
+        .then(open, (error: unknown) =>
+          toast('Could not read the remotes', { kind: 'error', detail: errorText(error) }),
+        );
+  };
   const remoteMenu = (remote: string, anchor: MenuAnchor) =>
-    showRemoteMenu(anchor, repoId, remote, configuredRemotes ?? [], refs);
+    withRemotes((remotes) => showRemoteMenu(anchor, repoId, remote, remotes, refs));
   /** The Branches section's: a new branch, and deleting the branches whose upstream is gone. */
   const branchesMenu = (anchor: MenuAnchor) =>
     openMenu(anchor, [
@@ -379,31 +391,32 @@ export function BranchesPane({
     ]);
 
   /** The Tags section's: every tag of the remotes, and every tag here to a remote. */
-  const tagsMenu = (anchor: MenuAnchor) => {
-    const remotes = (configuredRemotes ?? []).map((remote) => remote.name);
-    const pushTo = remotes.includes('origin') ? 'origin' : remotes[0];
-    openMenu(anchor, [
-      { kind: 'title', label: 'Tags' },
-      {
-        id: 'fetch-tags',
-        label: remotes.length === 1 ? `Fetch tags from ${remotes[0]}` : 'Fetch tags',
-        icon: 'repo-fetch',
-        hint: `git fetch --tags ${remotes.length === 1 ? remotes[0] : '--all'}`,
-        disabled: remotes.length === 0,
-        reason: 'This repository has no remote to fetch from',
-        onSelect: () => fetchTags(),
-      },
-      {
-        id: 'push-tags',
-        label: pushTo ? `Push all tags to ${pushTo}…` : 'Push all tags…',
-        icon: 'cloud-upload',
-        hint: `git push ${pushTo ?? '<remote>'} --tags`,
-        disabled: !pushTo,
-        reason: 'This repository has no remote to push to',
-        onSelect: () => void runOperation({ kind: 'pushTag', remote: pushTo }, { review: true }),
-      },
-    ]);
-  };
+  const tagsMenu = (anchor: MenuAnchor) =>
+    withRemotes((known) => {
+      const remotes = known.map((remote) => remote.name);
+      const pushTo = remotes.includes('origin') ? 'origin' : remotes[0];
+      openMenu(anchor, [
+        { kind: 'title', label: 'Tags' },
+        {
+          id: 'fetch-tags',
+          label: remotes.length === 1 ? `Fetch tags from ${remotes[0]}` : 'Fetch tags',
+          icon: 'repo-fetch',
+          hint: `git fetch --tags ${remotes.length === 1 ? remotes[0] : '--all'}`,
+          disabled: remotes.length === 0,
+          reason: 'This repository has no remote to fetch from',
+          onSelect: () => fetchTags(),
+        },
+        {
+          id: 'push-tags',
+          label: pushTo ? `Push all tags to ${pushTo}…` : 'Push all tags…',
+          icon: 'cloud-upload',
+          hint: `git push ${pushTo ?? '<remote>'} --tags`,
+          disabled: !pushTo,
+          reason: 'This repository has no remote to push to',
+          onSelect: () => void runOperation({ kind: 'pushTag', remote: pushTo }, { review: true }),
+        },
+      ]);
+    });
 
   /**
    * Scrolls a row into sight. A heading stays at the top while its branches go by (`.section` is

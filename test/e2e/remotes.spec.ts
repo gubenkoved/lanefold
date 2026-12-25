@@ -118,6 +118,65 @@ test('a remote’s actions are at hand from the keyboard', async ({ page }) => {
   expect(git(repo, 'remote')).toBe('origin');
 });
 
+/** Holds back the answers about the remotes, as when git is slow, until `release`. */
+async function holdRemotes(page: Page): Promise<{ held: () => number; release: () => void }> {
+  const answers: (() => void)[] = [];
+  const asked = new Set<number>();
+  let holding = true;
+  await page.routeWebSocket(/\/rpc/, (socket) => {
+    const server = socket.connectToServer();
+    socket.onMessage((message) => {
+      const request = JSON.parse(String(message)) as { kind: string; method?: string; id: number };
+      if (request.kind === 'req' && request.method === 'repo.remotes') asked.add(request.id);
+      server.send(message);
+    });
+    server.onMessage((message) => {
+      const answer = JSON.parse(String(message)) as { kind: string; id: number };
+      if (holding && answer.kind === 'res' && asked.has(answer.id)) answers.push(() => socket.send(message));
+      else socket.send(message);
+    });
+  });
+  return {
+    held: () => answers.length,
+    release: () => {
+      holding = false;
+      for (const send of answers.splice(0)) send();
+    },
+  };
+}
+
+for (const { heading, title, action } of [
+  { heading: /^origin\s*\d/, title: 'Remote origin', action: 'Fetch origin' },
+  { heading: /^Tags\s*\d/, title: 'Tags', action: 'Fetch tags from origin' },
+])
+  test(`a menu opened before the remotes are known waits for them: ${title}`, async ({ page }) => {
+    const remotes = await holdRemotes(page);
+    await page.goto(harnessUrl());
+    const row = branchesTree(page).getByRole('treeitem', { name: heading });
+    await expect(row).toBeAttached();
+    await expect.poll(remotes.held).toBeGreaterThan(0);
+    await row.click({ button: 'right' });
+    const menu = page.getByRole('menu');
+    await expect(menu).toHaveCount(0);
+    remotes.release();
+    await expect(menu).toContainText(title);
+    await expect(menu).not.toContainText('no longer a remote');
+    await expect(menu.getByRole('menuitem', { name: action })).toBeEnabled();
+  });
+
+test('the menu of a remote that is really gone says so', async ({ page }) => {
+  const { repo } = setup();
+  // Its branches stay, as they do when only the configuration was edited.
+  git(repo, 'config', '--remove-section', 'remote.origin');
+  await page.goto(harnessUrl({ repo }));
+  const origin = section(page, 'origin');
+  await expect(origin).toHaveAttribute('title', /no longer a remote/);
+  await origin.click({ button: 'right' });
+  const menu = page.getByRole('menu');
+  await expect(menu).toContainText('origin (no longer a remote)');
+  await expect(menu.getByRole('menuitem', { name: 'Fetch origin' })).toBeDisabled();
+});
+
 test('a repository without remotes offers to add one: in the top bar, and where a push needs one', async ({
   page,
 }) => {
