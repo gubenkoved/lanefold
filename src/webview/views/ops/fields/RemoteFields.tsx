@@ -89,6 +89,7 @@ function PushElsewhere({
       <RemoteField operation={operation} remote={remote} remotes={preview?.remotes} />
       <TextField
         label={remote ? `Branch on ${remote}` : 'Branch on the remote'}
+        name={remote}
         value={operation.to ?? ''}
         placeholder="feature/my-change"
         autoFocus

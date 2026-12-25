@@ -9,10 +9,8 @@ import { NAMES } from '../../src/webview/components/names';
  */
 
 const WEBVIEW = join(import.meta.dirname, '../../src/webview');
-/** Not yet: its “Undo takes this back” has the arrow of Discard. */
-const LATER = join('views', 'ops', 'OperationSheet.tsx');
-const files = readdirSync(WEBVIEW, { recursive: true, encoding: 'utf8' }).filter(
-  (file) => /\.tsx?$/.test(file) && file !== LATER,
+const files = readdirSync(WEBVIEW, { recursive: true, encoding: 'utf8' }).filter((file) =>
+  /\.tsx?$/.test(file),
 );
 
 /** Lines of the webview's code that name one of these icons themselves. */

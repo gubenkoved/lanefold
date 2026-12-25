@@ -3,6 +3,7 @@ import type { SheetState } from '../../state/operationSheet';
 import { AnimatePresence, motion, useIsPresent } from 'motion/react';
 import { useId } from 'react';
 import { Icon } from '../../components/Icon';
+import { NAMES } from '../../components/names';
 import { useViewport } from '../../components/useViewport';
 import { closeSheet, confirmSheet, useOperations } from '../../state/operations';
 import { pathLabel } from '../../components/PathText';
@@ -83,7 +84,7 @@ function UndoLine({ plan, id }: { plan: OperationPlan; id: string }) {
   const final = isFinal(plan);
   return (
     <span className={styles.undo} id={id} data-final={final || undefined}>
-      <Icon name={final ? 'warning' : undo.takes === 'all' ? 'discard' : 'info'} />
+      <Icon name={final ? 'warning' : undo.takes === 'all' ? NAMES.undo.icon : 'info'} />
       <span>{undo.text ?? (undo.takes === 'none' ? TAKES_BACK.none : TAKES_BACK.all)}</span>
     </span>
   );

@@ -1,5 +1,6 @@
 import { useId, type ReactNode } from 'react';
 import { type Operation, type OperationPlan } from '../../../../shared/operations';
+import { AsWritten } from '../../../components/AsWritten';
 import { Icon } from '../../../components/Icon';
 import { useRadioGroup } from '../../../components/radioGroup';
 import { Segmented } from '../../../components/Segmented';
@@ -105,6 +106,7 @@ export function ChoiceList<T extends string>({
 
 export function TextField({
   label,
+  name,
   value,
   placeholder,
   onChange,
@@ -115,6 +117,8 @@ export function TextField({
   suggestions,
 }: {
   label: string;
+  /** The name in the label, which keeps its spelling there. */
+  name?: string;
   value: string;
   placeholder?: string;
   onChange: (value: string) => void;
@@ -133,7 +137,7 @@ export function TextField({
   return (
     <div className={styles.field}>
       <label className={styles.fieldLabel} htmlFor={id}>
-        {label}
+        <AsWritten text={label} name={name} />
       </label>
       {multiline ? (
         <textarea
