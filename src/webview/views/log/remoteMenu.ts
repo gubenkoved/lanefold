@@ -234,15 +234,9 @@ export function showRemoteMenu(
   name: string,
   remotes: readonly RemoteInfo[],
   refs: readonly RefInfo[],
+  /** Of the place it opens in, after those of the remote. */
+  more: readonly MenuEntry[] = [],
 ): void {
-  openMenu(
-    anchor,
-    remoteMenuEntries(
-      name,
-      remotes.find((remote) => remote.name === name),
-      remotes,
-      refs,
-      { repoId },
-    ),
-  );
+  const remote = remotes.find((candidate) => candidate.name === name);
+  openMenu(anchor, [...remoteMenuEntries(name, remote, remotes, refs, { repoId }), ...more]);
 }

@@ -2,8 +2,11 @@ import { describe, expect, it } from 'vitest';
 import type { RefInfo, StashEntry } from '../../src/shared/models';
 import { pieces, type Span } from '../../src/shared/searchMatch';
 import {
+  foldersOf,
+  foldersTo,
   folderOfOne,
   indexOfRow,
+  joinedIn,
   namesBetween,
   refsOf,
   visibleRows,
@@ -20,8 +23,9 @@ const section = (...names: string[]): Section => ({
   labelOf: (ref) => ref.short,
   folders: true,
 });
+const NONE: ReadonlySet<string> = new Set();
 const rowsOf = (names: string[], folded: string[] = [], filter = '') =>
-  visibleRows([section(...names)], new Set(folded), filter, []).filter(
+  visibleRows([section(...names)], NONE, filter, [], new Set(folded)).filter(
     (row) => row.type === 'ref' || row.type === 'folder',
   );
 const NAMES = ['feature/a', 'feature/wind/b', 'feature/wind/c', 'main', 'work'];
@@ -82,7 +86,7 @@ describe('the branches listed first', () => {
   const local = section(...NAMES);
   const named = (name: string) => local.refs.find((ref) => ref.short === name)!;
   const rowsWith = (first: string[], folded: string[] = [], filter = '') =>
-    visibleRows([{ ...local, first: first.map(named) }], new Set(folded), filter, []);
+    visibleRows([{ ...local, first: first.map(named) }], NONE, filter, [], new Set(folded));
   const labels = (rows: ReturnType<typeof rowsWith>) =>
     rows.flatMap((row) => (row.type === 'ref' || row.type === 'folder' ? [row.label] : []));
 
@@ -192,6 +196,92 @@ describe('a folder that does not branch', () => {
     expect(folder('feature/wind/b')).toBe('feature/wind/');
     expect(folder('main')).toBeUndefined();
     expect(folderOfOne({ ...branch('origin/docs/x'), kind: 'remote' }, refs)).toBeUndefined();
+  });
+});
+
+describe('the folders of a remote', () => {
+  const remote = (...names: string[]): Section => ({
+    ...section(),
+    id: 'remote:origin:',
+    label: 'origin',
+    remote: 'origin',
+    refs: names.map((name) => ({ ...branch(`origin/${name}`), kind: 'remote' })),
+    labelOf: (ref) => ref.short.slice('origin/'.length),
+  });
+  const origin = remote('docs/a', 'feature/a', 'feature/wind/b', 'feature/wind/c', 'main');
+  const labels = (rows: ReturnType<typeof visibleRows>) =>
+    rows.map((row) => (row.type === 'more' ? `${row.count} more` : 'label' in row ? row.label : row.type));
+  const listed = (of: Section, opened: string[] = []) => visibleRows([of], NONE, '', [], new Set(opened));
+
+  it('start folded, and those opened are open', () => {
+    expect(labels(listed(origin))).toEqual(['origin', 'docs/a', 'feature', 'main', 'addRemote']);
+    const opened = listed(origin, ['remote:origin:/feature']);
+    expect(labels(opened)).toEqual(['origin', 'docs/a', 'feature', 'wind', 'a', 'main', 'addRemote']);
+    expect(opened[2]).toMatchObject({ type: 'folder', expanded: true });
+    expect(opened[3]).toMatchObject({ type: 'folder', expanded: false });
+    // The filter looks in them.
+    expect(labels(visibleRows([origin], NONE, 'wind', []))).toEqual([
+      'origin',
+      'feature/wind/b',
+      'feature/wind/c',
+    ]);
+  });
+
+  it('are known by their branches, and by a row that joins them', () => {
+    const feature = 'remote:origin:/feature';
+    expect(foldersTo(origin, origin.refs[2]!)).toEqual([feature, `${feature}/wind`]);
+    expect(foldersTo(origin, origin.refs[4]!)).toEqual([]);
+    expect(foldersOf(origin)).toEqual(['remote:origin:/docs', feature, `${feature}/wind`]);
+    // Opened while joined, "npm" is still in sight once "dependabot" holds more.
+    const [, joined] = listed(remote('dependabot/npm/a', 'dependabot/npm/b'));
+    const ids = joined?.type === 'folder' ? joinedIn(joined) : [];
+    expect(ids).toEqual(['remote:origin:/dependabot', 'remote:origin:/dependabot/npm']);
+    const apart = remote('dependabot/npm/a', 'dependabot/npm/b', 'dependabot/x');
+    expect(labels(listed(apart, ids))).toEqual(['origin', 'dependabot', 'npm', 'a', 'b', 'x', 'addRemote']);
+  });
+
+  const many = (folder: string, count: number) =>
+    Array.from({ length: count }, (_, n) => `${folder}/${1000 + n}`);
+
+  it('are listed up to a limit, and one that is open there shows what is in it', () => {
+    const teams = remote(...Array.from({ length: 1000 }, (_, n) => many(`team${1000 + n}`, 3)).flat());
+    const folded = listed(teams);
+    expect(folded).toHaveLength(303);
+    expect(folded[301]).toMatchObject({ type: 'more', count: 2100, all: 3000, here: false });
+    const one = listed(teams, ['remote:origin:/team1001']);
+    expect(labels(one).slice(0, 7)).toEqual([
+      'origin',
+      'team1000',
+      'team1001',
+      '1000',
+      '1001',
+      '1002',
+      'team1002',
+    ]);
+    expect(one).toHaveLength(306);
+  });
+
+  it('do not hide those after them, however much they hold', () => {
+    const big = remote(...many('feature', 1000), ...many('fix', 200), ...many('user', 5), 'main');
+    const one = listed(big, ['remote:origin:/feature']);
+    expect(labels(one).slice(-5)).toEqual(['700 more', 'fix', 'user', 'main', 'addRemote']);
+    expect(one.find((row) => row.type === 'more')).toMatchObject({
+      depth: 2,
+      all: 1000,
+      within: 'origin/feature/',
+    });
+    // Open together, the small one is whole, and the big ones share what it leaves.
+    const all = listed(big, foldersOf(big));
+    expect(all.flatMap((row) => (row.type === 'more' ? [row.count] : []))).toEqual([852, 53]);
+    const last = ['53 more', 'user', '1000', '1001', '1002', '1003', '1004', 'main', 'addRemote'];
+    expect(labels(all).slice(-last.length)).toEqual(last);
+  });
+
+  it('leave nothing out where all of them fit', () => {
+    const names = [...many('chore', 10), ...many('feature', 200), ...many('fix', 80), 'main'];
+    expect(rowsOf(names)).toHaveLength(names.length + 3);
+    const { length } = visibleRows([section(...names)], NONE, '', []).filter((row) => row.type === 'more');
+    expect(length).toBe(0);
   });
 });
 

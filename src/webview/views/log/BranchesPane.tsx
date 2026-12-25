@@ -1,4 +1,12 @@
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react';
+import {
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type MouseEvent,
+} from 'react';
 import type { RefInfo, RemoteInfo, StashEntry, ViewConfig, WorktreeInfo } from '../../../shared/models';
 import { tagOnlyHere } from '../../../shared/tagMarks';
 import { absoluteTime, relativeTime } from '../../../shared/time';
@@ -19,6 +27,7 @@ import { SyncCount } from '../../components/SyncCount';
 import { toast } from '../../components/Toast';
 import type { LogModel } from '../../graph/logModel';
 import { useHost } from '../../hostContext';
+import { turnFolders, useTurnedFolders } from '../../state/branchFolders';
 import { toggleFavorite, useFavoriteRefs } from '../../state/favorites';
 import { fetchTitle } from '../../state/fetchText';
 import { runOperation, useOperations } from '../../state/operations';
@@ -31,8 +40,11 @@ import type { TabModel } from '../../state/tabs';
 import { dropStash, openStashMenu } from '../stash/stashMenus';
 import { restoresIndex, stashSummary, stashTitle } from '../stash/stashText';
 import {
+  foldersOf,
+  foldersTo,
   folderOfOne,
   indexOfRow,
+  joinedIn,
   namesBetween,
   refsOf,
   STASHES,
@@ -253,6 +265,7 @@ export function BranchesPane({
   const trunk = model?.refs.trunk;
   const favorites = useFavoriteRefs(repoId);
   const [collapsed, setCollapsed] = useState(loadCollapsed);
+  const turned = useTurnedFolders(repoId);
   const [filter, setFilter] = useState('');
   const [focus, setFocus] = useState<string>();
   /**
@@ -337,8 +350,8 @@ export function BranchesPane({
   }, [refs, trunk, favorites, configuredRemotes]);
 
   const rows = useMemo(
-    () => visibleRows(sections, collapsed, filter, stashes ?? []),
-    [sections, collapsed, filter, stashes],
+    () => visibleRows(sections, collapsed, filter, stashes ?? [], turned),
+    [sections, collapsed, filter, stashes, turned],
   );
   // With nothing found, the Branches view may know more: it can ask remotes for what is not fetched.
   const nothingFound = rows.length === 0 && filter.trim() !== '';
@@ -390,8 +403,25 @@ export function BranchesPane({
           toast('Could not read the remotes', { kind: 'error', detail: errorText(error) }),
         );
   };
+  /** Folding and unfolding the folders of a section, those in folders too: nothing where it has none. */
+  const foldEntries = (id: string): MenuEntry[] => {
+    const section = sections.find((other) => other.id === id);
+    if (!section || !visibleRows([section], NONE, '', []).some((row) => row.type === 'folder')) return [];
+    const foldAll = (open: boolean) => () => {
+      reveal(id);
+      setOpen(foldersOf(section), open, section.remote);
+      if (open && collapsed.has(id)) toggle(id);
+    };
+    return [
+      { kind: 'separator' },
+      { id: 'fold-all', label: 'Fold all folders', icon: 'collapse-all', onSelect: foldAll(false) },
+      { id: 'unfold-all', label: 'Unfold all folders', icon: 'expand-all', onSelect: foldAll(true) },
+    ];
+  };
   const remoteMenu = (remote: string, anchor: MenuAnchor) =>
-    withRemotes((remotes) => showRemoteMenu(anchor, repoId, remote, remotes, refs));
+    withRemotes((remotes) =>
+      showRemoteMenu(anchor, repoId, remote, remotes, refs, foldEntries(`remote:${remote}:`)),
+    );
   /** The Branches section's: a new branch, and deleting the branches whose upstream is gone. */
   const branchesMenu = (anchor: MenuAnchor) =>
     openMenu(anchor, [
@@ -409,6 +439,7 @@ export function BranchesPane({
         refs,
         (configuredRemotes ?? []).map((remote) => remote.name),
       ),
+      ...foldEntries('local'),
     ]);
 
   /** The Tags section's: every tag of the remotes, and every tag here to a remote. */
@@ -461,6 +492,35 @@ export function BranchesPane({
     saveCollapsed(next);
   };
 
+  /** Opens or folds folders, all of a remote (which start folded) or all of the local branches. */
+  const setOpen = (ids: readonly string[], open: boolean, remote: string | undefined) =>
+    turnFolders(repoId, ids, open === (remote !== undefined));
+  const toggleFolder = (row: Extract<Row, { type: 'folder' }>) => {
+    reveal(row.id);
+    setOpen(joinedIn(row), !row.expanded, row.remote);
+  };
+
+  /** Where the list comes back with its folds: a row to have in sight in it, else a folder it is in. */
+  const comingBack = useRef<readonly string[]>([]);
+  useLayoutEffect(() => {
+    const id = comingBack.current.find((one) => document.getElementById(`branch-row-${one}`));
+    comingBack.current = [];
+    if (id !== undefined) reveal(id);
+  }, [rows]);
+  const changeFilter = (text: string) => {
+    // What was found and chosen stays in sight: what it is in opens.
+    const row = filter.trim() && !text.trim() ? rows.find((other) => other.id === anchor) : undefined;
+    if (row && (row.type === 'stash' ? chosen.has(row.stash.sha) : isChosen(row))) {
+      const section = sections.find((other) => row.id.startsWith(`${other.id}:refs/`));
+      const folders = section?.folders && row.type === 'ref' ? foldersTo(section, row.ref) : [];
+      if (folders.length > 0) setOpen(folders, true, section?.remote);
+      const heading = section?.id ?? STASHES;
+      if (collapsed.has(heading)) toggle(heading);
+      comingBack.current = [row.id, ...folders.reverse()];
+    }
+    setFilter(text);
+  };
+
   const setView = (next: ViewConfig) => {
     if (next !== view) updateView(tab, next);
   };
@@ -502,7 +562,7 @@ export function BranchesPane({
     const mod = event.ctrlKey || event.metaKey;
     if (event.shiftKey) chooseTo(row, mod);
     else if (mod) chooseToo(row);
-    else if (row.type === 'folder') toggle(row.id);
+    else if (row.type === 'folder') toggleFolder(row);
     else {
       choose(row);
       onReveal(row.ref);
@@ -602,7 +662,7 @@ export function BranchesPane({
   const showAll = (row: Extract<Row, { type: 'more' }>) => {
     if (row.all === undefined) return;
     setFocus(row.id);
-    findInBranches({ text: filter.trim(), here: row.here });
+    findInBranches({ text: row.within ?? filter.trim(), here: row.here });
   };
 
   const rowElement = (row: Row) => document.getElementById(`branch-row-${row.id}`);
@@ -624,6 +684,8 @@ export function BranchesPane({
     const row = rows[focusIndex];
     if (!row) return;
     const expandable = row.type === 'section' || row.type === 'folder';
+    const fold = (one: Extract<Row, { type: 'section' | 'folder' }>) =>
+      one.type === 'folder' ? toggleFolder(one) : toggle(one.id);
     const menuKey = event.key === 'ContextMenu' || (event.key === 'F10' && event.shiftKey);
     const choosing = event.shiftKey;
     // A tag's card goes on Escape (it comes back when focus next rests on a tag).
@@ -638,10 +700,10 @@ export function BranchesPane({
     else if (event.key === 'PageDown') moveFocus(focusIndex + 10, choosing);
     else if (event.key === 'PageUp') moveFocus(focusIndex - 10, choosing);
     else if (event.key === 'ArrowRight') {
-      if (expandable && !row.expanded) toggle(row.id);
+      if (expandable && !row.expanded) fold(row);
       else moveFocus(focusIndex + 1);
     } else if (event.key === 'ArrowLeft') {
-      if (expandable && row.expanded) toggle(row.id);
+      if (expandable && row.expanded) fold(row);
       else {
         // To the enclosing folder or section.
         const depth = row.type === 'section' ? 0 : row.depth;
@@ -666,7 +728,7 @@ export function BranchesPane({
         if (!busy && !isFetched(row.remote)) fetchRemote(row.remote);
       } else if (row.type === 'addRemote') addRemote(configuredRemotes);
       else if (row.type === 'more') showAll(row);
-      else if (expandable) toggle(row.id);
+      else if (expandable) fold(row);
     } else if ((row.type === 'ref' || row.type === 'folder') && menuKey) {
       const element = rowElement(row);
       const rect = element?.getBoundingClientRect();
@@ -737,14 +799,14 @@ export function BranchesPane({
           placeholder="Filter branches and tags"
           aria-label="Filter branches and tags"
           spellCheck={false}
-          onChange={(event) => setFilter(event.target.value)}
+          onChange={(event) => changeFilter(event.target.value)}
           onKeyDown={(event) => {
             // Keys that drive an input method's composition are not commands.
             if (event.nativeEvent.isComposing || event.keyCode === 229) return;
             if (event.key === 'Escape' && filter) {
               event.preventDefault();
               event.stopPropagation();
-              setFilter('');
+              changeFilter('');
             } else if (event.key === 'ArrowDown') {
               event.preventDefault();
               treeRef.current?.focus();
