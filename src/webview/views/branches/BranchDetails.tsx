@@ -68,6 +68,14 @@ function Section({ title, children }: { title: ReactNode; children: ReactNode })
   );
 }
 
+function ComparedWith({ label }: { label: string }) {
+  return (
+    <span className={styles.sectionBase}>
+      Compared with <bdi>{label}</bdi>
+    </span>
+  );
+}
+
 function Fact({ icon, children, title }: { icon: string; children: ReactNode; title?: string }) {
   return (
     <li title={title}>
@@ -216,7 +224,7 @@ export function Overview({
             })}
           </Section>
           {base === undefined ? null : (
-            <Section title={<span className={styles.sectionBase}>Compared with {baseLabel}</span>}>
+            <Section title={<ComparedWith label={baseLabel} />}>
               {baseError ? (
                 <ErrorLine error={baseError} />
               ) : compared === 0 && filter.merged === undefined && count > 1 ? (
@@ -432,11 +440,7 @@ export function OneBranch({ context, item }: { context: DetailsContext; item: Br
       </div>
       <Section
         title={
-          base === undefined ? (
-            'Latest commit'
-          ) : (
-            <span className={styles.sectionBase}>{own ? 'The main line' : `Compared with ${baseLabel}`}</span>
-          )
+          base === undefined ? 'Latest commit' : own ? 'The main line' : <ComparedWith label={baseLabel} />
         }
       >
         <ul className={styles.facts}>
@@ -599,7 +603,13 @@ export function SeveralBranches({
       ) : null}
       {onRemotes.map(({ remote, there }) => (
         <div key={remote}>
-          <Section title={`Fetching from ${remote}`}>
+          <Section
+            title={
+              <span>
+                Fetching from <bdi>{remote}</bdi>
+              </span>
+            }
+          >
             <Choice note={`They leave this repository. ${remote} keeps them.`}>
               <ActionButton
                 icon="circle-slash"
@@ -635,7 +645,13 @@ export function SeveralBranches({
               </Choice>
             ) : null}
           </Section>
-          <Section title={`On ${remote} itself`}>
+          <Section
+            title={
+              <span>
+                On <bdi>{remote}</bdi> itself
+              </span>
+            }
+          >
             <Choice note={`Gone for everyone who uses ${remote}.`}>
               <ActionButton
                 icon="trash"

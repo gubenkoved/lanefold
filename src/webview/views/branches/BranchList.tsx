@@ -16,6 +16,7 @@ import {
 } from 'react';
 import type { BranchAuthor, BranchTips } from '../../../shared/branches';
 import type { CommitStats } from '../../../shared/models';
+import { AsWritten } from '../../components/AsWritten';
 import { followPointer } from '../../components/followPointer';
 import { Icon } from '../../components/Icon';
 import { Marked, MarkedLine } from '../../components/Marked';
@@ -354,6 +355,7 @@ const BranchRow = memo(function BranchRow({
 /** What a heading says and does: sorting, for a column that can be sorted by. */
 function Heading({
   label,
+  name,
   column,
   sort,
   auto,
@@ -367,6 +369,8 @@ function Heading({
   onPointerDown,
 }: {
   label: string;
+  /** A branch's name after it, in its own spelling. */
+  name?: string;
   /** Undefined for one that cannot be sorted by. */
   column?: SortKey;
   sort: Sort | undefined;
@@ -394,12 +398,18 @@ function Heading({
     onKeyDown,
     onPointerDown,
   } as const;
-  const text = <span className={styles.headingText}>{label}</span>;
+  const named = (words: string) => (name === undefined ? words : `${words} ${name}`);
+  const spoken = named(label.toLowerCase());
+  const text = (
+    <span className={styles.headingText}>
+      <AsWritten text={named(label)} name={name} />
+    </span>
+  );
   if (!column)
     return (
       <button
         {...shared}
-        aria-label={label}
+        aria-label={named(label)}
         aria-haspopup="menu"
         title={title ?? 'Drag to move'}
         // From the keyboard: there is nothing to sort by.
@@ -412,8 +422,8 @@ function Heading({
     <button
       {...shared}
       aria-pressed={on}
-      aria-label={`Sort by ${label.toLowerCase()}${on ? (reverse ? ' (now the other way round)' : ' (now)') : ''}`}
-      title={title ?? `Sort by ${label.toLowerCase()}. Drag to move`}
+      aria-label={`Sort by ${spoken}${on ? (reverse ? ' (now the other way round)' : ' (now)') : ''}`}
+      title={title ?? `Sort by ${spoken}. Drag to move`}
       onClick={(event) => onSort(column, event)}
     >
       {text}
@@ -824,7 +834,10 @@ export function BranchList({
 
   const sinceLeft = base === undefined ? '' : ` since a branch left ${baseLabel}`;
   const headings: Readonly<
-    Record<BranchColumn, { label: string; sort?: SortKey; auto?: boolean; note?: string; title?: string }>
+    Record<
+      BranchColumn,
+      { label: string; name?: string; sort?: SortKey; auto?: boolean; note?: string; title?: string }
+    >
   > = {
     name: {
       label: 'Branch',
@@ -838,7 +851,8 @@ export function BranchList({
     files: { label: 'Files', title: `Files changed${sinceLeft}` },
     lines: { label: 'Lines', title: `Lines added and removed${sinceLeft}` },
     standing: {
-      label: base === undefined ? 'Compared' : `Vs. ${baseLabel}`,
+      label: base === undefined ? 'Compared' : 'Vs.',
+      name: base === undefined ? undefined : baseLabel,
       sort: canSortByStanding ? 'standing' : undefined,
       title: base === undefined ? undefined : `Commits of its own, and commits of ${base} it lacks`,
     },

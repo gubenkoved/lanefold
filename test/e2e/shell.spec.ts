@@ -211,7 +211,7 @@ test('comparison graph tooltips and native diff titles describe the revisions in
   );
   const panel = page.getByRole('tabpanel');
   await expect(panel.getByTitle('main tracks origin/main (1 ahead)', { exact: true })).toBeVisible();
-  await panel.getByRole('button', { name: 'Open all changes' }).click();
+  await panel.getByRole('button', { name: 'Open all' }).click();
   await expect
     .poll(async () => (await openedDiffs(page)).map(({ title }) => title))
     .toEqual([`${base.slice(0, 8)} vs main`]);

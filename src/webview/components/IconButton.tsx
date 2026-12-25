@@ -52,7 +52,7 @@ export function IconButton({
       onClick={off ? undefined : onClick}
       onContextMenu={onContextMenu}
     >
-      <Icon name={icon} spin={spin} className={mirrored ? styles.mirrored : undefined} />
+      <Icon name={icon} spin={spin} mirrored={mirrored} />
       {/* The browser's own tooltip only comes for the pointer. */}
       {off ? (
         <span className={styles.why} aria-hidden="true">

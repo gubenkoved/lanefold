@@ -46,12 +46,14 @@ export interface Problem {
 
 export function ToolButton({
   icon,
+  mirrored,
   label,
   shortcut,
   disabled,
   onClick,
 }: {
   icon: string;
+  mirrored?: boolean;
   label: string;
   shortcut?: string;
   disabled?: boolean;
@@ -66,7 +68,7 @@ export function ToolButton({
       disabled={disabled}
       onClick={onClick}
     >
-      <Icon name={icon} />
+      <Icon name={icon} mirrored={mirrored} />
     </button>
   );
 }

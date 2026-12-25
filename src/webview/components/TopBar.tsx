@@ -17,6 +17,7 @@ import { Count } from './Count';
 import { Icon } from './Icon';
 import { IconButton } from './IconButton';
 import { openMenu, type MenuEntry } from './Menu';
+import { NAMES } from './names';
 import { fetchMenu, pullMenu, pushMenu } from './syncMenus';
 import { TabStrip } from './TabStrip';
 import { toast } from './Toast';
@@ -193,13 +194,13 @@ function UndoButtons() {
   return (
     <>
       <IconButton
-        icon="reply"
+        icon={NAMES.undo.icon}
         label={info.undo ? `Undo: ${info.undo}${paused}` : 'Nothing to undo'}
         off={!info.undo || editing}
         onClick={() => void undo()}
       />
       <IconButton
-        icon="reply"
+        icon={NAMES.redo.icon}
         mirrored
         label={info.redo ? `Redo: ${info.redo}${paused}` : 'Nothing to redo'}
         off={!info.redo || editing}

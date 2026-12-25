@@ -11,6 +11,7 @@ import {
 import { create } from 'zustand';
 import { chooseAction } from '../state/reviewFirst';
 import { ArrowKey, type ArrowShortcut } from './ArrowKey';
+import { AsWritten } from './AsWritten';
 import { DirectionArrow, Icon } from './Icon';
 import { hintKind } from './menuHint';
 import { closeByPress, useOpener } from './opener';
@@ -72,8 +73,8 @@ export type MenuEntry =
       readonly entries: readonly MenuEntry[];
     }
   | { readonly kind: 'separator' }
-  /** A section label ("Order", "Bisect"). */
-  | { readonly kind: 'header'; readonly label: string }
+  /** A section label ("Order", "Bisect"), in capitals but for a `name` in it. */
+  | { readonly kind: 'header'; readonly label: string; readonly name?: string }
   /** What the menu acts on (a branch, a commit), named as written: case and all. */
   | {
       readonly kind: 'title';
@@ -444,7 +445,7 @@ function MenuPanel({ entries, reference, placement, label, keyboard, onBack }: P
             if (entry.kind === 'header')
               return (
                 <div key={`hdr-${index}`} className={styles.header}>
-                  {inlinePath(entry.label)}
+                  <AsWritten text={entry.label} name={entry.name} />
                 </div>
               );
             if (entry.kind === 'title')

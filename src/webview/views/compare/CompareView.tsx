@@ -1,10 +1,12 @@
 import { useLayoutEffect, useMemo, useRef, useState, type Ref } from 'react';
 import type { CompareSummary, RefInfo, RefsSnapshot, ViewConfig } from '../../../shared/models';
 import { errorText } from '../../bridge/errorText';
+import { AsWritten } from '../../components/AsWritten';
 import { Count } from '../../components/Count';
 import { EmptyState } from '../../components/EmptyState';
 import { Icon } from '../../components/Icon';
 import { openMenu } from '../../components/Menu';
+import { NAMES } from '../../components/names';
 import { openPicker } from '../../components/Picker';
 import { segmentedClass } from '../../components/Segmented';
 import { Splitter, usePersistentSize } from '../../components/Splitter';
@@ -125,6 +127,7 @@ function RevButton({
 /** One side's exclusive commits as a graph, or a one-line note when there are none. */
 function SidePane({
   title,
+  name,
   count,
   model,
   repoId,
@@ -132,6 +135,8 @@ function SidePane({
   onSelect,
 }: {
   title: string;
+  /** The branch or commit in the title. */
+  name: string;
   count: number | undefined;
   model: LogModel | undefined;
   repoId: string;
@@ -150,7 +155,9 @@ function SidePane({
   return (
     <section className={styles.side} data-empty={empty}>
       <header className={styles.sideHeader}>
-        <span className={styles.sideTitle}>{title}</span>
+        <span className={styles.sideTitle}>
+          <AsWritten text={title} name={name} />
+        </span>
         {count !== undefined ? <Count>{count}</Count> : null}
       </header>
       {empty ? (
@@ -416,8 +423,7 @@ export function CompareView({ tab, repoId, active }: CompareViewProps) {
           {rewrite ? null : (
             <span className={styles.end}>
               <ActionButton
-                icon="diff-multiple"
-                label="Open all changes"
+                {...NAMES.openAll}
                 primary
                 disabled={files.length === 0}
                 onClick={() =>
@@ -458,6 +464,7 @@ export function CompareView({ tab, repoId, active }: CompareViewProps) {
           <div className={styles.sides}>
             <SidePane
               title={`Only in ${revLabel(b)}`}
+              name={revLabel(b)}
               count={data?.onlyInB}
               model={modelB}
               repoId={repoId}
@@ -468,6 +475,7 @@ export function CompareView({ tab, repoId, active }: CompareViewProps) {
             />
             <SidePane
               title={`Only in ${revLabel(a)}`}
+              name={revLabel(a)}
               count={data?.onlyInA}
               model={modelA}
               repoId={repoId}

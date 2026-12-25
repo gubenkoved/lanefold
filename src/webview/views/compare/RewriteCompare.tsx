@@ -645,8 +645,12 @@ export function RewriteCompare({
             <div className={styles.list}>
               <div className={styles.columns} aria-hidden="true">
                 <span>What became of it</span>
-                <span>Before · {revLabel(a)}</span>
-                <span>After · {revLabel(b)}</span>
+                <span>
+                  Before · <bdi>{revLabel(a)}</bdi>
+                </span>
+                <span>
+                  After · <bdi>{revLabel(b)}</bdi>
+                </span>
               </div>
               <div
                 ref={listRef}

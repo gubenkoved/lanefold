@@ -12,6 +12,7 @@ import {
 import { displayRev } from '../../../shared/oid';
 import { groupRewrite, type RewriteStep } from '../../../shared/rewrite';
 import { Icon } from '../../components/Icon';
+import { NAMES } from '../../components/names';
 import { Splitter, usePersistentSize } from '../../components/Splitter';
 import { shortSha } from '../../graph/format';
 import type { LogModel } from '../../graph/logModel';
@@ -426,15 +427,13 @@ export function HistoryEditor({ session, model, color }: HistoryEditorProps) {
         <span className={styles.spacer} />
         <div className={styles.headerTools}>
           <ToolButton
-            icon="discard"
-            label="Undo"
+            {...NAMES.undo}
             shortcut="Ctrl+Z"
             disabled={session.past.length === 0 || session.applying}
             onClick={undoArrangement}
           />
           <ToolButton
-            icon="redo"
-            label="Redo"
+            {...NAMES.redo}
             shortcut="Ctrl+Shift+Z"
             disabled={session.future.length === 0 || session.applying}
             onClick={redoArrangement}

@@ -1,19 +1,28 @@
 import type { CSSProperties } from 'react';
 
 export interface IconProps {
-  /** Codicon name, e.g. "git-branch". */
+  /** Codicon name, e.g. "git-branch", or a drawing of Lanefold's own (styles/icons.css). */
   readonly name: string;
+  /** Its mirror image. */
+  readonly mirrored?: boolean;
   readonly spin?: boolean;
   readonly className?: string;
   readonly style?: CSSProperties;
   readonly title?: string;
 }
 
-export function Icon({ name, spin, className, style, title }: IconProps) {
+export function Icon({ name, mirrored, spin, className, style, title }: IconProps) {
   const classes = ['codicon', `codicon-${name}`, spin ? 'codicon-modifier-spin' : '', className ?? '']
     .filter(Boolean)
     .join(' ');
-  return <span className={classes} style={style} title={title} aria-hidden={title ? undefined : true} />;
+  return (
+    <span
+      className={classes}
+      style={mirrored ? { ...style, transform: 'scaleX(-1)' } : style}
+      title={title}
+      aria-hidden={title ? undefined : true}
+    />
+  );
 }
 
 /** Inline direction between two labels. The surrounding control names both endpoints. */

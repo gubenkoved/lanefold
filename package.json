@@ -100,7 +100,7 @@
         "command": "lanefold.undo",
         "title": "Undo Last Git Operation",
         "category": "Lanefold",
-        "icon": "$(discard)"
+        "icon": "$(reply)"
       },
       {
         "command": "lanefold.redo",

@@ -704,7 +704,7 @@ export function BranchesView({ tab, repoId, active }: BranchesViewProps) {
       onSelect: () => change({ merged: state }),
     });
     return [
-      { kind: 'header', label: `Compared with ${baseLabel}` },
+      { kind: 'header', label: `Compared with ${baseLabel}`, name: baseLabel },
       option('merged-any', 'Any status', undefined),
       option('merged', MERGED_TEXT.merged, 'merged'),
       option('own', MERGED_TEXT.own, 'own'),

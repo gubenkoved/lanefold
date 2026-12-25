@@ -993,6 +993,7 @@ function upstreamEntries(model: LogModel, ref: RefInfo, anchor: MenuAnchor): Men
     onSelect: () =>
       openPicker(anchor, {
         title: `Upstream of ${ref.short}`,
+        name: ref.short,
         placeholder: 'The remote branch to pull from and push to',
         items: candidates.map((r) => ({
           value: r.short,
@@ -1461,6 +1462,7 @@ export function refMenuEntries(
       onSelect: () =>
         openPicker(anchor, {
           title: `Move ${ref.short} to`,
+          name: ref.short,
           placeholder: 'Branch, tag or commit hash',
           items: refPickerItems(model.refs, { includeHead: true }).filter(
             (item) => !(item.group === 'Tags' && item.value === revision),

@@ -49,10 +49,6 @@
   opacity: 0.4;
 }
 
-.mirrored {
-  transform: scaleX(-1);
-}
-
 /* The label under a button that is off, while the keyboard is on it. */
 .why {
   display: none;

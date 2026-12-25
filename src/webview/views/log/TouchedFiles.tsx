@@ -120,7 +120,7 @@ export function TouchedFiles({
                 if (list.length === 1) open(list[0]!);
                 else
                   openMenu(at, [
-                    { kind: 'header', label: `${file.path} changed in` },
+                    { kind: 'header', label: `${file.path} changed in`, name: file.path },
                     ...list.map((edit) => ({
                       id: edit.target,
                       label:

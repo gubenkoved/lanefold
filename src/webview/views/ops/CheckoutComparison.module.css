@@ -84,9 +84,6 @@ dialog.dialog {
   text-transform: uppercase;
   letter-spacing: 0.04em;
 }
-.pair h3 bdi {
-  text-transform: none;
-}
 .pair pre {
   max-height: 31vh;
   white-space: pre-wrap;

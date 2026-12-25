@@ -127,6 +127,12 @@ body.vscode-high-contrast-light ::selection {
   cursor: text;
 }
 
+/* A name keeps its spelling in a heading of capitals (see AsWritten). */
+bdi {
+  letter-spacing: normal;
+  text-transform: none;
+}
+
 /* What a search matched, wherever it shows. */
 mark {
   border-radius: var(--lf-radius-xs);

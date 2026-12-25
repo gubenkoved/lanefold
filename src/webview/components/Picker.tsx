@@ -2,6 +2,7 @@ import { autoUpdate, computePosition, flip, offset, shift } from '@floating-ui/d
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { create } from 'zustand';
 import { wordMatcher } from '../../shared/searchMatch';
+import { AsWritten } from './AsWritten';
 import { Icon } from './Icon';
 import { Marked, MarkedLine } from './Marked';
 import { closeMenu, type MenuAnchor } from './Menu';
@@ -39,7 +40,9 @@ export interface PickerAction {
 }
 
 export interface PickerOptions {
+  /** In capitals, but for a `name` in it. */
   readonly title?: string;
+  readonly name?: string;
   readonly placeholder?: string;
   /** What the search box starts with (default: the magnifier). */
   readonly icon?: string;
@@ -349,7 +352,11 @@ function PickerPanel({ anchor, options }: { anchor: MenuAnchor; options: PickerO
         next?.focus();
       }}
     >
-      {options.title ? <div className={styles.title}>{options.title}</div> : null}
+      {options.title ? (
+        <div className={styles.title}>
+          <AsWritten text={options.title} name={options.name} />
+        </div>
+      ) : null}
       <label className={styles.search}>
         <Icon name={options.icon ?? 'search'} />
         <input

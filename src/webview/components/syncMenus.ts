@@ -154,6 +154,7 @@ export async function pullMenu(
       onSelect: () =>
         openPicker(anchor, {
           title: `Pull into ${branch.short}`,
+          name: branch.short,
           placeholder: 'A remote branch',
           items: others.map((r) => ({ value: r.short, label: r.short, icon: 'cloud' })),
           onPick: ([from]) => {
