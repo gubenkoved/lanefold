@@ -66,6 +66,11 @@ export function fetchCommitDetails(
   );
 }
 
+/** Whether a commit's details were read already ({@link fetchCommitDetails} has them at once). */
+export function knowsCommitDetails(repoId: string, sha: string): boolean {
+  return detailsReads.has(`${repoId}\0${sha}`);
+}
+
 /** {@link fetchCommitDetails} for a view: `show` gets the commit before a long count of its lines. */
 export function readCommitDetails(
   rpc: HostRpc,

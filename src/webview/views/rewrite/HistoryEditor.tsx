@@ -38,9 +38,11 @@ import {
   undoArrangement,
   useRewrite,
   type Arranged,
+  type PlanRow,
   type RewriteSession,
 } from '../../state/rewrite';
-import { ACTIONS, ACTION_ORDER, openActionMenu } from './actions';
+import { ACTIONS, ACTION_ORDER, openActionMenu, openChanges } from './actions';
+import { shownCommits } from './changes';
 import { ActionBar, Footer, Summary, ToolButton, type Problem } from './EditorBars';
 import { olderBase } from './entryPoints';
 import { ANIMATED_ROWS, BaseRow, DragHint, DragLabel, PlanRowItem, ROW_H } from './PlanList';
@@ -56,7 +58,10 @@ export interface HistoryEditorProps {
   readonly color: string;
 }
 
-/** Visual interactive rebase: arrange commits, see the result and the exact git commands. */
+/**
+ * Visual interactive rebase: arrange commits, see what they changed, the result and the exact git
+ * commands.
+ */
 export function HistoryEditor({ session, model, color }: HistoryEditorProps) {
   // Worked out again only when the arrangement changes (not for each selection or focus move).
   const { entries, range } = session;
@@ -78,7 +83,7 @@ export function HistoryEditor({ session, model, color }: HistoryEditorProps) {
   const branch = range.branch ?? 'HEAD';
   const target = range.onto ? displayRev(range.onto.rev) : undefined;
   const alreadyThere = useMemo(() => new Set(range.alreadyThere), [range.alreadyThere]);
-  const [pane, setPane] = useState<'result' | 'git'>('result');
+  const [picked, setPicked] = usePickedPane();
   const [review, setReview] = useState<ReviewPane>();
   const [details, setDetails] = useState(false);
   const [confirmCancel, setConfirmCancel] = useState(false);
@@ -93,7 +98,18 @@ export function HistoryEditor({ session, model, color }: HistoryEditorProps) {
   const stacked = sizes.width > 0 && sizes.width <= STACK_AT;
   // Measure the whole editor: changing views changes the space left below the toolbar.
   const compact = stacked && sizes.editorHeight <= COMPACT_HEIGHT;
+  // Beside the list there is room for all but the notes.
+  const short = !compact && sizes.editorHeight > 0 && sizes.editorHeight <= COMPACT_HEIGHT;
   const editing = !!session.editing && results.some((result) => result.head.sha === session.editing);
+  // A message is written in the result, which comes for that whatever tab was picked.
+  const writing = editing ? session.editing : undefined;
+  const [wrote, setWrote] = useState(writing);
+  const [lent, setLent] = useState(editing);
+  if (writing !== wrote) {
+    setWrote(writing);
+    if (writing) setLent(true);
+  }
+  const pane = lent ? 'result' : picked;
   // A wide preview never counts as entering Review. Finish a message back on the plan.
   if (review && (!compact || editing)) setReview(undefined);
   if (!compact && details) setDetails(false);
@@ -102,10 +118,23 @@ export function HistoryEditor({ session, model, color }: HistoryEditorProps) {
   const selectPane = useCallback(
     (next: ReviewPane) => {
       if (compact) setReview(next);
-      else if (next !== 'compare') setPane(next);
+      else if (next !== 'compare') {
+        // Leaving a message is being done with it: it is kept as it was typed.
+        if (next !== 'result') editMessage(undefined);
+        setPicked(next);
+        setLent(false);
+      }
     },
-    [compact],
+    [compact, setPicked],
   );
+  // Written, the tab picked before comes back, but never under the pointer (on Done, say): then
+  // once the pointer is elsewhere.
+  useLayoutEffect(() => {
+    if (!writing && !mainRef.current?.querySelector(':scope > aside:hover')) setLent(false);
+  }, [writing]);
+  const leavePane = useCallback(() => {
+    if (!useRewrite.getState().session?.editing) setLent(false);
+  }, []);
 
   // Where the divider is, worked out as the CSS does (not waiting for the pane to be measured
   // again): keys pressed in quick succession, or right after a reset, each step from the last.
@@ -283,6 +312,10 @@ export function HistoryEditor({ session, model, color }: HistoryEditorProps) {
       const row = planRows(live).find((r) => r.entry.sha === live.focus);
       const head = row?.role === 'member' ? row.into : row?.role === 'head' ? row.entry.sha : undefined;
       if (head) editMessage(head);
+    } else if (key === 'o' && !mod && !event.altKey) {
+      handled();
+      const commit = live.range.commits.find((candidate) => candidate.sha === live.focus);
+      if (commit) openChanges(live.repoId, commit);
     } else if (!mod && !event.altKey) {
       const action = ACTION_ORDER.find((a) => ACTIONS[a].key === key);
       if (action) {
@@ -336,6 +369,10 @@ export function HistoryEditor({ session, model, color }: HistoryEditorProps) {
           .map((group) => group.head.sha),
       ),
     [session.entries],
+  );
+  const changes = useMemo(
+    () => shownCommits(rows, selected, (row) => firstLine(newMessage(row, combined) ?? row.commit.subject)),
+    [rows, selected, combined],
   );
 
   return (
@@ -401,13 +438,6 @@ export function HistoryEditor({ session, model, color }: HistoryEditorProps) {
             shortcut="Ctrl+Shift+Z"
             disabled={session.future.length === 0 || session.applying}
             onClick={redoArrangement}
-          />
-          <ToolButton
-            icon="terminal"
-            label="Git commands"
-            pressed={pane === 'git'}
-            className={styles.gitTool}
-            onClick={() => setPane(pane === 'git' ? 'result' : 'git')}
           />
         </div>
         <button
@@ -518,11 +548,7 @@ export function HistoryEditor({ session, model, color }: HistoryEditorProps) {
             >
               {rows.map((row, index) => {
                 const { entry, commit } = row;
-                // A new message shows in place of the subject (reworded, or combined in a squash).
-                const reworded =
-                  row.role === 'head' &&
-                  entry.message !== undefined &&
-                  (entry.action === 'reword' || combined.has(entry.sha));
+                const message = newMessage(row, combined);
                 return (
                   <PlanRowItem
                     key={entry.sha}
@@ -535,8 +561,8 @@ export function HistoryEditor({ session, model, color }: HistoryEditorProps) {
                     selected={selected.has(entry.sha)}
                     focused={session.focus === entry.sha}
                     inFocusedGroup={row.group !== undefined && row.group === focusedGroup}
-                    subject={reworded ? (entry.message!.split('\n', 1)[0] ?? '') : commit.subject}
-                    reworded={reworded}
+                    subject={message === undefined ? commit.subject : firstLine(message)}
+                    reworded={message !== undefined}
                     intoSubject={row.into ? subjects.get(row.into) : undefined}
                     alreadyIn={alreadyThere.has(entry.sha) ? target : undefined}
                     dragged={!!drag?.shas.includes(entry.sha)}
@@ -586,6 +612,7 @@ export function HistoryEditor({ session, model, color }: HistoryEditorProps) {
         ) : null}
         <ResultPane
           session={session}
+          changes={changes}
           results={results}
           steps={steps}
           color={color}
@@ -594,11 +621,13 @@ export function HistoryEditor({ session, model, color }: HistoryEditorProps) {
           compact={compact}
           pane={compact ? (review ?? 'result') : pane}
           onPane={selectPane}
+          onLeave={leavePane}
         />
       </div>
 
       <Footer
         compact={compact}
+        short={short}
         details={details}
         onDetails={showDetails}
         session={session}
@@ -615,6 +644,39 @@ export function HistoryEditor({ session, model, color }: HistoryEditorProps) {
       </div>
     </motion.section>
   );
+}
+
+const firstLine = (message: string) => message.split('\n', 1)[0] ?? '';
+
+/** The new message of a row, in place of its subject (reworded, or combined in a squash: `combined`). */
+function newMessage({ role, entry }: PlanRow, combined: ReadonlySet<string>): string | undefined {
+  return role === 'head' && (entry.action === 'reword' || combined.has(entry.sha))
+    ? entry.message
+    : undefined;
+}
+
+type PickedPane = Exclude<ReviewPane, 'compare'>;
+const PICKED_KEY = 'lanefold.rewrite.pane';
+
+/** The tab picked for the pane, which stays picked for the next time. */
+function usePickedPane(): [PickedPane, (pane: PickedPane) => void] {
+  const [picked, setPicked] = useState<PickedPane>(() => {
+    try {
+      const stored = localStorage.getItem(PICKED_KEY);
+      return stored === 'result' || stored === 'git' ? stored : 'changes';
+    } catch {
+      return 'changes';
+    }
+  });
+  const pick = useCallback((pane: PickedPane) => {
+    setPicked(pane);
+    try {
+      localStorage.setItem(PICKED_KEY, pane);
+    } catch {
+      // Not persisted; fine.
+    }
+  }, []);
+  return [picked, pick];
 }
 
 /** The editor's width at which the result pane goes under the list (its CSS container query). */

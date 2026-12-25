@@ -425,7 +425,7 @@ export async function planRewrite(
       const branch = ctx.head.branch ? findRef(ctx, ctx.head.branch, 'branch') : undefined;
       b.notice(
         'warning',
-        `${published === rewritten ? (published === 1 ? 'It is' : 'They are') : `${published} of them are`} already pushed${branch?.upstream ? ` (${branch.upstream})` : ''}. Publishing the result needs a force push, which affects anyone who built on them.`,
+        `${published === 1 ? (rewritten === 1 ? 'It is' : 'One of them is') : published === rewritten ? 'They are' : `${published} of them are`} already pushed${branch?.upstream ? ` (${branch.upstream})` : ''}. Publishing the result needs a force push, which affects anyone who built on ${published === 1 ? 'it' : 'them'}.`,
       );
     } else if (merges > 0) {
       // No commit that changes is pushed, but a merge that goes may be.

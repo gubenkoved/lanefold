@@ -275,11 +275,6 @@ button.predict:focus-visible {
   background: var(--lf-hover);
 }
 
-.tool[aria-pressed='true'] {
-  background: color-mix(in srgb, var(--lf-accent) 22%, transparent);
-  color: var(--lf-fg-strong);
-}
-
 .tool:disabled {
   opacity: 0.4;
   cursor: default;
@@ -1030,7 +1025,8 @@ button.predict:focus-visible {
   display: grid;
   grid-template-columns: 18px 40px minmax(0, 1fr) auto;
   align-items: center;
-  gap: var(--lf-2);
+  /* None between the columns, as in the rows above: its dot ends their lane. */
+  gap: 0;
   height: 32px;
   padding-right: var(--lf-2);
   color: var(--lf-fg-muted);
@@ -1043,7 +1039,7 @@ button.predict:focus-visible {
 
 .baseText {
   min-width: 0;
-  padding-left: 2px;
+  padding: 0 var(--lf-2);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -1676,18 +1672,14 @@ button.predict:focus-visible {
 }
 
 @container (max-width: 700px) {
-  /* Undo and Redo stay; the commands are a tab of the pane below too. */
-  .headerTools .gitTool {
-    display: none;
-  }
   .main {
     flex-direction: column;
   }
-  /* Under the list: as tall as its cards up to 38%, or the height the divider was dragged to. */
+  /* Under the list: 38%, or the height the divider was dragged to. Never as tall as what it
+     shows, which changes with the selected commit: the list above would change with it. */
   .resultPane {
     width: auto;
-    height: var(--result-h, auto);
-    max-height: var(--result-h, 38%);
+    height: var(--result-h, 38%);
   }
   /* The notes fold behind one line (the list and the result keep the room); what cannot be
      applied and the warnings show in full. */
@@ -1801,6 +1793,12 @@ button.predict:focus-visible {
 .compactNotice .notice {
   min-width: 0;
 }
+/* At the end of the notes it closes, in line with them. */
+.fewer {
+  flex: none;
+  align-self: flex-start;
+  margin-left: -8px;
+}
 .compactNotice .notice > span {
   display: -webkit-box;
   -webkit-line-clamp: 2;
@@ -1841,6 +1839,10 @@ button.predict:focus-visible {
 }
 
 @container (max-width: 380px) {
+  .root[data-compact] .paneTabs {
+    gap: 0;
+    padding: 0 4px;
+  }
   .root[data-compact] .paneTab {
     padding: 0 4px;
   }

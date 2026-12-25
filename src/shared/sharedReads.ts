@@ -30,6 +30,11 @@ export class SharedReads<T> {
     return this.wait(key, entry, signal);
   }
 
+  /** Whether what `key` names is known: reading it takes no time. */
+  has(key: string): boolean {
+    return this.entries.get(key)?.settled === true;
+  }
+
   private start(key: string, start: (signal: AbortSignal) => Promise<T>): Entry<T> {
     const controller = new AbortController();
     const entry: Entry<T> = { result: start(controller.signal), controller, waiting: 0, settled: false };

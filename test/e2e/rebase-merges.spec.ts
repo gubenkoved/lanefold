@@ -49,6 +49,7 @@ test('a branch with merges is rebased in a straight line, its commits arranged f
   ).toBeHidden();
   // Nothing is lost: neither merge changed a file itself.
   await expect(editor).toContainText('9 commits, 2 merges');
+  await editor.getByRole('button', { name: 'Details' }).click();
   await expect(editor).toContainText(
     'The 2 merges are flattened: their commits follow one another in a straight line. They changed no file themselves.',
   );

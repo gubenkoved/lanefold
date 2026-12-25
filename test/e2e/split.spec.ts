@@ -60,6 +60,10 @@ test('splits a commit from the graph: one part committed from the details pane, 
   await expect(historyEditor(page).getByRole('option', { name: /Update dependencies/ })).toContainText(
     'Split',
   );
+  await expect(historyEditor(page)).toContainText('Git stops here with these changes uncommitted');
+  await historyEditor(page)
+    .getByRole('tab', { name: /^Result/ })
+    .click();
   await expect(historyEditor(page)).toContainText('splits into parts');
   await historyEditor(page)
     .getByRole('button', { name: /^Apply/ })
@@ -123,6 +127,7 @@ test('a split reached from a terminal waits for the Split button in the banner',
     await page.keyboard.press('i');
     await expect(row).toContainText('Split');
   }
+  await historyEditor(page).getByRole('button', { name: 'Details' }).click();
   await expect(historyEditor(page)).toContainText('Stops at each of');
   await historyEditor(page)
     .getByRole('button', { name: /^Apply/ })
@@ -170,6 +175,7 @@ test('marks a commit to split with its key and shows the edit stop in the todo',
   await expect(historyEditor(page).locator('pre')).toContainText(
     /pick [0-9a-f]+\nedit [0-9a-f]+\npick [0-9a-f]+/,
   );
+  await historyEditor(page).getByRole('button', { name: 'Details' }).click();
   await expect(historyEditor(page)).toContainText(
     'with its changes uncommitted so you can commit them in parts',
   );

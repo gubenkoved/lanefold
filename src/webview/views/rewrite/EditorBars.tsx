@@ -4,7 +4,8 @@
  */
 
 import { useIsPresent } from 'motion/react';
-import { useState, type ReactNode } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
+import { flushSync } from 'react-dom';
 import {
   autosquash,
   autosquashCandidates,
@@ -27,7 +28,7 @@ import {
   useRewrite,
   type RewriteSession,
 } from '../../state/rewrite';
-import { ACTIONS, ACTION_ORDER, showMergeChange } from './actions';
+import { ACTIONS, ACTION_ORDER, showChanges } from './actions';
 import styles from './HistoryEditor.module.css';
 import { useExecHistory } from '../../state/rebaseMemory';
 
@@ -48,25 +49,20 @@ export function ToolButton({
   label,
   shortcut,
   disabled,
-  pressed,
-  className,
   onClick,
 }: {
   icon: string;
   label: string;
   shortcut?: string;
   disabled?: boolean;
-  pressed?: boolean;
-  className?: string;
   onClick: () => void;
 }) {
   return (
     <button
       type="button"
-      className={[styles.tool, className ?? ''].join(' ')}
+      className={styles.tool}
       title={shortcut ? `${label} (${shortcut})` : label}
       aria-label={label}
-      aria-pressed={pressed}
       disabled={disabled}
       onClick={onClick}
     >
@@ -368,10 +364,12 @@ export function ActionBar({ session }: { session: RewriteSession }) {
 /**
  * What to know before applying: why it cannot be applied (with the ways out), the plan's warnings
  * and notes, and whether other branches move along. In a narrow editor the notes fold away behind
- * one line. In a short stacked editor a summary opens the whole footer as its own view.
+ * one line. In a short stacked editor (`compact`) a summary opens the whole footer as its own view;
+ * in one that is only `short`, the summary opens to the whole footer in its place.
  */
 export function Footer({
   compact,
+  short,
   details,
   onDetails,
   session,
@@ -382,6 +380,7 @@ export function Footer({
   onFixed,
 }: {
   compact: boolean;
+  short: boolean;
   details: boolean;
   onDetails: () => void;
   session: RewriteSession;
@@ -395,6 +394,13 @@ export function Footer({
   onFixed: () => void;
 }) {
   const [expanded, setExpanded] = useState(false);
+  const [opened, setOpened] = useState(false);
+  const footer = useRef<HTMLElement>(null);
+  /** Opens or closes the notes of a short editor, with focus on the button that takes it back. */
+  const toggle = () => {
+    flushSync(() => setOpened(!opened));
+    footer.current?.querySelector<HTMLElement>('[data-toggle]')?.focus();
+  };
   // Notices do not stay above the footer of an editor that is closing (see Toast).
   const leaving = !useIsPresent() || undefined;
   // Commands run after each commit of earlier rebases here, for the command field to offer.
@@ -417,7 +423,10 @@ export function Footer({
   // A predicted conflict says what happens then (the header names the commit only).
   const stop = problem ? undefined : conflict;
   const unexpected = problem || stop || session.simulating ? undefined : unexpectedFiles(session);
-  if (compact && !details) {
+  const silent =
+    !problem && !stop && !unexpected && notices.length === 0 && movable.length === 0 && !session.error;
+  if (!compact && silent) return null;
+  if (compact ? !details : short && !opened) {
     const published = preview?.published;
     const danger = problem?.message ?? session.error;
     const warning = published
@@ -429,32 +438,33 @@ export function Footer({
     const summary = danger ?? warning ?? (session.planning ? 'Checking the plan…' : 'Notes and options');
     const extra = warnings.length + Number(!!stop) + Number(!!unexpected) - Number(!danger && !!warning);
     return (
-      <footer className={styles.compactNotice} data-leaving={leaving}>
-        <div className={styles.notice} data-level={danger ? 'danger' : warning ? 'warning' : 'info'}>
-          <Icon name={danger ? 'error' : warning ? 'warning' : 'info'} />
-          <span title={summary}>{summary}</span>
-        </div>
-        <button type="button" className={styles.textButton} onClick={onDetails}>
+      <footer ref={footer} className={styles.compactNotice} data-leaving={leaving}>
+        {short && problem ? (
+          <ProblemNotice session={session} problem={problem} onShow={onShow} onFixed={onFixed} />
+        ) : (
+          <div className={styles.notice} data-level={danger ? 'danger' : warning ? 'warning' : 'info'}>
+            <Icon name={danger ? 'error' : warning ? 'warning' : 'info'} />
+            <span title={summary}>{summary}</span>
+          </div>
+        )}
+        <button
+          type="button"
+          className={styles.textButton}
+          data-toggle=""
+          aria-expanded={compact ? undefined : false}
+          onClick={compact ? onDetails : toggle}
+        >
           {extra > 0 ? `Details (${extra} more)` : 'Details'}
         </button>
       </footer>
     );
   }
-  if (
-    !compact &&
-    !problem &&
-    !stop &&
-    !unexpected &&
-    notices.length === 0 &&
-    movable.length === 0 &&
-    !session.error
-  )
-    return null;
   const above = !!problem || !!stop || !!unexpected || !!session.error || warnings.length > 0;
   // A single note takes no more room than the line that would fold it.
   const foldable = notes.length > 0 && (above || notes.length > 1);
   return (
     <footer
+      ref={footer}
       className={styles.footer}
       tabIndex={details ? -1 : undefined}
       aria-label={details ? 'Plan details' : undefined}
@@ -462,38 +472,7 @@ export function Footer({
       data-leaving={leaving}
     >
       {problem ? (
-        <div
-          key={session.refusals}
-          className={styles.notice}
-          data-level="danger"
-          data-nudge={session.refusals > 0 || undefined}
-        >
-          <Icon name="error" />
-          <span>
-            {problem.sha ? (
-              <button
-                type="button"
-                className={styles.noticeSha}
-                title="Select it"
-                onClick={() => onShow(problem.sha!)}
-              >
-                {shortShaOf(session, problem.sha)}
-              </button>
-            ) : null}{' '}
-            {problem.message}
-            {problem.fixes.map((fix) => (
-              <button
-                key={fix.label}
-                type="button"
-                className={styles.fix}
-                title={fix.title}
-                onClick={() => void Promise.resolve(fix.run()).then(onFixed)}
-              >
-                {fix.label}
-              </button>
-            ))}
-          </span>
-        </div>
+        <ProblemNotice session={session} problem={problem} onShow={onShow} onFixed={onFixed} />
       ) : null}
       {session.error ? (
         <div className={styles.notice} data-level="danger">
@@ -603,7 +582,66 @@ export function Footer({
           ))}
         </datalist>
       ) : null}
+      {short ? (
+        <button
+          type="button"
+          className={[styles.textButton, styles.fewer].join(' ')}
+          data-toggle=""
+          aria-expanded={true}
+          onClick={toggle}
+        >
+          Fewer details
+        </button>
+      ) : null}
     </footer>
+  );
+}
+
+/** Why the arrangement cannot be applied, with the ways out. A refused Apply lights it up again. */
+function ProblemNotice({
+  session,
+  problem,
+  onShow,
+  onFixed,
+}: {
+  session: RewriteSession;
+  problem: Problem;
+  onShow: (sha: string) => void;
+  onFixed: () => void;
+}) {
+  return (
+    <div
+      key={session.refusals}
+      className={styles.notice}
+      data-level="danger"
+      data-nudge={session.refusals > 0 || undefined}
+    >
+      <Icon name="error" />
+      <span>
+        {problem.sha ? (
+          <button
+            type="button"
+            className={styles.noticeSha}
+            title="Select it"
+            onClick={() => onShow(problem.sha!)}
+          >
+            {shortShaOf(session, problem.sha)}
+          </button>
+        ) : null}{' '}
+        {problem.message}
+        {problem.fixes.map((fix) => (
+          <button
+            key={fix.label}
+            type="button"
+            className={styles.fix}
+            title={fix.title}
+            onClick={() => void Promise.resolve(fix.run()).then(onFixed)}
+          >
+            {fix.label}
+          </button>
+        ))}
+      </span>
+    </div>
   );
 }
 
@@ -638,7 +676,7 @@ function MergeChangeFixes({
           type="button"
           className={styles.fix}
           title="Open the change in the diff editor"
-          onClick={() => void showMergeChange(session.repoId, commit.sha, commit.subject)}
+          onClick={() => void showChanges(session.repoId, commit.sha, commit.subject)}
         >
           Show the change
         </button>

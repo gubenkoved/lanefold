@@ -58,6 +58,7 @@ test('the editor runs a command after each resulting commit', async ({ page }) =
   const args = JSON.stringify({ repoId: repo, onto: 'feature/search' });
   await page.request.get(debugUrl(page, 'command', { command: 'startRebaseOnto', args }));
   const editor = page.getByRole('region', { name: 'Rebase main onto feature/search' });
+  await editor.getByRole('button', { name: 'Details' }).click();
   await editor.getByRole('checkbox', { name: 'Run a command after each commit' }).check();
   // Each run leaves the subject of the commit it ran after in the git folder.
   await editor

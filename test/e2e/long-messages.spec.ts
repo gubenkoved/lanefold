@@ -84,6 +84,9 @@ test('the selected card in the history editor folds a long message too', async (
   await page.getByRole('menuitem', { name: /Edit main from here/ }).click();
   await expect(planRow(page, 'Cache resolved upstreams')).toHaveAttribute('aria-selected', 'true');
 
+  await historyEditor(page)
+    .getByRole('tab', { name: /^Result/ })
+    .click();
   const result = historyEditor(page).getByRole('complementary', { name: 'Result' });
   const more = result.getByRole('button', { name: /^Show \d+ more lines$/ });
   await expect(more).toBeVisible();

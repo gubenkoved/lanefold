@@ -60,6 +60,24 @@ describe('history editing (real git)', () => {
     expect((await ops.rewriteRange(null))!.commits).toHaveLength(5);
   });
 
+  it('says how many of the commits that change are pushed already', async () => {
+    const warning = async (entries: RewriteEntry[]) =>
+      (await plan(c.base, entries)).notices.find((notice) => notice.level === 'warning')?.text;
+    const drop = (...dropped: string[]): RewriteEntry[] =>
+      [c.one, c.two, c.three, c.four].map((sha) => ({
+        sha,
+        action: dropped.includes(sha) ? 'drop' : 'pick',
+      }));
+    expect(await warning(drop(c.one))).toBeUndefined();
+    await test.git('update-ref', 'refs/remotes/origin/main', c.two);
+    expect(await warning(drop(c.one))).toMatch(/^2 of them are already pushed.* who built on them\.$/);
+    expect(await warning(drop(c.two))).toMatch(/^One of them is already pushed.* who built on it\.$/);
+    expect(await warning(drop(c.three))).toBeUndefined();
+    await test.git('update-ref', 'refs/remotes/origin/main', c.four);
+    expect(await warning(drop(c.three))).toMatch(/^They are already pushed.* who built on them\.$/);
+    expect(await warning(drop(c.four))).toMatch(/^It is already pushed.* who built on it\.$/);
+  });
+
   it('squashes commits into one with both messages, keeping author and date', async () => {
     const headTree = await tree('HEAD');
     const result = await rewrite(c.base, [

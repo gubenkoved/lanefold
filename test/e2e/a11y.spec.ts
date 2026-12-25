@@ -340,8 +340,16 @@ test.describe('accessibility', () => {
     await page.keyboard.press('F2');
     await expect(page.getByRole('region', { name: /Edit history of/ })).toBeVisible();
     await audit(page, 'history editor');
-    await page.setViewportSize({ width: 480, height: 280 });
     const editor = page.getByRole('region', { name: /Edit history of/ });
+    await page.keyboard.press('Escape');
+    await editor
+      .getByRole('button', { name: /^Show changes in/ })
+      .first()
+      .click();
+    await expect(editor.getByRole('button', { name: 'Open the diff' })).toBeVisible();
+    await audit(page, 'history editor, what a commit changed');
+    await editor.getByRole('listbox').press('Enter');
+    await page.setViewportSize({ width: 480, height: 280 });
     await editor.getByRole('textbox', { name: 'Commit message' }).fill('Change the dark mode toggle');
     await editor.getByRole('button', { name: 'Done' }).click();
     await audit(page, 'compact plan');

@@ -10,7 +10,7 @@ import { toast } from '../../../components/Toast';
 import { editSheet } from '../../../state/operations';
 import { forgetRebases, useExecHistory, useRememberedOptions } from '../../../state/rebaseMemory';
 import { hostRpc } from '../../../state/store';
-import { showMergeChange } from '../../rewrite/actions';
+import { showChanges } from '../../rewrite/actions';
 import { RebaseStartField } from '../RebaseStart';
 import { TextField, Choice, Checkbox, type FieldProps } from './controls';
 import styles from './controls.module.css';
@@ -233,7 +233,7 @@ function MergeChanges({
               type="button"
               className={styles.link}
               aria-label={`Show the change: ${change.subject}`}
-              onClick={() => void showMergeChange(repoId, change.sha, change.subject)}
+              onClick={() => void showChanges(repoId, change.sha, change.subject)}
             >
               Show the change
             </button>

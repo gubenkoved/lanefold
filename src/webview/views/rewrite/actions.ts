@@ -3,14 +3,16 @@
  * what they do, and the menu that sets them.
  */
 
-import type { RewriteAction } from '../../../shared/rewrite';
+import type { RewriteAction, RewriteCommit } from '../../../shared/rewrite';
 import { errorText } from '../../bridge/errorText';
 import { openMenu, type MenuAnchor } from '../../components/Menu';
 import { toast } from '../../components/Toast';
+import { shortSha } from '../../graph/format';
 import { fetchCommitDetails } from '../../state/queries';
 import { select, setAction, shownSha, startAfter, useRewrite } from '../../state/rewrite';
 import { hostRpc } from '../../state/store';
 import { openAllDiffs } from '../log/diffActions';
+import { changesTitle } from './changes';
 
 export const ACTIONS: Record<
   RewriteAction,
@@ -51,15 +53,27 @@ export const ACTION_ORDER: readonly RewriteAction[] = [
   'drop',
 ];
 
-/** Opens the changes a merge made itself: from the merge as git makes it to the merge as it is. */
-export async function showMergeChange(repoId: string, commit: string, title: string): Promise<void> {
+/**
+ * Opens what a commit changed in the multi-file diff. For what a merge changed itself, that is from
+ * the merge as git makes it to the merge as it is.
+ */
+export async function showChanges(repoId: string, commit: string, title: string): Promise<void> {
   const rpc = hostRpc();
   try {
     const details = await fetchCommitDetails(rpc, repoId, commit);
+    if (details.files.length === 0) {
+      toast('This commit changes no files');
+      return;
+    }
     openAllDiffs(rpc, repoId, title, details.files, details.diffBase, commit);
   } catch (error) {
     toast('Could not load the change', { kind: 'error', detail: errorText(error) });
   }
+}
+
+/** {@link showChanges} of a commit of the arrangement. */
+export function openChanges(repoId: string, commit: RewriteCommit): void {
+  void showChanges(repoId, commit.sha, changesTitle(commit));
 }
 
 /**
@@ -76,6 +90,21 @@ export function openActionMenu(anchor: MenuAnchor, sha: string): void {
   const newest = session.range.commits.at(-1)?.sha === sha;
   const commit = session.range.commits.find((candidate) => candidate.sha === sha);
   openMenu(anchor, [
+    ...(commit
+      ? [
+          {
+            id: 'open',
+            label: 'Open changes',
+            icon: 'diff-multiple',
+            hint: commit.fromMerge
+              ? 'What the merge changed itself'
+              : `Everything ${shortSha(commit.sha)} changed, in the diff editor`,
+            shortcut: 'O',
+            onSelect: () => openChanges(session.repoId, commit),
+          },
+          { kind: 'separator' as const },
+        ]
+      : []),
     ...ACTION_ORDER.map((action) => ({
       id: action,
       label: ACTIONS[action].label,
@@ -86,18 +115,6 @@ export function openActionMenu(anchor: MenuAnchor, sha: string): void {
       danger: action === 'drop',
       onSelect: () => setAction(targets, action),
     })),
-    ...(commit?.fromMerge
-      ? [
-          { kind: 'separator' as const },
-          {
-            id: 'show-merge-change',
-            label: 'Show the change',
-            icon: 'diff-multiple',
-            hint: 'What the merge changed itself',
-            onSelect: () => void showMergeChange(session.repoId, sha, commit.subject),
-          },
-        ]
-      : []),
     ...(session.range.onto
       ? [
           { kind: 'separator' as const },

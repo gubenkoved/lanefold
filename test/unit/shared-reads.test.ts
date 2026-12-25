@@ -20,7 +20,7 @@ function setup(limit = 10) {
         }),
       signal,
     );
-  return { read, started };
+  return { read, started, has: (key: string) => reads.has(key) };
 }
 
 const settled = () => new Promise((resolve) => setTimeout(resolve));
@@ -33,6 +33,18 @@ describe('reads that are remembered and shared', () => {
     expect(await Promise.all(both)).toEqual(['A', 'A']);
     expect(await read('a')).toBe('A');
     expect(started).toHaveLength(1);
+  });
+
+  it('knows what was read, not what is being read or failed', async () => {
+    const { read, started, has } = setup();
+    const [good, bad] = [read('a'), read('b')];
+    expect(has('a')).toBe(false);
+    started[0]!.end('A');
+    started[1]!.fail(new Error('no'));
+    await good;
+    await expect(bad).rejects.toThrow('no');
+    expect(has('a')).toBe(true);
+    expect(has('b')).toBe(false);
   });
 
   it('stops a read nobody waits for any more, and reads again when asked again', async () => {

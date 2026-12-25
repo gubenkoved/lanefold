@@ -125,6 +125,9 @@ test('while the editor is open, git’s Undo waits: Ctrl+Z steps back the arrang
   await expect(undo).toHaveAccessibleName(/paused while you edit history/);
   // A click where nothing takes focus (a result card) keeps Ctrl+Z with the editor: it steps
   // back the arrangement, never the operation.
+  await historyEditor(page)
+    .getByRole('tab', { name: /^Result/ })
+    .click();
   await historyEditor(page).getByRole('complementary', { name: 'Result' }).getByText('Bob Builder').click();
   await page.keyboard.press('Control+z');
   await expect(planRow(page, 'Add dark mode toggle')).toContainText('Pick');

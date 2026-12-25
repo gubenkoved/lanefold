@@ -3,25 +3,9 @@ import { Icon } from '../../components/Icon';
 import { rememberSignatures, signatureOf } from '../../graph/signatures';
 import { useHost } from '../../hostContext';
 import { useQuery, useRepoVersion } from '../../state/queries';
+import { settle } from '../../state/settle';
 import { watchSignatures } from '../../state/signatures';
 import styles from './Signature.module.css';
-
-/** How long (ms) a commit stays selected before its signature is checked: stepping through commits checks none. */
-const SETTLE_MS = 150;
-
-function settle(signal: AbortSignal): Promise<void> {
-  return new Promise((resolve, reject) => {
-    const timer = setTimeout(resolve, SETTLE_MS);
-    signal.addEventListener(
-      'abort',
-      () => {
-        clearTimeout(timer);
-        reject(signal.reason);
-      },
-      { once: true },
-    );
-  });
-}
 
 /**
  * The check of a signed commit's or tag's signature (`object`: its full ID), started once it has

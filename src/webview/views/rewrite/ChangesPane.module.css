@@ -1,0 +1,37 @@
+.pane {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  /* As lists of files have it everywhere: their colors are chosen for it. */
+  background: var(--lf-bg);
+}
+
+/* The commit's own words, not a heading of the pane: as in its row, not in capitals. */
+.title {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--lf-fg-strong);
+  font-size: var(--lf-text-sm);
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.note {
+  margin: 0;
+  padding: 6px 12px 4px;
+  color: var(--lf-fg-muted);
+  font-size: var(--lf-text-sm);
+  overflow-wrap: anywhere;
+}
+
+/* Most commits are there sooner: walking the list, a spinner would only flash. */
+.loading {
+  animation: appear 0s 400ms both;
+}
+
+@keyframes appear {
+  from {
+    visibility: hidden;
+  }
+}

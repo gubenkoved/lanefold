@@ -1,6 +1,6 @@
 /*
- * The right side of the history editor: the commits the edit produces (with their messages)
- * and the exact git commands and todo.
+ * The right side of the history editor: what the selected commits changed, the commits the edit
+ * produces (with their messages), and the exact git commands and todo.
  */
 
 import { AnimatePresence, motion } from 'motion/react';
@@ -23,14 +23,24 @@ import {
   type RewriteSession,
 } from '../../state/rewrite';
 import { Avatar } from '../log/parts';
+import type { ShownCommit } from './changes';
+import { ChangesPane } from './ChangesPane';
 import type { Problem } from './EditorBars';
 import styles from './HistoryEditor.module.css';
 
-export type ReviewPane = 'compare' | 'result' | 'git';
+export type ReviewPane = 'compare' | 'changes' | 'result' | 'git';
+
+const PANES: Record<ReviewPane, string> = {
+  compare: 'Compare history',
+  changes: 'Changes',
+  result: 'Result',
+  git: 'Git commands',
+};
 
 /** Renders again only when what it shows changes, not while the divider beside it is dragged. */
 export const ResultPane = memo(function ResultPane({
   session,
+  changes,
   results,
   steps,
   color,
@@ -39,8 +49,11 @@ export const ResultPane = memo(function ResultPane({
   pane,
   compact,
   onPane,
+  onLeave,
 }: {
   session: RewriteSession;
+  /** The selected commits, whose changes are shown. */
+  changes: readonly ShownCommit[];
   results: readonly ResultCommit[];
   steps: ReadonlyMap<string, RewriteStep>;
   color: string;
@@ -50,6 +63,8 @@ export const ResultPane = memo(function ResultPane({
   compact: boolean;
   pane: ReviewPane;
   onPane: (pane: ReviewPane) => void;
+  /** The pointer left the pane. */
+  onLeave: () => void;
 }) {
   const ref = useRef<HTMLElement>(null);
   useLayoutEffect(() => {
@@ -57,11 +72,7 @@ export const ResultPane = memo(function ResultPane({
       ref.current?.querySelector('[data-focused]')?.scrollIntoView({ block: 'nearest' });
   }, [compact, pane, session.editing, focusedGroup]);
   return (
-    <aside
-      ref={ref}
-      className={styles.resultPane}
-      aria-label={pane === 'compare' ? 'Compare history' : pane === 'result' ? 'Result' : 'Git commands'}
-    >
+    <aside ref={ref} className={styles.resultPane} aria-label={PANES[pane]} onPointerLeave={onLeave}>
       <div className={styles.paneTabs} role="tablist">
         {compact ? (
           <button
@@ -74,6 +85,15 @@ export const ResultPane = memo(function ResultPane({
             Compare
           </button>
         ) : null}
+        <button
+          type="button"
+          role="tab"
+          aria-selected={pane === 'changes'}
+          className={styles.paneTab}
+          onClick={() => onPane('changes')}
+        >
+          Changes
+        </button>
         <button
           type="button"
           role="tab"
@@ -95,6 +115,8 @@ export const ResultPane = memo(function ResultPane({
       </div>
       {pane === 'compare' ? (
         <Comparison session={session} results={results} />
+      ) : pane === 'changes' ? (
+        <ChangesPane repoId={session.repoId} commits={changes} />
       ) : pane === 'git' ? (
         <GitPane session={session} />
       ) : (
@@ -299,6 +321,12 @@ const ResultCard = memo(function ResultCard({
     return () => cancelAnimationFrame(frame);
   }, [editing]);
 
+  /** Done with the message: the keys go back to the list. */
+  const finish = () => {
+    editMessage(undefined);
+    document.querySelector<HTMLElement>(`.${styles.rows}`)?.focus({ preventScroll: true });
+  };
+
   return (
     <motion.div
       ref={cardRef}
@@ -389,8 +417,7 @@ const ResultCard = memo(function ResultCard({
               if (event.key === 'Escape') {
                 event.preventDefault();
                 event.stopPropagation();
-                editMessage(undefined);
-                (document.querySelector(`.${styles.rows}`) as HTMLElement | null)?.focus();
+                finish();
               }
               // Ctrl+Enter bubbles up to the editor, which applies.
             }}
@@ -415,7 +442,7 @@ const ResultCard = memo(function ResultCard({
               </button>
             ) : null}
             <span className={styles.spacer} />
-            <button type="button" className={styles.textButton} onClick={() => editMessage(undefined)}>
+            <button type="button" className={styles.textButton} onClick={finish}>
               Done
             </button>
           </div>

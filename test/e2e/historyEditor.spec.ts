@@ -386,7 +386,7 @@ test('the divider beside the result resizes it, within limits, and is remembered
 }) => {
   await openEditor(page);
   const divider = historyEditor(page).getByRole('separator', { name: 'Resize result' });
-  const pane = historyEditor(page).getByRole('complementary', { name: 'Result' });
+  const pane = historyEditor(page).getByRole('complementary');
   const width = async () => Math.round((await pane.boundingBox())!.width);
   const height = async () => Math.round((await pane.boundingBox())!.height);
   // Until it is dragged: 40% of the editor, at most 500px (room for a message wrapped at 72).
@@ -476,10 +476,20 @@ for (const theme of ['dark-modern', 'light-modern', 'dark-hc', 'light-hc']) {
     await expect(planRow(page, 'Update dependencies')).toHaveAttribute('aria-selected', 'true');
     expect(await lowContrast(list)).toEqual([]);
     // …and once the list lost focus (the selection has another colour then).
-    await historyEditor(page).getByRole('button', { name: 'Git commands' }).focus();
+    await historyEditor(page)
+      .getByRole('tab', { name: /^Result/ })
+      .focus();
     expect(await lowContrast(list)).toEqual([]);
-    // The rest of the editor too: header, toolbar, result and notices, once the result cards of
-    // the dropped and folded commits have faded out.
+    // The rest of the editor too: header, toolbar and notices, with what a folded commit changed…
+    await planRow(page, 'Improve README').click();
+    const changes = historyEditor(page).getByRole('complementary', { name: 'Changes' });
+    await expect(changes.getByText('README.md')).toBeVisible();
+    await historyEditor(page).getByRole('button', { name: 'Details' }).click();
+    expect(await lowContrast(historyEditor(page))).toEqual([]);
+    // …and with the result, which has no card of the dropped and the folded commit.
+    await historyEditor(page)
+      .getByRole('tab', { name: /^Result/ })
+      .click();
     const result = historyEditor(page).getByRole('complementary', { name: 'Result' });
     await expect(result.getByText('Polish dashboard layout')).toHaveCount(0);
     await expect(result.getByText('Improve README')).toHaveCount(0);
@@ -575,7 +585,7 @@ test('resizing keeps the selected fixup and its destination together and restore
   const editor = historyEditor(page);
   await page.keyboard.press('ArrowUp');
   await page.keyboard.press('f');
-  await expect(editor.getByText(/Publishing the result needs a force push/)).toBeVisible();
+  await expect(editor.getByText(/Publishing needs a force push/)).toBeVisible();
   await editor.getByRole('tab', { name: 'Git commands' }).click();
   await page.setViewportSize({ width: 320, height: 240 });
   await expect(editor.getByRole('listbox')).toBeFocused();

@@ -10,7 +10,8 @@ import { copyDemo, git, graphRow, historyEditor, openedDiffs, planRow, subjects 
  * changed itself is a commit of its own there, and nothing gets lost unnoticed.
  */
 
-test.use({ reducedMotion: 'reduce' });
+// High enough for every note below the list (a short editor folds them into one line).
+test.use({ viewport: { width: 1280, height: 640 }, reducedMotion: 'reduce' });
 
 /** The commits of feature/search, newest first. */
 const SEARCH = ['Show recent searches', 'Debounce search requests', 'Add city search box'];
@@ -71,6 +72,7 @@ test('editing past a merge lays it out in a straight line and keeps every file',
   await expect(editor).toContainText(
     `What the merge itself changed in ${FILE} is kept as a commit of its own.`,
   );
+  await editor.getByRole('tab', { name: /^Result/ }).click();
   await expect(editor).toContainText(`${FILE}+1−0`);
 
   await apply(editor);
