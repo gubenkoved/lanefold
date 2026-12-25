@@ -2,7 +2,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 import { harnessUrl } from './paths';
-import { copyDemo, debugUrl, git, graphRow, graphRows, openedDiffs } from './support';
+import { copyDemo, debugUrl, fileButton, git, graphRow, graphRows, openedDiffs } from './support';
 
 /**
  * A copy of the demo whose src/forecast.ts was renamed twice, with an edit after each rename:
@@ -28,7 +28,7 @@ function renamedTwice(): string {
 async function openHistory(page: Page): Promise<void> {
   await graphRow(page, 'Round the temperatures').click();
   const details = page.getByRole('complementary', { name: 'Commit details' });
-  await details.getByRole('button', { name: /weather\.ts/ }).click({ button: 'right' });
+  await fileButton(details, /weather\.ts/).click({ button: 'right' });
   await page.getByRole('menuitem', { name: 'History of this file' }).click();
   await expect(page.getByRole('tab', { name: /weather\.ts/ })).toHaveAttribute('aria-selected', 'true');
 }
@@ -64,7 +64,7 @@ test('a file’s history goes on under the names the file had before', async ({ 
   const details = page.getByRole('complementary', { name: 'Commit details' });
   const rename = git(repo, 'log', '-1', '--format=%H', '--grep=Rename the forecast client');
   await graphRow(page, 'Rename the forecast client to weather').click();
-  const renamed = details.getByRole('button', { name: /weather\.ts/ });
+  const renamed = fileButton(details, /weather\.ts/);
   await expect(renamed).toContainText('forecast.ts');
   await expect(renamed).toHaveAttribute('data-emphasized', 'true');
   await renamed.click();
@@ -74,7 +74,7 @@ test('a file’s history goes on under the names the file had before', async ({ 
 
   const older = git(repo, 'log', '-1', '--format=%H', '--grep=Cache forecast responses');
   await graphRow(page, 'Cache forecast responses').click();
-  const before = details.getByRole('button', { name: /forecast\.ts/ });
+  const before = fileButton(details, /forecast\.ts/);
   await expect(before).toHaveAttribute('data-emphasized', 'true');
   await before.click();
   await expect
@@ -148,7 +148,7 @@ test('a folder’s history has no renames to follow, and a file never renamed sa
 
   // A file that was never renamed: the option is there, the label names the file alone.
   await graphRow(page, 'Update dependencies').click();
-  await details.getByRole('button', { name: /package\.json/ }).click({ button: 'right' });
+  await fileButton(details, /package\.json/).click({ button: 'right' });
   await page.getByRole('menuitem', { name: 'History of this file' }).click();
   const label = page.getByTitle(/^Commits that touch package\.json/);
   await expect(label).toHaveAttribute('title', 'Commits that touch package.json (git log -- package.json)');
@@ -188,10 +188,7 @@ test('the history of lines opens the file’s change under the name it had, too'
   // Before both renames the file was src/forecast.ts, and the commit changed another file too.
   await graphRow(page, 'Cache forecast responses').click();
   const details = page.getByRole('complementary', { name: 'Commit details' });
-  await expect(details.getByRole('button', { name: /forecast\.ts/ })).toHaveAttribute(
-    'data-emphasized',
-    'true',
-  );
+  await expect(fileButton(details, /forecast\.ts/)).toHaveAttribute('data-emphasized', 'true');
   await page.keyboard.press('Enter');
   const older = git(repo, 'log', '-1', '--format=%H', '--grep=Cache forecast responses');
   await expect

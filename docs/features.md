@@ -45,6 +45,12 @@ Everything Lanefold does, by area, followed by its keyboard shortcuts and settin
   would push the files out of view; **Show N more lines** unfolds it, and every long message after
   it, until **Show less**. A commit that changed thousands of files lists them at once, and shows
   how many lines changed as soon as git has counted them. Choosing another commit stops the count.
+- The arrow before a changed file opens a short preview under it, for one commit, several commits and
+  a comparison alike: its first six changed lines, from as many places as they reach, with a line
+  between places. The last row counts the changed lines that are not shown and opens the whole diff.
+  A file that was added, deleted or renamed, is binary or too large, or changed only its mode says so
+  in words. Changes of whitespace at the start or end of lines are left out when VS Code's diff editor
+  leaves them out (`diffEditor.ignoreTrimWhitespace`).
 - The details sit beside the graph, and below it once the view is narrow. To keep them on one side,
   right-click the details button, or open View options, and choose **Beside the graph** or **Below
   the graph**. The choice holds for every view with details, wherever there is room for it.

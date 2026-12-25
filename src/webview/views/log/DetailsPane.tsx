@@ -58,6 +58,7 @@ import { SignatureLine } from './Signature';
 import { SubmoduleFileActions } from './submodules';
 import { TagNotes } from './TagCard';
 import { FilesSwitch, TreeBrowser, TreeFilter, useFilesChoice } from './TreeBrowser';
+import { usePreviews } from './usePreviews';
 import {
   discardable,
   stageable,
@@ -368,6 +369,7 @@ function CommitDetailsView({
   const { marks: found, files: fileMatches } = useFoundIn(search, repoId, sha);
   const body = current?.body ?? '';
   const bodyMarks = useMemo(() => found?.matcher.message(body), [found, body]);
+  const previews = usePreviews(repoId, current?.diffBase, sha);
   if (!meta) return details.error ? <ErrorLine error={details.error} /> : <LoadingLine />;
   const base = current?.diffBase;
   const files = current?.files ?? [];
@@ -442,6 +444,7 @@ function CommitDetailsView({
             emptyText="This commit changes no files."
             emphasize={followed(model)}
             matches={fileMatches}
+            expansion={previews}
             onOpen={(file) => openFileDiff(host.rpc, repoId, file, base, sha)}
             onContextMenu={(file, event) =>
               fileMenu(

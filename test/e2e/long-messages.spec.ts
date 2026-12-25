@@ -2,7 +2,7 @@ import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { harnessUrl } from './paths';
-import { copyDemo, git, graphRow, historyEditor, planRow } from './support';
+import { copyDemo, fileButton, git, graphRow, historyEditor, planRow } from './support';
 
 test.use({ reducedMotion: 'reduce', permissions: ['clipboard-read', 'clipboard-write'] });
 
@@ -48,13 +48,13 @@ test('a long message folds where it would push the files out of view, and Show m
   // A short message shows whole, with nothing to unfold.
   await graphRow(page, 'Keep the focused row in view').click();
   await expect(pane.getByText(paragraph.slice(0, 40))).toBeVisible();
-  await expect(pane.getByRole('button', { name: /^Show / })).toHaveCount(0);
+  await expect(pane.getByRole('button', { name: /^Show \d+ more/ })).toHaveCount(0);
 
   // A long one folds above the files: all six stay in view.
   await graphRow(page, 'Cache resolved upstreams').click();
   const more = pane.getByRole('button', { name: /^Show \d+ more lines$/ });
   await expect(more).toHaveAttribute('aria-expanded', 'false');
-  await expect(pane.getByRole('button', { name: /notes-5\.txt/ })).toBeInViewport({ ratio: 1 });
+  await expect(fileButton(pane, /notes-5\.txt/)).toBeInViewport({ ratio: 1 });
   // Six lines of 18px at the least.
   const folded = await shown(message(pane));
   expect(folded).toBeGreaterThanOrEqual(6 * 18);
@@ -73,7 +73,7 @@ test('a long message folds where it would push the files out of view, and Show m
   await less.click();
   // Folded again from its end: Show more is where the eye is, the files are back in view.
   await expect(more).toBeInViewport();
-  await expect(pane.getByRole('button', { name: /notes-5\.txt/ })).toBeInViewport({ ratio: 1 });
+  await expect(fileButton(pane, /notes-5\.txt/)).toBeInViewport({ ratio: 1 });
 });
 
 test('the selected card in the history editor folds a long message too', async ({ page }) => {

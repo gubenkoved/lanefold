@@ -1,4 +1,5 @@
 import type { BranchAuthor, BranchTips } from '../../shared/branches';
+import type { ShortDiff } from '../../shared/hunks';
 import { followedPath } from '../../shared/models';
 import type {
   ChangedFile,
@@ -20,7 +21,7 @@ import type {
 } from '../../shared/models';
 import type { CommitMatch } from '../../shared/searchMatch';
 import { SharedReads } from '../../shared/sharedReads';
-import { filePaths, revisions } from '../git/args';
+import { revisions } from '../git/args';
 import { CatFileReader } from '../git/catFile';
 import { GitError } from '../git/errors';
 import { EarlierNames } from '../log/follow';
@@ -51,6 +52,7 @@ import { RemoteTags } from './remoteTags';
 import { readConfiguredRemotes, readRemotes } from './remotes';
 import type { Repository } from './repository';
 import { readStashList } from './stash';
+import { readShortDiff, type ShortDiffRequest } from './shortDiff';
 import { completeSubmoduleChanges, withCheckedOutCommits } from './submodules';
 
 /** The empty tree, used as the "before" side of root commits. */
@@ -485,47 +487,13 @@ export class RepoData {
     return target === 'WORKTREE' ? withCheckedOutCommits(this.repo, files) : files;
   }
 
-  /** Keep just the beginning of a patch, even for large files or a single very long line. */
-  async diffExcerpt(
+  /** The first changed lines of a file between two revisions (see {@link diffFiles} for those). */
+  shortDiff(
     base: string | undefined,
-    target: string,
-    paths: readonly string[],
+    request: Omit<ShortDiffRequest, 'from'>,
     signal?: AbortSignal,
-  ): Promise<string[]> {
-    const from = base ?? emptyTree(this.repo.objectFormat);
-    const revs = target === 'WORKTREE' ? revisions(from) : revisions(from, target);
-    let remaining = 8192;
-    const chunks: Buffer[] = [];
-    await this.repo.gitStream(
-      [
-        'diff',
-        '-M',
-        '--no-ext-diff',
-        '--no-textconv',
-        '--no-color',
-        '--unified=0',
-        ...revs,
-        ...filePaths(...paths),
-      ],
-      (chunk) => {
-        if (remaining <= 0) return;
-        chunks.push(chunk.subarray(0, remaining));
-        remaining -= chunk.length;
-      },
-      { readOnly: true, background: true, signal, label: 'Preview changes' },
-    );
-    const lines: string[] = [];
-    let inHunk = false;
-    for (const line of Buffer.concat(chunks).toString('utf8').split('\n')) {
-      if (line.startsWith('@@ ')) {
-        if (inHunk) break;
-        inHunk = true;
-      } else if (inHunk && /^[+-]/.test(line)) {
-        lines.push(line.length > 400 ? line.slice(0, 400) + '…' : line);
-        if (lines.length === 6) break;
-      }
-    }
-    return lines;
+  ): Promise<ShortDiff> {
+    return readShortDiff(this.repo, { ...request, from: base ?? emptyTree(this.repo.objectFormat) }, signal);
   }
 
   async commitDetails(sha: string, read: FilesRead = {}): Promise<CommitDetails> {

@@ -2,13 +2,13 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test } from '@playwright/test';
 import { DEMO_REPO, harnessUrl } from './paths';
-import { copyDemo, debugUrl, git, gitRaw, graphRow, graphRows, openedDiffs } from './support';
+import { copyDemo, debugUrl, fileButton, git, gitRaw, graphRow, graphRows, openedDiffs } from './support';
 
 test('a file’s history opens from its row in the commit details', async ({ page }) => {
   await page.goto(harnessUrl());
   await graphRow(page, 'Update dependencies').click();
   const details = page.getByRole('complementary', { name: 'Commit details' });
-  await details.getByRole('button', { name: /forecast\.ts/ }).click({ button: 'right' });
+  await fileButton(details, /forecast\.ts/).click({ button: 'right' });
   await page.getByRole('menuitem', { name: 'History of this file' }).click();
 
   await expect(page.getByRole('tab', { name: /forecast\.ts/ })).toHaveAttribute('aria-selected', 'true');
@@ -47,7 +47,7 @@ test('in a file’s history, Enter opens the file’s own change, and the menu a
   await page.goto(harnessUrl());
   await graphRow(page, 'Update dependencies').click();
   const details = page.getByRole('complementary', { name: 'Commit details' });
-  await details.getByRole('button', { name: /forecast\.ts/ }).click({ button: 'right' });
+  await fileButton(details, /forecast\.ts/).click({ button: 'right' });
   await page.getByRole('menuitem', { name: 'History of this file' }).click();
   await expect(page.getByRole('tab', { name: /forecast\.ts/ })).toHaveAttribute('aria-selected', 'true');
   // The commit it was opened from is selected, and the graph has the keyboard.
@@ -90,7 +90,7 @@ test('a file’s history opened from a commit of another branch starts at that b
   // A single match is selected.
   await page.getByRole('textbox', { name: /Search commits/ }).fill('Prototype radar');
   await expect(graphRow(page, 'Prototype radar map layer')).toHaveAttribute('aria-selected', 'true');
-  await details.getByRole('button', { name: /map\.ts/ }).click({ button: 'right' });
+  await fileButton(details, /map\.ts/).click({ button: 'right' });
   await page.getByRole('menuitem', { name: 'History of this file' }).click();
   await expect(page.getByRole('tab', { name: /map\.ts/ })).toHaveAttribute('aria-selected', 'true');
 
@@ -136,7 +136,7 @@ test('restores an older version of a file from the commit details, and Undo puts
   await page.goto(harnessUrl({ repo }));
   await graphRow(page, 'Polish dashboard layout').click();
   const details = page.getByRole('complementary', { name: 'Commit details' });
-  await details.getByRole('button', { name: /forecast\.ts/ }).click({ button: 'right' });
+  await fileButton(details, /forecast\.ts/).click({ button: 'right' });
   await page.getByRole('menuitem', { name: 'Restore this version' }).click();
   // Not destructive here (the file has no uncommitted edits): it runs at once, with Undo.
   await expect.poll(() => readFileSync(join(repo, 'src/forecast.ts'), 'utf8')).toBe(older);

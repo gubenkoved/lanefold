@@ -2,7 +2,7 @@ import type { BranchStanding, BranchStandings, BranchTips } from './branches';
 import type { CodeHost } from './codeHosts';
 import type { TopologyChunk } from './graph/topology';
 import type { FetchedBranches } from './fetchChoice';
-import type { DiffArea, FileHunks, LineSelection } from './hunks';
+import type { DiffArea, FileHunks, LineSelection, ShortDiff } from './hunks';
 import type { IgnoreScope, IgnoreWhat } from './ignore';
 import type {
   ChangedFile,
@@ -404,14 +404,18 @@ export interface HostApi {
     target: string;
     lines?: boolean;
   }): readonly ChangedFile[];
-  /** First changed lines of a file in a selection, for a read-only inline preview. */
+  /**
+   * The first changed lines of a file from `base` to `target`, and how many there are besides.
+   * `ignoreTrimWhitespace`: without lines that differ only in whitespace at their start or end.
+   */
   'diff.excerpt'(params: {
     repoId: string;
     base?: string;
     target: string;
     path: string;
     oldPath?: string;
-  }): readonly string[];
+    ignoreTrimWhitespace?: boolean;
+  }): ShortDiff;
   /** How two revisions differ (`lines`: see `commit.details`). */
   'compare.summary'(params: {
     repoId: string;

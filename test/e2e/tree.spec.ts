@@ -2,7 +2,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 import { fixtureDir, harnessUrl } from './paths';
-import { git, gitRaw, graphRow, openedDiffs } from './support';
+import { fileButton, git, gitRaw, graphRow, openedDiffs } from './support';
 
 test.use({ viewport: { width: 1440, height: 800 } });
 
@@ -80,7 +80,7 @@ test('All files lists what the commit has, a folder at a time, and marks what it
   // The files it changed, as before, until asked for all of them.
   const shown = pane.getByRole('radiogroup', { name: 'Files shown' });
   await expect(shown.getByRole('radio', { name: 'Changed' })).toBeChecked();
-  await expect(pane.getByRole('button', { name: /tokens\.ts/ })).toBeVisible();
+  await expect(fileButton(pane, /tokens\.ts/)).toBeVisible();
   await expect(pane.getByRole('button', { name: /^README\.md/ })).toHaveCount(0);
 
   await shown.getByRole('radio', { name: 'All files' }).click();
@@ -369,5 +369,5 @@ test('the tree works from the keyboard as the changed files’ tree does', async
   await details(page).getByRole('radio', { name: 'All files' }).focus();
   await page.keyboard.press('ArrowLeft');
   await expect(details(page).getByRole('radio', { name: 'Changed' })).toBeChecked();
-  await expect(details(page).getByRole('button', { name: /tokens\.ts/ })).toBeVisible();
+  await expect(fileButton(details(page), /tokens\.ts/)).toBeVisible();
 });

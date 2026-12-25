@@ -169,6 +169,11 @@ export async function setAnimations(page: Page, animations: 'full' | 'reduced' |
   await expect(page.locator('html')).toHaveAttribute('data-motion', animations);
 }
 
+/** The rows of the files whose name or folder says `name`, in a list of changed files: they open them. */
+export function fileButton(list: Page | Locator, name: string | RegExp): Locator {
+  return list.locator('button[data-main]').filter({ hasText: name });
+}
+
 /**
  * Hold a reply (the request for index.stage) while the user acts in the webview. `including`: only
  * a request with this in it counts.

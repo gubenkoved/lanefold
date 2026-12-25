@@ -437,24 +437,6 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.excerpt {
-  font: var(--lf-text-xs)/1.5 var(--lf-mono);
-  white-space: pre;
-  overflow: auto;
-  tab-size: 2;
-  margin: 2px 8px 6px;
-}
-.excerpt > div {
-  padding: 1px 5px;
-  min-width: 100%;
-  width: max-content;
-}
-.excerpt > [data-add='true'] {
-  background: var(--vscode-diffEditor-insertedTextBackground);
-}
-.excerpt > [data-add='false'] {
-  background: var(--vscode-diffEditor-removedTextBackground);
-}
 .plus {
   color: var(--lf-added-text);
 }

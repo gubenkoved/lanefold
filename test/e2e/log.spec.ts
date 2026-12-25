@@ -5,6 +5,7 @@ import { DEMO_REPO, fixtureDir, harnessUrl } from './paths';
 import {
   copyDemo,
   debugUrl,
+  fileButton,
   git,
   graphRow,
   graphRows,
@@ -27,7 +28,7 @@ test('the graph shows history, details and opens diffs', async ({ page }) => {
   const details = page.getByRole('complementary', { name: 'Commit details' });
   await expect(details.getByRole('heading', { name: 'Update dependencies' })).toBeVisible();
   await expect(details).toContainText('Bob Builder');
-  await details.getByRole('button', { name: /package\.json/ }).click();
+  await fileButton(details, /package\.json/).click();
   await expect
     .poll(async () => (await openedDiffs(page)).map((d) => d.title))
     .toContainEqual(expect.stringContaining('package.json'));
@@ -187,8 +188,8 @@ test('an adjacent pair includes the older change and can compare exactly the two
   await expect(individual).toBeChecked();
   await button('Show changes in search.tsx').click();
   await expect(details).toContainText('2 edits');
-  await expect(details).toContainText('+export const Search = () => "debounced"');
-  await expect(details).toContainText('+export const Search = () => null');
+  await expect(details).toContainText('Added line 1: export const Search = () => "debounced"');
+  await expect(details).toContainText('Added line 1: export const Search = () => null');
   await details.locator('button[data-main]').filter({ hasText: 'search.tsx' }).click({ button: 'right' });
   await page.getByRole('menuitem', { name: 'Open changes' }).click();
   await page.getByRole('menuitem', { name: /Add city search box/ }).click();
@@ -465,7 +466,7 @@ test('a changed file opens as it is now, from a commit or a range; one not in th
   const items = menu.getByRole('menuitem');
 
   await graphRow(page, 'Update dependencies').click();
-  await details.getByRole('button', { name: /forecast\.ts/ }).click({ button: 'right' });
+  await fileButton(details, /forecast\.ts/).click({ button: 'right' });
   // Between the changes the row opens and the version of the commit.
   await expect(items.nth(0)).toHaveText('Open changes');
   await expect(items.nth(1)).toHaveText('Open file');
@@ -515,7 +516,7 @@ test('a branch pill opens a comparison with the current branch', async ({ page }
   );
   const panel = page.getByRole('tabpanel', { name: /main compared with feature\/search/ });
   await expect(panel).toContainText('Only in feature/search');
-  await expect(panel.getByRole('button', { name: /recent\.ts/ })).toBeVisible();
+  await expect(fileButton(panel, /recent\.ts/)).toBeVisible();
 
   // The graph inside a comparison uses the same menu, even after returning to the file list.
   await graphRow(page, 'Add city search box').click();

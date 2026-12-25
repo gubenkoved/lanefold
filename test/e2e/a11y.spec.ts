@@ -10,7 +10,7 @@ import { OWN_CHANGE, withMerge } from './mergeFixture';
 import { DEMO_REMOTE, DEMO_REPO, harnessUrl } from './paths';
 import { rewriteSearchBranch } from './rewriteFixture';
 import { signedDemo } from './signing';
-import { branchButton, copyDemo, debugUrl, git, graphRow, repoButton } from './support';
+import { branchButton, copyDemo, debugUrl, fileButton, git, graphRow, repoButton } from './support';
 
 /**
  * Accessibility audit: axe (WCAG 2.1 A and AA) over every view and the transient UI (menus,
@@ -187,7 +187,9 @@ test.describe('accessibility', () => {
     await expect(page.getByRole('complementary', { name: 'Commit details' })).toContainText(
       'Add dark mode toggle',
     );
-    await audit(page, 'one commit selected');
+    await page.getByRole('button', { name: 'Show changes in theme.ts' }).click();
+    await expect(page.getByRole('group', { name: /^Preview of the changes/ })).toContainText('dark = true');
+    await audit(page, 'one commit selected, with a preview of a file’s changes');
     await graphRow(page, 'Uncommitted changes').click();
     await expect(page.getByRole('form', { name: 'Commit' })).toBeVisible();
     await audit(page, 'uncommitted changes');
@@ -256,7 +258,7 @@ test.describe('accessibility', () => {
     await page.goto(harnessUrl({ repo, theme }));
     await graphRow(page, 'Rename the forecast client to weather').click();
     const details = page.getByRole('complementary', { name: 'Commit details' });
-    await details.getByRole('button', { name: /weather\.ts/ }).click({ button: 'right' });
+    await fileButton(details, /weather\.ts/).click({ button: 'right' });
     await page.getByRole('menuitem', { name: 'History of this file' }).click();
     await expect(page.getByTitle(/^Commits that touch src\/weather\.ts/)).toContainText('and 1 earlier name');
     await expect(graphRow(page, 'Add forecast API client')).toBeVisible();

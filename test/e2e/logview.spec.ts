@@ -3,7 +3,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 import { fixtureDir, harnessUrl } from './paths';
-import { copyDemo, git, graphRow, graphRows, openedDiffs } from './support';
+import { copyDemo, fileButton, git, graphRow, graphRows, openedDiffs } from './support';
 
 async function open(page: Page, repo?: string): Promise<void> {
   await page.goto(harnessUrl(repo ? { repo } : {}));
@@ -260,7 +260,7 @@ test('compact log opens files and returns to the selected row with keyboard focu
   await expect(grid).toBeHidden();
   const back = pane.getByRole('button', { name: 'Back to graph' });
   await expect(back).toBeFocused();
-  await pane.getByRole('button', { name: /package\.json/ }).click();
+  await fileButton(pane, /package\.json/).click();
   await expect.poll(async () => (await openedDiffs(page)).at(-1)?.title).toContain('package.json');
   await expect(back).toBeInViewport({ ratio: 1 });
   await back.click();

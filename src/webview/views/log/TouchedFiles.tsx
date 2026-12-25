@@ -1,4 +1,3 @@
-import { useState } from 'react';
 import type { ChangedFile } from '../../../shared/models';
 import { Icon } from '../../components/Icon';
 import { pathLabel } from '../../components/PathText';
@@ -8,70 +7,17 @@ import { useHost } from '../../hostContext';
 import { fetchCommitDetails, useQuery } from '../../state/queries';
 import type { DetailsPaneProps } from './DetailsPane';
 import { openFileDiff, sideLabel } from './diffActions';
-import { FileList, TreeToggle, type FileExpansion } from './FileList';
+import { FileList, TreeToggle } from './FileList';
 import { fileMenu, openFileEntry } from './fileMenus';
 import { ErrorLine, LoadingLine, Section } from './parts';
+import { ShortDiff } from './ShortDiff';
+import { useExpansion } from './usePreviews';
 import styles from './DetailsPane.module.css';
 
 interface Edit {
   readonly file: ChangedFile;
-  readonly base?: string;
+  readonly base: string | undefined;
   readonly target: string;
-}
-
-export function useExpansion(key: string, render: FileExpansion['render']): FileExpansion {
-  const [expanded, setExpanded] = useState<{ key: string; paths: Set<string> }>({ key, paths: new Set() });
-  return {
-    isExpanded: (file) => expanded.key === key && expanded.paths.has(file.path),
-    toggle: (file) =>
-      setExpanded((prev) => {
-        const paths = new Set(prev.key === key ? prev.paths : []);
-        if (paths.has(file.path)) paths.delete(file.path);
-        else paths.add(file.path);
-        return { key, paths };
-      }),
-    render,
-  };
-}
-
-/** Read-only. Opening the row still opens the full diff in VS Code. */
-export function Excerpt({
-  repoId,
-  base,
-  target,
-  file,
-  revision,
-}: Edit & { repoId: string; revision: string }) {
-  const { rpc } = useHost();
-  const key = `${repoId}:${base}:${target}:${revision}:${file.path}`;
-  const result = useQuery(
-    file.binary || file.submodule || (!file.uncounted && !file.additions && !file.deletions)
-      ? undefined
-      : key,
-    (signal) =>
-      rpc.call('diff.excerpt', { repoId, base, target, path: file.path, oldPath: file.oldPath }, { signal }),
-  );
-  if (result.loading) return <LoadingLine text="Loading preview…" />;
-  if (result.error) return <ErrorLine error={result.error} />;
-  if (!result.data?.length)
-    return (
-      <div className={styles.empty}>
-        {file.binary
-          ? 'Binary file'
-          : file.oldPath
-            ? `Renamed from ${file.oldPath}`
-            : 'Open the change to see details.'}
-      </div>
-    );
-  return (
-    <div className={styles.excerpt} role="group" aria-label="Diff excerpt">
-      {result.data.map((line, i) => (
-        <div key={i} data-add={line.startsWith('+')}>
-          {line}
-        </div>
-      ))}
-    </div>
-  );
 }
 
 const LIMIT = 60;
@@ -114,7 +60,7 @@ export function TouchedFiles({
   const data = result.loading ? undefined : result.data;
   const entries = (file: ChangedFile) => data?.edits.get(file.path) ?? [];
   const open = ({ file, base, target }: Edit) => openFileDiff(rpc, repoId, file, base, target);
-  const expansion = useExpansion(repoId, (file) => (
+  const expansion = useExpansion(repoId, (file, onReady) => (
     <div className={styles.edits}>
       {entries(file).map((edit) => {
         const { target, file: change } = edit;
@@ -142,7 +88,13 @@ export function TouchedFiles({
               )}
               <Icon name="go-to-file" />
             </button>
-            <Excerpt {...edit} repoId={repoId} revision={revision} />
+            <ShortDiff
+              {...edit}
+              repoId={repoId}
+              revision={target === 'WORKTREE' ? revision : undefined}
+              onOpen={() => open(edit)}
+              onReady={onReady}
+            />
           </div>
         );
       })}

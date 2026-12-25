@@ -4,7 +4,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 import { copyDemoWithRemote } from './syncFixtures';
-import { copyDemo, debugUrl, drag, git, graphRow, openedDiffs, pauseRpc } from './support';
+import { copyDemo, debugUrl, drag, fileButton, git, graphRow, openedDiffs, pauseRpc } from './support';
 
 test.use({ viewport: { width: 1440, height: 560 } });
 
@@ -68,7 +68,7 @@ test('compact log keeps all repositories reachable with oversized saved panes', 
   await expect(graphRow(page, 'Add dark mode toggle')).toBeInViewport({ ratio: 1 });
   const view = pane.getByRole('button', { name: 'View changes' });
   await view.click();
-  await pane.getByRole('button', { name: /log\.go/ }).click();
+  await fileButton(pane, /log\.go/).click();
   await expect.poll(async () => (await openedDiffs(page)).at(-1)?.repo).toMatch(/\/nimbus$/);
   await pane.getByRole('button', { name: 'Back to graph' }).click();
   await graphRow(page, 'Add dark mode toggle').click({ modifiers: ['ControlOrMeta'] });
@@ -123,7 +123,7 @@ test('all repositories in one graph: markers, details from each, filter, Show in
   await graphRow(page, 'Export request metrics').click();
   await expect(details.getByRole('heading', { name: 'Export request metrics' })).toBeVisible();
   await expect(details.getByRole('button', { name: 'Show in nimbus' })).toBeVisible();
-  await details.getByRole('button', { name: /metrics\.go/ }).click();
+  await fileButton(details, /metrics\.go/).click();
   await expect
     .poll(async () =>
       (await openedDiffs(page)).some(
@@ -133,14 +133,14 @@ test('all repositories in one graph: markers, details from each, filter, Show in
     .toBe(true);
   // A file opens as it is now in its own repository's working tree: that only reads.
   await graphRow(page, 'Log slow requests').click();
-  await details.getByRole('button', { name: /log\.go/ }).click({ button: 'right' });
+  await fileButton(details, /log\.go/).click({ button: 'right' });
   await page.getByRole('menuitem', { name: 'Open file' }).click();
   await expect
     .poll(async () => (await openedDiffs(page)).at(-1))
     .toMatchObject({ repo: expect.stringMatching(/\/nimbus$/), right: 'WORKTREE:log.go' });
   await graphRow(page, 'Update dependencies').click();
   await expect(details.getByRole('button', { name: 'Show in aurora' })).toBeVisible();
-  await expect(details.getByRole('button', { name: /package\.json/ })).toBeVisible();
+  await expect(fileButton(details, /package\.json/)).toBeVisible();
 
   // Commits of two repositories cannot be compared: the pane says so.
   await graphRow(page, 'Export request metrics').click({ modifiers: ['ControlOrMeta'] });

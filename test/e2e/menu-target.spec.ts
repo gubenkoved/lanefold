@@ -6,6 +6,7 @@ import {
   branchButton,
   copyDemo,
   drag,
+  fileButton,
   git,
   graphRow,
   graphRows,
@@ -254,7 +255,7 @@ test('rows of the branches pane, headings, tabs and files stay clear', async ({ 
 
   // A file's row: its button, with what is beside it.
   await graphRow(page, 'Update dependencies').click();
-  const file = page.getByRole('button', { name: /package\.json/ }).first();
+  const file = fileButton(page, /package\.json/).first();
   await rightClick(page, file, file.locator('..'));
   await file.focus();
   await menuKey(page, file.locator('..'));

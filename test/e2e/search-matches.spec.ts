@@ -5,7 +5,7 @@ import { dirname, join } from 'node:path';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { lowContrast } from './contrast';
 import { harnessUrl } from './paths';
-import { copyDemo, git, graphRow, graphRows, hoverCommit } from './support';
+import { copyDemo, fileButton, git, graphRow, graphRows, hoverCommit } from './support';
 
 /*
  * Where a search matched: marked in what the rows and the details show, and quoted after the
@@ -153,7 +153,7 @@ test('files, changed lines, addresses, branches and hashes show where they match
   await expect(marks(moved)).toHaveText(['src/telemetry']);
   await moved.click();
   const pane = details(page);
-  await expect(marks(pane.getByRole('button', { name: /client\.ts/ }))).toHaveText(['src/telemetry']);
+  await expect(marks(fileButton(pane, /client\.ts/))).toHaveText(['src/telemetry']);
 
   // The line that matches, in the row and under its file.
   await searchBox(page).fill('changed:uploadQueue');

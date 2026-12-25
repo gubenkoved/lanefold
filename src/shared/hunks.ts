@@ -57,6 +57,19 @@ export interface FileHunks {
   readonly deletions: number;
 }
 
+/** The start of what changed in a file between two revisions (what `diff.excerpt` returns). */
+export interface ShortDiff {
+  /** Its first changed lines, by the place in the file they are at. */
+  readonly places: readonly (readonly DiffLine[])[];
+  /** How many changed lines there are after those. */
+  readonly more: number;
+  /** Changed lines left out because only whitespace at their start or end differs. */
+  readonly respaced: number;
+  /** Why it has no lines to show. */
+  readonly without?: 'binary' | 'tooLarge';
+  readonly modes?: FileHunks['modes'];
+}
+
 /** An added or removed line: the index of its hunk, and its index within the hunk's lines. */
 export interface LineRef {
   readonly hunk: number;

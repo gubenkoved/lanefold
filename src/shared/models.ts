@@ -54,6 +54,11 @@ export interface Settings {
   readonly defaultTabs: readonly DefaultTabTemplate[];
   /** Code hosts Lanefold cannot tell by name, and issue references to link (`lanefold.links.*`). */
   readonly links: LinkSettings;
+  /**
+   * VS Code's own `diffEditor.ignoreTrimWhitespace`: its diff editor leaves out lines that differ
+   * only in whitespace at their start or end.
+   */
+  readonly ignoreTrimWhitespace: boolean;
 }
 
 export interface DefaultTabTemplate {
@@ -84,6 +89,7 @@ export const DEFAULT_SETTINGS: Settings = {
     { name: 'HEAD', refs: 'head' },
   ],
   links: DEFAULT_LINK_SETTINGS,
+  ignoreTrimWhitespace: true,
 };
 
 /** One git command as shown in the Git Console. */

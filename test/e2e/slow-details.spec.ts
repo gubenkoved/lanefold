@@ -24,7 +24,7 @@ test('files show while git still counts their lines', async ({ page }) => {
     await expect(file.getByTitle(/additions/)).toHaveCount(0);
     await expect(pane.getByText('Loading changes…')).toBeHidden();
     // They can be opened already.
-    await file.getByRole('button').click();
+    await file.locator('[data-main]').click();
     await expect.poll(async () => (await openedDiffs(page)).length).toBe(1);
     await expect(pane.getByRole('button', { name: 'Open all' })).toBeEnabled();
   });

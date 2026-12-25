@@ -233,10 +233,14 @@ async function readDiff(
   return { ...base, fingerprint, patch, wholeFile: wholeFileReason(patch), additions, deletions };
 }
 
-const KINDS: Record<PatchLine['kind'], DiffLineKind> = { ' ': 'context', '+': 'added', '-': 'removed' };
+export const KINDS: Record<PatchLine['kind'], DiffLineKind> = {
+  ' ': 'context',
+  '+': 'added',
+  '-': 'removed',
+};
 
 /** Git's bytes as text for the webview (UTF-8; a CRLF line's carriage return is not shown). */
-function display(text: string): string {
+export function display(text: string): string {
   return Buffer.from(text, 'latin1').toString('utf8').replace(/\r$/, '');
 }
 

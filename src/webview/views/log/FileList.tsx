@@ -302,7 +302,12 @@ export interface FileExpansion {
   readonly toggle: (file: ChangedFile) => void;
   /** What shows under the row while it is expanded. */
   readonly render: (file: ChangedFile) => ReactNode;
+  /** Submodules expand too, though they have no lines: their changes are commits of their own. */
+  readonly submodules?: boolean;
 }
+
+const canExpand = (file: ChangedFile, expansion: FileExpansion | undefined) =>
+  !!expansion && (!file.submodule || !!expansion.submodules);
 
 /** Where a row is in the list, for screen readers, and the room the rows skipped before it take. */
 interface Placement {
@@ -350,9 +355,8 @@ const FileRow = memo(function FileRow({
   const marks = props.matches?.path(file.path);
   const nameAt = file.path.length - name.length;
   const found = props.matches?.lines.get(file.path);
-  // A submodule has no lines to show under its row (its changes are commits of its own, which
-  // opening it shows): no chevron, but the room for one, so the rows stay aligned.
-  const expansion = file.submodule && !props.pathsOnly ? undefined : props.expansion;
+  // No chevron on a row that does not open, but the room for one, so the rows stay aligned.
+  const expansion = canExpand(file, props.expansion) ? props.expansion : undefined;
   const expanded = expansion?.isExpanded(file) ?? false;
   const itemRef = useRef<HTMLDivElement>(null);
   useLayoutEffect(
@@ -735,7 +739,7 @@ export function FileList(props: FileListProps) {
         const open = event.key === 'ArrowRight';
         const isOpen =
           row.kind === 'folder' ? !collapsed.has(row.node.path) : (expansion?.isExpanded(row.file) ?? false);
-        const canOpen = row.kind === 'folder' || !!expansion;
+        const canOpen = row.kind === 'folder' || canExpand(row.file, expansion);
         if (canOpen && isOpen !== open) {
           event.preventDefault();
           if (row.kind === 'folder') toggleFolder(row.node.path);

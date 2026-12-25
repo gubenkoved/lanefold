@@ -1,0 +1,80 @@
+/* The frame, the lines and their colours are those of the uncommitted files' diff (InlineDiff). */
+.root {
+  user-select: text;
+}
+
+.words {
+  padding: 5px 8px;
+  color: var(--lf-fg-muted);
+  font-size: var(--lf-text-sm);
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.words + .lines {
+  border-top: 1px solid var(--lf-hairline);
+}
+
+.lines {
+  padding: 0;
+}
+
+/* Long lines are scrolled with the arrow keys from here. */
+.root .lines:focus-visible {
+  outline: 1px solid var(--lf-focus);
+  outline-offset: -1px;
+  box-shadow: none;
+}
+
+/* As wide as the widest line, so that the colours and the lines between places go all the way. */
+.places {
+  width: max-content;
+  min-width: 100%;
+}
+
+/* Lines to read and to copy, not to pick. An empty one is as tall as the others. */
+.place > div {
+  min-height: 18px;
+  cursor: text;
+}
+
+.text {
+  user-select: text;
+}
+
+/* They are not one block of text: other lines of the file are between them. */
+.place + .place {
+  border-top: 1px solid var(--lf-fg-faint);
+}
+
+.end {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 0 8px;
+  border-top: 1px solid var(--lf-hairline);
+  background: var(--lf-bg-muted);
+  font-size: var(--lf-text-xs);
+  line-height: 24px;
+  user-select: none;
+}
+
+.open {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--lf-link);
+  cursor: pointer;
+}
+
+.open:hover {
+  text-decoration: underline;
+}
+
+.respaced {
+  overflow: hidden;
+  color: var(--lf-fg-muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

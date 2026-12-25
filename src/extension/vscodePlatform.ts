@@ -23,6 +23,9 @@ export function readSettings(): Settings {
     dateFormat: config.get('dateFormat', DEFAULT_SETTINGS.dateFormat),
     defaultTabs: config.get('views.defaultTabs', DEFAULT_SETTINGS.defaultTabs),
     links: readLinkSettings(config.get('links.hosts'), config.get('links.autolinks')),
+    ignoreTrimWhitespace: vscode.workspace
+      .getConfiguration('diffEditor')
+      .get('ignoreTrimWhitespace', DEFAULT_SETTINGS.ignoreTrimWhitespace),
   };
 }
 
@@ -146,7 +149,8 @@ export class VscodePlatform implements Platform {
 
   onDidChangeSettings(listener: (settings: Settings) => void): Disposable {
     return vscode.workspace.onDidChangeConfiguration((event) => {
-      if (event.affectsConfiguration('lanefold')) listener(readSettings());
+      if (['lanefold', 'diffEditor.ignoreTrimWhitespace'].some((name) => event.affectsConfiguration(name)))
+        listener(readSettings());
     });
   }
 

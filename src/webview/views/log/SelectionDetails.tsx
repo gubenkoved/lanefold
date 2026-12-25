@@ -20,7 +20,8 @@ import {
   type SelectionView,
   type SelectionRange,
 } from './selectionRange';
-import { Excerpt, TouchedFiles, useExpansion } from './TouchedFiles';
+import { TouchedFiles } from './TouchedFiles';
+import { usePreviews } from './usePreviews';
 import styles from './DetailsPane.module.css';
 
 type Difference = CompareSummary['mode'];
@@ -104,9 +105,7 @@ function Selection({ range, ...props }: DetailsPaneProps & { range: SelectionRan
   const summary = data && 'mode' in data ? data : undefined;
   const base = comparingCommits && difference === 'three-dot' ? summary?.mergeBase : start;
   const files = data?.files ?? [];
-  const expansion = useExpansion(key, (file) => (
-    <Excerpt repoId={repoId} file={file} base={base} target={target} revision={revision} />
-  ));
+  const expansion = usePreviews(repoId, base, target, worktree ? revision : undefined);
   const open = (file: ChangedFile) => openFileDiff(rpc, repoId, file, base, target);
 
   useLayoutEffect(() => {

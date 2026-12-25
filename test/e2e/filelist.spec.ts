@@ -2,7 +2,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 import { fixtureDir, harnessUrl } from './paths';
-import { git, graphRow } from './support';
+import { fileButton, git, graphRow } from './support';
 
 const FILES = 600;
 const FOLDERS = 30;
@@ -50,7 +50,7 @@ test('a long file list renders the rows near the view; the keyboard reaches ever
   expect(await items.count()).toBeLessThan(150);
 
   // End and ↑ move between rows, rendering the ones they reach.
-  await items.first().getByRole('button').focus();
+  await items.first().locator('[data-main]').focus();
   await page.keyboard.press('End');
   await expect.poll(() => focusedPath(page)).toBe('pkg-9/file-579.txt');
   await page.keyboard.press('ArrowUp');
@@ -78,12 +78,12 @@ test('in tree mode folders are rows too: ← steps out and closes, → opens', a
   );
   await expect(list.getByRole('listitem').first()).toHaveAttribute('aria-setsize', String(FILES + FOLDERS));
 
-  await list.getByRole('button', { name: /file-030\.txt/ }).focus();
+  await fileButton(list, /file-030\.txt/).focus();
   await page.keyboard.press('ArrowLeft');
   await expect(folder.getByRole('button')).toBeFocused();
   await page.keyboard.press('ArrowLeft');
   await expect(folder.getByRole('button')).toHaveAttribute('aria-expanded', 'false');
-  await expect(list.getByRole('button', { name: /file-030\.txt/ })).toHaveCount(0);
+  await expect(fileButton(list, /file-030\.txt/)).toHaveCount(0);
   await expect(list.getByRole('listitem').first()).toHaveAttribute(
     'aria-setsize',
     String(FILES + FOLDERS - 20),

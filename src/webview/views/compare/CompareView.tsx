@@ -36,6 +36,7 @@ import { favoriteEntry } from '../log/refDisplay';
 import { usePanelSize } from '../../components/usePanelSize';
 import { ActionButton, ErrorLine, LoadingLine, Section } from '../log/parts';
 import { useLogModel } from '../log/useLogModel';
+import { usePreviews } from '../log/usePreviews';
 import { customRevision, refPickerItems } from '../refItems';
 import styles from './CompareView.module.css';
 import { RewriteCompare } from './RewriteCompare';
@@ -264,6 +265,7 @@ export function CompareView({ tab, repoId, active }: CompareViewProps) {
   const modelB = useLogModel(repoId, viewB, graphs, () => graphB.current?.topRow ?? 0)?.model;
   const modelA = useLogModel(repoId, viewA, graphs, () => graphA.current?.topRow ?? 0)?.model;
   const base = mode === 'three-dot' ? (data?.mergeBase ?? a) : a;
+  const previews = usePreviews(repoId, base, b, version);
   const selectedModel = selected ? (selected.side === 'a' ? modelA : modelB) : undefined;
 
   // A side can be chosen as soon as the view shows: its list is read then if need be.
@@ -520,6 +522,7 @@ export function CompareView({ tab, repoId, active }: CompareViewProps) {
                     emptyText={
                       mode === 'three-dot' ? `${revLabel(b)} has no changes of its own.` : 'No differences.'
                     }
+                    expansion={previews}
                     onOpen={(file) => openFileDiff(host.rpc, repoId, file, base, b)}
                     onContextMenu={(file, event) =>
                       fileMenu(file, event, () => openFileDiff(host.rpc, repoId, file, base, b), [

@@ -805,11 +805,15 @@ export class Backend implements Disposable {
           lines: lines !== false,
           signal,
         }),
-      'diff.excerpt': ({ repoId, base, target, path, oldPath }, { signal }) =>
-        this.data(repoId).diffExcerpt(
-          base === undefined ? undefined : checkObjectId(base),
-          target === 'WORKTREE' ? target : checkObjectId(target),
-          oldPath === undefined ? [checkFilePath(path)] : [checkFilePath(oldPath), checkFilePath(path)],
+      'diff.excerpt': ({ repoId, base, target, path, oldPath, ignoreTrimWhitespace }, { signal }) =>
+        this.data(repoId).shortDiff(
+          base === undefined ? undefined : checkRev(base),
+          {
+            target: checkRev(target),
+            paths:
+              oldPath === undefined ? [checkFilePath(path)] : [checkFilePath(oldPath), checkFilePath(path)],
+            ignoreTrimWhitespace: ignoreTrimWhitespace === true,
+          },
           signal,
         ),
       'compare.summary': ({ repoId, a, b, mode, lines }, { signal }) =>
