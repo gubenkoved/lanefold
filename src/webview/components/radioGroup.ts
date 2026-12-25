@@ -1,4 +1,5 @@
 import { useRef, type KeyboardEvent } from 'react';
+import { flushSync } from 'react-dom';
 
 /**
  * The buttons of a radio group: one tab stop, arrow keys, Home and End move the choice, and focus
@@ -28,7 +29,9 @@ export function useRadioGroup<T extends string>(
     else return;
     event.preventDefault();
     if (next === undefined || next === index) return;
-    onChange(options[next]!.value);
+    // What the choice brings may take focus as it appears (a field to fill in): that is for one who
+    // clicked. The arrow keys stay in the group, or they could not get past this choice.
+    flushSync(() => onChange(options[next]!.value));
     buttons.current[next]?.focus();
   };
   return (index: number) => ({

@@ -663,8 +663,18 @@ test('fetches only the branches chosen, and switches to one that was not', async
   await open(page, repo);
   await view(page).getByRole('button', { name: 'Choose what to fetch…' }).click();
   const sheet = page.getByRole('dialog', { name: 'Branches to fetch from origin' });
-  await sheet.getByRole('radio', { name: /^Only these/ }).click();
+  // The arrow keys go past a way that brings a field; choosing it with a click goes to the field.
   const names = sheet.getByRole('textbox', { name: /^Names, or patterns/ });
+  await sheet.getByRole('radio', { name: /^All branches/ }).focus();
+  await page.keyboard.press('ArrowDown');
+  await expect(names).toBeVisible();
+  await expect(sheet.getByRole('radio', { name: /^Only these/ })).toBeFocused();
+  await page.keyboard.press('ArrowDown');
+  await expect(sheet.getByRole('radio', { name: /^All but these/ })).toBeChecked();
+  await page.keyboard.press('Home');
+  await expect(names).toBeHidden();
+  await sheet.getByRole('radio', { name: /^Only these/ }).click();
+  await expect(names).toBeFocused();
   await names.fill('a*b*c');
   await expect(names).toHaveAttribute('aria-invalid', 'true');
   await names.fill('review/*');
