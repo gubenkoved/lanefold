@@ -27,6 +27,8 @@ interface Draft extends CommitChoices {
 interface StoredDraft {
   readonly values: Draft;
   readonly edits: Partial<Record<keyof Draft, symbol>>;
+  /** The last commit's message, as ticking Amend put it in the empty box. */
+  readonly prefilled?: string;
 }
 
 // Sign off is sticky. The other choices are for one commit only.
@@ -46,7 +48,7 @@ function updateDraft(repoId: string, patch: Partial<Draft>): StoredDraft {
   const current = currentDraft(repoId);
   const edits = { ...current.edits };
   for (const key of Object.keys(patch) as (keyof Draft)[]) edits[key] = Symbol();
-  const next = { values: { ...current.values, ...patch }, edits };
+  const next = { ...current, values: { ...current.values, ...patch }, edits };
   saveDraft(repoId, next);
   return next;
 }
@@ -267,7 +269,10 @@ function NewCommitBox({
   }, [repoId, draft.more]);
 
   const toggleAmend = async (amend: boolean) => {
-    const requested = updateDraft(repoId, { amend });
+    // The message that came with Amend goes with it, unless it was edited: a new commit is not to
+    // start with the last one's.
+    const untouched = !amend && !!draft.message && draft.message === stored.prefilled;
+    const requested = updateDraft(repoId, { amend, ...(untouched ? { message: '' } : {}) });
     // Amending starts from the last commit's message, like `git commit --amend`.
     if (amend && head && !draft.message.trim()) {
       try {
@@ -276,7 +281,7 @@ function NewCommitBox({
         if (edits.amend !== requested.edits.amend || edits.message !== requested.edits.message) return;
         // A prefill belongs to the original amend even if it arrives after submission.
         const message = details.body ? `${details.subject}\n\n${details.body}` : details.subject;
-        saveDraft(repoId, { values: { ...values, message }, edits });
+        saveDraft(repoId, { values: { ...values, message }, edits, prefilled: message });
       } catch {
         // Keep the box empty: an empty message keeps the last one anyway.
       }

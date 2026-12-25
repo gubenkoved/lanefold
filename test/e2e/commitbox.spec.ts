@@ -94,6 +94,38 @@ for (const action of ['type', 'cancel'] as const) {
   });
 }
 
+test('unticking Amend takes back the message it brought in, unless it was edited', async ({ page }) => {
+  const repo = copyDemo();
+  git(repo, 'commit', '-qm', 'Earlier commit', '-m', 'Its body');
+  git(repo, 'add', 'src/dashboard.css');
+  await page.goto(harnessUrl({ repo }));
+  await graphRow(page, 'Uncommitted changes').click();
+  const form = page.getByRole('form', { name: 'Commit' });
+  const message = form.getByRole('textbox', { name: 'Commit message' });
+  const amend = form.getByRole('checkbox', { name: 'Amend' });
+  // As often as it is ticked.
+  for (let time = 0; time < 2; time++) {
+    await amend.check();
+    await expect(message).toHaveValue('Earlier commit\n\nIts body');
+    await amend.uncheck();
+    await expect(message).toHaveValue('');
+    await expect(form.getByRole('button', { name: 'Commit 1 file' })).toBeDisabled();
+  }
+
+  await amend.check();
+  await expect(message).toHaveValue('Earlier commit\n\nIts body');
+  await message.fill('Earlier commit, in better words');
+  await amend.uncheck();
+  await expect(message).toHaveValue('Earlier commit, in better words');
+
+  // A message written first is the one that amends, and stays.
+  await message.fill('Written before');
+  await amend.check();
+  await expect(message).toHaveValue('Written before');
+  await amend.uncheck();
+  await expect(message).toHaveValue('Written before');
+});
+
 for (const next of ['A new draft', 'Submitted message', ''] as const) {
   test(`success respects a new draft (${next || 'unchanged'})`, async ({ page }) => {
     const repo = copyDemo();
