@@ -738,8 +738,11 @@ test('the branches pane finds a branch by its words, and sends on for those not 
   // Not here: the Branches view can ask origin, and starts with the same words.
   await filter.fill('wind try');
   await expect(pane).toContainText('No branches or tags match “wind try”.');
+  const look = pane.getByRole('button', { name: 'Look in Branches' });
+  // (Offered once it is known that some of origin's branches are not fetched.)
+  await expect(look).toBeVisible();
   await filter.press('Tab');
-  await expect(pane.getByRole('button', { name: 'Look in Branches' })).toBeFocused();
+  await expect(look).toBeFocused();
   await page.keyboard.press('Enter');
   await expect(search(page)).toHaveValue('wind try');
   await list(page)
@@ -751,7 +754,7 @@ test('the branches pane finds a branch by its words, and sends on for those not 
   git(repo, 'remote', 'set-branches', 'origin', '*');
   await page.getByRole('tab', { name: 'All', exact: true }).click();
   await expect(pane).toContainText('No branches or tags match “wind try”.');
-  await expect(pane.getByRole('button', { name: 'Look in Branches' })).toBeHidden();
+  await expect(look).toBeHidden();
 });
 
 const selected = (page: Page) => list(page).getByRole('option', { selected: true });
