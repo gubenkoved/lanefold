@@ -48,7 +48,7 @@ import { editBlocker, editReach } from './reach';
 import { PillCard } from './PillCard';
 import { useLogModel } from './useLogModel';
 import { useSearchFilter } from './searchMode';
-import { useFilteredModel, useLogSearch, type SearchMatches } from './useLogSearch';
+import { useFilteredModel, useLogSearch, useMatchPlace } from './useLogSearch';
 import { favoriteEntry, shownEntry } from './refDisplay';
 import { showPillMenu } from './refLines';
 import { refShown, withRef } from './viewRefs';
@@ -160,8 +160,7 @@ export function LogView({ tab, repoId, active }: LogViewProps) {
   );
   const hover = useGraphHover(graphRef);
   const [pinned, setPinned] = useState<{ shas: readonly string[]; label: string }>();
-  const [cursor, setCursor] = useState<{ matches?: SearchMatches; index: number }>({ index: -1 });
-  const matchIndex = cursor.matches === search.matches ? cursor.index : -1;
+  const [matchIndex, goToMatch] = useMatchPlace(model, search.matches, search.query);
 
   const [detailsOpen, setDetailsOpen] = usePersistentFlag('details', true);
   const layout = useDetailsLayout(detailsOpen, selection);
@@ -279,7 +278,7 @@ export function LogView({ tab, repoId, active }: LogViewProps) {
     if (rows.length === 0) return;
     const next =
       matchIndex < 0 ? (delta > 0 ? 0 : rows.length - 1) : (matchIndex + delta + rows.length) % rows.length;
-    setCursor({ matches: search.matches, index: next });
+    goToMatch(model.topology.oidHex(rows[next]!));
     graph.selectRow(rows[next]!);
   };
 

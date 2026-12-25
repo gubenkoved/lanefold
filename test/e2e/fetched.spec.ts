@@ -83,6 +83,26 @@ test('Show in the message finds what came, and Escape brings back the search typ
   await expect(search(page)).toHaveValue('');
 });
 
+test('the arrows keep their place in a search when a fetch brings another match', async ({ page }) => {
+  const { repo, push } = setup();
+  await page.goto(harnessUrl({ repo }));
+  await search(page).fill('add');
+  await expect(searchBox(page)).toContainText(/\d$/);
+  const found = Number(/\d+$/.exec((await searchBox(page).innerText()).trim())![0]);
+  await search(page).press('ArrowDown');
+  await search(page).press('ArrowDown');
+  await expect(searchBox(page)).toContainText(`2 of ${found}`);
+  const at = await page.locator('[role="row"][aria-selected="true"]').getAttribute('aria-label');
+  // It is newer than the others, so that the commit the arrows are at is the third of them.
+  push('Add a chart of the week');
+  await fetchButton(page).click();
+  await expect(searchBox(page)).toContainText(`3 of ${found + 1}`);
+  await search(page).press('ArrowUp');
+  await search(page).press('ArrowDown');
+  await expect(searchBox(page)).toContainText(`3 of ${found + 1}`);
+  expect(await page.locator('[role="row"][aria-selected="true"]').getAttribute('aria-label')).toBe(at);
+});
+
 test('Fetch’s menu shows them later on: after a reload, a fetch that brings nothing, from any tab', async ({
   page,
 }) => {

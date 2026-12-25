@@ -23,7 +23,7 @@ import { useSearchFilter } from '../log/searchMode';
 import { CommitChip, copyWithToast } from '../log/parts';
 import { PillCard } from '../log/PillCard';
 import { showPillMenu } from '../log/refLines';
-import { useFilteredModel, useLogSearch, type SearchMatches } from '../log/useLogSearch';
+import { useFilteredModel, useLogSearch, useMatchPlace } from '../log/useLogSearch';
 import { reposRefEntries, showReposRowMenu } from './reposMenus';
 import { inRepository, repoStores, showInRepository, type RepoStore } from './reposTab';
 import { ReposToolbar } from './ReposToolbar';
@@ -160,8 +160,7 @@ export function ReposLogView({ tab, active }: ReposLogViewProps) {
   const [selection, setSelection] = useState<readonly string[]>([]);
   const hover = useGraphHover(graphRef);
   const [pinned, setPinned] = useState<{ shas: readonly string[]; label: string }>();
-  const [cursor, setCursor] = useState<{ matches?: SearchMatches; index: number }>({ index: -1 });
-  const matchIndex = cursor.matches === search.matches ? cursor.index : -1;
+  const [matchIndex, goToMatch] = useMatchPlace(model, search.matches, search.query);
 
   const [detailsOpen, setDetailsOpen] = usePersistentFlag('details', true);
   const layout = useDetailsLayout(detailsOpen, selection);
@@ -199,7 +198,7 @@ export function ReposLogView({ tab, active }: ReposLogViewProps) {
     if (rows.length === 0) return;
     const next =
       matchIndex < 0 ? (delta > 0 ? 0 : rows.length - 1) : (matchIndex + delta + rows.length) % rows.length;
-    setCursor({ matches: search.matches, index: next });
+    goToMatch(model.topology.oidHex(rows[next]!));
     graph.selectRow(rows[next]!);
   };
 

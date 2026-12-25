@@ -154,6 +154,30 @@ export function useLogSearch(
   };
 }
 
+/**
+ * Where the arrows are among the matches: the commit they went to last. It keeps its place when the
+ * history reloads and the same query finds more, or less. The index is -1 when they are at none.
+ */
+export function useMatchPlace(
+  model: LogModel | undefined,
+  matches: SearchMatches | undefined,
+  query: string,
+): readonly [index: number, goTo: (sha: string) => void] {
+  const [at, setAt] = useState<{ query: string; sha: string } | undefined>(undefined);
+  const phase = useModelPhase(model);
+  const index = useMemo(() => {
+    // (Rows of a history that is still being read: once it is there.)
+    if (!phase || !model || !matches || !at || at.query !== query) return -1;
+    const rows = model.rowsOf(matches.shas);
+    const row = rows.get(at.sha);
+    if (row === undefined) return -1;
+    let before = 0;
+    for (const other of rows.values()) if (other < row) before++;
+    return before;
+  }, [at, model, phase, matches, query]);
+  return [index, (sha) => setAt({ query, sha })];
+}
+
 /** A model showing only the matches (graph kept connected), or undefined when not filtering. */
 export function useFilteredModel(
   source: LogModel | undefined,
