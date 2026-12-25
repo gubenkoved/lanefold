@@ -298,7 +298,7 @@ test('Commit part 1… goes to a log tab that has the uncommitted changes, and t
   await open(page, repo);
   // The history from one commit, in a tab of its own: no uncommitted changes there.
   await graphRow(page, 'Polish dashboard layout').click({ button: 'right' });
-  await page.getByRole('menuitem', { name: 'Navigate' }).hover();
+  await page.getByRole('menuitem', { name: 'More', exact: true }).hover();
   await page.getByRole('menuitem', { name: /Show history from here/ }).click();
   const tabs = page.getByRole('tab');
   await expect(tabs).toHaveCount(4);

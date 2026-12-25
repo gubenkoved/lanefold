@@ -319,7 +319,6 @@ function bisectEntries(sha: string, olderGood?: string): MenuEntry[] {
   const state = useOperations.getState().opState;
   if (state?.kind === 'bisect') {
     return [
-      { kind: 'separator' },
       { kind: 'header', label: 'Bisect' },
       ...(['good', 'bad', 'skip'] as const).map((verdict): MenuEntry => ({
         id: `bisect-${verdict}`,
@@ -332,7 +331,6 @@ function bisectEntries(sha: string, olderGood?: string): MenuEntry[] {
   }
   if (state?.kind) return [];
   return [
-    { kind: 'separator' },
     {
       id: 'bisect-start',
       label: olderGood ? 'Find the commit that broke it (bisect)…' : 'Find what broke this commit (bisect)…',
@@ -390,9 +388,8 @@ function nameEntries(
   refs: readonly RefInfo[],
   entriesOf: (ref: RefInfo) => readonly MenuEntry[],
 ): MenuEntry[] {
-  if (refs.length === 0) return [];
   const lines = refLines(refs, entriesOf);
-  if (lines.length <= MOST_NAMES) return [...lines, { kind: 'separator' }];
+  if (lines.length <= MOST_NAMES) return lines;
   return [
     lines[0]!,
     {
@@ -402,9 +399,17 @@ function nameEntries(
       icon: 'list-unordered',
       entries: lines.slice(1),
     },
-    { kind: 'separator' },
   ];
 }
+
+/** These groups with a line between them, without the empty ones. */
+function grouped(...groups: readonly (readonly MenuEntry[])[]): MenuEntry[] {
+  return groups
+    .filter((group) => group.length > 0)
+    .flatMap((group, index) => (index === 0 ? group : [{ kind: 'separator' }, ...group]));
+}
+
+const usable = (entry: MenuEntry): boolean => !('disabled' in entry && entry.disabled);
 
 /** What a view adds to a branch's or tag's menu (`showRefMenu`'s `extra`). */
 export type ExtraEntries = (ref: RefInfo) => readonly MenuEntry[];
@@ -457,16 +462,19 @@ export function showRowMenu(
     shortcut: 'Ctrl+C',
     onSelect: () => void copyWithToast(commits.join('\n'), 'hashes'),
   });
-  const copyCommitEntries = (sha: string, link?: MenuEntry): MenuEntry[] => {
-    const hash: MenuEntry = {
-      id: 'copy-sha',
-      label: 'Copy commit hash',
-      icon: 'copy',
-      shortcut: 'Ctrl+C',
-      hint: sha,
-      onSelect: () => void copyWithToast(sha, 'hash'),
-    };
-    const more: MenuEntry[] = [
+  const copyMenu = (sha: string, link?: MenuEntry): MenuEntry => ({
+    kind: 'submenu',
+    id: 'copy',
+    label: 'Copy',
+    icon: 'copy',
+    entries: [
+      {
+        id: 'copy-sha',
+        label: 'Commit hash',
+        shortcut: 'Ctrl+C',
+        hint: sha,
+        onSelect: () => void copyWithToast(sha, 'hash'),
+      },
       {
         id: 'copy-short',
         label: 'Short hash',
@@ -493,18 +501,10 @@ export function showRowMenu(
           ),
       },
       ...(link ? [link] : []),
-    ];
-    return [
-      hash,
-      {
-        kind: 'submenu',
-        id: 'copy',
-        label: 'Copy more',
-        icon: 'clippy',
-        entries: [...more, { kind: 'separator' }, ...patchEntries([sha])],
-      },
-    ];
-  };
+      { kind: 'separator' },
+      ...patchEntries([sha]),
+    ],
+  });
 
   const unborn = unbornReason(model);
   if (selection.length > 1) {
@@ -574,7 +574,7 @@ export function showRowMenu(
     }
     // Everything below the comparison acts on commits, never the working tree.
     if (commitsOnly.length === 1) {
-      openMenu(anchor, [...entries, ...copyCommitEntries(older)]);
+      openMenu(anchor, [...entries, copyMenu(older)]);
       return;
     }
     const allOnBranch = headContains(model, commitsOnly) === true;
@@ -611,7 +611,8 @@ export function showRowMenu(
         entries: edits,
       });
     }
-    if (!worktree && pair) entries.push(...bisectEntries(newer, older));
+    const bisect = !worktree && pair ? bisectEntries(newer, older) : [];
+    if (bisect.length) entries.push({ kind: 'separator' }, ...bisect);
     entries.push(...patchEntries(commitsOnly));
     openMenu(anchor, entries);
     return;
@@ -661,19 +662,18 @@ export function showRowMenu(
   const names = namesAt(model, row);
   const standing = names.filter((ref) => ref.kind === 'branch' && !ref.isHead);
   const named = standing.length === 1 ? standing[0] : undefined;
-  const pick: MenuEntry[] = isHead
-    ? []
-    : [
-        {
-          id: 'cherry-pick',
-          label: `Cherry-pick onto ${current}`,
-          icon: 'git-commit',
-          hint: `git cherry-pick ${shortSha(sha)}`,
-          disabled: !!(unborn ?? already),
-          reason: unborn ?? already,
-          onSelect: () => void runOperation({ kind: 'cherryPick', commits: [sha] }),
-        },
-      ];
+  const pick: MenuEntry[] =
+    isHead || already || unborn
+      ? []
+      : [
+          {
+            id: 'cherry-pick',
+            label: `Cherry-pick onto ${current}`,
+            icon: 'git-commit',
+            hint: `git cherry-pick ${shortSha(sha)}`,
+            onSelect: () => void runOperation({ kind: 'cherryPick', commits: [sha] }),
+          },
+        ];
   // Within the branch's own line of history, "Edit history" arranges the commits after it.
   const interactive = interactiveRebaseEntry(
     named?.name ?? sha,
@@ -735,129 +735,26 @@ export function showRowMenu(
   const links = commitLinkEntries(context, { kind: 'commit', sha }, [sha], { copy: 'Link' });
   // In the history of a file, folder or lines, Enter opens what the commit did to that.
   const about = followedChanges(model);
-  openMenu(anchor, [
-    ...nameEntries(names, (ref) => refMenuEntries(context, ref, anchor, extraOf(ref))),
-    ...(about
-      ? [
-          {
-            id: 'open-followed',
-            label: about.label,
-            icon: 'diff',
-            shortcut: 'Enter',
-            hint: `git show ${shortSha(sha)} -- ${about.paths}`,
-            onSelect: () => void openCommitChanges(context, sha, followed(model)),
-          } satisfies MenuEntry,
-        ]
-      : []),
-    {
-      id: 'open',
-      label: about ? 'Open all changes' : 'Open changes',
-      icon: 'diff-multiple',
-      shortcut: about ? undefined : 'Enter',
-      hint: `git show ${shortSha(sha)}`,
-      onSelect: () => void openCommitChanges(context, sha),
-    },
-    {
-      kind: 'submenu',
-      id: 'compare',
-      label: 'Compare',
-      icon: 'git-compare',
-      entries: [
-        {
-          id: 'compare-worktree',
-          label: 'With the working tree',
-          icon: 'diff',
-          hint: `git diff ${shortSha(sha)}`,
-          disabled: !!unborn,
-          reason: unborn,
-          onSelect: () =>
-            void rpc
-              .call('diff.files', { repoId, base: sha, target: 'WORKTREE' })
-              .then((files) =>
-                files.length === 0
-                  ? toast('The working tree matches this commit')
-                  : openAllDiffs(
-                      rpc,
-                      repoId,
-                      diffTitle(shortSha(sha), 'Working Tree'),
-                      files,
-                      sha,
-                      'WORKTREE',
-                    ),
-              )
-              .catch((error: unknown) =>
-                toast('Could not compare', { kind: 'error', detail: errorText(error) }),
-              ),
-        },
-        // With itself, for the commit checked out: nothing to compare.
-        ...(isHead
-          ? []
-          : ([
-              {
-                id: 'compare-head',
-                label: `With ${headName(model)}`,
-                icon: 'git-compare',
-                hint: `git diff ${headName(model)}...${shortSha(sha)}`,
-                disabled: !!unborn,
-                reason: unborn,
-                onSelect: () => openCompareTab(headName(model), sha, 'three-dot'),
-              },
-            ] satisfies MenuEntry[])),
-        {
-          id: 'compare-with',
-          label: 'With…',
-          icon: 'git-compare',
-          onSelect: () => pickCompareTarget(anchor, model, (rev) => openCompareTab(rev, sha, 'three-dot')),
-        },
-      ],
-    },
-    ...copyCommitEntries(sha, links && { ...links.copy, icon: undefined }),
-    { kind: 'separator' },
-    ...(named ? [checkoutEntry(named, `Check out ${named.short}`)] : []),
-    {
-      id: named ? 'checkout-detached' : 'checkout',
-      label: named ? 'Check out this commit (detached)' : 'Check out this commit',
-      icon: named ? 'git-commit' : 'target',
-      hint: `git switch --detach ${shortSha(sha)}`,
-      disabled: isHead && head.detached,
-      reason: 'It is checked out',
-      onSelect: () => void runOperation({ kind: 'checkout', target: sha, detach: true }),
-    },
-    {
-      id: 'new-branch',
-      label: 'New branch here…',
-      icon: 'git-branch-create',
-      hint: `git switch -c <name> ${shortSha(sha)}`,
-      onSelect: () => void runOperation({ kind: 'createBranch', name: '', at: sha, checkout: true }),
-    },
-    {
-      id: 'new-tag',
-      label: 'New tag here…',
-      icon: 'tag-add',
-      hint: `git tag <name> ${shortSha(sha)}`,
-      onSelect: () => void runOperation({ kind: 'createTag', name: '', at: sha }),
-    },
-    { kind: 'separator' },
-    ...pick,
-    ...pushUpTo,
-    rewriteMenu(model, sha),
-    ...(onto.length
-      ? ([
-          {
-            kind: 'submenu',
-            id: 'merge-rebase',
-            label: 'Merge or rebase',
-            icon: 'git-merge',
-            entries: onto,
-          },
-        ] satisfies MenuEntry[])
-      : []),
-    {
-      kind: 'submenu',
-      id: 'navigate',
-      label: 'Navigate',
-      icon: 'go-to-file',
-      entries: [
+  const checkout: MenuEntry = {
+    id: named ? 'checkout-detached' : 'checkout',
+    label: named ? 'Check out this commit (detached)' : 'Check out this commit',
+    icon: named ? 'git-commit' : 'target',
+    hint: `git switch --detach ${shortSha(sha)}`,
+    disabled: isHead && head.detached,
+    reason: 'It is checked out',
+    onSelect: () => void runOperation({ kind: 'checkout', target: sha, detach: true }),
+  };
+  const editing = rewriteMenu(model, sha);
+  // Its first lines are the common ones and fit a low panel, so what cannot be used here is left
+  // out. The rest is in "More", where a line that cannot be used says why, as in other menus.
+  const more: MenuEntry = {
+    kind: 'submenu',
+    id: 'more',
+    label: 'More',
+    icon: 'ellipsis',
+    entries: grouped(
+      [
+        ...(named ? [checkout] : []),
         {
           id: 'history',
           label: 'Show history from here',
@@ -866,7 +763,9 @@ export function showRowMenu(
           onSelect: () => openHistoryTab(sha, shortSha(sha)),
         },
         ...(links ? [links.open] : []),
-        { kind: 'separator' },
+      ],
+      bisectEntries(sha),
+      [
         {
           id: 'parent',
           label: parents > 1 ? 'First parent' : 'Parent',
@@ -895,29 +794,150 @@ export function showRowMenu(
           reason: 'No newer commit in this view',
           onSelect: () => graph.selectRow(children[children.length - 1]!),
         },
-        ...bisectEntries(sha),
       ],
-    },
-    { kind: 'separator' },
-    {
-      id: 'revert',
-      label: 'Revert this commit',
-      icon: 'discard',
-      hint: `git revert ${shortSha(sha)}`,
-      disabled: !!unborn,
-      reason: unborn,
-      onSelect: () => void runOperation({ kind: 'revert', commits: [sha] }),
-    },
-    {
-      id: 'reset',
-      label: `Reset ${current} to here…`,
-      icon: 'debug-restart',
-      hint: `git reset --mixed ${shortSha(sha)}`,
-      disabled: !!unborn,
-      reason: unborn,
-      onSelect: () => void runOperation({ kind: 'reset', to: sha, mode: 'mixed' }),
-    },
-  ]);
+      [
+        ...(usable(editing) ? [] : [editing]),
+        // Onto a commit the branch has, a rebase has something to do when a merge lies after it.
+        ...(contained ? onto.filter(usable) : []),
+        {
+          id: 'reset',
+          label: `Reset ${current} to here…`,
+          icon: 'debug-restart',
+          hint: `git reset --mixed ${shortSha(sha)}`,
+          disabled: !!unborn,
+          reason: unborn,
+          onSelect: () => void runOperation({ kind: 'reset', to: sha, mode: 'mixed' }),
+        },
+      ],
+    ),
+  };
+  openMenu(
+    anchor,
+    grouped(
+      nameEntries(names, (ref) => refMenuEntries(context, ref, anchor, extraOf(ref))),
+      [
+        ...(about
+          ? [
+              {
+                id: 'open-followed',
+                label: about.label,
+                icon: 'diff',
+                shortcut: 'Enter',
+                hint: `git show ${shortSha(sha)} -- ${about.paths}`,
+                onSelect: () => void openCommitChanges(context, sha, followed(model)),
+              } satisfies MenuEntry,
+            ]
+          : []),
+        {
+          id: 'open',
+          label: about ? 'Open all changes' : 'Open changes',
+          icon: 'diff-multiple',
+          shortcut: about ? undefined : 'Enter',
+          hint: `git show ${shortSha(sha)}`,
+          onSelect: () => void openCommitChanges(context, sha),
+        },
+        {
+          kind: 'submenu',
+          id: 'compare',
+          label: 'Compare',
+          icon: 'git-compare',
+          entries: [
+            {
+              id: 'compare-worktree',
+              label: 'With the working tree',
+              icon: 'diff',
+              hint: `git diff ${shortSha(sha)}`,
+              disabled: !!unborn,
+              reason: unborn,
+              onSelect: () =>
+                void rpc
+                  .call('diff.files', { repoId, base: sha, target: 'WORKTREE' })
+                  .then((files) =>
+                    files.length === 0
+                      ? toast('The working tree matches this commit')
+                      : openAllDiffs(
+                          rpc,
+                          repoId,
+                          diffTitle(shortSha(sha), 'Working Tree'),
+                          files,
+                          sha,
+                          'WORKTREE',
+                        ),
+                  )
+                  .catch((error: unknown) =>
+                    toast('Could not compare', { kind: 'error', detail: errorText(error) }),
+                  ),
+            },
+            // With itself, for the commit checked out: nothing to compare.
+            ...(isHead
+              ? []
+              : ([
+                  {
+                    id: 'compare-head',
+                    label: `With ${headName(model)}`,
+                    icon: 'git-compare',
+                    hint: `git diff ${headName(model)}...${shortSha(sha)}`,
+                    disabled: !!unborn,
+                    reason: unborn,
+                    onSelect: () => openCompareTab(headName(model), sha, 'three-dot'),
+                  },
+                ] satisfies MenuEntry[])),
+            {
+              id: 'compare-with',
+              label: 'With…',
+              icon: 'git-compare',
+              onSelect: () =>
+                pickCompareTarget(anchor, model, (rev) => openCompareTab(rev, sha, 'three-dot')),
+            },
+          ],
+        },
+        copyMenu(sha, links && { ...links.copy, icon: undefined }),
+      ],
+      [
+        named ? checkoutEntry(named, `Check out ${named.short}`) : checkout,
+        {
+          id: 'new-branch',
+          label: 'New branch here…',
+          icon: 'git-branch-create',
+          hint: `git switch -c <name> ${shortSha(sha)}`,
+          onSelect: () => void runOperation({ kind: 'createBranch', name: '', at: sha, checkout: true }),
+        },
+        {
+          id: 'new-tag',
+          label: 'New tag here…',
+          icon: 'tag-add',
+          hint: `git tag <name> ${shortSha(sha)}`,
+          onSelect: () => void runOperation({ kind: 'createTag', name: '', at: sha }),
+        },
+      ].filter(usable),
+      [
+        ...pick,
+        ...pushUpTo,
+        editing,
+        ...(isHead || contained
+          ? []
+          : ([
+              {
+                kind: 'submenu',
+                id: 'merge-rebase',
+                label: 'Merge or rebase',
+                icon: 'git-merge',
+                disabled: !onto.some(usable),
+                entries: onto,
+              },
+            ] satisfies MenuEntry[])),
+        {
+          id: 'revert',
+          label: 'Revert this commit',
+          icon: 'discard',
+          hint: `git revert ${shortSha(sha)}`,
+          disabled: !!unborn,
+          onSelect: () => void runOperation({ kind: 'revert', commits: [sha] }),
+        },
+        more,
+      ].filter(usable),
+    ),
+  );
 }
 
 /** The comparison of two commits on the code host, when the repository is on one. */

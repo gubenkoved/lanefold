@@ -110,6 +110,10 @@ Everything Lanefold does, by area, followed by its keyboard shortcuts and settin
   Where one branch stands on the commit, checking it out, merging and rebasing take the branch, so
   you do not end up on no branch; **Check out this commit (detached)** is there too. The `+1` beside
   a commit opens the menu of the name behind it, or a list where there are several.
+- The common actions on a commit fit a panel 360 px high. **Copy** has the hash (<kbd>Ctrl</kbd>+<kbd>C</kbd>
+  copies it too), the message and the patch. What cannot be done with the commit is left out.
+  **More** has the rest: the history from there, its parent and child, bisect, reset and, where the
+  commit cannot be edited, the reason.
 - **New branch from here…** in the menu of a branch, a remote branch or a tag starts one there.
 - A review before each operation: the git commands with an explanation of every flag, the refs
   that move, commits that would be left behind, and conflicts predicted with `git merge-tree`

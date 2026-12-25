@@ -10,53 +10,87 @@ async function open(page: Page, repo?: string): Promise<void> {
   await expect(graphRow(page, 'Add dark mode toggle')).toBeVisible();
 }
 
-test('a single commit keeps the common actions in view at panel height', async ({ page }) => {
-  await page.setViewportSize({ width: 1280, height: 420 });
+test('the lines of a commit all fit a low panel, and the rest is in More', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 360 });
   await open(page);
-  await graphRow(page, 'Update dependencies').click({ button: 'right' });
+  await graphRow(page, 'Improve README').getByText('Improve README').click({ button: 'right' });
   const menu = page.getByRole('menu').first();
   const items = menu.getByRole('menuitem');
   await expect(items).toHaveText([
+    'origin/main',
     /Open changes/,
     'Compare',
-    /Copy commit hash/,
-    'Copy more',
+    'Copy',
     'Check out this commit',
     'New branch here…',
     'New tag here…',
-    'Cherry-pick onto main',
     'Edit history',
-    'Merge or rebase',
-    'Navigate',
     'Revert this commit',
-    'Reset main to here…',
+    'More',
   ]);
   await expect(items.first()).toBeInViewport({ ratio: 1 });
   await expect(items.last()).toBeInViewport({ ratio: 1 });
-  await expect(items.nth(2)).toContainText('Ctrl+C');
-  await menu.getByRole('menuitem', { name: 'Edit history' }).hover();
-  const edits = page.getByRole('menu').nth(1);
-  await expect(edits.getByRole('menuitem', { name: 'Reword…' })).toContainText('F2');
-  await expect(edits.getByRole('menuitem', { name: 'Split commit…' })).toBeVisible();
-  await expect(edits.getByRole('menuitem', { name: 'Amend with the staged changes…' })).toBeVisible();
+  const submenu = page.getByRole('menu').nth(1);
+  const unfold = async (name: string) => {
+    await menu.getByRole('menuitem', { name, exact: true }).hover();
+    await expect(menu.getByRole('menuitem', { name, exact: true })).toHaveAttribute('aria-expanded', 'true');
+  };
+  await unfold('Copy');
+  await expect(submenu.getByRole('menuitem')).toHaveText([
+    'Commit hashCtrl+C',
+    'Short hash',
+    'Subject',
+    'Full message',
+    'Copy as patch',
+    'Save as patch file…',
+  ]);
+  await unfold('Edit history');
+  await expect(submenu.getByRole('menuitem', { name: 'Reword…' })).toContainText('F2');
+  await expect(submenu.getByRole('menuitem', { name: 'Split commit…' })).toBeVisible();
+  await expect(submenu.getByRole('menuitem', { name: 'Amend with the staged changes…' })).toBeVisible();
+  await unfold('More');
+  await expect(submenu.getByRole('menuitem')).toHaveText([
+    'Show history from here',
+    'Find what broke this commit (bisect)…',
+    /^Parent/,
+    /^Child/,
+    'Reset main to here…',
+  ]);
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Escape');
+
+  // A commit that can be picked and merged, with a branch on it: two lines more.
+  await graphRow(page, 'Show recent searches').getByText('Show recent searches').click({ button: 'right' });
+  await expect(items).toHaveText([
+    'feature/search',
+    /Open changes/,
+    'Compare',
+    'Copy',
+    'Check out feature/search',
+    'New branch here…',
+    'New tag here…',
+    'Cherry-pick onto main',
+    'Merge or rebase',
+    'Revert this commit',
+    'More',
+  ]);
+  await expect(items.first()).toBeInViewport({ ratio: 1 });
+  await expect(items.last()).toBeInViewport({ ratio: 1 });
 });
 
 test('a disabled item says why when pointed at, and stays put when chosen', async ({ page }) => {
   await open(page);
   await graphRow(page, 'Initial commit').click({ button: 'right' });
   const root = page.getByRole('menu').first();
-  await expect(root.getByRole('menuitem', { name: 'Cherry-pick onto main' })).toBeDisabled();
   await expect(page.getByText('Point at an action for details')).toBeVisible();
-  await root.getByRole('menuitem', { name: 'Merge or rebase' }).click();
+  await root.getByRole('menuitem', { name: 'More', exact: true }).click();
   const menu = page.getByRole('menu').nth(1);
-  const merge = menu.getByRole('menuitem', { name: 'Merge into main' });
-  await expect(merge).toBeDisabled();
-  // Merges lie between it and main's tip: a rebase onto it lays them out in a straight line.
-  await expect(menu.getByRole('menuitem', { name: 'Rebase main onto here' })).toBeEnabled();
-  await merge.hover();
-  await expect(page.getByText('main already contains it')).toBeVisible();
+  const parent = menu.getByRole('menuitem', { name: 'Parent' });
+  await expect(parent).toBeDisabled();
+  await parent.hover();
+  await expect(page.getByText('The first commit has no parent')).toBeVisible();
   // Clicked anyway (Playwright waits for enabled elements unless forced): nothing happens.
-  await merge.click({ force: true });
+  await parent.click({ force: true });
   await expect(menu).toBeVisible();
 
   // The arrows reach disabled items too (they are skipped by nothing).
@@ -72,53 +106,72 @@ test('a disabled item says why when pointed at, and stays put when chosen', asyn
   await expect(menu).toBeHidden();
 });
 
-test('commit menus: what HEAD already has is disabled, HEAD itself is not offered to itself', async ({
+test('a commit’s menu leaves out what cannot be done with it, and More says why its history cannot be edited', async ({
   page,
 }) => {
   await open(page);
-  // On main after its last merge: a rebase onto what main holds in a straight line does nothing.
-  await graphRow(page, 'Update dependencies').click({ button: 'right' });
-  await page.getByRole('menuitem', { name: 'Merge or rebase' }).hover();
-  const rebase = page.getByRole('menuitem', { name: 'Rebase main onto here' });
-  await expect(rebase).toBeDisabled();
-  await expect(page.getByRole('menuitem', { name: 'Rebase interactively…' })).toBeDisabled();
-  await rebase.hover();
-  await expect(page.getByText('main already contains it')).toBeVisible();
-  await page.keyboard.press('Escape');
+  const menu = page.getByRole('menu').first();
+  const more = page.getByRole('menu').nth(1);
+  const line = (name: string, of = menu) => of.getByRole('menuitem', { name, exact: true });
+  const openOn = async (commit: string | RegExp) => {
+    await expect(menu).toHaveCount(0);
+    await graphRow(page, commit).locator('[class*="_subject_"]').click({ button: 'right' });
+    await expect(line('Revert this commit')).toBeVisible();
+  };
+  const close = async () => {
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('Escape');
+  };
 
-  // On main below its last merge: merging and picking do nothing. The history editor goes past
-  // merges, and says what that does to them.
-  await graphRow(page, 'Initial commit').click({ button: 'right' });
-  await page.getByRole('menuitem', { name: 'Edit history' }).hover();
+  // On main after its last merge: picking, merging and rebasing onto it do nothing.
+  await openOn('Update dependencies');
+  await expect(line('Edit history')).toBeEnabled();
+  for (const name of ['Cherry-pick onto main', 'Merge or rebase']) await expect(line(name)).toHaveCount(0);
+  await line('More').hover();
+  await expect(line('Reset main to here…', more)).toBeVisible();
+  for (const name of ['Rebase main onto here', 'Edit history']) await expect(line(name, more)).toHaveCount(0);
+  await close();
+
+  // Below its last merge a rebase lays the commits after it out in a straight line, and the
+  // history editor goes past merges and says what that does to them.
+  await openOn('Initial commit');
+  await expect(line('Merge or rebase')).toHaveCount(0);
+  await line('More').hover();
+  await expect(line('Rebase main onto here', more)).toBeEnabled();
+  await expect(line('Rebase interactively…', more)).toBeEnabled();
+  await expect(line('Merge into main', more)).toHaveCount(0);
+  await line('Edit history').hover();
   await page.getByRole('menuitem', { name: 'Edit main from here…' }).hover();
   await expect(page.getByText('Flattens the 2 merges after it into a straight line')).toBeVisible();
   // The first commit has nothing to fold into.
   await expect(page.getByRole('menuitem', { name: 'Squash into parent…' })).toBeDisabled();
-  await page.keyboard.press('Escape');
-  await page.keyboard.press('Escape');
+  await close();
 
   // A merge itself is nothing to edit.
-  await graphRow(page, /Merge branch 'hotfix\/timezone'/).click({ button: 'right' });
-  const history = page.getByRole('menuitem', { name: 'Edit history' });
-  await expect(history).toBeDisabled();
-  await history.hover();
+  await openOn(/Merge branch 'hotfix\/timezone'/);
+  await expect(line('Edit history')).toHaveCount(0);
+  await line('More').hover();
+  await expect(line('Edit history', more)).toBeDisabled();
+  await line('Edit history', more).hover();
   await expect(page.getByText('Merge commits can’t be edited here')).toBeVisible();
-  await page.keyboard.press('Escape');
+  await close();
 
   // On another branch: the branch to check out.
-  await graphRow(page, 'Debounce search requests').click({ button: 'right' });
-  await page.getByRole('menuitem', { name: 'Merge or rebase' }).hover();
-  await expect(page.getByRole('menuitem', { name: 'Merge into main' })).toBeEnabled();
-  await page.getByRole('menuitem', { name: 'Edit history' }).hover();
+  await openOn('Debounce search requests');
+  await line('Merge or rebase').hover();
+  await expect(line('Merge into main', more)).toBeEnabled();
+  await line('More').hover();
+  await line('Edit history', more).hover();
   await expect(page.getByText('Check out feature/search to edit it')).toBeVisible();
-  await page.keyboard.press('Escape');
+  await close();
 
   // HEAD's own commit: no picking, merging, rebasing or comparing it onto itself.
-  await graphRow(page, 'Add dark mode toggle').click({ button: 'right' });
-  await expect(page.getByRole('menuitem', { name: 'Revert this commit' })).toBeVisible();
-  for (const name of ['Cherry-pick onto main', 'Merge or rebase'])
-    await expect(page.getByRole('menuitem', { name })).toHaveCount(0);
-  await page.keyboard.press('Escape');
+  await openOn('Add dark mode toggle');
+  await expect(line('Edit history')).toBeEnabled();
+  for (const name of ['Cherry-pick onto main', 'Merge or rebase']) await expect(line(name)).toHaveCount(0);
+  await line('Compare').hover();
+  await expect(more.getByRole('menuitem')).toHaveText(['With the working tree', 'With…']);
+  await close();
 });
 
 test('local branches keep navigation and both push choices in view at panel height', async ({ page }) => {
@@ -242,14 +295,15 @@ test('the branch on a commit is first in its menu, and what acts on the commit t
   const menu = page.getByRole('menu').first();
   await expect(menu.getByRole('menuitem').first()).toHaveText('feature/search');
   await expect(menu.getByRole('menuitem', { name: 'Check out feature/search' })).toBeVisible();
-  await expect(menu.getByRole('menuitem', { name: 'Check out this commit (detached)' })).toBeVisible();
   await menu.getByRole('menuitem', { name: 'Merge or rebase' }).hover();
-  const merges = page.getByRole('menu').nth(1);
-  await expect(merges.getByRole('menuitem')).toHaveText([
+  const submenu = page.getByRole('menu').nth(1);
+  await expect(submenu.getByRole('menuitem')).toHaveText([
     'Merge feature/search into main',
     'Rebase main onto feature/search',
     'Rebase interactively…',
   ]);
+  await menu.getByRole('menuitem', { name: 'More', exact: true }).hover();
+  await expect(submenu.getByRole('menuitem').first()).toHaveText('Check out this commit (detached)');
   await page.keyboard.press('Escape');
   await page.keyboard.press('Escape');
   await expect(page.getByRole('menu')).toHaveCount(0);
@@ -404,16 +458,15 @@ test('a menu keeps its width while the pointer moves between items with long and
 }) => {
   await open(page);
   await graphRow(page, 'Improve README').click({ button: 'right' });
-  const root = page.getByRole('menu');
-  const hash = root.getByRole('menuitem', { name: /Copy commit hash/ });
-  await hash.hover();
+  const root = page.getByRole('menu').first();
+  await root.getByRole('menuitem', { name: /Open changes/ }).hover();
   const width = (await root.boundingBox())!.width;
   await root.getByRole('menuitem', { name: 'New tag here…' }).hover();
   expect((await root.boundingBox())!.width).toBe(width);
-  await page.getByRole('menuitem', { name: 'Copy more', exact: true }).hover();
+  await page.getByRole('menuitem', { name: 'Copy', exact: true }).hover();
   const submenu = page.getByRole('menu').nth(1);
   const widths = new Set<number>();
-  for (const name of ['Short hash', 'Subject', 'Full message', 'Copy as patch', 'Short hash']) {
+  for (const name of ['Commit hash', 'Subject', 'Full message', 'Copy as patch', 'Commit hash']) {
     await submenu.getByRole('menuitem', { name }).hover();
     await expect(submenu.locator('[data-active="true"]')).toContainText(name);
     widths.add(Math.round((await submenu.boundingBox())!.width));
@@ -421,26 +474,26 @@ test('a menu keeps its width while the pointer moves between items with long and
   expect(widths.size).toBe(1);
 });
 
-test('scrolling a submenu under a stationary pointer leaves Reset reachable', async ({ page }) => {
-  await page.setViewportSize({ width: 360, height: 300 });
+test('scrolling a submenu under a stationary pointer leaves the last line reachable', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 240 });
   await open(page);
   await graphRow(page, 'Improve README').click({ button: 'right' });
   const menu = page.getByRole('menu').first();
   const edit = menu.getByRole('menuitem', { name: 'Edit history' });
-  const reset = menu.getByRole('menuitem', { name: /Reset main to here/ });
+  const last = menu.getByRole('menuitem', { name: 'More', exact: true });
   await menu.getByRole('menuitem', { name: /Open changes/ }).hover();
   // Scrolling can place Edit history under the pointer without any mouse movement.
   const box = (await edit.boundingBox())!;
   const distance = await menu.evaluate((list) => list.scrollHeight - list.clientHeight - list.scrollTop);
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2 - distance);
   await page.mouse.wheel(0, distance);
-  await expect(reset).toBeInViewport({ ratio: 1 });
+  await expect(last).toBeInViewport({ ratio: 1 });
   // Give an accidental hover the full submenu delay to fire.
   await page.waitForTimeout(300);
   expect(await edit.getAttribute('aria-expanded')).toBe('false');
   expect(await edit.evaluate((item) => item.matches(':hover'))).toBe(true);
-  await reset.click();
-  await expect(page.getByRole('dialog')).toBeVisible();
+  await last.click();
+  await expect(page.getByRole('menuitem', { name: /Reset main to here/ })).toBeVisible();
 });
 
 test('a row crossed on the way into a submenu does not stay highlighted', async ({ page }) => {
@@ -506,7 +559,7 @@ test('typing goes to the next entry that starts with the letters, in submenus to
   await page.keyboard.press('c');
   await expect(active()).toHaveText('Compare');
   await page.keyboard.press('c');
-  await expect(active()).toContainText('Copy commit hash');
+  await expect(active()).toHaveText('Copy');
   // Any other key ends the word, as a pause does.
   await page.keyboard.press('Home');
   await page.keyboard.type('Check');

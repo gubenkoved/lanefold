@@ -61,6 +61,7 @@ const longBranch =
 async function openReset(page: Page, repo: string) {
   await open(page, repo);
   await graphRow(page, 'Improve README').click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'More', exact: true }).click();
   await page.getByRole('menuitem', { name: /Reset .* to here/ }).click();
   const sheet = page.getByRole('dialog');
   const run = sheet.locator('[data-primary]');
@@ -127,6 +128,7 @@ test('Reset previews the files in the way and lists them', async ({ page }) => {
   for (const file of [...files, 'unrelated.txt']) writeFileSync(join(repo, file), 'local\n');
   await open(page, repo);
   await graphRow(page, 'New dashboard layout').click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'More', exact: true }).hover();
   await page.getByRole('menuitem', { name: /Reset main to here/ }).click();
   const sheet = page.getByRole('dialog');
   await sheet.getByRole('radio', { name: 'Hard' }).click();
@@ -149,6 +151,7 @@ test('Reset says how far it moves, warns of published commits and shows the comm
   await page.setViewportSize({ width: 1000, height: 600 });
   await open(page, repo);
   await graphRow(page, 'Update dependencies').click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'More', exact: true }).hover();
   await page.getByRole('menuitem', { name: /Reset main to here/ }).click();
   const sheet = page.getByRole('dialog');
   await expect(sheet.locator('header')).toContainText(/Move main back by 2 commits, to [0-9a-f]{8}\./);
@@ -262,6 +265,7 @@ test('a run asked for before the plan caught up is held back when the plan turns
   const repo = copyDemo();
   await open(page, repo);
   await graphRow(page, 'Improve README').click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'More', exact: true }).hover();
   await page.getByRole('menuitem', { name: /Reset main to here/ }).click();
   const sheet = page.getByRole('dialog');
   const mode = sheet.getByRole('radiogroup', { name: 'Mode' });
@@ -321,6 +325,7 @@ test('choices in a sheet are radio groups: one tab stop, arrow keys move the cho
   const repo = copyDemo();
   await open(page, repo);
   await graphRow(page, 'Improve README').click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'More', exact: true }).hover();
   await page.getByRole('menuitem', { name: /Reset main to here/ }).click();
   const sheet = page.getByRole('dialog');
   const mode = sheet.getByRole('radiogroup', { name: 'Mode' });

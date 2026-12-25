@@ -237,6 +237,7 @@ test.describe('accessibility', () => {
     await page.setViewportSize({ width: 360, height: 300 });
     await page.goto(harnessUrl({ repo, theme }));
     await graphRow(page, 'Improve README').click({ button: 'right' });
+    await page.getByRole('menuitem', { name: 'More', exact: true }).click();
     await page.getByRole('menuitem', { name: /Reset .* to here/ }).click();
     const sheet = page.getByRole('dialog');
     await sheet.getByRole('radio', { name: 'Hard' }).click();
@@ -399,7 +400,7 @@ test.describe('accessibility', () => {
     const { repo } = withMerge();
     await page.goto(harnessUrl({ repo, theme }));
     await graphRow(page, 'Update dependencies').click({ button: 'right' });
-    await page.getByRole('menuitem', { name: 'Merge or rebase' }).hover();
+    await page.getByRole('menuitem', { name: 'More', exact: true }).hover();
     await page.getByRole('menuitem', { name: 'Rebase main onto here' }).click();
     await expect(page.getByRole('dialog')).toContainText('Every file ends up as it is now.');
     await audit(page, 'rebase that keeps what a merge changed');

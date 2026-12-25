@@ -12,7 +12,7 @@ test('saves a commit as a patch file, then recreates the commit from it', async 
 
   await page.goto(harnessUrl({ repo }));
   await graphRow(page, 'Add dark mode toggle').click({ button: 'right' });
-  await page.getByRole('menuitem', { name: 'Copy more' }).hover();
+  await page.getByRole('menuitem', { name: 'Copy', exact: true }).hover();
   await page.getByRole('menuitem', { name: 'Save as patch file…' }).click();
   await expect.poll(async () => (await files()).saved.length).toBe(1);
   const [patch] = (await files()).saved;

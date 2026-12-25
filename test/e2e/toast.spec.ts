@@ -7,7 +7,8 @@ test.use({ permissions: ['clipboard-read', 'clipboard-write'] });
 /** Copies a commit's hash, whose toast shows for 2.6 seconds. */
 async function copyHash(page: Page): Promise<Locator> {
   await graphRow(page, 'Improve README').click({ button: 'right' });
-  await page.getByRole('menuitem', { name: /^Copy commit hash/ }).click();
+  await page.getByRole('menuitem', { name: 'Copy', exact: true }).hover();
+  await page.getByRole('menuitem', { name: 'Commit hash' }).click();
   const toast = page.getByRole('status').locator(':scope > *').filter({ hasText: 'Copied' });
   await expect(toast).toBeVisible();
   return toast;

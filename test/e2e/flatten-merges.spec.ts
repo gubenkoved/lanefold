@@ -278,7 +278,7 @@ test('conflicts resolved in a merge are predicted when it is flattened', async (
 /** Opens the review of a rebase onto a commit from before the merge. */
 async function quickRebase(page: Page) {
   await graphRow(page, 'Update dependencies').click({ button: 'right' });
-  await page.getByRole('menuitem', { name: 'Merge or rebase' }).hover();
+  await page.getByRole('menuitem', { name: 'More', exact: true }).hover();
   await page.getByRole('menuitem', { name: 'Rebase main onto here' }).click();
   const sheet = page.getByRole('dialog');
   const keep = sheet.getByRole('checkbox', {

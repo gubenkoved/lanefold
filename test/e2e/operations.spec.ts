@@ -195,6 +195,7 @@ test('default reset Undo and Redo restore staging while keeping later edits', as
   const before = git(repo, 'rev-parse', 'HEAD');
   await open(page, repo);
   await graphRow(page, 'Improve README').click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'More', exact: true }).hover();
   await page.getByRole('menuitem', { name: /Reset main to here/ }).click();
   const sheet = page.getByRole('dialog');
   await expect(sheet).toContainText('reset --mixed');
@@ -221,6 +222,7 @@ test('a hard reset is reviewed with its consequences before running', async ({ p
   const repo = copyDemo();
   await open(page, repo);
   await graphRow(page, 'Improve README').click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'More', exact: true }).hover();
   await page.getByRole('menuitem', { name: /Reset main to here/ }).click();
   const sheet = page.getByRole('dialog');
   await sheet.getByRole('radio', { name: 'Hard' }).click();

@@ -137,7 +137,7 @@ test('a message wrapped by hand reads as paragraphs where its lines do not fit, 
 
   // It is copied as written.
   await graphRow(page, 'Resolve upstreams once').click({ button: 'right' });
-  await page.getByRole('menuitem', { name: 'Copy more' }).hover();
+  await page.getByRole('menuitem', { name: 'Copy', exact: true }).hover();
   await page.getByRole('menuitem', { name: 'Full message' }).click();
   await expect.poll(() => clipboard(page)).toBe(`Resolve upstreams once\n\n${written}`);
 

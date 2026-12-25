@@ -336,11 +336,7 @@ test('a mixed menu separates working tree comparison from commit-only actions', 
   await worktree.click({ button: 'right' });
   await expect(menu).toContainText('1 commit and working tree');
   await expect(menu.getByText('Commit only', { exact: true })).toBeVisible();
-  await expect(menu.getByRole('menuitem')).toHaveText([
-    'Compare with working tree',
-    /Copy commit hash/,
-    'Copy more',
-  ]);
+  await expect(menu.getByRole('menuitem')).toHaveText(['Compare with working tree', 'Copy']);
   await menu.getByRole('menuitem', { name: 'Compare with working tree' }).click();
   const comparison = {
     base: git(DEMO_REPO, 'rev-parse', 'HEAD~1'),
@@ -532,7 +528,7 @@ test('a branch pill opens a comparison with the current branch', async ({ page }
 test('the commit menu opens the history from a commit in a new tab', async ({ page }) => {
   await open(page);
   await graphRow(page, 'Polish dashboard layout').click({ button: 'right' });
-  await page.getByRole('menuitem', { name: 'Navigate' }).hover();
+  await page.getByRole('menuitem', { name: 'More', exact: true }).hover();
   await page.getByRole('menuitem', { name: /Show history from here/ }).click();
   const tabs = page.getByRole('tab');
   await expect(tabs).toHaveCount(4);
