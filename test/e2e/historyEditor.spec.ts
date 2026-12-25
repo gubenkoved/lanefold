@@ -341,6 +341,20 @@ test('the question before discarding an arrangement keeps its icon beside its wh
   }
 });
 
+for (const theme of ['dark-modern', 'light-modern', 'dark-hc', 'light-hc'])
+  test(`the question before discarding an arrangement is readable, its buttons too (${theme})`, async ({
+    page,
+  }) => {
+    await openEditor(page, theme);
+    await page.keyboard.press('s');
+    await historyEditor(page).getByRole('button', { name: 'Cancel' }).click();
+    const bar = historyEditor(page)
+      .getByText(/^Discard this arrangement\?/)
+      .locator('..');
+    await expect(bar.getByRole('button', { name: 'Discard' })).toBeVisible();
+    await expect.poll(() => lowContrast(bar)).toEqual([]);
+  });
+
 /** How far a message box scrolls: 0 when it shows its whole message. */
 const hiddenLines = (box: Locator) => box.evaluate((text) => text.scrollHeight - text.clientHeight);
 

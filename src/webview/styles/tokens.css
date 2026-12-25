@@ -48,6 +48,9 @@
   --lf-secondary-bg: var(--vscode-button-secondaryBackground, #313131);
   --lf-secondary-fg: var(--vscode-button-secondaryForeground, #cccccc);
   --lf-secondary-hover: var(--vscode-button-secondaryHoverBackground, #3c3c3c);
+  /* A button whose action cannot be taken back: the theme's pair for text on red. */
+  --lf-danger-bg: var(--vscode-statusBarItem-errorBackground, #c72e0f);
+  --lf-danger-fg: var(--vscode-statusBarItem-errorForeground, #ffffff);
   /* Buttons' edge: subtle in the modern themes, the contrast colour in high contrast. */
   --lf-button-border: var(--vscode-button-border, transparent);
   /* Unavailable buttons: plainly grey, not a paler version of their color. */

@@ -323,8 +323,8 @@
 
 /* Disabled, it looks it, however risky the action would be. */
 .run.danger:not(:disabled) {
-  background: var(--vscode-statusBarItem-errorBackground, #c72e0f);
-  color: var(--vscode-statusBarItem-errorForeground, #fff);
+  background: var(--lf-danger-bg);
+  color: var(--lf-danger-fg);
 }
 
 .run.danger:hover:not(:disabled) {
