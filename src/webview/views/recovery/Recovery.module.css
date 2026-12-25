@@ -1,0 +1,526 @@
+.root {
+  position: relative;
+  container-type: inline-size;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  min-width: 0;
+}
+
+.toolbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 0 0 auto;
+  height: 34px;
+  padding: 0 8px 0 12px;
+  border-bottom: 1px solid var(--lf-hairline);
+}
+
+.toolbarTitle {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 6px;
+  font-weight: 600;
+  color: var(--lf-fg-strong);
+}
+
+.toolbarTitle > :global(.codicon) {
+  color: var(--lf-fg-muted);
+}
+
+.toolbarEnd {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+}
+
+.toolbarNote {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--lf-fg-muted);
+  font-size: var(--lf-text-xs);
+}
+
+.spacer {
+  flex: 1 1 auto;
+}
+
+.body {
+  display: flex;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+.list {
+  container: recovery-list / inline-size;
+  flex: 1 1 auto;
+  min-width: 220px;
+  overflow-y: auto;
+  padding: 4px 0;
+  outline: none;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 46px;
+  margin: 0 6px;
+  padding: 0 8px;
+  border-radius: var(--lf-radius);
+  cursor: default;
+}
+
+.row:hover {
+  background: var(--lf-hover);
+}
+
+.row[aria-selected='true'] {
+  background: var(--lf-selection-inactive);
+}
+
+/* Its own flow: the room of rows not drawn is a margin, which would move the list itself. */
+.options {
+  display: flow-root;
+  outline: none;
+}
+
+.options:focus .row[aria-selected='true'] {
+  background: var(--lf-selection);
+  color: var(--lf-selection-fg);
+}
+
+.options:focus-visible .row[aria-selected='true'] {
+  box-shadow: inset 0 0 0 1px var(--lf-focus);
+}
+
+.rowIcon {
+  flex: 0 0 auto;
+  color: var(--lf-fg-muted);
+}
+
+.row[data-lost='true'] .rowIcon {
+  color: var(--lf-warning);
+}
+
+.rowText {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.rowTitle {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rowMeta {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--lf-fg-muted);
+  font-size: var(--lf-text-xs);
+}
+
+.rowMeta > * {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rowMeta code {
+  font-family: var(--lf-mono);
+}
+
+/* What git calls the entry goes last. */
+.rowMeta > code:first-child {
+  flex: none;
+  max-width: 65%;
+}
+
+.row[aria-selected='true'] .rowMeta,
+.row[aria-selected='true'] .rowTime {
+  color: var(--lf-fg-muted-selected);
+}
+
+.options:focus .row[aria-selected='true'] .rowMeta,
+.options:focus .row[aria-selected='true'] .rowIcon,
+.options:focus .row[aria-selected='true'] .rowTime {
+  color: inherit;
+  opacity: 0.85;
+}
+
+.rowTime {
+  flex: 0 0 auto;
+  color: var(--lf-fg-muted);
+  font-size: var(--lf-text-xs);
+  white-space: nowrap;
+}
+
+.branch {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.branch > :global(.codicon) {
+  flex: none;
+  font-size: 12px;
+}
+
+.branch > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.badge,
+.lostBadge,
+.stashBadge {
+  padding: 0 6px;
+  border-radius: 8px;
+  background: var(--lf-count-bg);
+  box-shadow: var(--lf-count-edge);
+  color: var(--lf-fg);
+  font-size: 10px;
+  line-height: 16px;
+}
+
+.rowMeta > :is(.badge, .lostBadge) {
+  flex: none;
+}
+
+/* Use the tint for the kind of recovery. The small text needs the row's contrast. */
+.lostBadge,
+.stashBadge {
+  background: color-mix(in srgb, var(--lf-warning) 20%, transparent);
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.stashBadge {
+  background: color-mix(in srgb, var(--lf-modified) 24%, transparent);
+}
+
+.options:focus .row[aria-selected='true'] :is(.badge, .lostBadge, .stashBadge) {
+  color: inherit;
+}
+
+.side {
+  display: flex;
+  flex-direction: column;
+  flex: 0 0 auto;
+  min-width: 0;
+  min-height: 0;
+  border-left: 1px solid var(--lf-hairline);
+  background: var(--lf-bg);
+}
+
+.body[data-stacked='true'] {
+  flex-direction: column;
+}
+
+.body[data-stacked='true'] .list {
+  min-width: 0;
+  min-height: 0;
+}
+
+.body[data-stacked='true'] .side {
+  border-left: 0;
+  border-top: 1px solid var(--lf-hairline);
+}
+
+/* Let the metadata scroll with the files. A long header can fill even a wide pane. */
+.details {
+  flex: 1 1 auto;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+  min-height: 0;
+  animation: pane-in var(--lf-dur-2) var(--lf-ease-out);
+}
+
+@keyframes pane-in {
+  from {
+    opacity: 0.4;
+  }
+}
+
+.header {
+  --body-inset: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px var(--body-inset);
+  border-bottom: 1px solid var(--lf-hairline);
+}
+
+.subject {
+  margin: 0;
+  font-size: var(--lf-text-lg);
+  font-weight: 600;
+  line-height: 1.35;
+  color: var(--lf-fg-strong);
+  overflow-wrap: anywhere;
+}
+
+/* The facts about the entry, close under what it is. */
+.facts {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  margin-top: -4px;
+  color: var(--lf-fg-muted);
+  font-size: var(--lf-text-xs);
+  line-height: 1.5;
+}
+
+.facts code {
+  font-family: var(--lf-mono);
+}
+
+.link,
+.noted > button {
+  padding: 0;
+  border: 0;
+  border-radius: 2px;
+  background: none;
+  color: var(--lf-link);
+  font-family: var(--lf-mono);
+  font-size: inherit;
+  cursor: pointer;
+}
+
+.link:hover {
+  text-decoration: underline;
+}
+
+/* There is more to read under it, and nowhere to go. */
+.noted > button {
+  color: inherit;
+  text-decoration: underline dotted color-mix(in srgb, currentColor 60%, transparent);
+  text-underline-offset: 3px;
+  cursor: help;
+}
+
+.note {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  z-index: 2;
+  width: max-content;
+  max-width: 100%;
+  padding: 4px 8px;
+  border: 1px solid var(--lf-hairline);
+  border-radius: var(--lf-radius-sm);
+  background: var(--lf-bg-overlay);
+  color: var(--lf-fg);
+  box-shadow: 0 4px 12px -4px var(--lf-shadow-color);
+  visibility: hidden;
+}
+
+.note > span {
+  color: var(--lf-fg-muted);
+}
+
+.noted > button:focus + .note {
+  visibility: visible;
+}
+
+/* Not for a pointer on its way across. */
+.noted:hover > .note {
+  visibility: visible;
+  transition: visibility 0s 300ms;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+/* A choice for what the buttons do. */
+.option {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--lf-fg-muted);
+  font-size: var(--lf-text-xs);
+  cursor: pointer;
+}
+
+/* On a file that was staged. */
+.staged {
+  margin-left: 4px;
+  padding: 0 6px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--lf-added) 18%, transparent);
+  box-shadow: var(--lf-count-edge);
+  color: color-mix(in srgb, var(--lf-added-text) 80%, var(--lf-fg));
+  font-size: 10px;
+  line-height: 16px;
+}
+
+.message {
+  margin: 0;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--lf-hairline);
+  color: var(--lf-fg);
+  font: inherit;
+  font-size: var(--lf-text-sm);
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* Keep the list in place while details cover it so Back preserves the scroll position. */
+.root:has(.body[data-expanded]) .toolbar,
+.body[data-expanded] .list {
+  visibility: hidden;
+}
+
+.body[data-expanded] .list {
+  margin-bottom: 36px;
+}
+
+.body[data-expanded] .side {
+  position: absolute;
+  inset: 0;
+}
+
+/* The bar has them; a choice for what they do stays. */
+.body[data-expanded] .actions > button,
+.body[data-expanded] .actions:not(:has(> label)) {
+  display: none;
+}
+
+.bar {
+  display: flex;
+  align-items: center;
+  flex: none;
+  gap: 6px;
+  height: 35px;
+  padding: 0 10px 0 12px;
+  background: var(--lf-bg-subtle);
+  color: var(--lf-fg-strong);
+}
+
+.bar strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bar code {
+  color: var(--lf-fg-muted);
+  font-family: var(--lf-mono);
+  font-size: var(--lf-text-xs);
+  margin-right: auto;
+}
+
+.bar button {
+  flex: none;
+}
+
+.bar button:focus-visible,
+.actions button:focus-visible,
+.facts > * > button:focus-visible {
+  outline: 2px solid var(--lf-focus);
+  outline-offset: 2px;
+}
+
+.body[data-expanded] .bar {
+  border-bottom: 1px solid var(--lf-hairline);
+}
+
+/* In a narrow list the time is beside the title only, and the line under it has all the room. */
+@container recovery-list (max-width: 320px) {
+  .row {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-content: center;
+    gap: 2px 10px;
+  }
+
+  .rowIcon {
+    grid-row: 1 / 3;
+  }
+
+  .rowText {
+    display: contents;
+  }
+
+  .rowTime {
+    grid-area: 1 / 3;
+  }
+
+  .rowMeta {
+    grid-area: 2 / 2 / 3 / 4;
+  }
+
+  /* The pane lists them. */
+  .rowMeta > .badge {
+    display: none;
+  }
+}
+
+@container (max-width: 699px) {
+  .toolbarNote {
+    display: none;
+  }
+}
+
+@container (max-width: 499px) {
+  .toolbarTitle > :global(.codicon),
+  .toolbar[data-picker] .toolbarTitle {
+    display: none;
+  }
+
+  .toolbarTitle {
+    flex-shrink: 1;
+    min-width: 0;
+  }
+
+  .toolbarTitle > span:first-of-type {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .toolbar,
+  .toolbarEnd,
+  .bar {
+    gap: 4px;
+  }
+
+  .toolbar,
+  .bar {
+    padding-inline: 8px;
+  }
+}
+
+@container (max-width: 420px) {
+  .toolbarEnd > button > span:last-child,
+  .body[data-expanded] .bar > button:first-child > span:last-child,
+  .bar > button[aria-haspopup] > span:last-child,
+  .bar code {
+    display: none;
+  }
+
+  .bar strong {
+    margin-right: auto;
+  }
+}

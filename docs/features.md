@@ -49,9 +49,9 @@ Everything Lanefold does, by area, followed by its keyboard shortcuts and settin
   would push the files out of view; **Show N more lines** unfolds it, and every long message after
   it, until **Show less**. A commit that changed thousands of files lists them at once, and shows
   how many lines changed as soon as git has counted them. Choosing another commit stops the count.
-- The arrow before a changed file opens a short preview under it, for one commit, several commits and
-  a comparison alike: its first six changed lines, from as many places as they reach, with a line
-  between places. The last row counts the changed lines that are not shown and opens the whole diff.
+- The arrow before a changed file opens a short preview under it, for one commit, several commits, a
+  comparison, a stash and an entry of the reflog alike: its first six changed lines, from as many
+  places as they reach, with a line between places. The last row counts the changed lines that are not shown and opens the whole diff.
   A file that was added, deleted or renamed, is binary or too large, or changed only its mode says so
   in words. Changes of whitespace at the start or end of lines are left out when VS Code's diff editor
   leaves them out (`diffEditor.ignoreTrimWhitespace`).
@@ -387,6 +387,8 @@ Everything Lanefold does, by area, followed by its keyboard shortcuts and settin
   no branch holds any more marked as lost. Find lost commits… looks for what no reflog remembers
   either (dropped stashes, branches deleted long ago): a branch keeps a commit, and a dropped
   stash goes back on the stash list. A double-click opens the changes of an entry, lost or not.
+  Stashes, the reflog and lost commits look and work alike. What git noted about an entry of the
+  reflog is at its name in the details (`HEAD@{2}`): point at it, or reach it with Tab.
 - The Git Console lists every git command Lanefold runs, with its output and timing, and runs the
   ones you type: the way to what Lanefold has no button for. A typed command gets a button's
   safety net: a snapshot first, then Undo and Redo for the branches, tags and files it changed (a

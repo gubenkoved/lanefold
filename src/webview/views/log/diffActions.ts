@@ -31,7 +31,8 @@ function report(error: unknown): void {
 
 /**
  * Opens one file's changes from `base` to `target` in the native diff editor. `base`
- * undefined means the file did not exist before (root commits, untracked files).
+ * undefined means the file did not exist before (root commits, untracked files). `of`: what the
+ * title says they are changes of ("stash@{1}"), in place of the two.
  */
 export function openFileDiff(
   rpc: HostRpc,
@@ -39,13 +40,14 @@ export function openFileDiff(
   file: ChangedFile,
   base: string | undefined,
   target: string,
+  of = diffTitle(sideLabel(base), sideLabel(target)),
 ): void {
   // A submodule records a commit, not contents: what changed is its commits, in its repository.
   if (file.submodule) {
     void showSubmoduleCommits(repoId, file.path, file.submodule, file.oldPath);
     return;
   }
-  const title = `${basename(file.path)} (${diffTitle(sideLabel(base), sideLabel(target))})`;
+  const title = `${basename(file.path)} (${of})`;
   const left =
     file.status === 'A' || base === undefined ? undefined : { path: file.oldPath ?? file.path, rev: base };
   const right = file.status === 'D' ? undefined : { path: file.path, rev: target };

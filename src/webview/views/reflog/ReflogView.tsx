@@ -1,12 +1,10 @@
-import { useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import type { HeadInfo, ReflogEntry } from '../../../shared/models';
-import { absoluteTime, relativeLong, relativeTime } from '../../../shared/time';
+import { absoluteTime, relativeLong } from '../../../shared/time';
 import { errorText } from '../../bridge/errorText';
 import { EmptyState } from '../../components/EmptyState';
-import { FoldedMessage } from '../../components/FoldedMessage';
-import { ReviewNotice } from '../../components/ReviewNotice';
 import { Icon } from '../../components/Icon';
-import { openMenu, pointOf, type MenuEntry } from '../../components/Menu';
+import { openMenu, type MenuEntry } from '../../components/Menu';
 import { openPicker, type PickerItem } from '../../components/Picker';
 import { toast } from '../../components/Toast';
 import { shortSha } from '../../graph/format';
@@ -17,13 +15,13 @@ import { compareAsRewrite } from '../../state/rewriteCompare';
 import { showInLog, useApp } from '../../state/store';
 import type { TabModel } from '../../state/tabs';
 import { useFocusWhenShown } from '../../state/viewFocus';
-import { openAllDiffs, openFileDiff } from '../log/diffActions';
-import { FileList, totals, TreeToggle } from '../log/FileList';
-import { commitFileEntries, fileMenu } from '../log/fileMenus';
 import { openCommitChanges } from '../log/logMenus';
-import { ActionButton, copyWithToast, ErrorLine, LoadingLine, Section, ShaChip } from '../log/parts';
+import { ActionButton, copyWithToast, ErrorLine, LoadingLine, ShaChip } from '../log/parts';
+import rows from '../recovery/Recovery.module.css';
+import { RecoveryLayout } from '../recovery/RecoveryLayout';
+import { RecoveryList, RecoveryToolbar } from '../recovery/RecoveryList';
+import { EntryFiles, NotedName, RecoveryPane, type EntryButton } from '../recovery/RecoveryPane';
 import { LostCommitsView, useLostCommits } from './LostCommits';
-import { RecoveryLayout } from './RecoveryLayout';
 import styles from './ReflogView.module.css';
 import {
   describeBranchReflog,
@@ -168,129 +166,77 @@ function entryActions(
   ];
 }
 
-function EntryDetails({ repoId, entry, of }: { repoId: string; entry: ReflogEntry; of: string }) {
+/** What the pane offers for an entry. A lost one is in no graph. */
+function entryButtons(repoId: string, entry: ReflogEntry): EntryButton[] {
+  return [
+    ...(entry.lost
+      ? []
+      : [
+          {
+            id: 'reveal',
+            icon: 'go-to-file',
+            label: 'Show in the graph',
+            title: 'Show this commit in the graph',
+            primary: true,
+            onClick: () => showInLog(repoId, entry.sha),
+          },
+        ]),
+    {
+      id: 'branch',
+      icon: 'git-branch-create',
+      label: 'New branch…',
+      title: `Start a branch at ${shortSha(entry.sha)}`,
+      primary: entry.lost,
+      onClick: () => void runOperation({ kind: 'createBranch', name: '', at: entry.sha, checkout: true }),
+    },
+    {
+      id: 'checkout',
+      icon: 'target',
+      label: 'Check out',
+      title: `Check out ${shortSha(entry.sha)} (detached HEAD)`,
+      onClick: () => void runOperation({ kind: 'checkout', target: entry.sha, detach: true }),
+    },
+    {
+      id: 'reset',
+      icon: 'history',
+      label: 'Reset…',
+      title: `Move the current branch to ${shortSha(entry.sha)} (reviewed first)`,
+      onClick: () => void runOperation({ kind: 'reset', to: entry.sha, mode: 'keep' }, { review: true }),
+    },
+  ];
+}
+
+function EntryDetails({ repoId, entry, name }: { repoId: string; entry: ReflogEntry; name: string }) {
   const host = useHost();
   const details = useCommitDetails(host.rpc, repoId, entry.sha);
   const data = details.data?.sha === entry.sha ? details.data : undefined;
-  const files = data?.files ?? [];
   return (
-    <div className={styles.details}>
-      <header className={styles.header}>
-        <div className={styles.eyebrow}>
-          <code>
-            {of}@{`{${entry.index}}`}
-          </code>{' '}
-          · <span title={absoluteTime(entry.time)}>{relativeLong(entry.time)}</span>
-          {/* What git noted, word for word. */}
-          <code className={styles.raw} title="What git noted in the reflog">
-            {reflogMessage(entry)}
-          </code>
-        </div>
-        <h2 className={styles.subject}>{entry.subject || <em>(no message)</em>}</h2>
-        {data ? (
-          <div className={styles.when}>
-            {data.author} · authored{' '}
-            <span title={absoluteTime(data.authorTime)}>{relativeLong(data.authorTime)}</span>
-          </div>
-        ) : null}
-        <div className={styles.chips}>
+    <RecoveryPane
+      title={entry.subject}
+      facts={
+        <>
+          <NotedName name={name} note={reflogMessage(entry)} />
+          <span title={absoluteTime(entry.time)}>{relativeLong(entry.time)}</span>
           <ShaChip sha={entry.sha} />
-        </div>
-        {entry.lost ? (
-          <div role="note">
-            <ReviewNotice level="warning" headline="No branch or tag holds this commit.">
-              Git eventually removes it from the reflog. Create a branch to keep it.
-            </ReviewNotice>
-          </div>
-        ) : null}
-        <div className={styles.actions}>
-          <ActionButton
-            icon="git-branch-create"
-            label="New branch here…"
-            primary={entry.lost}
-            onClick={() =>
-              void runOperation({ kind: 'createBranch', name: '', at: entry.sha, checkout: true })
-            }
-          />
-          <ActionButton
-            icon="go-to-file"
-            label="Show in the graph"
-            primary={!entry.lost}
-            disabled={entry.lost}
-            title={
-              entry.lost ? 'No view shows it: no branch or tag holds it' : 'Show this commit in the graph'
-            }
-            onClick={() => showInLog(repoId, entry.sha)}
-          />
-          <ActionButton
-            icon="target"
-            label="Check out"
-            collapsible
-            title={`Check out ${shortSha(entry.sha)} (detached HEAD)`}
-            onClick={() => void runOperation({ kind: 'checkout', target: entry.sha, detach: true })}
-          />
-          <ActionButton
-            icon="history"
-            label="Reset here…"
-            collapsible
-            title="Move the current branch to this commit (reviewed first)"
-            onClick={() =>
-              void runOperation({ kind: 'reset', to: entry.sha, mode: 'keep' }, { review: true })
-            }
-          />
-        </div>
-      </header>
-      <div>
-        {data?.body ? <FoldedMessage className={styles.message} text={data.body} /> : null}
-        <Section
-          title="Changes"
-          count={data ? files.length : undefined}
-          stats={data ? totals(files) : undefined}
-          actions={
-            <>
-              <TreeToggle />
-              <ActionButton
-                icon="diff-multiple"
-                label="Open all"
-                collapsible
-                disabled={files.length === 0}
-                onClick={() =>
-                  openAllDiffs(
-                    host.rpc,
-                    repoId,
-                    `${shortSha(entry.sha)} ${entry.subject}`,
-                    files,
-                    data?.diffBase,
-                    entry.sha,
-                  )
-                }
-              />
-            </>
-          }
-        >
-          {data ? (
-            <FileList
-              files={files}
-              emptyText="This commit changes no files."
-              onOpen={(file) => openFileDiff(host.rpc, repoId, file, data.diffBase, entry.sha)}
-              onContextMenu={(file, event) =>
-                fileMenu(
-                  file,
-                  event,
-                  () => openFileDiff(host.rpc, repoId, file, data.diffBase, entry.sha),
-                  commitFileEntries(repoId, file, entry.sha, data.diffBase),
-                  { from: { sha: entry.sha } },
-                )
-              }
-            />
-          ) : details.error ? (
-            <ErrorLine error={details.error} />
-          ) : (
-            <LoadingLine text="Loading the commit…" />
-          )}
-        </Section>
-      </div>
-    </div>
+          {data ? <span title={`Authored ${absoluteTime(data.authorTime)}`}>{data.author}</span> : null}
+        </>
+      }
+      warning={entry.lost ? 'No branch or tag holds this commit. A new branch keeps it.' : undefined}
+      buttons={entryButtons(repoId, entry)}
+      message={data?.body}
+    >
+      <EntryFiles
+        repoId={repoId}
+        files={data?.files}
+        error={details.error}
+        loading="Loading the commit…"
+        base={data?.diffBase}
+        target={entry.sha}
+        openAs={`${shortSha(entry.sha)} ${entry.subject}`}
+        emptyText="This commit changes no files."
+        from={{ sha: entry.sha }}
+      />
+    </RecoveryPane>
   );
 }
 
@@ -376,28 +322,7 @@ export function ReflogView({ tab, repoId, active }: ReflogViewProps) {
   const actionsOf = (entry: ReflogEntry) =>
     entryActions(repoId, entry, head, branches.get(entry.index), () => open(entry));
 
-  const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
-    if (!selected) return;
-    const position = entries.indexOf(selected);
-    const move = (delta: number) => {
-      const next = entries[Math.max(0, Math.min(entries.length - 1, position + delta))];
-      if (!next) return;
-      setSelection({ key: entryKey(next), index: next.index });
-      document.getElementById(`reflog-${next.index}`)?.scrollIntoView({ block: 'nearest' });
-    };
-    if (event.key === 'ArrowDown') move(1);
-    else if (event.key === 'ArrowUp') move(-1);
-    else if (event.key === 'PageDown') move(10);
-    else if (event.key === 'PageUp') move(-10);
-    else if (event.key === 'Home') move(-entries.length);
-    else if (event.key === 'End') move(entries.length);
-    else if (event.key === 'Enter') open(selected);
-    else if (event.key === 'ContextMenu' || (event.key === 'F10' && event.shiftKey)) {
-      const element = document.getElementById(`reflog-${selected.index}`);
-      if (element) openMenu(element, actionsOf(selected));
-    } else return;
-    event.preventDefault();
-  };
+  const nameOf = (entry: ReflogEntry) => `${source.name}@{${entry.index}}`;
 
   /** Shows another reflog in this tab: HEAD's (no name), or a branch's. */
   const show = (next: string | undefined) => useApp.getState().updateTab(tab.id, { reflog: next });
@@ -433,7 +358,7 @@ export function ReflogView({ tab, repoId, active }: ReflogViewProps) {
 
   if (finding) {
     return (
-      <div className={styles.root}>
+      <div className={rows.root}>
         <LostCommitsView repoId={repoId} lost={lost} onBack={() => setFinding(false)} />
       </div>
     );
@@ -442,47 +367,56 @@ export function ReflogView({ tab, repoId, active }: ReflogViewProps) {
   if (!list.data) return <LoadingLine text="Reading the reflog…" />;
 
   const toolbar = (
-    <div className={styles.toolbar}>
-      <Icon name="history" className={styles.toolbarIcon} />
-      <span className={styles.toolbarTitle}>Reflog</span>
-      <button
-        type="button"
-        className={styles.source}
-        title="Show the reflog of HEAD, or of a branch"
-        aria-label={`Reflog of ${source.name}`}
-        aria-haspopup="dialog"
-        onClick={(event) => void pick(event.currentTarget)}
-      >
-        <Icon name={sourceBranch ? (sourceBranch.remote ? 'cloud' : 'git-branch') : 'target'} />
-        <span className={styles.sourceName}>{source.name}</span>
-        <Icon name="chevron-down" />
-      </button>
-      <span className={styles.toolbarNote}>
-        {sourceBranch
+    <RecoveryToolbar
+      icon="history"
+      title="Reflog"
+      picker={
+        <button
+          type="button"
+          className={styles.source}
+          title="Show the reflog of HEAD, or of a branch"
+          aria-label={`Reflog of ${source.name}`}
+          aria-haspopup="dialog"
+          onClick={(event) => void pick(event.currentTarget)}
+        >
+          <Icon name={sourceBranch ? (sourceBranch.remote ? 'cloud' : 'git-branch') : 'target'} />
+          <span className={styles.sourceName}>{source.name}</span>
+          <Icon name="chevron-down" />
+        </button>
+      }
+      note={
+        sourceBranch
           ? sourceBranch.remote
             ? 'where it was after each fetch and push, newest first'
             : 'where the branch has pointed, newest first'
-          : 'where HEAD has been, newest first'}
-      </span>
-      <span className={styles.spacer} />
-      {lostCount > 0 || lostOnly ? (
-        <label className={styles.option} title="Only commits no branch or tag holds any more">
-          <input type="checkbox" checked={lostOnly} onChange={(event) => setLostOnly(event.target.checked)} />
-          Lost commits only ({lostCount})
-        </label>
-      ) : null}
-      <ActionButton
-        icon="search"
-        label="Find lost commits…"
-        title="Commits no reflog remembers: dropped stashes, branches deleted long ago"
-        onClick={() => setFinding(true)}
-      />
-    </div>
+          : 'where HEAD has been, newest first'
+      }
+      actions={
+        <>
+          {lostCount > 0 || lostOnly ? (
+            <label className={styles.option} title="Only commits no branch or tag holds any more">
+              <input
+                type="checkbox"
+                checked={lostOnly}
+                onChange={(event) => setLostOnly(event.target.checked)}
+              />
+              Lost commits only ({lostCount})
+            </label>
+          ) : null}
+          <ActionButton
+            icon="search"
+            label="Find lost commits…"
+            title="Commits no reflog remembers: dropped stashes, branches deleted long ago"
+            onClick={() => setFinding(true)}
+          />
+        </>
+      }
+    />
   );
 
   if (all.length === 0) {
     return (
-      <div className={styles.root}>
+      <div className={rows.root}>
         {toolbar}
         {sourceBranch ? (
           <EmptyState
@@ -510,70 +444,55 @@ export function ReflogView({ tab, repoId, active }: ReflogViewProps) {
   }
 
   return (
-    <div className={styles.root}>
+    <div className={rows.root}>
       {toolbar}
       <RecoveryLayout
+        sizes="reflog"
         label="Reflog entry"
         resizeLabel="Resize reflog details"
         listRef={listRef}
         selection={
           selected && {
-            sha: selected.sha,
+            id: entryKey(selected),
             title: selected.subject || '(no message)',
-            primary: selected.lost ? 'branch' : 'reveal',
-            actions: actionsOf(selected),
+            name: shortSha(selected.sha),
+            buttons: entryButtons(repoId, selected),
+            menu: actionsOf(selected),
             details: (
-              <EntryDetails key={entryKey(selected)} repoId={repoId} entry={selected} of={source.name} />
+              <EntryDetails
+                key={entryKey(selected)}
+                repoId={repoId}
+                entry={selected}
+                name={nameOf(selected)}
+              />
             ),
           }
         }
       >
-        <div
-          ref={listRef}
-          className={styles.options}
-          role="listbox"
-          aria-label="Reflog"
-          tabIndex={0}
-          aria-activedescendant={selected ? `reflog-${selected.index}` : undefined}
-          onKeyDown={onKeyDown}
-        >
-          {entries.map((entry) => (
-            <div
-              key={entry.index}
-              id={`reflog-${entry.index}`}
-              role="option"
-              aria-selected={entry === selected}
-              className={styles.row}
-              data-lost={entry.lost}
-              onClick={() => {
-                setSelection({ key: entryKey(entry), index: entry.index });
-                listRef.current?.focus({ preventScroll: true });
-              }}
-              onDoubleClick={() => open(entry)}
-              onContextMenu={(event) => {
-                event.preventDefault();
-                setSelection({ key: entryKey(entry), index: entry.index });
-                openMenu(pointOf(event), actionsOf(entry));
-              }}
-              title={`${source.name}@{${entry.index}}: ${reflogMessage(entry)}`}
-            >
-              <Icon name={actionIcon(entry.action)} className={styles.rowIcon} />
-              <span className={styles.rowText}>
-                <span className={styles.rowTitle}>{titles.get(entry.index) ?? reflogMessage(entry)}</span>
-                <span className={styles.rowMeta}>
-                  <code>
-                    {source.name}@{`{${entry.index}}`}
-                  </code>
-                  <code>{shortSha(entry.sha)}</code>
-                  {entry.lost ? <span className={styles.lostBadge}>lost</span> : null}
-                </span>
-              </span>
-              <span className={styles.rowTime} title={absoluteTime(entry.time)}>
-                {relativeTime(entry.time)}
-              </span>
-            </div>
-          ))}
-        </div>
+        <RecoveryList
+          label="Reflog"
+          listRef={listRef}
+          items={entries}
+          rowOf={(entry) => ({
+            id: `reflog-${entry.index}`,
+            icon: actionIcon(entry.action),
+            title: titles.get(entry.index) ?? reflogMessage(entry),
+            meta: (
+              <>
+                <code>{nameOf(entry)}</code>
+                <code>{shortSha(entry.sha)}</code>
+                {entry.lost ? <span className={rows.lostBadge}>lost</span> : null}
+              </>
+            ),
+            time: entry.time,
+            tooltip: `${nameOf(entry)}: ${reflogMessage(entry)}`,
+            lost: entry.lost,
+          })}
+          selected={selected}
+          onSelect={(entry) => setSelection({ key: entryKey(entry), index: entry.index })}
+          onOpen={open}
+          onMenu={(entry, at) => openMenu(at, actionsOf(entry))}
+        />
         {entries.length === 0 ? <p className={styles.none}>No lost commits among these entries.</p> : null}
         {all.length >= limit && limit < MAX ? (
           <button type="button" className={styles.more} onClick={() => setLimit(Math.min(MAX, limit + 500))}>

@@ -1,23 +1,29 @@
-import { useCallback, useState, type ReactNode } from 'react';
-import { Icon } from '../../components/Icon';
+import { useState, type ReactNode } from 'react';
 import { openMenu, type MenuEntry } from '../../components/Menu';
+import { Icon } from '../../components/Icon';
 import { Splitter, usePersistentSize } from '../../components/Splitter';
-import { shortSha } from '../../graph/format';
-import { useStacked } from '../../state/detailsPlacement';
+import { usePanelSize } from '../../components/usePanelSize';
+import { fitPane, useStacked } from '../../state/detailsPlacement';
 import { ActionButton } from '../log/parts';
 import parts from '../log/parts.module.css';
-import styles from './ReflogView.module.css';
+import type { EntryButton } from './RecoveryPane';
+import styles from './Recovery.module.css';
 
 interface RecoveryLayoutProps {
+  /** Whose saved sizes the pane has. */
+  readonly sizes: 'stashes' | 'reflog';
   readonly label: string;
   readonly resizeLabel: string;
   readonly listRef: { readonly current: HTMLDivElement | null };
   readonly children: ReactNode;
   readonly selection?: {
-    readonly sha: string;
+    /** Another entry has another one. */
+    readonly id: string;
     readonly title: string;
-    readonly actions: readonly MenuEntry[];
-    readonly primary: 'branch' | 'store' | 'reveal';
+    /** What git calls it ("stash@{0}", a short hash). */
+    readonly name: string;
+    readonly buttons: readonly EntryButton[];
+    readonly menu: readonly MenuEntry[];
     readonly details: ReactNode;
   };
 }
@@ -27,36 +33,36 @@ const DEFAULT_WIDTH = 460;
 // Leave two entries visible above the divider, or the list's minimum width beside it.
 const LIST_HEIGHT = 100;
 const LIST_WIDTH = 220;
-const MIN_WIDTH = 280;
+// The buttons of a lost entry on one line.
+const MIN_WIDTH = 320;
+const MIN_HEIGHT = 160;
 
-/** The reflog and the search for lost commits share a divider and a compact recovery view. */
-export function RecoveryLayout({ label, resizeLabel, listRef, children, selection }: RecoveryLayoutProps) {
-  const [width, setWidth] = usePersistentSize('reflog.details', DEFAULT_WIDTH);
-  const [height, setHeight] = usePersistentSize('reflog.details.height', DEFAULT_HEIGHT);
-  const [bounds, setBounds] = useState({ width: 0, height: 0 });
+/**
+ * A list with the selected entry's pane beside it, or under it in a narrow view. Where the pane has
+ * no room for the files either way, it is a line that opens over the list.
+ */
+export function RecoveryLayout({
+  sizes,
+  label,
+  resizeLabel,
+  listRef,
+  children,
+  selection,
+}: RecoveryLayoutProps) {
+  const [width, setWidth] = usePersistentSize(`${sizes}.details`, DEFAULT_WIDTH);
+  const [height, setHeight] = usePersistentSize(`${sizes}.details.height`, DEFAULT_HEIGHT);
+  const [bodyRef, body] = usePanelSize();
   const [opened, setOpened] = useState<string>();
-  const measure = useCallback((element: HTMLDivElement | null) => {
-    if (!element) return;
-    const observer = new ResizeObserver(([entry]) => {
-      const { width, height } = entry!.contentRect;
-      if (width > 0) setBounds({ width, height });
-    });
-    observer.observe(element);
-    return () => observer.disconnect();
-  }, []);
-  const stacked = useStacked(bounds.width, LIST_WIDTH + MIN_WIDTH + 1);
-  const available = stacked ? bounds.height - LIST_HEIGHT : bounds.width - LIST_WIDTH;
-  const compact = stacked && available - 1 < DEFAULT_HEIGHT;
-  const expanded = compact && !!opened && opened === selection?.sha;
+  const below = LIST_HEIGHT + DEFAULT_HEIGHT + 1;
+  const stacked = useStacked(body.width, LIST_WIDTH + MIN_WIDTH + 1, body.height, below);
+  const compact = stacked && body.height > 0 && body.height < below;
+  const expanded = compact && !!opened && opened === selection?.id;
   if (opened && !expanded) setOpened(undefined);
 
-  // Fit the saved preference without overwriting it as the panel shrinks.
-  const min = stacked ? 160 : MIN_WIDTH;
-  const max = Math.max(min, Math.min(900, Math.floor(available) - 1));
-  const size = Math.min(max, Math.max(min, stacked ? height : width));
-  const primary = selection?.actions.find(
-    (action) => 'onSelect' in action && action.id === selection.primary,
-  );
+  const pane = stacked
+    ? fitPane(height, MIN_HEIGHT, 900, body.height, LIST_HEIGHT)
+    : fitPane(width, MIN_WIDTH, 900, body.width, LIST_WIDTH);
+  const primary = selection?.buttons.find((button) => button.primary);
   const back = () => {
     setOpened(undefined);
     requestAnimationFrame(() => {
@@ -67,14 +73,14 @@ export function RecoveryLayout({ label, resizeLabel, listRef, children, selectio
   };
 
   return (
-    <div ref={measure} className={styles.body} data-stacked={stacked} data-expanded={expanded || undefined}>
+    <div ref={bodyRef} className={styles.body} data-stacked={stacked} data-expanded={expanded || undefined}>
       <div className={styles.list}>{children}</div>
       {!compact ? (
         <Splitter
           orientation={stacked ? 'horizontal' : 'vertical'}
-          size={size}
-          min={min}
-          max={max}
+          size={pane.size}
+          min={pane.min}
+          max={pane.max}
           defaultSize={stacked ? DEFAULT_HEIGHT : DEFAULT_WIDTH}
           onResize={stacked ? setHeight : setWidth}
           label={resizeLabel}
@@ -83,7 +89,7 @@ export function RecoveryLayout({ label, resizeLabel, listRef, children, selectio
       {selection || !compact ? (
         <aside
           className={styles.side}
-          style={compact ? undefined : stacked ? { height: size } : { width: size }}
+          style={compact ? undefined : stacked ? { height: pane.size } : { width: pane.size }}
           aria-label={label}
         >
           {compact && selection ? (
@@ -91,24 +97,18 @@ export function RecoveryLayout({ label, resizeLabel, listRef, children, selectio
               {!expanded ? (
                 <>
                   <strong title={selection.title}>{selection.title}</strong>
-                  <code>{shortSha(selection.sha)}</code>
+                  <code>{selection.name}</code>
                 </>
               ) : null}
               <ActionButton
                 icon={expanded ? 'arrow-left' : 'screen-full'}
                 label={expanded ? 'Back to list' : 'View details'}
-                onClick={expanded ? back : () => setOpened(selection.sha)}
+                onClick={expanded ? back : () => setOpened(selection.id)}
               />
-              {expanded && primary && 'onSelect' in primary ? (
+              {expanded ? (
                 <>
                   <span className={styles.spacer} />
-                  <ActionButton
-                    icon={primary.icon}
-                    label={primary.label}
-                    primary
-                    disabled={primary.disabled}
-                    onClick={primary.onSelect}
-                  />
+                  {primary ? <ActionButton {...primary} /> : null}
                   <button
                     className={parts.action}
                     type="button"
@@ -118,7 +118,7 @@ export function RecoveryLayout({ label, resizeLabel, listRef, children, selectio
                     onClick={(event) =>
                       openMenu(
                         event.currentTarget,
-                        selection.actions.filter((action) => action !== primary),
+                        selection.menu.filter((entry) => !('id' in entry) || entry.id !== primary?.id),
                       )
                     }
                   >

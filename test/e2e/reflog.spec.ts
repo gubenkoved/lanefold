@@ -19,13 +19,26 @@ test('the reflog says what happened in words, and takes focus when it opens', as
   await expect(entries.nth(0)).toContainText('Reset main to 1c1a40e3 “Improve README”');
   await expect(entries.nth(1)).toContainText('Checked out main');
   await expect(entries.nth(2)).toContainText('Checked out feature/login');
-  // What git noted stays at hand: in the tooltip, and with the entry's details.
+  // What git noted stays at hand: in the tooltip, and at the entry's name in its details.
   await expect(entries.nth(0)).toHaveAttribute('title', 'HEAD@{0}: reset: moving to HEAD~1');
   await page.keyboard.press('ArrowDown');
   await expect(entries.nth(1)).toHaveAttribute('aria-selected', 'true');
-  await expect(page.getByRole('complementary', { name: 'Reflog entry' })).toContainText(
-    'checkout: moving from feature/login to main',
-  );
+  const name = page
+    .getByRole('complementary', { name: 'Reflog entry' })
+    .getByRole('button', { name: 'HEAD@{1}' });
+  const note = page.getByRole('tooltip');
+  await expect(name).toHaveAccessibleDescription('Git noted: checkout: moving from feature/login to main');
+  await expect(note).toBeHidden();
+  // From the list over the divider to the pane.
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Tab');
+  await expect(name).toBeFocused();
+  await expect(note).toHaveText('Git noted: checkout: moving from feature/login to main');
+  await expect(note).toBeInViewport({ ratio: 1 });
+  await page.keyboard.press('Tab');
+  await expect(note).toBeHidden();
+  await name.hover();
+  await expect(note).toBeVisible();
 });
 
 test('resizing the open reflog picker keeps the active branch visible and selectable', async ({ page }) => {
@@ -88,7 +101,7 @@ test('compact reflog keeps keyboard focus visible on the way to recovery', async
   await expect(entry).toContainText(lost.slice(0, 8));
   await expect(entry).toContainText('lost');
   const pane = page.getByRole('complementary', { name: 'Reflog entry' });
-  const branch = pane.getByRole('button', { name: 'New branch here…' });
+  const branch = pane.getByRole('button', { name: 'New branch…' });
   const view = pane.getByRole('button', { name: 'View details' });
   await page.keyboard.press('Tab');
   await expect(view).toBeFocused();
@@ -181,7 +194,7 @@ test('the reflog finds a commit a hard reset lost, and a branch brings it back',
   expect(git(repo, 'rev-parse', 'HEAD')).toBe(before);
   const details = page.getByRole('complementary', { name: 'Reflog entry' });
   await expect(details).toContainText('No branch or tag holds this commit');
-  await details.getByRole('button', { name: 'New branch here…' }).click();
+  await details.getByRole('button', { name: 'New branch…' }).click();
 
   const sheet = page.getByRole('dialog');
   await sheet.getByRole('textbox', { name: /Branch name/ }).fill('rescued');
@@ -239,7 +252,7 @@ test('a branch’s menu opens its own reflog, and the view switches to any branc
   const details = page.getByRole('complementary', { name: 'Reflog entry' });
   await expect(details).toContainText('feature/login@{1}');
   await expect(details).toContainText('No branch or tag holds this commit');
-  await details.getByRole('button', { name: 'New branch here…' }).click();
+  await details.getByRole('button', { name: 'New branch…' }).click();
   const sheet = page.getByRole('dialog');
   await sheet.getByRole('textbox', { name: /Branch name/ }).fill('rescued');
   await sheet.getByRole('checkbox', { name: 'Switch to the new branch' }).uncheck();
@@ -305,6 +318,7 @@ test('finds a dropped stash no reflog remembers, and puts it back on the stash l
   git(repo, 'stash', 'push', '-q', '-m', 'Dashboard experiment');
   const dropped = git(repo, 'rev-parse', 'refs/stash');
   git(repo, 'stash', 'drop', '-q');
+  // Read again when it fails: git cannot list the stashes while refs/stash is locked.
   const stashes = () => git(repo, 'stash', 'list', '--format=%H %gs');
 
   await page.goto(harnessUrl({ repo }));
@@ -330,13 +344,13 @@ test('finds a dropped stash no reflog remembers, and puts it back on the stash l
   await expect(stash).toHaveAttribute('aria-selected', 'true');
   // Its changes are there to look at, file by file.
   const details = panel.getByRole('complementary', { name: 'Lost commit' });
-  await expect(details).toContainText('A stash that left the stash list');
-  await expect(details).toContainText('stashed on main');
+  await expect(details).toContainText('Dropped stash');
+  await expect(details).toContainText(/stashed .* on main/);
   await expect(details.getByText('dashboard.css')).toBeVisible();
   await expect(details.getByText('NOTES.md')).toBeVisible();
 
   await details.getByRole('button', { name: 'Put back on the stash list' }).click();
-  await expect.poll(stashes).toBe(`${dropped} On main: Dashboard experiment`);
+  await expect(() => expect(stashes()).toBe(`${dropped} On main: Dashboard experiment`)).toPass();
   await expect(page.getByRole('status')).toContainText('It is stash@{0} now.');
   // Listed again, it is lost no more.
   await expect(panel.getByRole('heading', { name: 'No lost commits' })).toBeVisible();
@@ -344,7 +358,7 @@ test('finds a dropped stash no reflog remembers, and puts it back on the stash l
 
   // Undo takes it off the list again, and a new search finds it.
   await page.getByRole('status').getByRole('button', { name: 'Undo' }).click();
-  await expect.poll(stashes).toBe('');
+  await expect(() => expect(stashes()).toBe('')).toPass();
   await panel.getByRole('button', { name: 'Back to the reflog' }).first().click();
   await expect(page.getByRole('listbox', { name: 'Reflog' })).toBeVisible();
   await page.getByRole('button', { name: 'Find lost commits…' }).click();
@@ -375,7 +389,7 @@ test('finds the commits of a deleted branch no reflog remembers, and a branch br
   const commit = list.getByRole('option', { name: /Hourly view: wind and rain/ });
   await expect(commit).not.toContainText('dropped stash');
   const details = panel.getByRole('complementary', { name: 'Lost commit' });
-  await expect(details).toContainText('A commit nothing points at');
+  await expect(details).toContainText('Lost commit');
   await expect(details.getByRole('button', { name: 'Put back on the stash list' })).toHaveCount(0);
 
   // From the keyboard: its menu, then a branch there.

@@ -54,13 +54,15 @@ export function useExpansion(
 
 /**
  * Lets the files that changed from `base` to `target` open to a short preview of their changes.
- * `revision`: as {@link ShortDiff} takes it, for a branch or the files on disk.
+ * `revision`: as {@link ShortDiff} takes it, for a branch or the files on disk. `of`: as
+ * {@link openFileDiff} takes it.
  */
 export function usePreviews(
   repoId: string,
   base: string | undefined,
   target: string,
   revision?: string | number,
+  of?: string,
 ): FileExpansion {
   const { rpc } = useHost();
   return useExpansion(`${repoId}:${base}:${target}`, (file, onReady) => (
@@ -70,7 +72,7 @@ export function usePreviews(
       base={base}
       target={target}
       revision={revision}
-      onOpen={() => openFileDiff(rpc, repoId, file, base, target)}
+      onOpen={() => openFileDiff(rpc, repoId, file, base, target, of)}
       onReady={onReady}
     />
   ));

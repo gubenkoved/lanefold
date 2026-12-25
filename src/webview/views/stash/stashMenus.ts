@@ -138,12 +138,17 @@ export function stashMenuEntries(entry: StashEntry, { index, where, open }: Stas
   return entries;
 }
 
-/** Opens a stash's menu. */
-export function openStashMenu(anchor: MenuAnchor, entry: StashEntry, options: StashMenuOptions): void {
-  openMenu(anchor, [
+/** The whole menu of a stash, under its name. */
+export function stashMenu(entry: StashEntry, options: StashMenuOptions): MenuEntry[] {
+  return [
     { kind: 'title', label: `${stashRef(entry)} ${stashTitle(entry)}` },
     ...stashMenuEntries(entry, options),
-  ]);
+  ];
+}
+
+/** Opens a stash's menu. */
+export function openStashMenu(anchor: MenuAnchor, entry: StashEntry, options: StashMenuOptions): void {
+  openMenu(anchor, stashMenu(entry, options));
 }
 
 /**

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type {
   ChangedFile,
   CommitDetails,
@@ -6,26 +6,24 @@ import type {
   LostCommits,
   StashDetails,
 } from '../../../shared/models';
-import { absoluteTime, relativeLong, relativeTime } from '../../../shared/time';
+import { absoluteTime, relativeLong } from '../../../shared/time';
 import { errorText } from '../../bridge/errorText';
 import type { HostRpc } from '../../bridge/host';
 import { EmptyState } from '../../components/EmptyState';
-import { FoldedMessage } from '../../components/FoldedMessage';
-import { Icon } from '../../components/Icon';
-import { openMenu, pointOf, type MenuEntry } from '../../components/Menu';
-import { ReviewNotice } from '../../components/ReviewNotice';
+import { openMenu, type MenuEntry } from '../../components/Menu';
 import { shortSha } from '../../graph/format';
 import { useHost } from '../../hostContext';
 import { runOperation } from '../../state/operations';
 import { filesFirst } from '../../state/filesFirst';
 import { readCommitDetails, useQuery } from '../../state/queries';
-import { openAllDiffs, openFileDiff } from '../log/diffActions';
-import { FileList, totals, TreeToggle } from '../log/FileList';
 import { openCommitChanges } from '../log/logMenus';
-import { ActionButton, copyWithToast, ErrorLine, LoadingLine, Section, ShaChip } from '../log/parts';
+import { ActionButton, copyWithToast, ShaChip } from '../log/parts';
+import rows from '../recovery/Recovery.module.css';
+import { RecoveryLayout } from '../recovery/RecoveryLayout';
+import { RecoveryList, RecoveryToolbar } from '../recovery/RecoveryList';
+import { EntryFiles, RecoveryPane, type EntryButton } from '../recovery/RecoveryPane';
 import { openStashChanges } from '../stash/stashMenus';
 import { lostTitle } from './lostText';
-import { RecoveryLayout } from './RecoveryLayout';
 import styles from './ReflogView.module.css';
 
 /** A search for lost commits: not started, under way, done, or failed. */
@@ -137,6 +135,33 @@ function lostMenu(commit: LostCommit, recovered: (sha: string) => void, open: ()
   ];
 }
 
+/** What the pane offers for it: the likeliest way back first. */
+function lostButtons(commit: LostCommit, recovered: (sha: string) => void): EntryButton[] {
+  const { store, branch } = recover(commit, recovered);
+  return [
+    ...(commit.stash
+      ? [
+          {
+            id: 'store',
+            icon: 'git-stash',
+            label: 'Put back on the stash list',
+            title: 'Make it stash@{0} again, under the name it had (Undo takes it off again)',
+            primary: true,
+            onClick: store,
+          },
+        ]
+      : []),
+    {
+      id: 'branch',
+      icon: 'git-branch-create',
+      label: 'New branch…',
+      title: `Start a branch at ${shortSha(commit.sha)}`,
+      primary: !commit.stash,
+      onClick: branch,
+    },
+  ];
+}
+
 /** What a lost commit changed: a commit against its parent, a stash with its untracked files. */
 interface Changes {
   readonly sha: string;
@@ -185,95 +210,52 @@ function LostDetails({
         ),
   );
   const data = query.data?.sha === commit.sha ? query.data : undefined;
-  const files = data?.files ?? [];
-  const title = `${shortSha(commit.sha)} ${lostTitle(commit)}`;
-  const { store, branch } = recover(commit, recovered);
+  const { stash } = commit;
   return (
-    <div className={styles.details}>
-      <header className={styles.header}>
-        <div className={styles.eyebrow}>
-          {commit.stash ? 'A stash that left the stash list' : 'A commit nothing points at'} ·{' '}
-          <span title={absoluteTime(commit.time)}>{relativeLong(commit.time)}</span>
-        </div>
-        <h2 className={styles.subject}>{lostTitle(commit) || <em>(no message)</em>}</h2>
-        <div className={styles.when}>
-          {commit.author}
-          {commit.stash ? ` · stashed on ${commit.stash.branch ?? 'a detached HEAD'}` : ''}
-        </div>
-        <div className={styles.chips}>
-          <ShaChip sha={commit.sha} />
-        </div>
-        <div role="note">
-          {commit.stash ? (
-            <ReviewNotice level="warning" headline="It was dropped or popped, and no reflog has it.">
-              Git removes it for good in time. Back on the stash list, it stays.
-            </ReviewNotice>
-          ) : (
-            <ReviewNotice level="warning" headline="No branch, tag or reflog has this commit.">
-              Git removes it for good in time. A branch here keeps it, and the commits under it.
-            </ReviewNotice>
-          )}
-        </div>
-        <div className={styles.actions}>
-          {commit.stash ? (
-            <ActionButton
-              icon="git-stash"
-              label="Put back on the stash list"
-              primary
-              title="Make it stash@{0} again, under the name it had (Undo takes it off again)"
-              onClick={store}
-            />
-          ) : null}
-          <ActionButton
-            icon="git-branch-create"
-            label="New branch here…"
-            primary={!commit.stash}
-            onClick={branch}
-          />
-        </div>
-      </header>
-      <div>
-        {data?.body ? <FoldedMessage className={styles.message} text={data.body} /> : null}
-        <Section
-          title="Changes"
-          count={data ? files.length : undefined}
-          stats={data ? totals(files) : undefined}
-          actions={
-            <>
-              <TreeToggle />
-              <ActionButton
-                icon="diff-multiple"
-                label="Open all"
-                collapsible
-                disabled={files.length === 0}
-                onClick={() => openAllDiffs(host.rpc, repoId, title, files, data?.base, commit.sha)}
-              />
-            </>
-          }
-        >
-          {data ? (
-            <FileList
-              files={files}
-              emptyText={commit.stash ? 'No changes to tracked files.' : 'This commit changes no files.'}
-              onOpen={(file) => openFileDiff(host.rpc, repoId, file, data.base, commit.sha)}
-            />
-          ) : query.error ? (
-            <ErrorLine error={query.error} />
-          ) : (
-            <LoadingLine text={commit.stash ? 'Loading the stash…' : 'Loading the commit…'} />
-          )}
-        </Section>
-        {data?.untracked ? (
-          <Section title="Untracked files" count={data.untracked.files.length}>
-            <FileList
-              files={data.untracked.files}
-              untracked
-              onOpen={(file) => openFileDiff(host.rpc, repoId, file, undefined, data.untracked!.commit)}
-            />
-          </Section>
-        ) : null}
-      </div>
-    </div>
+    <RecoveryPane
+      title={lostTitle(commit)}
+      facts={
+        <>
+          <span>{stash ? 'Dropped stash' : 'Lost commit'}</span>
+          <span title={absoluteTime(commit.time)}>
+            {stash ? `stashed ${relativeLong(commit.time)}` : relativeLong(commit.time)}
+            {stash ? ` on ${stash.branch ?? 'a detached HEAD'}` : ''}
+          </span>
+          <ShaChip sha={sha} />
+          <span>{commit.author}</span>
+        </>
+      }
+      warning={
+        stash
+          ? 'This stash was dropped or popped. Put back on the list, it stays.'
+          : 'No branch, tag or reflog has this commit. A new branch keeps it.'
+      }
+      buttons={lostButtons(commit, recovered)}
+      message={data?.body}
+    >
+      <EntryFiles
+        repoId={repoId}
+        files={data?.files}
+        error={query.error}
+        loading={stash ? 'Loading the stash…' : 'Loading the commit…'}
+        base={data?.base}
+        target={sha}
+        openAs={`${shortSha(sha)} ${lostTitle(commit)}`}
+        emptyText={stash ? 'No changes to tracked files.' : 'This commit changes no files.'}
+        from={stash ? undefined : { sha }}
+      />
+      {data?.untracked ? (
+        <EntryFiles
+          repoId={repoId}
+          title="Untracked files"
+          files={data.untracked.files}
+          base={undefined}
+          target={data.untracked.commit}
+          of={`${shortSha(sha)}, untracked`}
+          untracked
+        />
+      ) : null}
+    </RecoveryPane>
   );
 }
 
@@ -318,55 +300,34 @@ export function LostCommitsView({ repoId, lost, onBack }: LostCommitsViewProps) 
     if (target && (!active || active === document.body || here)) target.focus();
   }, [phase, found]);
 
-  const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
-    if (!selected) return;
-    const position = commits.indexOf(selected);
-    const move = (delta: number) => {
-      const next = commits[Math.max(0, Math.min(commits.length - 1, position + delta))];
-      if (!next) return;
-      setChosen(next.sha);
-      document.getElementById(`lost-${next.sha}`)?.scrollIntoView({ block: 'nearest' });
-    };
-    if (event.key === 'ArrowDown') move(1);
-    else if (event.key === 'ArrowUp') move(-1);
-    else if (event.key === 'PageDown') move(10);
-    else if (event.key === 'PageUp') move(-10);
-    else if (event.key === 'Home') move(-commits.length);
-    else if (event.key === 'End') move(commits.length);
-    else if (event.key === 'Enter') openChanges(host.rpc, repoId, selected);
-    else if (event.key === 'ContextMenu' || (event.key === 'F10' && event.shiftKey)) {
-      const element = document.getElementById(`lost-${selected.sha}`);
-      if (element)
-        openMenu(
-          element,
-          lostMenu(selected, lost.recovered, () => openChanges(host.rpc, repoId, selected)),
-        );
-    } else return;
-    event.preventDefault();
-  };
+  const open = (commit: LostCommit) => openChanges(host.rpc, repoId, commit);
+  const menu = (commit: LostCommit) => lostMenu(commit, lost.recovered, () => open(commit));
 
+  const total = search.phase === 'done' ? search.found.total : 0;
   const toolbar = (
-    <div className={styles.toolbar}>
-      <Icon name="search" className={styles.toolbarIcon} />
-      <span className={styles.toolbarTitle}>Lost commits</span>
-      <span className={styles.toolbarNote}>
-        {search.phase === 'done'
-          ? search.found.total > commits.length
-            ? `the newest ${commits.length.toLocaleString()} of ${search.found.total.toLocaleString()}`
-            : 'that no branch, tag, stash or reflog points at, newest first'
-          : 'that no branch, tag, stash or reflog points at'}
-      </span>
-      <span className={styles.spacer} />
-      {search.phase === 'done' ? (
-        <ActionButton
-          icon="refresh"
-          label="Search again"
-          title="Read the object store again"
-          onClick={lost.start}
-        />
-      ) : null}
-      <ActionButton icon="arrow-left" label="Back to the reflog" onClick={onBack} />
-    </div>
+    <RecoveryToolbar
+      icon="search"
+      title="Lost commits"
+      count={total || undefined}
+      note={
+        total > commits.length
+          ? `the newest ${commits.length.toLocaleString()} are listed`
+          : `that no branch, tag, stash or reflog points at${search.phase === 'done' ? ', newest first' : ''}`
+      }
+      actions={
+        <>
+          {search.phase === 'done' ? (
+            <ActionButton
+              icon="refresh"
+              label="Search again"
+              title="Read the object store again"
+              onClick={lost.start}
+            />
+          ) : null}
+          <ActionButton icon="arrow-left" label="Back to the reflog" onClick={onBack} />
+        </>
+      }
+    />
   );
 
   if (search.phase !== 'done' || commits.length === 0) {
@@ -412,67 +373,46 @@ export function LostCommitsView({ repoId, lost, onBack }: LostCommitsViewProps) 
     <>
       {toolbar}
       <RecoveryLayout
+        sizes="reflog"
         label="Lost commit"
         resizeLabel="Resize lost commit details"
         listRef={listRef}
         selection={
           selected && {
-            sha: selected.sha,
+            id: selected.sha,
             title: lostTitle(selected) || '(no message)',
-            primary: selected.stash ? 'store' : 'branch',
-            actions: lostMenu(selected, lost.recovered, () => openChanges(host.rpc, repoId, selected)),
+            name: shortSha(selected.sha),
+            buttons: lostButtons(selected, lost.recovered),
+            menu: menu(selected),
             details: (
               <LostDetails key={selected.sha} repoId={repoId} commit={selected} recovered={lost.recovered} />
             ),
           }
         }
       >
-        <div
-          ref={listRef}
-          className={styles.options}
-          role="listbox"
-          aria-label="Lost commits"
-          tabIndex={0}
-          aria-activedescendant={selected ? `lost-${selected.sha}` : undefined}
-          onKeyDown={onKeyDown}
-        >
-          {commits.map((commit) => (
-            <div
-              key={commit.sha}
-              id={`lost-${commit.sha}`}
-              role="option"
-              aria-selected={commit === selected}
-              className={styles.row}
-              onClick={() => {
-                setChosen(commit.sha);
-                listRef.current?.focus({ preventScroll: true });
-              }}
-              onDoubleClick={() => openChanges(host.rpc, repoId, commit)}
-              onContextMenu={(event) => {
-                event.preventDefault();
-                setChosen(commit.sha);
-                openMenu(
-                  pointOf(event),
-                  lostMenu(commit, lost.recovered, () => openChanges(host.rpc, repoId, commit)),
-                );
-              }}
-              title={commit.subject}
-            >
-              <Icon name={commit.stash ? 'git-stash' : 'git-commit'} className={styles.rowIcon} />
-              <span className={styles.rowText}>
-                <span className={styles.rowTitle}>{lostTitle(commit) || '(no message)'}</span>
-                <span className={styles.rowMeta}>
-                  {commit.stash ? <span className={styles.stashBadge}>dropped stash</span> : null}
-                  <code>{shortSha(commit.sha)}</code>
-                  <span>{commit.author}</span>
-                </span>
-              </span>
-              <span className={styles.rowTime} title={absoluteTime(commit.time)}>
-                {relativeTime(commit.time)}
-              </span>
-            </div>
-          ))}
-        </div>
+        <RecoveryList
+          label="Lost commits"
+          listRef={listRef}
+          items={commits}
+          rowOf={(commit) => ({
+            id: `lost-${commit.sha}`,
+            icon: commit.stash ? 'git-stash' : 'git-commit',
+            title: lostTitle(commit) || '(no message)',
+            meta: (
+              <>
+                <code>{shortSha(commit.sha)}</code>
+                {commit.stash ? <span className={rows.stashBadge}>dropped stash</span> : null}
+                <span>{commit.author}</span>
+              </>
+            ),
+            time: commit.time,
+            tooltip: commit.subject,
+          })}
+          selected={selected}
+          onSelect={(commit) => setChosen(commit.sha)}
+          onOpen={open}
+          onMenu={(commit, at) => openMenu(at, menu(commit))}
+        />
       </RecoveryLayout>
     </>
   );

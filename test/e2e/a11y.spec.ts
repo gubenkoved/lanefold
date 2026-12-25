@@ -912,6 +912,24 @@ test.describe('accessibility', () => {
     await audit(page, 'compact rewrite recovery');
   });
 
+  test('the stash list, and what a stash holds', async ({ page }) => {
+    const repo = copyDemo({ stash: true });
+    writeFileSync(join(repo, 'README.md'), 'Second thoughts\n');
+    writeFileSync(join(repo, 'sketch.txt'), 'Only here\n');
+    git(repo, 'stash', 'push', '-q', '--include-untracked', '-m', 'Second thoughts');
+    await page.goto(harnessUrl({ repo, theme }));
+    await page.getByRole('button', { name: '2 stashes: show the list' }).click();
+    const list = page.getByRole('listbox', { name: 'Stashes' });
+    await expect(list).toBeFocused();
+    const pane = page.getByRole('complementary', { name: 'Stash details' });
+    await expect(pane).toContainText('sketch.txt');
+    await audit(page, 'a stash with untracked files');
+    await page.keyboard.press('ArrowDown');
+    await pane.getByRole('button', { name: 'Show changes in NOTES.md' }).click();
+    await expect(pane.getByRole('group', { name: /^Preview of the changes/ })).toContainText('Open the diff');
+    await audit(page, 'a stash, one of its files opened');
+  });
+
   test('compact reflog selection and recovery actions', async ({ page }) => {
     const repo = copyDemo();
     git(repo, 'switch', '-q', '--detach');
@@ -927,7 +945,7 @@ test.describe('accessibility', () => {
     await expect(list.getByRole('option', { selected: true })).toContainText('lost');
     await audit(page, 'compact lost entry');
     await page.getByRole('button', { name: 'View details' }).click();
-    await expect(page.getByRole('button', { name: 'New branch here…' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'New branch…' })).toBeVisible();
     await audit(page, 'compact recovery actions');
   });
 
@@ -967,7 +985,7 @@ test.describe('accessibility', () => {
     await audit(page, 'lost commits, a commit selected');
     await lost.getByRole('option', { name: /Dashboard experiment/ }).click();
     await expect(panel.getByRole('complementary', { name: 'Lost commit' })).toContainText('dashboard.css');
-    await expect(warning).toContainText('It was dropped or popped, and no reflog has it.');
+    await expect(warning).toContainText('This stash was dropped or popped.');
     await audit(page, 'lost commits, a dropped stash selected');
   });
 
