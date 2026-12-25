@@ -32,7 +32,7 @@ async function open(page: Page, tabs: 3 | 7): Promise<string> {
 }
 
 interface Shown {
-  /** Tabs whole in sight. */
+  /** Tabs whole in sight, or short of only a few pixels of their empty side. */
   readonly whole: string[];
   /** Whether each tab shows its icon. */
   readonly icons: boolean[];
@@ -44,8 +44,10 @@ interface Shown {
 interface Drawn {
   readonly textContent: string;
   readonly parentElement: Drawn;
+  readonly offsetLeft: number;
   readonly offsetWidth: number;
-  getBoundingClientRect(): { left: number; right: number };
+  readonly clientWidth: number;
+  readonly scrollLeft: number;
   querySelector(selector: string): Drawn | null;
   querySelectorAll(selector: string): Iterable<Drawn>;
 }
@@ -56,11 +58,11 @@ async function shownAt(page: Page, width: number): Promise<Shown> {
   const read = () =>
     row(page).evaluate((element): Shown => {
       const list = element as unknown as Drawn;
-      const strip = list.parentElement.getBoundingClientRect();
+      const strip = list.parentElement;
       const tabs = [...list.querySelectorAll('[role="tab"]')];
       const whole = tabs.filter((tab) => {
-        const place = tab.getBoundingClientRect();
-        return place.left >= strip.left - 1 && place.right <= strip.right + 1;
+        const start = tab.offsetLeft - strip.scrollLeft;
+        return start >= -4.5 && start + tab.offsetWidth <= strip.clientWidth + 4.5;
       });
       const button = list.parentElement.parentElement.querySelector('[aria-label*="out of sight"]');
       return {
@@ -94,8 +96,9 @@ for (const tabs of [3, 7] as const)
   test(`${tabs} tabs: never fewer whole in sight than with room kept for close buttons`, async ({ page }) => {
     await open(page, tabs);
     const names = await page.getByRole('tab').allTextContents();
-    // A tab kept 24 px for its close button, and stood 42 px from the next: 23 px more than now.
-    const widths = await Promise.all(names.map(async (name) => (await box(tab(page, name))).width + 23));
+    // A tab kept 24 px for its close button, and stood 42 px from the next: 10 px more than now, with
+    // the room there is here.
+    const widths = await Promise.all(names.map(async (name) => (await box(tab(page, name))).width + 10));
     const before = (space: number): number => {
       const starts = widths.map((_, index) =>
         widths.slice(0, index).reduce((sum, width) => sum + width + 2, 0),
@@ -134,29 +137,87 @@ test('the icons of the tabs go and come back at the same width, all at once', as
   expect(wider).toEqual(narrower);
 });
 
-test('the close button comes over the end of a name, and not over a short one', async ({ page }) => {
+/** The close button of a tab. */
+const close = (page: Page, name: string) => tab(page, name).locator('.codicon-close').locator('..');
+
+for (const [room, look] of [
+  ['room for all', 'icons, inside'],
+  ['room for icons', 'icons, gap'],
+  ['room for some names', 'names, gap'],
+  ['hardly any room', 'names, gap'],
+] as const)
+  test(`a close button covers no name and moves nothing: ${room}`, async ({ page }) => {
+    await open(page, 7);
+    const names = await page.getByRole('tab').allTextContents();
+    const { whole, icons } = await shownAt(
+      page,
+      room === 'room for all'
+        ? 1400
+        : room === 'room for icons'
+          ? (await firstWithoutIcons(page)) + 20
+          : room === 'room for some names'
+            ? 700
+            : 560,
+    );
+    const strip = await box(row(page).locator('..'));
+    for (const name of whole) {
+      const before = await box(tab(page, name));
+      await page.mouse.move(before.x + 10, before.y + 12);
+      await expect(close(page, name), name).toHaveCSS('opacity', '1');
+      const button = await box(close(page, name));
+      const title = await box(tab(page, name).getByText(name, { exact: true }));
+      expect(button.x, name).toBeGreaterThanOrEqual(title.x + title.width);
+      expect(await box(tab(page, name)), name).toEqual(before);
+      const inside = button.x + button.width <= before.x + before.width;
+      expect(`${icons[0] ? 'icons' : 'names'}, ${inside ? 'inside' : 'gap'}`, name).toBe(look);
+      // The one in front is brought into sight with its button.
+      if (name === 'Reflog') expect(button.x + button.width).toBeLessThanOrEqual(strip.x + strip.width + 1);
+      // Nor does it cover what the next tab shows.
+      const next = names[names.indexOf(name) + 1];
+      if (!next) continue;
+      const start = icons[0]
+        ? tab(page, next).locator('.codicon:not(.codicon-close)')
+        : tab(page, next).getByText(next, { exact: true });
+      expect(button.x + button.width, name).toBeLessThanOrEqual((await box(start)).x);
+    }
+    expect(whole).toContain('Reflog');
+  });
+
+test('with room for it, the tab in front always shows its close button', async ({ page }) => {
   await open(page, 7);
-  const close = (name: string) => tab(page, name).locator('.codicon-close').locator('..');
-  const stashes = await box(tab(page, 'Stashes'));
-  await expect(close('Stashes')).toHaveCSS('opacity', '0');
+  await expect(close(page, 'Reflog')).toHaveCSS('opacity', '0.8');
+  await expect(close(page, 'Stashes')).toHaveCSS('opacity', '0');
   await tab(page, 'Stashes').hover();
-  await expect(close('Stashes')).toHaveCSS('opacity', '1');
-  expect(await box(tab(page, 'Stashes'))).toEqual(stashes);
-  await close('Stashes').click();
+  await expect(close(page, 'Stashes')).toHaveCSS('opacity', '1');
+  await close(page, 'Stashes').click();
   await expect(tab(page, 'Stashes')).toHaveCount(0);
   await expect(tab(page, 'Reflog')).toHaveAttribute('aria-selected', 'true');
+  // The keyboard's place shows it as well.
+  await tab(page, 'Reflog').focus();
+  await page.keyboard.press('ArrowRight');
+  await expect(tab(page, 'Statistics')).toBeFocused();
+  await expect(close(page, 'Statistics')).toHaveCSS('opacity', '1');
 
-  // Without its icon, “All” is too short for one: the middle button closes it, or Delete.
+  // A short name without its icon has one too; the middle button closes a tab anywhere on it.
   await page.mouse.move(5, 400);
   await shownAt(page, 700);
-  const names = page.getByRole('tab');
+  await expect(close(page, 'Statistics')).toHaveCSS('opacity', '0');
   await openTabs(page).click();
   await page.getByRole('menuitemcheckbox', { name: 'All' }).click();
   await tab(page, 'All').hover();
-  await expect(close('All')).toBeHidden();
-  await tab(page, 'All').click({ button: 'middle' });
+  await close(page, 'All').click();
+  const names = page.getByRole('tab');
   await expect(names).toHaveText(['main', 'Branches', 'Reflog', 'Statistics', 'Console']);
   await expect(tab(page, 'main')).toHaveAttribute('aria-selected', 'true');
+  await tab(page, 'main').click({ button: 'middle' });
+  await expect(names).toHaveText(['Branches', 'Reflog', 'Statistics', 'Console']);
+
+  // The last tab stays open: it keeps no room for a button.
+  await page.setViewportSize({ width: 1400, height: 420 });
+  for (const name of ['Branches', 'Reflog', 'Statistics']) await tab(page, name).click({ button: 'middle' });
+  await expect(names).toHaveText(['Console']);
+  await expect(close(page, 'Console')).toHaveCount(0);
+  await expect(tab(page, 'Console')).toHaveCSS('padding-right', '9px');
 });
 
 test('nothing moves under the pointer that closes tabs', async ({ page }) => {
@@ -167,7 +228,9 @@ test('nothing moves under the pointer that closes tabs', async ({ page }) => {
   await expect(icon).toBeHidden();
   const main = await box(tab(page, 'main'));
   const stashes = await box(tab(page, 'Stashes'));
-  await page.mouse.move(stashes.x + stashes.width - 8, stashes.y + 12);
+  await tab(page, 'Stashes').hover();
+  // In the gap after the tab.
+  await page.mouse.move(stashes.x + stashes.width + 1, stashes.y + stashes.height / 2);
   await page.mouse.down();
   await page.mouse.up();
   await expect(tab(page, 'Stashes')).toHaveCount(0);
@@ -281,21 +344,20 @@ test.describe('with fingers', () => {
 
   test('the tab in front has its close button in sight', async ({ page }) => {
     await open(page, 7);
-    const close = (name: string) => tab(page, name).locator('.codicon-close');
-    await expect(close('Reflog')).toBeVisible();
-    // The end of another name chooses that tab.
+    await expect(close(page, 'Reflog')).toBeVisible();
+    // The end of another tab chooses that tab.
     const stashes = await box(tab(page, 'Stashes'));
     await page.touchscreen.tap(stashes.x + stashes.width - 6, stashes.y + 12);
     await expect(front(page)).toHaveText('Stashes');
     await expect(page.getByRole('tab')).toHaveCount(7);
-    await expect(close('Reflog')).toBeHidden();
-    await close('Stashes').tap();
+    await expect(close(page, 'Reflog')).toBeHidden();
+    await close(page, 'Stashes').tap();
     await expect(page.getByRole('tab')).toHaveCount(6);
-    // One too short for the pointer’s button has it as well.
+    // So it does where there is no room for all of them.
     await shownAt(page, 700);
     await openTabs(page).tap();
     await page.getByRole('menuitemcheckbox', { name: 'All' }).tap();
-    await close('All').tap();
+    await close(page, 'All').tap();
     await expect(tab(page, 'All')).toHaveCount(0);
   });
 });

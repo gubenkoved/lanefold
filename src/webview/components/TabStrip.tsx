@@ -456,18 +456,21 @@ export function TabStrip({ className }: { className?: string }) {
                   <span className={styles.title}>{inlinePath(title)}</span>
                 )}
                 {tabs.tabs.length > 1 && renaming !== tab.id ? (
-                  // Over the end of the name: the row keeps no room for it. A pointer shortcut only
-                  // (a control inside a tab would be one screen readers and the keyboard reach
-                  // separately): Delete and the tab's menu close it too.
+                  // After the name, never over it (see the styles). A pointer shortcut only (a control
+                  // inside a tab would be one screen readers and the keyboard reach separately):
+                  // Delete and the tab's menu close it too.
                   <span
                     className={styles.close}
                     aria-hidden="true"
                     title={`Close ${pathLabel(title)} (Delete)`}
                     onPointerDown={(event) => {
-                      closeShown.current = touch || event.pointerType !== 'touch';
+                      closeShown.current =
+                        touch ||
+                        event.pointerType !== 'touch' ||
+                        (active && stripRef.current?.dataset.fit === 'roomy');
                     }}
                     onClick={(event) => {
-                      // Else a finger came down on the end of the name: it chooses the tab.
+                      // Else a finger came down where no button showed: it chooses the tab.
                       if (!closeShown.current) return;
                       event.stopPropagation();
                       closeTab(tab.id);

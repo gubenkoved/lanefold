@@ -31,10 +31,10 @@ Everything Lanefold does, by area, followed by its keyboard shortcuts and settin
 - Views as tabs: all branches, the current branch, local branches or the branches you choose;
   file, folder and line history; comparisons between two refs (their difference, or commit by
   commit as a rewrite); stashes, the reflog of HEAD or of any branch, and statistics.
-- The tabs stay in one row. Point at a tab for its close button, which comes over the end of its
-  name; middle click, <kbd>Delete</kbd> and the tab's menu close it too. Where the tabs do not
-  fit, their icons go first; then a number says how many are out of sight, and lists all open
-  tabs. The mouse wheel scrolls the row, and **New view** stays beside it.
+- The tabs stay in one row. The tab in front has a close button after its name, and so has a tab
+  you point at; middle click, <kbd>Delete</kbd> and the tab's menu close it too. Where room is
+  short, the tabs move closer together, then their icons go; then a number says how many are out of
+  sight, and lists all open tabs. The mouse wheel scrolls the row, and **New view** stays beside it.
 - A file's history follows the file across renames: it goes on under the names the file had
   before, in one connected graph, and its label says how many there were. Follow renames in View
   options keeps a tab to the one name. Opened from a commit, it has that commit, selected: it is the

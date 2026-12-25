@@ -1,22 +1,34 @@
 import { useLayoutEffect, useState, type RefObject } from 'react';
 
-/** What the row's two buttons take, with the gap before them (see `TabStrip.module.css`). */
-const NEW_VIEW = 24;
-/** Hiding ten of them or more takes a second digit. */
-const openTabs = (tabs: number) => (tabs > 10 ? 47 : 40);
+/** What the row's two buttons take at most, with the gap before them (see `TabStrip.module.css`). */
+const NEW_VIEW = 26;
 /** The empty side of a tab. The fade of a cut end is no wider: names in sight stay clear of it. */
 const SIDE = 9;
-/** A close button would cover half of a tab narrower than this. */
-const SHORT = 44;
+/** What a close button in the gap after a tab takes. */
+const GAP = 9;
+/** What the tab in front leaves to its close button and the list of open tabs; ten hidden take a second digit. */
+const beside = (tabs: number) => GAP + (tabs > 10 ? 47 : 40);
+/** Not even the tab in front gets narrower than this. */
+const LEAST = 44;
+
+/**
+ * What the tabs show, from the most room to the least: all of it with a place for each close
+ * button, their icons and names, or their names alone.
+ */
+const FITS = ['roomy', 'icons', 'names'] as const;
 
 const tabsIn = (strip: Element) => [...strip.querySelectorAll<HTMLElement>('[role="tab"]')];
 
-/** Scrolls the strip as little as brings `tab` whole into sight, clear of the fade where it can be. */
+/**
+ * Scrolls the strip as little as brings `tab` whole into sight, with the close button in the gap
+ * after it, and clear of the fade where it can be.
+ */
 export function bringIntoSight(strip: HTMLElement, tab: HTMLElement): void {
   // Places as laid out: on the screen the tabs may still be on their way there.
-  const spare = Math.max(0, Math.min(SIDE, (strip.clientWidth - tab.offsetWidth) / 2));
+  const whole = Math.min(strip.clientWidth, tab.offsetWidth + GAP);
+  const spare = Math.min(SIDE, (strip.clientWidth - whole) / 2);
   const start = tab.offsetLeft - spare;
-  const end = tab.offsetLeft + tab.offsetWidth + spare;
+  const end = tab.offsetLeft + whole + spare;
   if (start < strip.scrollLeft) strip.scrollLeft = start;
   else if (end > strip.scrollLeft + strip.clientWidth) strip.scrollLeft = end - strip.clientWidth;
 }
@@ -36,34 +48,42 @@ function countHidden(strip: HTMLElement): number {
   return Math.max(1, hidden.length);
 }
 
+/** Where the last tab ends: the list goes on for the close button in the gap after it. */
+function widthOf(tabs: readonly HTMLElement[]): number {
+  const last = tabs.at(-1);
+  return last ? last.offsetLeft + last.offsetWidth : 0;
+}
+
 /**
- * Fits the tabs into their row. Where they do not all fit with their icons, all icons go
- * (`data-names`), and where the names alone do not, the strip scrolls (`data-crowded`). What fits
- * is measured, not read off what shows now: it is the same whichever way the width changes.
+ * Fits the tabs into their row (`data-fit`). Where they do not all fit with a place for their close
+ * buttons, that place goes first, then all icons go, and where the names alone do not fit, the strip
+ * scrolls (`data-crowded`). What fits is measured, not read off what shows now: it is the same
+ * whichever way the width changes.
  *
  * The tab in front is always whole: the row asks for its width (`--tabs-need`), and the names
  * beside the row give way. Returned is how many tabs are out of sight.
  */
 function fitTabs(row: HTMLElement, strip: HTMLElement): number {
-  const list = strip.firstElementChild as HTMLElement;
   const tabs = tabsIn(strip);
   const front = tabs.find((tab) => tab.getAttribute('aria-selected') === 'true');
-  // Tabs closed one after the other stay under the pointer: icons come back once it is gone.
-  const held = strip.hasAttribute('data-names') && row.matches(':hover');
+  // Tabs closed one after the other stay under the pointer: what gave way comes back once it is gone.
+  const shown = FITS.findIndex((fit) => fit === strip.dataset.fit);
+  const held = row.matches(':hover') ? Math.max(0, shown) : 0;
 
-  strip.toggleAttribute('data-names', true);
+  strip.dataset.fit = 'names';
   row.style.removeProperty('--tab-max');
-  const need = Math.min(list.offsetWidth, (front?.offsetWidth ?? 0) + openTabs(tabs.length)) + NEW_VIEW;
+  const need = Math.min(widthOf(tabs), (front?.offsetWidth ?? 0) + beside(tabs.length)) + NEW_VIEW;
   row.style.setProperty('--tabs-need', `${need}px`);
   const room = row.clientWidth - NEW_VIEW;
-  if (list.offsetWidth > room) {
-    const most = Math.max(SHORT, tabs.length > 1 ? room - openTabs(tabs.length) : room);
+  if (widthOf(tabs) > room) {
+    const most = Math.max(LEAST, tabs.length > 1 ? room - beside(tabs.length) : room);
     row.style.setProperty('--tab-max', `${most}px`);
   }
-  strip.toggleAttribute('data-crowded', tabs.length > 1 && list.offsetWidth > room);
-  strip.toggleAttribute('data-names', false);
-  strip.toggleAttribute('data-names', held || list.offsetWidth > room);
-  for (const tab of tabs) tab.toggleAttribute('data-short', tab.offsetWidth < SHORT);
+  strip.toggleAttribute('data-crowded', tabs.length > 1 && widthOf(tabs) > room);
+  for (const fit of FITS.slice(held)) {
+    strip.dataset.fit = fit;
+    if (widthOf(tabs) <= room) break;
+  }
   return countHidden(strip);
 }
 

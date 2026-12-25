@@ -13,6 +13,8 @@
   overflow-x: auto;
   overflow-y: hidden;
   scrollbar-width: none;
+  /* The plates of the tabs (below) lie at its bottom. */
+  isolation: isolate;
 }
 
 .strip::-webkit-scrollbar {
@@ -52,13 +54,24 @@
   color: var(--lf-fg-muted);
   white-space: nowrap;
   user-select: none;
-  transition:
-    color var(--lf-dur-1) var(--lf-ease-out),
-    background-color var(--lf-dur-1) var(--lf-ease-out);
+  transition: color var(--lf-dur-1) var(--lf-ease-out);
 }
 
 .tab:hover {
   color: var(--lf-fg);
+}
+
+/* The plate under the tab that is pointed at. */
+.tab::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  transition: background-color var(--lf-dur-1) var(--lf-ease-out);
+}
+
+.tab:hover::before {
   background: color-mix(in srgb, var(--lf-hover) 60%, transparent);
 }
 
@@ -77,7 +90,7 @@
 }
 
 /* Icons go before names do. */
-.strip[data-names] .icon {
+.strip[data-fit='names'] .icon {
   display: none;
 }
 
@@ -130,11 +143,10 @@
 }
 
 .close {
-  position: absolute;
-  right: 1px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  flex: none;
   width: 16px;
   height: 16px;
   border-radius: var(--lf-radius-xs);
@@ -154,30 +166,66 @@
   background: var(--vscode-toolbar-hoverBackground, var(--lf-hover));
 }
 
-/* It comes over the end of the name, which gives way to it. */
-.tab:is(:hover, :focus-visible) .close {
+/*
+ * The close button never covers the name. While the row has room for it, it has a place of its own
+ * in each tab: in sight in the tab in front, and in another one that is pointed at or has the focus.
+ */
+.strip[data-fit='roomy'] .tab:has(> .close) {
+  /* The name has as much room as where the button has none. */
+  max-width: 233px;
+  padding-right: 3px;
+}
+
+.strip[data-fit='roomy'] .close {
+  margin-left: -2px;
+}
+
+.strip[data-fit='roomy'] .tab[aria-selected='true'] .close {
+  opacity: 0.8;
+}
+
+.strip[data-fit='roomy'] .tab:is(:hover, :focus-visible) .close {
   opacity: 1;
 }
 
-.row:not([data-touch])
-  .tab:not([data-short]):is(:hover, :focus-visible):has(> .close)
-  > :is(.title, .comparison) {
-  mask-image: linear-gradient(to left, transparent 7px, #000 15px);
+/*
+ * Without that room, the tab that is pointed at reaches over the gap to the next one for it, up to
+ * where that one's icon or name begins. Nothing moves.
+ */
+.row:not([data-touch]) .strip:not([data-fit='roomy']) .tabs {
+  /* The gap after the last one. */
+  padding-right: 9px;
 }
 
-.tab[data-short] .close {
+.row:not([data-touch]) .strip:not([data-fit='roomy']) .close {
+  position: absolute;
+  left: calc(100% - 6px);
+  width: 14px;
+}
+
+.row:not([data-touch]) .strip:not([data-fit='roomy']) .tab:hover {
+  /* Dragging sets one inline, on every tab. */
+  z-index: 1 !important;
+}
+
+.row:not([data-touch]) .strip:not([data-fit='roomy']) .tab:has(> .close)::before {
+  right: -9px;
+}
+
+.row:not([data-touch]) .strip:not([data-fit='roomy']) .tab:hover .close {
+  opacity: 1;
+}
+
+/* On a touch screen nothing is pointed at: only the tab in front has the button. */
+.row[data-touch] .tab:not([aria-selected='true']) .close {
+  visibility: hidden;
+}
+
+.row[data-touch] .strip:not([data-fit='roomy']) .tab:not([aria-selected='true']) .close {
   display: none;
 }
 
-/* On a touch screen nothing is pointed at: the tab in front has the button beside its name. */
-.row[data-touch] .tab .close {
-  display: none;
-}
-
-.row[data-touch] .tab[aria-selected='true'] .close {
-  position: static;
-  display: inline-flex;
-  flex: none;
+.row[data-touch] .strip:not([data-fit='roomy']) .close {
   width: 20px;
   height: 20px;
   margin-right: -5px;
@@ -198,6 +246,11 @@
   flex: none;
   align-self: center;
   margin-left: 2px;
+}
+
+/* The gap after the last tab is there already. */
+.row:not([data-touch]) .strip:not([data-fit='roomy']) + .add {
+  margin-left: -5px;
 }
 
 /* How many tabs are out of sight, and the list of all of them. */
