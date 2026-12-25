@@ -93,7 +93,7 @@ export function TouchedFiles({
           const files = await rpc.call('diff.files', { repoId, base, target: 'WORKTREE' }, { signal });
           return { base, target: 'WORKTREE', files };
         }
-        const commit = await fetchCommitDetails(rpc, repoId, sha);
+        const commit = await fetchCommitDetails(rpc, repoId, sha, signal);
         return { base: commit.diffBase, target: sha, files: commit.files };
       }),
     );

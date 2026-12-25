@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import type { Autolink, CodeHost } from '../../../shared/codeHosts';
-import type { ChangedFile, CommitDetails, CommitMeta, CompareSummary } from '../../../shared/models';
+import type { ChangedFile, CommitMeta, CompareSummary } from '../../../shared/models';
 import { errorText } from '../../bridge/errorText';
 import { ArrowKey } from '../../components/ArrowKey';
 import { EmptyState } from '../../components/EmptyState';
@@ -25,7 +25,7 @@ import { useHost } from '../../hostContext';
 import { useCodeHosts } from '../../state/codeHosts';
 import { changeIndex } from '../../state/indexChanges';
 import { runOperation } from '../../state/operations';
-import { fetchCommitDetails, useQuery, useRepoVersion } from '../../state/queries';
+import { useCommitDetails, useQuery, useRepoVersion } from '../../state/queries';
 import { showStashes, useApp } from '../../state/store';
 import { openStats, STATS_ICON } from '../stats/statsTab';
 import { fileLinkEntries } from './codeLinks';
@@ -363,9 +363,7 @@ function CommitDetailsView({
   const host = useHost();
   const hosts = useCodeHosts(repoId);
   const autolinks = useApp((state) => state.settings.links.autolinks);
-  const details = useQuery<CommitDetails>(`${repoId}:${sha}`, () =>
-    fetchCommitDetails(host.rpc, repoId, sha),
-  );
+  const details = useCommitDetails(host.rpc, repoId, sha);
   const current = details.data?.sha === sha ? details.data : undefined;
   const meta = current ?? model.metaOf(sha);
   const shown = useFilesChoice();
@@ -477,7 +475,7 @@ function WorkingTreeDetails({ repoId, model }: DetailsPaneProps) {
   // are staged (the counts may stay the same).
   const filesVersion = useRepoVersion(host.rpc, repoId, ['index', 'worktree']);
   const key = `${repoId}:${model.id}:${JSON.stringify(tree)}:${filesVersion}`;
-  const changes = useQuery(key, () => host.rpc.call('repo.worktreeChanges', { repoId }));
+  const changes = useQuery(key, (signal) => host.rpc.call('repo.worktreeChanges', { repoId }, { signal }));
   // Measure the whole pane. Folding the form also shortens the header, changing the file area.
   const [workRef, { height }] = usePanelSize();
   const { expansion, isExpanded } = useInlineDiffs(repoId);

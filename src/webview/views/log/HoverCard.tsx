@@ -1,12 +1,11 @@
 import { useMemo } from 'react';
-import type { CommitDetails } from '../../../shared/models';
 import { Marked } from '../../components/Marked';
 import { useGraphColumns } from '../../graph/columnMenus';
 import { absoluteTime, committedByOther, isWorkingTreeSha, relativeLong, shortSha } from '../../graph/format';
 import type { LogModel } from '../../graph/logModel';
 import type { FoundCommits } from '../../graph/searchMarks';
 import { useHost } from '../../hostContext';
-import { fetchCommitDetails, useQuery } from '../../state/queries';
+import { useCommitDetails } from '../../state/queries';
 import { totals } from './FileList';
 import type { CardHold, HoverTarget } from './graphHover';
 import { Avatar, RefPills } from './parts';
@@ -38,9 +37,7 @@ export function HoverCard({
   const host = useHost();
   const sha = target.row < model.rowCount ? model.sha(target.row) : undefined;
   const meta = sha ? model.metaOf(sha) : undefined;
-  const details = useQuery<CommitDetails>(sha && meta ? `${repoId}:${sha}` : undefined, () =>
-    fetchCommitDetails(host.rpc, repoId, sha!),
-  );
+  const details = useCommitDetails(host.rpc, repoId, sha && meta ? sha : undefined);
 
   const off = useGraphColumns((state) => state.columns.hidden);
 

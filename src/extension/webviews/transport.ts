@@ -1,5 +1,5 @@
 import type * as vscode from 'vscode';
-import type { RpcMessage, RpcTransport } from '../../shared/rpc';
+import { isRpcMessage, type RpcMessage, type RpcTransport } from '../../shared/rpc';
 
 const MAX_QUEUED = 2000;
 
@@ -44,10 +44,7 @@ export class WebviewTransport implements RpcTransport, vscode.Disposable {
   onMessage(handler: (message: RpcMessage) => void): () => void {
     const subscription = this.webview.onDidReceiveMessage((message: unknown) => {
       // Only well-formed RPC messages get through (each handler validates its own parameters).
-      if (!message || typeof message !== 'object') return;
-      const kind = (message as { kind?: unknown }).kind;
-      if (kind !== 'req' && kind !== 'res' && kind !== 'evt') return;
-      handler(message as RpcMessage);
+      if (isRpcMessage(message)) handler(message);
     });
     return () => subscription.dispose();
   }

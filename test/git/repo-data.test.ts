@@ -3,6 +3,7 @@ import { buildDemoRepo } from '../../dev/demo/makeDemoRepo';
 import { LogEngine } from '../../src/core/log/logEngine';
 import { revListArgs } from '../../src/core/log/revList';
 import { RepoData } from '../../src/core/repo/repoData';
+import { readReflog } from '../../src/core/repo/reflog';
 import { Repository } from '../../src/core/repo/repository';
 import { GraphLayout } from '../../src/shared/graph/layout';
 import { GraphTopology, type TopologyChunk } from '../../src/shared/graph/topology';
@@ -76,6 +77,20 @@ describe('RepoData and LogEngine on the demo repository', () => {
     expect(details.body).toBe('');
     const root = await demo.repo.rev('main~100').catch(() => undefined);
     expect(root).toBeUndefined();
+  });
+
+  it('stops git when nobody waits for the changes any more', async () => {
+    const head = await demo.repo.rev('HEAD');
+    const gone = { signal: AbortSignal.abort() };
+    const cancelled = { kind: 'cancelled' };
+    await expect(data.commitDetails(head, gone)).rejects.toMatchObject(cancelled);
+    await expect(data.diffFiles(`${head}^`, head, gone)).rejects.toMatchObject(cancelled);
+    await expect(data.worktreeChanges(gone)).rejects.toMatchObject(cancelled);
+    await expect(data.commitsBetween('feature/search', 'main', 10, gone.signal)).rejects.toMatchObject(
+      cancelled,
+    );
+    await expect(readReflog(repo, 10, 'HEAD', gone.signal)).rejects.toMatchObject(cancelled);
+    await expect(data.compare('main', 'feature/login', 'two-dot', gone)).rejects.toMatchObject(cancelled);
   });
 
   it('previews the net change, a single edit and the tracked working tree', async () => {

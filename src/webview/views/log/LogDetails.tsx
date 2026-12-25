@@ -4,7 +4,7 @@ import { isWorkingTreeSha, shortSha, workingTreeCounts } from '../../graph/forma
 import type { LogModel, RowSource } from '../../graph/logModel';
 import { useHost } from '../../hostContext';
 import { isStacked, useDetailsPlacement } from '../../state/detailsPlacement';
-import { fetchCommitDetails, useQuery } from '../../state/queries';
+import { useCommitDetails } from '../../state/queries';
 import { ActionButton, useModelVersion } from './parts';
 import { selectionLabel } from './selectionRange';
 import styles from './LogView.module.css';
@@ -80,9 +80,7 @@ function Summary({
   const commit = selection.length === 1 && !isWorkingTreeSha(sha);
   // The full pane reuses this cached result. In a combined log the repository
   // name takes the place of the file count.
-  const { data } = useQuery(commit && !repository ? `${model.repoId}:${sha}` : undefined, () =>
-    fetchCommitDetails(rpc, model.repoId, sha),
-  );
+  const { data } = useCommitDetails(rpc, model.repoId, commit && !repository ? sha : undefined);
   let subject: string;
   let note: string | undefined;
   if (selection.length > 1) {

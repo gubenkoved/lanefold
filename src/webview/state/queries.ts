@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { CommitDetails, RepoChangeKind } from '../../shared/models';
+import { SharedReads } from '../../shared/sharedReads';
 import { errorText } from '../bridge/errorText';
 import type { HostRpc } from '../bridge/host';
 import { REFRESH_EVENT } from './store';
@@ -46,26 +47,34 @@ export function useQuery<T>(
   return { data: state.data, error: fresh ? state.error : undefined, loading: !fresh };
 }
 
-const DETAILS_CACHE_SIZE = 300;
-const detailsCache = new Map<string, Promise<CommitDetails>>();
+const detailsReads = new SharedReads<CommitDetails>(300);
 
-/** Commit details (message body and changed files), cached: commits are immutable. */
-export function fetchCommitDetails(rpc: HostRpc, repoId: string, sha: string): Promise<CommitDetails> {
-  const key = `${repoId}\0${sha}`;
-  const cached = detailsCache.get(key);
-  if (cached) {
-    // Refresh the LRU position.
-    detailsCache.delete(key);
-    detailsCache.set(key, cached);
-    return cached;
-  }
-  const promise = rpc.call('commit.details', { repoId, sha });
-  detailsCache.set(key, promise);
-  promise.catch(() => detailsCache.delete(key));
-  while (detailsCache.size > DETAILS_CACHE_SIZE) {
-    detailsCache.delete(detailsCache.keys().next().value as string);
-  }
-  return promise;
+/**
+ * Commit details (message body and changed files), cached: commits are immutable. With `signal`,
+ * git is stopped when it aborts and nobody else waits for the same commit.
+ */
+export function fetchCommitDetails(
+  rpc: HostRpc,
+  repoId: string,
+  sha: string,
+  signal?: AbortSignal,
+): Promise<CommitDetails> {
+  return detailsReads.read(
+    `${repoId}\0${sha}`,
+    (stop) => rpc.call('commit.details', { repoId, sha }, { signal: stop }),
+    signal,
+  );
+}
+
+/** The details of the commit a view is about (undefined: of none). */
+export function useCommitDetails(
+  rpc: HostRpc,
+  repoId: string,
+  sha: string | undefined,
+): QueryState<CommitDetails> {
+  return useQuery<CommitDetails>(sha && `${repoId}:${sha}`, (signal) =>
+    fetchCommitDetails(rpc, repoId, sha!, signal),
+  );
 }
 
 /** Copies text and reports success (clipboard access can be denied in some hosts). */

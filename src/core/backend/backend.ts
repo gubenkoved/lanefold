@@ -715,8 +715,9 @@ export class Backend implements Disposable {
       },
       'repo.refs': ({ repoId }) => this.data(repoId).refs({ shared: true }),
       'repo.workingTree': ({ repoId }) => this.data(repoId).workingTree({ shared: true }),
-      'repo.worktreeChanges': ({ repoId }) => this.data(repoId).worktreeChanges({ shared: true }),
-      'commit.details': ({ repoId, sha }) => this.data(repoId).commitDetails(sha),
+      'repo.worktreeChanges': ({ repoId }, { signal }) =>
+        this.data(repoId).worktreeChanges({ shared: true, signal }),
+      'commit.details': ({ repoId, sha }, { signal }) => this.data(repoId).commitDetails(sha, { signal }),
       'commit.containedIn': ({ repoId, sha }, { signal }) =>
         this.data(repoId).refsContaining(checkObjectId(sha), signal),
       'commit.authors': ({ repoId }, { signal }) => readRecentAuthors(this.repo(repoId), signal),
@@ -743,8 +744,8 @@ export class Backend implements Disposable {
           checkCount(limit, 5000, TREE_MATCH_LIMIT),
           signal,
         ),
-      'reflog.list': ({ repoId, limit, ref }) =>
-        readReflog(this.repo(repoId), checkCount(limit, 5000), checkReflogRef(ref)),
+      'reflog.list': ({ repoId, limit, ref }, { signal }) =>
+        readReflog(this.repo(repoId), checkCount(limit, 5000), checkReflogRef(ref), signal),
       'reflog.refs': ({ repoId }) => readReflogRefs(this.repo(repoId)),
       'reflog.lost': ({ repoId }, { signal }) => readLostCommits(this.repo(repoId), signal),
       'worktree.list': ({ repoId }) => readWorktrees(this.repo(repoId)),
@@ -791,9 +792,11 @@ export class Backend implements Disposable {
         (await platform.pickFile(this.repo(repoId), title)) ?? null,
       'host.openExternal': ({ url }) => platform.openExternal(checkWebUrl(url)),
       'stash.list': ({ repoId }) => this.data(repoId).stashList(),
-      'stash.details': ({ repoId, sha }) => this.data(repoId).stashDetails(sha),
-      'diff.files': ({ repoId, base, target }) =>
-        this.data(repoId).diffFiles(base === undefined ? undefined : checkRev(base), checkRev(target)),
+      'stash.details': ({ repoId, sha }, { signal }) => this.data(repoId).stashDetails(sha, { signal }),
+      'diff.files': ({ repoId, base, target }, { signal }) =>
+        this.data(repoId).diffFiles(base === undefined ? undefined : checkRev(base), checkRev(target), {
+          signal,
+        }),
       'diff.excerpt': ({ repoId, base, target, path, oldPath }, { signal }) =>
         this.data(repoId).diffExcerpt(
           base === undefined ? undefined : checkObjectId(base),
@@ -801,10 +804,17 @@ export class Backend implements Disposable {
           oldPath === undefined ? [checkFilePath(path)] : [checkFilePath(oldPath), checkFilePath(path)],
           signal,
         ),
-      'compare.summary': ({ repoId, a, b, mode }) =>
-        this.data(repoId).compare(checkRev(a), checkRev(b), checkOneOf(mode, COMPARE_MODES, 'three-dot')),
-      'compare.commits': ({ repoId, exclude, include, limit }) =>
-        this.data(repoId).commitsBetween(checkRev(exclude), checkRev(include), checkCount(limit, 5000, 500)),
+      'compare.summary': ({ repoId, a, b, mode }, { signal }) =>
+        this.data(repoId).compare(checkRev(a), checkRev(b), checkOneOf(mode, COMPARE_MODES, 'three-dot'), {
+          signal,
+        }),
+      'compare.commits': ({ repoId, exclude, include, limit }, { signal }) =>
+        this.data(repoId).commitsBetween(
+          checkRev(exclude),
+          checkRev(include),
+          checkCount(limit, 5000, 500),
+          signal,
+        ),
       'compare.rewrite': ({ repoId, a, b, onto }, { signal }) =>
         compareRewrite(this.data(repoId), checkRev(a), checkRev(b), {
           target: checkRewriteTarget(onto),

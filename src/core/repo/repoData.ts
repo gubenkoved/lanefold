@@ -65,6 +65,12 @@ export function emptyTree(objectFormat: 'sha1' | 'sha256'): string {
  */
 const DIFF_FLAGS = ['-z', '--raw', '--numstat', '-M', '--no-ext-diff', '--no-textconv', '--no-abbrev'];
 
+/** How changed files are read. */
+export interface FilesRead {
+  /** Stops git when nobody waits for them any more. */
+  readonly signal?: AbortSignal;
+}
+
 const META_CACHE_SIZE = 20_000;
 /** Commits read in one go for the latest commit of every branch (well under what is remembered). */
 const TIPS_AT_ONCE = 5000;
@@ -282,8 +288,8 @@ export class RepoData {
   }
 
   /** Uncommitted changes as file lists (staged, unstaged, untracked, conflicted). */
-  async worktreeChanges(read: { shared?: boolean } = {}): Promise<WorktreeChanges> {
-    const options = { readOnly: true, background: true } as const;
+  async worktreeChanges(read: { shared?: boolean; signal?: AbortSignal } = {}): Promise<WorktreeChanges> {
+    const options = { readOnly: true, background: true, signal: read.signal } as const;
     const [status, staged, unstaged] = await Promise.all([
       this.status({ allUntracked: true, shared: read.shared }),
       this.repo.git(['diff', '--cached', ...DIFF_FLAGS], { ...options, label: 'Staged changes' }),
@@ -449,16 +455,17 @@ export class RepoData {
   async diffFiles(
     base: string | undefined,
     target: string,
-    paths: readonly string[] = [],
+    { signal }: FilesRead = {},
   ): Promise<ChangedFile[]> {
     const from = base ?? emptyTree(this.repo.objectFormat);
     let args: string[];
     if (target === 'WORKTREE') args = ['diff', ...DIFF_FLAGS, ...(from === 'INDEX' ? [] : revisions(from))];
     else if (target === 'INDEX') args = ['diff', '--cached', ...DIFF_FLAGS, ...revisions(from)];
     else args = ['diff-tree', '-r', ...DIFF_FLAGS, ...revisions(from, target)];
-    const { stdout } = await this.repo.git([...args, ...filePaths(...paths)], {
+    const { stdout } = await this.repo.git(args, {
       readOnly: true,
       label: 'Changed files',
+      signal,
     });
     const files = parseRawNumstat(stdout);
     // On disk, a submodule is at the commit checked out in it (git's diff leaves it out).
@@ -508,11 +515,11 @@ export class RepoData {
     return lines;
   }
 
-  async commitDetails(sha: string): Promise<CommitDetails> {
+  async commitDetails(sha: string, read: FilesRead = {}): Promise<CommitDetails> {
     const raw = await this.rawCommit(sha);
     if (!raw) throw Object.assign(new Error(`Commit ${sha} not found`), { code: 'badRevision' });
     const diffBase = raw.parents[0];
-    const files = await this.diffFiles(diffBase, sha);
+    const files = await this.diffFiles(diffBase, sha, read);
     return { ...this.toMeta(sha, raw), body: bodyOf(raw.message), diffBase, files };
   }
 
@@ -540,40 +547,47 @@ export class RepoData {
   }
 
   /** The files a stash holds: its working-tree changes, the staged part, and untracked files. */
-  async stashDetails(sha: string): Promise<StashDetails> {
+  async stashDetails(sha: string, read: FilesRead = {}): Promise<StashDetails> {
     const raw = await this.rawCommit(sha);
     if (!raw || raw.parents.length < 2)
       throw Object.assign(new Error(`${sha} is not a stash`), { code: 'badRevision' });
     const [base, indexCommit, untrackedCommit] = raw.parents as [string, string, string?];
     const [files, staged, untracked] = await Promise.all([
-      this.diffFiles(base, sha),
-      this.diffFiles(base, indexCommit),
-      untrackedCommit ? this.diffFiles(undefined, untrackedCommit) : Promise.resolve([]),
+      this.diffFiles(base, sha, read),
+      this.diffFiles(base, indexCommit, read),
+      untrackedCommit ? this.diffFiles(undefined, untrackedCommit, read) : Promise.resolve([]),
     ]);
     return { sha, base, files, staged, untracked, indexCommit, untrackedCommit };
   }
 
-  async mergeBase(a: string, b: string): Promise<string | undefined> {
+  async mergeBase(a: string, b: string, signal?: AbortSignal): Promise<string | undefined> {
     const result = await this.repo.git(['merge-base', ...revisions(a, b)], {
       readOnly: true,
       label: 'Merge base',
       okExitCodes: [0, 1],
+      signal,
     });
     return result.exitCode === 0 ? result.stdout.trim() : undefined;
   }
 
   /** Ahead/behind counts plus file changes between two revisions. */
-  async compare(a: string, b: string, mode: 'three-dot' | 'two-dot' = 'three-dot'): Promise<CompareSummary> {
+  async compare(
+    a: string,
+    b: string,
+    mode: 'three-dot' | 'two-dot' = 'three-dot',
+    read: FilesRead = {},
+  ): Promise<CompareSummary> {
     const [mergeBase, counts] = await Promise.all([
-      this.mergeBase(a, b),
+      this.mergeBase(a, b, read.signal),
       this.repo.git(['rev-list', '--left-right', '--count', ...revisions(`${a}...${b}`)], {
         readOnly: true,
         label: 'Compare',
+        signal: read.signal,
       }),
     ]);
     const [onlyInA, onlyInB] = counts.stdout.trim().split(/\s+/).map(Number);
     const base = mode === 'three-dot' ? (mergeBase ?? emptyTree(this.repo.objectFormat)) : a;
-    const files = await this.diffFiles(base, b);
+    const files = await this.diffFiles(base, b, read);
     return { a, b, mergeBase, onlyInA: onlyInA ?? 0, onlyInB: onlyInB ?? 0, files, mode };
   }
 
@@ -631,10 +645,15 @@ export class RepoData {
   }
 
   /** Commits reachable from `include` but not from `exclude` (newest first, capped). */
-  async commitsBetween(exclude: string, include: string, limit = 500): Promise<string[]> {
+  async commitsBetween(
+    exclude: string,
+    include: string,
+    limit = 500,
+    signal?: AbortSignal,
+  ): Promise<string[]> {
     const { stdout } = await this.repo.git(
       ['rev-list', `--max-count=${limit}`, ...revisions(include, `^${exclude}`)],
-      { readOnly: true, label: 'Commits between' },
+      { readOnly: true, label: 'Commits between', signal },
     );
     return stdout.split('\n').filter(Boolean);
   }

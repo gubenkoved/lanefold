@@ -168,10 +168,11 @@ function LostDetails({
   recovered: (sha: string) => void;
 }) {
   const host = useHost();
-  const query = useQuery<Changes>(`${repoId}:${commit.sha}`, async () =>
+  const { sha } = commit;
+  const query = useQuery<Changes>(`${repoId}:${sha}`, async (signal) =>
     commit.stash
-      ? fromStash(await host.rpc.call('stash.details', { repoId, sha: commit.sha }))
-      : fromCommit(await fetchCommitDetails(host.rpc, repoId, commit.sha)),
+      ? fromStash(await host.rpc.call('stash.details', { repoId, sha }, { signal }))
+      : fromCommit(await fetchCommitDetails(host.rpc, repoId, sha, signal)),
   );
   const data = query.data?.sha === commit.sha ? query.data : undefined;
   const files = data?.files ?? [];

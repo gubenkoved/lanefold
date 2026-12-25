@@ -18,6 +18,21 @@ export type RpcMessage =
   | { readonly kind: 'cancel'; readonly id: number }
   | { readonly kind: 'evt'; readonly event: string; readonly payload: unknown };
 
+/** Every kind of message there is (the type sees to it that none is left out). */
+const MESSAGE_KINDS: Readonly<Record<RpcMessage['kind'], true>> = {
+  req: true,
+  res: true,
+  cancel: true,
+  evt: true,
+};
+
+/** Whether what came through a transport is one of ours, by its kind (handlers check the rest). */
+export function isRpcMessage(message: unknown): message is RpcMessage {
+  if (!message || typeof message !== 'object') return false;
+  const { kind } = message as { kind?: unknown };
+  return typeof kind === 'string' && Object.hasOwn(MESSAGE_KINDS, kind);
+}
+
 export interface RpcErrorPayload {
   readonly message: string;
   /** Machine-readable error kind (e.g. a GitErrorKind). */

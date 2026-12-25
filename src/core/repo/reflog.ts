@@ -62,9 +62,20 @@ export function parseReflogTimes(stdout: string): { sha: string; time: number }[
  * A reflog (newest first), with the commits no ref holds any more marked as lost: HEAD's, or
  * that of `ref`, a branch by its full name ("refs/heads/main", "refs/remotes/origin/main").
  */
-export async function readReflog(repo: Repository, limit: number, ref = 'HEAD'): Promise<ReflogEntry[]> {
+export async function readReflog(
+  repo: Repository,
+  limit: number,
+  ref = 'HEAD',
+  signal?: AbortSignal,
+): Promise<ReflogEntry[]> {
   const count = `--max-count=${Math.max(1, Math.floor(limit))}`;
-  const options = { readOnly: true, background: true, label: 'Reflog', okExitCodes: [0, 128] } as const;
+  const options = {
+    readOnly: true,
+    background: true,
+    label: 'Reflog',
+    okExitCodes: [0, 128],
+    signal,
+  } as const;
   // git shows an entry's number or its time, never both: a read for each.
   const read = () =>
     Promise.all([

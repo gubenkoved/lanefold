@@ -9,7 +9,6 @@ import {
   type ReactNode,
 } from 'react';
 import type {
-  CommitDetails,
   PairedCommit,
   RewriteComparison,
   RewriteFile,
@@ -29,7 +28,7 @@ import { toast } from '../../components/Toast';
 import { shortSha } from '../../graph/format';
 import { useHost } from '../../hostContext';
 import { runOperation } from '../../state/operations';
-import { fetchCommitDetails, useQuery, useRepoVersion } from '../../state/queries';
+import { fetchCommitDetails, useCommitDetails, useQuery, useRepoVersion } from '../../state/queries';
 import { showInLog } from '../../state/store';
 import { revLabel, type CompareConfig } from '../../state/tabs';
 import { diffTitle, openAllDiffs, openFileDiff } from '../log/diffActions';
@@ -271,9 +270,7 @@ function Differences({ repoId, old, now }: { repoId: string; old: PairedCommit; 
 /** A commit only one side has: its message and its own changes. */
 function OwnChanges({ repoId, sha }: { repoId: string; sha: string }) {
   const host = useHost();
-  const details = useQuery<CommitDetails>(`${repoId}:${sha}`, () =>
-    fetchCommitDetails(host.rpc, repoId, sha),
-  );
+  const details = useCommitDetails(host.rpc, repoId, sha);
   const data = details.data?.sha === sha ? details.data : undefined;
   if (details.error) return <ErrorLine error={details.error} />;
   if (!data) return <LoadingLine text="Loading the commit…" />;

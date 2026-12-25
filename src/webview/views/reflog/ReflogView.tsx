@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState, type KeyboardEvent } from 'react';
-import type { CommitDetails, HeadInfo, ReflogEntry } from '../../../shared/models';
+import type { HeadInfo, ReflogEntry } from '../../../shared/models';
 import { absoluteTime, relativeLong, relativeTime } from '../../../shared/time';
 import { errorText } from '../../bridge/errorText';
 import { EmptyState } from '../../components/EmptyState';
@@ -12,7 +12,7 @@ import { toast } from '../../components/Toast';
 import { shortSha } from '../../graph/format';
 import { useHost } from '../../hostContext';
 import { runOperation } from '../../state/operations';
-import { fetchCommitDetails, useQuery, useRepoVersion } from '../../state/queries';
+import { useCommitDetails, useQuery, useRepoVersion } from '../../state/queries';
 import { compareAsRewrite } from '../../state/rewriteCompare';
 import { showInLog, useApp } from '../../state/store';
 import type { TabModel } from '../../state/tabs';
@@ -158,9 +158,7 @@ function entryActions(
 
 function EntryDetails({ repoId, entry, of }: { repoId: string; entry: ReflogEntry; of: string }) {
   const host = useHost();
-  const details = useQuery<CommitDetails>(`${repoId}:${entry.sha}`, () =>
-    fetchCommitDetails(host.rpc, repoId, entry.sha),
-  );
+  const details = useCommitDetails(host.rpc, repoId, entry.sha);
   const data = details.data?.sha === entry.sha ? details.data : undefined;
   const files = data?.files ?? [];
   return (
@@ -301,10 +299,13 @@ export function ReflogView({ tab, repoId, active }: ReflogViewProps) {
   // HEAD's reflog, or the reflog of the branch the tab was opened on (or switched to).
   const ref = tab.reflog;
   const source = useMemo(() => reflogSource(ref), [ref]);
-  const read = useQuery(active ? `${repoId}:${ref ?? 'HEAD'}:${version}:${limit}` : undefined, async () => ({
-    ref,
-    entries: await host.rpc.call('reflog.list', { repoId, limit, ref }),
-  }));
+  const read = useQuery(
+    active ? `${repoId}:${ref ?? 'HEAD'}:${version}:${limit}` : undefined,
+    async (signal) => ({
+      ref,
+      entries: await host.rpc.call('reflog.list', { repoId, limit, ref }, { signal }),
+    }),
+  );
   // Another reflog's entries are not shown under this one's name while its own are read.
   const list = {
     error: read.error,
