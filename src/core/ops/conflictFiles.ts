@@ -66,6 +66,11 @@ async function settledConflicts(repo: Repository, open: ConflictStages): Promise
   return settled;
 }
 
+/** Whether conflicts were settled since git last wrote the index anew. */
+export async function hasSettledConflicts(repo: Repository): Promise<boolean> {
+  return (await repo.git(['ls-files', '--resolve-undo', '-z'], READ)).stdout.length > 0;
+}
+
 /** The staged versions of files. */
 async function stagedVersions(repo: Repository, paths: readonly string[]): Promise<Map<string, Version>> {
   const staged = new Map<string, Version>();

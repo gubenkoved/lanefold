@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, onTestFinished } from 'vitest';
 import type { RepoOperations } from '../../src/core/ops/operations';
 import type { Operation, OperationResult } from '../../src/shared/operations';
-import { openOps, type OpsHarness } from '../fixtures/opsHarness';
+import { openOps, REBASE_SCRIPT, type OpsHarness } from '../fixtures/opsHarness';
 import { TestRepo } from '../fixtures/repoBuilder';
 
 const lines = (...text: string[]) => `${text.join('\n')}\n`;
@@ -297,6 +297,37 @@ describe('settling and reopening conflicts (real git)', () => {
     expect(await files()).toEqual([]);
     await run({ kind: 'abort' });
     expect(await files()).toEqual([]);
+  });
+
+  it('goes on with a commit folded in once its conflict is settled', async () => {
+    const [one, two, three] = [
+      await test.commit('one', { files: { 'a.txt': 'one\n' } }),
+      await test.commit('two', { files: { 'a.txt': 'two\n' } }),
+      await test.commit('three', { files: { 'a.txt': 'three\n' } }),
+    ];
+    const edit = await openOps(test, { rebaseScript: REBASE_SCRIPT });
+    const result = await edit.run({
+      kind: 'rewrite',
+      base: null,
+      entries: [
+        { action: 'pick', sha: one },
+        { action: 'drop', sha: two },
+        { action: 'fixup', sha: three },
+      ],
+    });
+    expect(result.status).toBe('conflicts');
+    const before = await everything();
+    await edit.ops.takeSide(['a.txt'], 'theirs');
+    const state = await edit.ops.opState();
+    expect(state).toMatchObject({ kind: 'rebase', historyEdit: true, editStop: false });
+    expect(state.cancelsOut).toBeUndefined();
+    expect(state.files).toEqual([{ path: 'a.txt', settled: 'theirs', marked: 0 }]);
+    await edit.ops.reopenConflicts(['a.txt']);
+    expect(await everything()).toEqual(before);
+    await edit.ops.takeSide(['a.txt'], 'theirs');
+    expect((await edit.run({ kind: 'continue' })).status).toBe('done');
+    expect(await test.git('log', '--format=%s')).toBe('one');
+    expect(await read('a.txt')).toBe('three\n');
   });
 
   it('forgets the settled files once a merge is over', async () => {

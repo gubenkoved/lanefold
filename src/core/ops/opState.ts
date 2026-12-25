@@ -7,6 +7,7 @@ import { resolveCommit } from '../git/queries';
 import { readSplit } from '../rebase/split';
 import type { Repository } from '../repo/repository';
 import { readText } from '../util/files';
+import { hasSettledConflicts } from './conflictFiles';
 import { readWorkState, sameWorkState } from './snapshot';
 
 /** Written into `rebase-merge/` by Lanefold's sequence editor: the rebase is a history edit. */
@@ -205,10 +206,14 @@ export async function readOpState(repo: Repository): Promise<OpState> {
     ]);
     const planFile = path(`rebase-merge/${HISTORY_EDIT_MARKER}`);
     const split = existsSync(planFile) ? await readSplit(repo, { planFile, conflicts }) : undefined;
-    // `amend` is written when git stops at an `edit` line (not for conflicts).
-    const editStop = conflicts.length === 0 && existsSync(path('rebase-merge/amend'));
-    // Also when a commit folded in leaves nothing of the one below it.
-    const cancelsOut = editStop && /^(?:f|fixup|s|squash)\s/.test(lists.done.at(-1) ?? '');
+    // `amend` is written when git stops at an `edit` line. Also when a commit folded in leaves
+    // nothing of the one below it, and when folding it in conflicts: settled, those are no edit stop.
+    const foldedIn = /^(?:f|fixup|s|squash)\s/.test(lists.done.at(-1) ?? '');
+    const editStop =
+      conflicts.length === 0 &&
+      existsSync(path('rebase-merge/amend')) &&
+      !(foldedIn && (await hasSettledConflicts(repo)));
+    const cancelsOut = editStop && foldedIn;
     const failedStep = conflicts.length === 0 && !editStop ? await rescheduledStep(repo, lists) : undefined;
     const failedExec =
       conflicts.length === 0 && !editStop && !failedStep ? await stoppedExec(repo, lists) : undefined;
