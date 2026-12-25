@@ -760,7 +760,9 @@ export class GraphView {
     let target = this.scrollTarget;
     if (align === 'center') target = top - (this.viewportHeight - h) / 2;
     else if (top < this.scrollTarget) target = top;
-    else if (top + h > this.scrollTarget + this.viewportHeight) target = top + h - this.viewportHeight;
+    // (Where a row is all that fits, or less while a panel slides, its top stays in view.)
+    else if (top + h > this.scrollTarget + this.viewportHeight)
+      target = Math.min(top, top + h - this.viewportHeight);
     this.scrollTo(target, smooth && this.options.animations !== 'off');
   }
 
