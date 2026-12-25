@@ -583,6 +583,10 @@ export interface HostApi {
   }): LineCount;
   /** HEAD's files by language. */
   'stats.languages'(params: { repoId: string }): LanguageStats;
+  /** The commit message being written in a repository, as last kept ('' for none). */
+  'draft.get'(params: { repoId: string }): string;
+  /** Keeps it, so that it outlives the window. The other views are told (`draft.changed`). */
+  'draft.set'(params: { repoId: string; message: string }): void;
 }
 
 /** Events the backend pushes to the webview. */
@@ -610,6 +614,8 @@ export interface HostEvents {
   'op.fetching': { readonly repoId: string; readonly fetching: FetchProgress | null };
   /** How far a statistics read is (commits read, lines counted). */
   'stats.progress': StatsProgress;
+  /** The commit message being written in a repository changed in another view ('' for none). */
+  'draft.changed': { readonly repoId: string; readonly message: string };
 }
 
 /** A snapshot of the theme VS Code injected into the webview (used to build harness themes). */

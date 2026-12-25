@@ -77,6 +77,8 @@ const COMPARE_MODES = ['three-dot', 'two-dot'] as const;
 const IGNORE_WHATS = ['file', 'folder', 'extension'] as const;
 const IGNORE_SCOPES = ['shared', 'local'] as const;
 const MINUTE_MS = 60_000;
+/** The longest commit message kept while it is written (characters). */
+const MAX_DRAFT = 1_000_000;
 /** What carries a signature Lanefold checks. */
 const SIGNED_KINDS = ['commit', 'tag'] as const;
 
@@ -1009,6 +1011,20 @@ export class Backend implements Disposable {
           .for(this.repo(repoId))
           .countLines(checkStatsScope(scope), signal, refresh === true, checkLineCounting(lines)),
       'stats.languages': ({ repoId }, { signal }) => this.stats.for(this.repo(repoId)).languages(signal),
+      'draft.get': ({ repoId }) => {
+        const kept = platform.storageGet(`draft:${repoId}`);
+        return typeof kept === 'string' ? kept : '';
+      },
+      'draft.set': ({ repoId, message }) => {
+        // Of an open repository only.
+        this.repo(repoId);
+        const draft = checkText(message, MAX_DRAFT);
+        // The storage is not waited for: the view takes what it hears after the answer as newer than
+        // its own message, so another view's must not be handled in between.
+        void platform.storageSet(`draft:${repoId}`, draft || undefined).catch(() => undefined);
+        for (const other of this.endpoints)
+          if (other !== endpoint) other.emit('draft.changed', { repoId, message: draft });
+      },
     };
   }
 

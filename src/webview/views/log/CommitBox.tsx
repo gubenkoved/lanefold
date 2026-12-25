@@ -7,6 +7,7 @@ import { Icon } from '../../components/Icon';
 import { toast } from '../../components/Toast';
 import { useHost } from '../../hostContext';
 import { indexSettled, useIndexChanges } from '../../state/indexChanges';
+import { followMessage, keepMessage } from '../../state/keptMessage';
 import { pushCommitted, runOperation, useOperations } from '../../state/operations';
 import { fetchCommitDetails } from '../../state/queries';
 import { describeOperation, patchNotApplied } from '../ops/OpBanner';
@@ -42,6 +43,16 @@ function currentDraft(repoId: string): StoredDraft {
 
 function saveDraft(repoId: string, draft: StoredDraft): void {
   useDrafts.setState((state) => ({ drafts: { ...state.drafts, [repoId]: draft } }));
+  // Only what someone wrote is kept: the message that came with Amend goes with it, and the
+  // options are for one commit.
+  const { message } = draft.values;
+  keepMessage(repoId, message === draft.prefilled ? '' : message);
+}
+
+/** The message as it was kept, or as it is written in another view. */
+function showMessage(repoId: string, message: string): void {
+  const { values, edits } = currentDraft(repoId);
+  saveDraft(repoId, { values: { ...values, message }, edits: { ...edits, message: Symbol() } });
 }
 
 function updateDraft(repoId: string, patch: Partial<Draft>): StoredDraft {
@@ -206,6 +217,7 @@ function NewCommitBox({
   const stored = useDrafts((state) => state.drafts[repoId] ?? EMPTY);
   const draft = split ? { ...stored.values, amend: false } : stored.values;
   const textRef = useRef<HTMLTextAreaElement>(null);
+  useEffect(() => followMessage(host, repoId, (message) => showMessage(repoId, message)), [host, repoId]);
   // Not while another operation is planned or run (a double click would commit twice).
   const busy = useOperations((state) => !!state.starting || !!state.running);
   // Right after staging, the counts trail git for a moment: until they catch up, a commit is not

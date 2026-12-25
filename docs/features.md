@@ -171,9 +171,11 @@ Everything Lanefold does, by area, followed by its keyboard shortcuts and settin
   buttons on its row do. From the keyboard, staging a file moves on to the next one. In a short
   panel, expanding a file folds the commit form and keeps hunk actions visible as you scroll.
   **Commit message** reopens the draft without clearing selected lines.
-- Commit, amend and sign off from the commit form; drafts are kept per repository. More options
-  skip the hooks, name another author, credit co-authors, allow an empty commit, or make an
-  amended commit yours. When a hook refuses a commit, what it printed stays in view.
+- Commit, amend and sign off from the commit form. The message being written is kept per repository
+  until it is committed: it is there again after the window reloads, and the same in the panel and in
+  an editor tab. More options skip the hooks, name another author, credit co-authors, allow an empty
+  commit, or make an amended commit yours. When a hook refuses a commit, what it printed stays in
+  view.
 - Discard files, hunks or lines, with Undo.
 - Ignore an untracked file, its folder or every file with its extension from the file's menu: for
   everyone (`.gitignore`) or only in this clone (`.git/info/exclude`).
