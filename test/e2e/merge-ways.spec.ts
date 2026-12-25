@@ -82,6 +82,19 @@ test('a fast-forward that is not possible says why, and cannot be chosen', async
   await expect.poll(() => subjects(repo, 1)).toEqual(["Merge branch 'apart'"]);
 });
 
+test('in a low panel, the message to type in is clear of the fade', async ({ page }) => {
+  await page.setViewportSize({ width: 900, height: 360 });
+  const { sheet, ways, message } = await open(page, twoBranches(), 'apart');
+  await expect(ways).toBeVisible();
+  await expect(message).toBeFocused();
+  const under = () =>
+    sheet.locator('[data-busy]').evaluate((body) => {
+      const field = body.ownerDocument.activeElement!.getBoundingClientRect();
+      return Math.round(field.bottom - (body.getBoundingClientRect().bottom - 30));
+    });
+  await expect.poll(under).toBeLessThanOrEqual(0);
+});
+
 test('a message and the options chosen stay when the way is changed', async ({ page }) => {
   const repo = twoBranches();
   const { sheet, way, message } = await open(page, repo, 'ahead');

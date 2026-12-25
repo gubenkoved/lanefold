@@ -1,3 +1,4 @@
+import { useLayoutEffect, useRef } from 'react';
 import { isFinal } from '../../../shared/operations';
 import type { SheetState } from '../../state/operationSheet';
 import { ReviewDetails } from './ReviewDetails';
@@ -29,6 +30,18 @@ export function ReviewBody({
 }) {
   const { plan, operation } = sheet;
   const { blocked, errors, listed, soft } = review;
+  const body = useRef<HTMLDivElement>(null);
+  // The field with the keyboard stays clear of the lower edge and its fade: as it gets it, and when
+  // what the plan brings pushes it down.
+  const showField = () => {
+    const field = document.activeElement;
+    if (
+      field?.matches('textarea, input:not([type="radio"], [type="checkbox"])') &&
+      body.current?.contains(field)
+    )
+      field.scrollIntoView({ block: 'nearest' });
+  };
+  useLayoutEffect(showField, [plan]);
   const destinations = plan?.pushDestinations ? (
     <PushDestinations destinations={plan.pushDestinations} />
   ) : null;
@@ -68,7 +81,7 @@ export function ReviewBody({
         </div>
         {!compact ? description : null}
       </header>
-      <div className={styles.body} data-busy={sheet.busy}>
+      <div ref={body} className={styles.body} data-busy={sheet.busy} onFocus={showField}>
         {compact && !reset ? description : null}
 
         <ReviewChanges sheet={sheet} />
