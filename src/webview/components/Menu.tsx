@@ -1,5 +1,13 @@
 import { computePosition, flip, offset, shift, type Placement, type VirtualElement } from '@floating-ui/dom';
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import {
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type KeyboardEvent as ReactKeyboardEvent,
+} from 'react';
 import { create } from 'zustand';
 import { chooseAction } from '../state/reviewFirst';
 import { ArrowKey, type ArrowShortcut } from './ArrowKey';
@@ -7,6 +15,7 @@ import { DirectionArrow, Icon } from './Icon';
 import { hintKind } from './menuHint';
 import { closeByPress, useOpener } from './opener';
 import { inlinePath, pathLabel } from './PathText';
+import { entryStartingWith, typeLetter, type Typed } from './typeAhead';
 import styles from './Menu.module.css';
 
 interface HintEndpoint {
@@ -309,6 +318,19 @@ function MenuPanel({ entries, reference, placement, keyboard, onBack }: PanelPro
     activate(indices[next]);
   };
 
+  /** The word being typed: it goes to the next entry that starts with it. */
+  const typed = useRef<Typed | undefined>(undefined);
+  /** Whether the key types (any other key ends the word: but Shift can be on the way to a letter). */
+  const type = (event: ReactKeyboardEvent): boolean => {
+    if (event.key === 'Shift') return false;
+    const command = event.ctrlKey || event.metaKey || event.altKey;
+    typed.current = command ? undefined : typeLetter(typed.current, event.key, event.timeStamp);
+    if (!typed.current) return false;
+    const labels = entries.map((entry) => (focusable(entry) ? entry.label : undefined));
+    activate(entryStartingWith(labels, typed.current.letters, active));
+    return true;
+  };
+
   const openChild = (index: number, viaKeyboard: boolean) => {
     // Opened by key or click: the pointer's delay must not open it again once it is closed.
     clearTimeout(hoverTimer.current);
@@ -363,7 +385,9 @@ function MenuPanel({ entries, reference, placement, keyboard, onBack }: PanelPro
           onKeyDown={(event) => {
             if (event.target !== ref.current) return; // a child panel handles its own keys
             const entry = entries[active];
-            if (event.key === 'ArrowDown') move(1);
+            if (type(event)) {
+              // A space too, within a word: it presses the entry otherwise.
+            } else if (event.key === 'ArrowDown') move(1);
             else if (event.key === 'ArrowUp') move(-1);
             else if (event.key === 'Home') activate(indices[0]);
             else if (event.key === 'End') activate(indices[indices.length - 1]);

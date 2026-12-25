@@ -407,3 +407,37 @@ test('a submenu opened by key while the pointer’s delay runs stays closed once
   await page.keyboard.press('ArrowRight');
   await expect(submenu).toBeVisible();
 });
+
+test('typing goes to the next entry that starts with the letters, in submenus too', async ({ page }) => {
+  await open(page);
+  await graphRow(page, 'Improve README').click({ button: 'right' });
+  const [menu, submenu] = [page.getByRole('menu').first(), page.getByRole('menu').nth(1)];
+  const active = (of = menu) => of.locator('[data-active="true"]');
+  await expect(menu).toBeFocused();
+  await page.keyboard.press('c');
+  await expect(active()).toHaveText('Compare');
+  await page.keyboard.press('c');
+  await expect(active()).toContainText('Copy commit hash');
+  // Any other key ends the word, as a pause does.
+  await page.keyboard.press('Home');
+  await page.keyboard.type('Check');
+  await expect(active()).toHaveText('Check out this commit');
+  await page.keyboard.type(' out');
+  await expect(active()).toHaveText('Check out this commit');
+  // Nothing starts with this: all stays as it is.
+  await page.keyboard.type('x');
+  await expect(active()).toHaveText('Check out this commit');
+  await page.keyboard.press('Home');
+  await page.keyboard.press('e');
+  await expect(active()).toHaveText('Edit history');
+  await page.keyboard.press('ArrowRight');
+  await expect(submenu).toBeFocused();
+  await page.keyboard.type('re');
+  await expect(active(submenu)).toContainText('Reword…');
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowUp');
+  // With no word begun, Space presses the entry.
+  await page.keyboard.press('Space');
+  await expect(menu).toBeHidden();
+  await expect(page.getByRole('region', { name: /Edit history of main/ })).toBeVisible();
+});

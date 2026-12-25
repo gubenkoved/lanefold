@@ -368,8 +368,9 @@ the one used last, brought forward. The panel opens only when there is neither.
 | Blame          | <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>[</kbd> annotate the previous revision, <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>,</kbd> back, <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>.</kbd> forward                                                |
 
 <kbd>Shift</kbd>+click selects a range of commits and <kbd>Ctrl</kbd>+click adds one. In the history
-editor, dropping a commit onto another squashes it (<kbd>Alt</kbd> for fixup). In a menu,
-<kbd>Shift</kbd>+click or <kbd>Shift</kbd>+<kbd>Enter</kbd> opens the review of the operation first.
+editor, dropping a commit onto another squashes it (<kbd>Alt</kbd> for fixup). In a menu, typing goes
+to the next entry that starts with the letters typed, and <kbd>Shift</kbd>+click or
+<kbd>Shift</kbd>+<kbd>Enter</kbd> opens the review of the operation first.
 
 A review starts on its text field, or else on the button that runs it, so <kbd>Enter</kbd> goes on.
 One that takes something away starts on **Cancel**, and <kbd>Enter</kbd> in its text field only
