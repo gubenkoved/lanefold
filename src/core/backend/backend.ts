@@ -5,7 +5,14 @@ import { readFile, stat } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { COUNT_LIMIT } from '../../shared/branches';
 import { isReadOnlyGitCommand, parseCommandLine } from '../../shared/commandLine';
-import { followedPath, viewShowsWorkingTree, type GitInfo, type RepoChangeKind } from '../../shared/models';
+import {
+  followedPath,
+  hasChanges,
+  viewShowsWorkingTree,
+  type GitInfo,
+  type RepoChangeKind,
+  type WorkingTreeSummary,
+} from '../../shared/models';
 import { ignorePattern } from '../../shared/ignore';
 import { isObjectId } from '../../shared/oid';
 import type { OperationResult } from '../../shared/operations';
@@ -487,6 +494,16 @@ export class Backend implements Disposable {
     return last;
   }
 
+  /** The uncommitted changes, counted; where there are none, the files settled at a stop are. */
+  private async workingTree(repoId: string): Promise<WorkingTreeSummary> {
+    const tree = await this.data(repoId).workingTree({ shared: true });
+    if (hasChanges(tree)) return tree;
+    const settled = await this.ops(repoId)
+      .settledFiles()
+      .catch(() => 0);
+    return settled > 0 ? { ...tree, settled } : tree;
+  }
+
   private ops(repoId: string): RepoOperations {
     let ops = this.repoOps.get(repoId);
     if (!ops) {
@@ -634,7 +651,7 @@ export class Backend implements Disposable {
         const path = followedPath(view) ?? view.lines?.path;
         const [refs, workingTree, kind] = await Promise.all([
           data.refs({ shared: true }),
-          data.workingTree({ shared: true }).catch(() => undefined),
+          this.workingTree(repoId).catch(() => undefined),
           path === undefined ? undefined : pathKind(repo, viewTip(view), path),
         ]);
         const file = kind === 'folder' ? undefined : path;
@@ -657,10 +674,7 @@ export class Backend implements Disposable {
         // HEAD, so the working tree shows up in the graph right above the checked-out commit. Before
         // the first commit it has no parent: it is where that commit will be made.
         const head = refs.head.sha;
-        const dirty =
-          workingTree &&
-          workingTree.staged + workingTree.unstaged + workingTree.untracked + workingTree.conflicted > 0;
-        const showsChanges = !!dirty && viewShowsWorkingTree(view);
+        const showsChanges = !!workingTree && hasChanges(workingTree) && viewShowsWorkingTree(view);
         if (!query.args && !(showsChanges && !head)) {
           const logId = -Date.now();
           queueMicrotask(() => endpoint.emit('log.end', { logId, rowCount: 0, durationMs: 0 }));
@@ -758,7 +772,7 @@ export class Backend implements Disposable {
       },
       'repo.refs': ({ repoId }) => this.data(repoId).refs({ shared: true }),
       'branches.recent': ({ repoId }) => recentBranches(this.repo(repoId), 30),
-      'repo.workingTree': ({ repoId }) => this.data(repoId).workingTree({ shared: true }),
+      'repo.workingTree': ({ repoId }) => this.workingTree(repoId),
       'repo.worktreeChanges': ({ repoId }, { signal }) =>
         this.data(repoId).worktreeChanges({ shared: true, signal }),
       'commit.details': ({ repoId, sha, lines }, { signal }) =>

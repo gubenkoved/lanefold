@@ -4,9 +4,11 @@ import { create } from 'zustand';
  * How much of a commit to bring into view: its row in the graph, its details too (the details
  * pane opens if it is closed), the focused commit box, or the row
  * from blame (which can also move to an unfiltered log). 'ifHere': its row, where the view has it;
- * nothing is said where it does not.
+ * nothing is said where it does not. 'conflicts': the files git stopped on, one of which takes the
+ * focus; 'stopped': the same as git stops, without a word where they are not in the view, and
+ * without taking the focus from anything.
  */
-export type RevealShow = 'row' | 'details' | 'commitBox' | 'blame' | 'ifHere';
+export type RevealShow = 'row' | 'details' | 'commitBox' | 'blame' | 'ifHere' | 'conflicts' | 'stopped';
 
 /** A commit the host asked to show (blame hover, status bar), until a log view takes it. */
 interface RevealStore {

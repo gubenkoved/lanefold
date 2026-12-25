@@ -31,7 +31,10 @@ function changedRepo(staged = 3): string {
   return repo;
 }
 
-/** A repository stopped in a merge that conflicts in these files. */
+/**
+ * A repository with conflicts in these files, left there while bisecting: those of a merge or a
+ * rebase have a list of their own (see conflicts.spec.ts).
+ */
 function conflictedRepo(files: readonly string[]): string {
   const repo = changedRepo(0);
   git(repo, 'reset', '-q', '--hard');
@@ -41,7 +44,8 @@ function conflictedRepo(files: readonly string[]): string {
     for (const file of files) writeFileSync(join(repo, file), `${branch}\n`);
     git(repo, 'commit', '-q', '-am', `Rewrite on ${branch}`);
   }
-  expect(() => git(repo, 'merge', 'side')).toThrow();
+  expect(() => git(repo, 'merge', '--squash', 'side')).toThrow();
+  git(repo, 'bisect', 'start');
   return repo;
 }
 
@@ -192,7 +196,6 @@ test('conflicts are resolved one by one, and nothing is stashed until they are',
     expect(git(repo, 'diff', '--name-only', '--diff-filter=U')).toBe(files.slice(at + 1).join('\n'));
   }
   await expect(heading('staged').getByText('Staged', { exact: true })).toBeFocused();
-  // While the merge waits to be concluded, its changes can still be set aside.
   await expect(stash).toBeEnabled();
 });
 

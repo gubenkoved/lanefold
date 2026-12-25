@@ -603,6 +603,16 @@ export interface WorkingTreeSummary {
   readonly files: number;
   /** The submodules among the unstaged, if any: they are updated, never discarded. */
   readonly submodules?: number;
+  /**
+   * While git is stopped on files and none differs any more (all were kept as they are here): how
+   * many are settled. The stop is still there, to conclude or to take back.
+   */
+  readonly settled?: number;
+}
+
+/** Whether there is anything for the row of the uncommitted changes to show. */
+export function hasChanges(tree: WorkingTreeSummary): boolean {
+  return tree.staged + tree.unstaged + tree.untracked + tree.conflicted + (tree.settled ?? 0) > 0;
 }
 
 /** Which refs a log view starts from. */

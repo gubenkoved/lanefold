@@ -51,6 +51,13 @@
   }
 }
 
+/* In a short panel the files to resolve have the room: nothing can be concluded before. */
+@container worktree (max-height: 300px) {
+  .continue[data-waiting] {
+    display: none;
+  }
+}
+
 @container worktree (max-height: 210px) {
   .box {
     padding: 3px 6px;

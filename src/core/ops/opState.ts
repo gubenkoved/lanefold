@@ -182,6 +182,13 @@ async function preparedMessage(repo: Repository): Promise<string | undefined> {
   return message || undefined;
 }
 
+/** Whether git is in the middle of an operation that can stop on files (a look at the git dir only). */
+export function canBeStopped(repo: Repository): boolean {
+  return ['rebase-merge', 'rebase-apply', 'MERGE_HEAD', 'CHERRY_PICK_HEAD', 'REVERT_HEAD'].some((name) =>
+    existsSync(repo.gitPath(name)),
+  );
+}
+
 /**
  * The operation git is in the middle of, from the state files in the git dir (per worktree):
  * rebase-merge/ and rebase-apply/ (rebase, am), MERGE_HEAD, CHERRY_PICK_HEAD, REVERT_HEAD,

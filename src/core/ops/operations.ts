@@ -68,6 +68,7 @@ import { describeHookRefusal, hookRefusal } from './hooks';
 import { ignoredInWay, incomingPaths, isRegularFile } from './ignored';
 import { ConflictFiles, markerNames, openConflicts, type ConflictOrigin } from './conflictFiles';
 import {
+  canBeStopped,
   conflictedPaths,
   HISTORY_EDIT_MARKER,
   operationOrigin,
@@ -310,6 +311,13 @@ export class RepoOperations {
       };
     }
     return state;
+  }
+
+  /** How many files were settled at the stop git is at now. Without a stop, git is not asked. */
+  async settledFiles(): Promise<number> {
+    if (!this.stop && !this.conflictsSeen && !canBeStopped(this.repo)) return 0;
+    const { files = [] } = await this.opState();
+    return files.filter((file) => file.settled).length;
   }
 
   /**

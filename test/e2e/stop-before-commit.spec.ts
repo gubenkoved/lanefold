@@ -58,13 +58,13 @@ test('a merge stops before committing when asked under More options, and is conc
 
   const banner = page.getByRole('region', { name: 'Operation in progress' });
   await expect(banner).toContainText('Merging feature/search into main');
-  await expect(banner).toContainText('ready to continue');
+  await expect(banner).toContainText('ready to conclude');
   await expect(page.getByRole('status')).toContainText('Stopped before committing');
   expect(git(repo, 'rev-parse', 'HEAD')).toBe(head);
   expect(git(repo, 'status', '--porcelain')).toBe('A  src/recent.ts\nA  src/search.tsx');
   expect(existsSync(join(repo, '.git', 'MERGE_HEAD'))).toBe(true);
 
-  await banner.getByRole('button', { name: 'Continue' }).click();
+  await banner.getByRole('button', { name: 'Conclude merge' }).click();
   await expect(banner).toBeHidden();
   await expect.poll(() => subjects(repo, 1)).toEqual(["Merge branch 'feature/search'"]);
   expect(git(repo, 'log', '-1', '--format=%P').split(' ')).toHaveLength(2);

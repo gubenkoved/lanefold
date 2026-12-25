@@ -1,5 +1,6 @@
 import { AnimatePresence, motion } from 'motion/react';
 import { useEffect, useRef, useState } from 'react';
+import { viewShowsWorkingTree } from '../../../shared/models';
 import type { OpState, SplitState } from '../../../shared/operations';
 import { Icon } from '../../components/Icon';
 import { NAMES } from '../../components/names';
@@ -7,22 +8,19 @@ import { shortSha } from '../../graph/format';
 import { useHost } from '../../hostContext';
 import { runOperation, stopDeciding, useOperations } from '../../state/operations';
 import type { RevealShow } from '../../state/reveal';
+import { useChangesShown } from '../../state/changesShown';
+import { continueWith, forgetMergeMessage, useMergeMessage } from '../../state/mergeMessage';
 import { showInLog, useApp } from '../../state/store';
-import { onConflicts, takeForAll, type AskedSide } from './conflictActions';
-import { ConflictFiles, TakeOneSide } from './ConflictFiles';
+import { openMenu } from '../../components/Menu';
+import { count, markAllResolved, onConflicts, takeForAll, type AskedSide } from './conflictActions';
+import { onlyToConfirm, resolveAllEntries } from './conflictMenu';
+import { quoted, sideLabels } from './conflictSides';
 import { EditedFilesQuestion } from './ConflictsLeft';
-import type { ConflictSides } from './SubmoduleConflict';
 import styles from './OpBanner.module.css';
 
 /** A patch git stopped at without applying any of it (nothing staged, no conflicts). */
 export function patchNotApplied(state: OpState): boolean {
   return state.kind === 'am' && state.conflicts.length === 0 && (state.changes?.staged ?? 0) === 0;
-}
-
-/** A commit’s subject for a button: in quotes, shortened (undefined when there is none). */
-function quoted(subject: string | undefined, max = 28): string | undefined {
-  if (!subject) return undefined;
-  return `“${subject.length > max ? `${subject.slice(0, max - 1)}…` : subject}”`;
 }
 
 /** The operation in progress in a few words: an icon, a title and a detail line. */
@@ -184,133 +182,32 @@ export function describeOperation(state: OpState): { icon: string; title: string
   }
 }
 
-/** How many conflicts are open, and of how many once some are settled. */
-function conflictCount({ conflicts, files }: OpState): string {
-  const total = files?.length ?? 0;
-  return total > conflicts.length
-    ? `${conflicts.length} of ${total} conflicts left`
-    : `${conflicts.length} conflict${conflicts.length === 1 ? '' : 's'}`;
+/** How far the files git stopped on are: how many are to resolve, resolved, or only to confirm. */
+function progressText({ conflicts, files = [] }: OpState): string {
+  if (conflicts.length === 0) return 'all resolved';
+  const open = files.filter((file) => !file.settled);
+  if (open.length > 0 && open.every(onlyToConfirm)) return `${open.length} to confirm`;
+  return files.length > conflicts.length
+    ? `${files.length - conflicts.length} of ${files.length} resolved`
+    : `${count(conflicts.length, 'file')} to resolve`;
 }
 
-/**
- * Sides of a conflict in plain words, named by what they are — a branch, or the commit being
- * applied by its subject: never "ours/theirs", which flip meaning in a rebase.
- */
-export function sideLabels(state: OpState): ConflictSides {
-  const named = nameSides(state);
-  const short = (label: string) => label.replace(/^(?:Keep|Use) /, '');
-  const current = short(named.current);
-  const incoming = short(named.incoming);
-  const version = (name: string) =>
-    name === 'your changes'
-      ? 'your version'
-      : name.startsWith('“')
-        ? `the version of ${name}`
-        : `${name}’s version`;
-  return {
-    ...named,
-    currentShort: current === 'current' ? 'the current branch' : current,
-    incomingShort: incoming === 'incoming' ? 'the incoming side' : incoming,
-    currentVersion: current === 'current' ? 'the current version' : version(current),
-    incomingVersion: incoming === 'incoming' ? 'the incoming version' : version(incoming),
-  };
+/** The files git stopped on, among the uncommitted changes in a log tab. */
+function showConflicts(repoId: string, state: OpState, show: RevealShow = 'conflicts'): void {
+  const id = state.commit ?? useApp.getState().heads[repoId]?.sha;
+  showInLog(repoId, '0'.repeat(id?.length ?? 40), show);
 }
 
-/** The buttons, and what each side is. */
-function nameSides(
-  state: OpState,
-): Omit<ConflictSides, 'currentShort' | 'incomingShort' | 'currentVersion' | 'incomingVersion'> {
-  const subject = state.commitSubject ? ` “${state.commitSubject}”` : '';
-  // The commit being applied, as a button names it: its subject, else its short name.
-  const applied = quoted(state.commitSubject) ?? (shortSha(state.commit) || undefined);
-  if (state.kind === 'rebase') {
-    // A history edit replays the branch's own commits onto the history edited so far.
-    const branch = state.branch ?? 'HEAD';
-    const onto = state.historyEdit ? `${branch} as edited so far` : (state.ontoRef ?? 'upstream');
-    const replayed = shortSha(state.commit) || 'replayed';
-    return {
-      current: `Keep ${state.historyEdit ? branch : onto}`,
-      incoming: `Use ${applied ?? 'the replayed commit'}`,
-      currentName: state.historyEdit ? `${branch} (edited so far)` : onto,
-      incomingName: `${replayed}${subject}`,
-      currentTitle: state.historyEdit
-        ? `The version in ${onto}, before this commit`
-        : `The version in ${onto}, which the commits are replayed onto`,
-      incomingTitle: `The version in ${shortSha(state.commit) || 'the commit being replayed'}${subject}`,
-    };
-  }
-  if (!state.kind) {
-    const incoming =
-      state.applied === 'stash' ? 'the stash' : state.applied === 'carried' ? 'your changes' : 'incoming';
-    return {
-      current: `Keep ${state.branch ?? 'current'}`,
-      incoming: `Use ${incoming}`,
-      currentName: state.branch ?? 'Current',
-      incomingName: `${incoming.charAt(0).toUpperCase()}${incoming.slice(1)}`,
-      currentTitle: `The version in ${state.branch ?? 'the current branch'}, before the changes were applied`,
-      incomingTitle: `The version ${
-        state.applied === 'stash'
-          ? 'in the stash'
-          : state.applied === 'carried'
-            ? 'you brought along'
-            : 'in the applied changes'
-      }`,
-    };
-  }
-  const incomingName = state.incomingRef ?? (shortSha(state.commit) || 'incoming');
-  const what =
-    state.kind === 'revert'
-      ? 'the revert'
-      : state.kind === 'cherry-pick'
-        ? `the picked commit ${shortSha(state.commit)}${subject}`
-        : `${incomingName}${state.incomingRef && state.commit ? ` (${shortSha(state.commit)})` : ''}`;
-  return {
-    current: `Keep ${state.branch ?? 'current'}`,
-    incoming:
-      state.kind === 'revert'
-        ? 'Use the revert'
-        : state.kind === 'cherry-pick'
-          ? `Use ${applied ?? 'the picked commit'}`
-          : `Use ${state.incomingRef ?? applied ?? 'incoming'}`,
-    currentName: state.branch ?? 'Current',
-    incomingName:
-      state.kind === 'revert'
-        ? `Revert of ${shortSha(state.commit)}${subject}`
-        : state.kind === 'cherry-pick'
-          ? `${shortSha(state.commit)}${subject}`
-          : incomingName,
-    currentTitle: `The version in ${state.branch ?? 'the current branch'} (HEAD)`,
-    incomingTitle: `The version from ${what}`,
-  };
-}
-
-// The toolbar and file actions each wrap in narrow panels. Leave room for history
-// by showing one view at a time when the full inline banner would crowd it out.
-function useConflictView(stop: string | undefined) {
-  const [query] = useState(() =>
-    matchMedia('(max-height: 340px), (max-width: 640px) and (max-height: 440px)'),
-  );
-  const [short, setShort] = useState(query.matches);
+/** True once `on` has been for a moment: what is about to be on screen anyway is not offered. */
+function useLasting(on: boolean): boolean {
+  const [lasting, setLasting] = useState(false);
+  if (!on && lasting) setLasting(false);
   useEffect(() => {
-    const update = () => setShort(query.matches);
-    query.addEventListener('change', update);
-    return () => query.removeEventListener('change', update);
-  }, [query]);
-
-  // Open the list once per stop. Resolving a file or refreshing the operation
-  // must not take the user back from the graph or another tab.
-  const tab = useApp((s) => s.tabs.activeTabId);
-  const kind = useApp((s) => s.tabs.tabs.find((t) => t.id === s.tabs.activeTabId)?.kind);
-  const [view, setView] = useState({ stop, tab, files: true });
-  if (view.stop !== stop) setView({ stop, tab, files: true });
-  else if (view.tab !== tab) setView({ stop, tab, files: false });
-  const compact = short && !!stop;
-  return {
-    compact,
-    showFiles: !compact || view.files,
-    backLabel: kind === 'log' || kind === 'repos' ? 'Back to graph' : 'Back to view',
-    toggle: () => setView({ stop, tab, files: !view.files }),
-  };
+    if (!on) return;
+    const timer = setTimeout(() => setLasting(true), 400);
+    return () => clearTimeout(timer);
+  }, [on]);
+  return on && lasting;
 }
 
 /** Shown while git is stopped in a merge, rebase, cherry-pick…: progress, conflicts, next steps. */
@@ -332,17 +229,42 @@ export function OpBanner() {
     if (splitting && repoId) showSplitChanges(repoId, splitting);
   }, [splitting, repoId]);
 
+  // The files git stopped on are among the uncommitted changes: they come into view once for each
+  // stop, where a log is in front. In another tab the banner has the way there.
+  const inLog = useApp((s) => {
+    const tab = s.tabs.tabs.find(({ id }) => id === s.tabs.activeTabId);
+    return (
+      s.tabsRepoId === s.activeRepoId && tab?.kind === 'log' && !!tab.view && viewShowsWorkingTree(tab.view)
+    );
+  });
+  const filesOf =
+    visible && state && files > 0
+      ? `${repoId}:${state.kind}:${state.commit ?? ''}:${state.step ?? ''}`
+      : undefined;
+  const shownFor = useRef<string>(undefined);
+  useEffect(() => {
+    if (!filesOf) shownFor.current = undefined;
+    else if (inLog && shownFor.current !== filesOf) {
+      shownFor.current = filesOf;
+      showConflicts(repoId!, state!, 'stopped');
+    }
+  }, [filesOf, inLog, repoId, state]);
+  const filesShown = useChangesShown(repoId);
+  const filesAway = useLasting(files > 0 && !filesShown);
+
+  // The merge is over: what was written for it goes with it.
+  const mergeMessage = useMergeMessage(repoId ?? '', state ?? { conflicts: [] });
+  const over = !!state && !state.running && state.kind !== 'merge';
+  useEffect(() => {
+    if (over && repoId) forgetMergeMessage(repoId);
+  }, [over, repoId]);
+
   // A new stop (conflicts, say) takes focus when nothing else has it: after the history editor
   // or a sheet that started it closes, focus would otherwise fall to the page. So does the way on
   // once the last file is settled (its button, which had focus, is gone), and the way to stop a
   // command that started deciding a bisect (the button that started it is gone too).
   const bannerRef = useRef<HTMLElement>(null);
-  const { compact, showFiles, backLabel, toggle } = useConflictView(
-    visible && state && files > 0
-      ? `${repoId}:${state.kind}:${state.commit ?? ''}:${state.step ?? ''}`
-      : undefined,
-  );
-  const viewButton = useRef<HTMLButtonElement>(null);
+  const open = state?.conflicts.length ?? 0;
   const stop =
     visible && state
       ? `${state.kind}:${state.commit ?? ''}:${state.step ?? ''}:${state.conflicts.length}:${state.bisect?.running ? 'deciding' : ''}`
@@ -351,20 +273,19 @@ export function OpBanner() {
     if (!stop) return;
     const frame = requestAnimationFrame(() => {
       const active = document.activeElement;
-      const openingFiles = showFiles && active === viewButton.current;
-      if (active && active !== document.body && !openingFiles) return;
+      // The files that come into view take it themselves.
+      if ((active && active !== document.body) || (inLog && open > 0)) return;
       const banner = bannerRef.current;
       const target =
-        banner?.querySelector<HTMLElement>(
-          '[data-path]:not([data-settled]) :is([data-conflict-file], button):enabled',
+        [...document.querySelectorAll<HTMLElement>('[data-way-on]:enabled')].find((button) =>
+          button.checkVisibility(),
         ) ??
-        banner?.querySelector<HTMLElement>('[data-way-on]:enabled') ??
         banner?.querySelector<HTMLElement>('button:not(:disabled)') ??
         banner;
-      target?.focus({ preventScroll: !compact });
+      target?.focus({ preventScroll: true });
     });
     return () => cancelAnimationFrame(frame);
-  }, [stop, showFiles, compact]);
+  }, [stop, inLog, open]);
 
   // One side for all, held up by files that were edited since git stopped: asked about first,
   // until one of them is settled.
@@ -378,13 +299,14 @@ export function OpBanner() {
           ref={bannerRef}
           tabIndex={-1}
           className={styles.banner}
-          data-conflicts={compact ? (showFiles ? 'list' : 'graph') : undefined}
+          data-files={files > 0 ? '' : undefined}
+          data-away={filesAway ? '' : undefined}
           aria-label="Operation in progress"
           initial={{ height: 0, opacity: 0 }}
           animate={{ height: 'auto', opacity: 1 }}
           exit={{ height: 0, opacity: 0 }}
           transition={{ type: 'spring', stiffness: 420, damping: 40 }}
-          // Held down, a key presses once: the focus goes on from file to file, and to Continue.
+          // Held down, a key presses once: the focus goes on from the files to Continue.
           onKeyDown={(event) => {
             if (event.repeat && (event.key === 'Enter' || event.key === ' ')) event.preventDefault();
           }}
@@ -395,14 +317,11 @@ export function OpBanner() {
             const conflicts = state.conflicts;
             const take = async (choice: Omit<AskedSide, 'edited'>, edited?: 'ask' | 'leave') =>
               setAsked(await takeForAll(repoId!, choice, sides, edited));
-            const takeOneSide = (className: string) => (
-              <TakeOneSide
-                state={state}
-                sides={sides}
-                className={className}
-                onTake={(side, paths) => void take({ side, paths }, 'ask')}
-              />
-            );
+            // Nothing is left to resolve in any of them: one button says so for all.
+            const unsettled = state.files?.filter((file) => !file.settled) ?? [];
+            const toConfirm = unsettled.every(onlyToConfirm) ? unsettled.map((file) => file.path) : [];
+            // The step is concluded where its files (and a merge's message) are, while they show.
+            const concludedThere = filesShown && (files > 0 || state.kind === 'merge');
             // Splitting: Continue commits what is left of the commit (it amends nothing).
             const split = conflicts.length === 0 ? state.split : undefined;
             // A step git could not carry out (a file it could not write): Retry runs it again.
@@ -427,26 +346,26 @@ export function OpBanner() {
               <div className={styles.inner}>
                 <div className={styles.head}>
                   {/* The icon stays with the title, which wraps when it is long. */}
-                  <span
-                    className={styles.what}
-                    title={compact ? [title, detail].filter(Boolean).join('\n') : undefined}
-                  >
+                  <span className={styles.what} title={[title, detail].filter(Boolean).join('\n')}>
                     <Icon name={icon} className={styles.icon} />
                     <strong>{title}</strong>
                   </span>
-                  {detail && !compact ? <span className={styles.detail}>{detail}</span> : null}
+                  {detail ? <span className={styles.detail}>{detail}</span> : null}
                   {files > 0 ? (
                     <span className="visually-hidden" aria-live="polite">
-                      {conflicts.length > 0 ? `${conflictCount(state)}.` : 'All conflicts are settled.'}
+                      {`${progressText(state)}.`}
                     </span>
                   ) : null}
                   {conflicts.length > 0 ? (
-                    <span className={styles.count} aria-hidden={files > 0}>
-                      {conflictCount(state)}
+                    <span
+                      className={[styles.count, toConfirm.length > 0 ? styles.calm : ''].join(' ')}
+                      aria-hidden={files > 0}
+                    >
+                      {progressText(state)}
                     </span>
-                  ) : !state.kind ? (
-                    <span className={styles.ready}>
-                      <Icon name="pass" /> all settled
+                  ) : files > 0 ? (
+                    <span className={styles.ready} aria-hidden>
+                      <Icon name="pass" /> {progressText(state)}
                     </span>
                   ) : notApplied ? (
                     <span
@@ -465,26 +384,52 @@ export function OpBanner() {
                     </span>
                   ) : state.kind !== 'bisect' && !state.editStop && !split ? (
                     <span className={styles.ready}>
-                      <Icon name="pass" /> ready to continue
+                      <Icon name="pass" /> ready to {state.kind === 'merge' ? 'conclude' : 'continue'}
                     </span>
                   ) : null}
-                  {!compact && <span className={styles.spacer} />}
+                  <span className={styles.spacer} />
                   {/* The buttons stay together: at the end of the line, or on a line of their own. */}
                   <span className={styles.actions}>
-                    {compact && (
-                      <button type="button" className={styles.secondary} ref={viewButton} onClick={toggle}>
-                        {showFiles ? (
-                          <>
-                            <Icon name="arrow-left" /> {backLabel}
-                          </>
-                        ) : (
-                          <>
-                            Open conflicts <Icon name="chevron-right" />
-                          </>
-                        )}
+                    {filesAway ? (
+                      <button
+                        type="button"
+                        className={styles.secondary}
+                        onClick={() => showConflicts(repoId!, state)}
+                      >
+                        Show conflicts
                       </button>
-                    )}
-                    {compact ? null : takeOneSide(styles.secondary)}
+                    ) : null}
+                    {toConfirm.length > 1 ? (
+                      <button
+                        type="button"
+                        className={`${styles.primary} ${styles.all}`}
+                        disabled={starting}
+                        title="No conflicts are left in them: stage them as they are now"
+                        onClick={() => void markAllResolved(repoId!, toConfirm)}
+                      >
+                        <Icon name="check" /> Mark all {toConfirm.length} resolved
+                      </button>
+                    ) : conflicts.length > 1 ? (
+                      <button
+                        type="button"
+                        className={`${styles.secondary} ${styles.all}`}
+                        aria-haspopup="menu"
+                        data-lf-about="[data-conflict-list] > li:not([data-settled])"
+                        onClick={(event) =>
+                          openMenu(
+                            event.currentTarget,
+                            resolveAllEntries(
+                              state,
+                              sides,
+                              (side, paths) => void take({ side, paths }, 'ask'),
+                              (paths) => void markAllResolved(repoId!, paths),
+                            ),
+                          )
+                        }
+                      >
+                        Resolve all <Icon name="chevron-down" />
+                      </button>
+                    ) : null}
                     {state.kind ? null : (
                       <button
                         type="button"
@@ -527,15 +472,19 @@ export function OpBanner() {
                         <Icon name="git-commit" /> Commit part 1…
                       </button>
                     ) : null}
-                    {state.kind && state.kind !== 'bisect' ? (
+                    {state.kind &&
+                    state.kind !== 'bisect' &&
+                    // Until the files are resolved there is no going on.
+                    conflicts.length === 0 &&
+                    !concludedThere ? (
                       <button
                         type="button"
                         data-way-on
                         className={(split && !split.opened) || firstPart ? styles.secondary : styles.primary}
-                        disabled={conflicts.length > 0 || notApplied || starting}
+                        disabled={notApplied || starting}
                         title={
-                          conflicts.length > 0
-                            ? 'Resolve the conflicts first'
+                          state.kind === 'merge'
+                            ? `Commit the merge: “${(mergeMessage.trim() || (state.message ?? '')).split('\n')[0]}”`
                             : notApplied
                               ? 'Apply the patch’s changes and stage them first (or skip it)'
                               : failedStep
@@ -555,7 +504,7 @@ export function OpBanner() {
                                           : undefined
                         }
                         // Before any part, ending the split is reviewed first (it keeps the commit whole).
-                        onClick={() => void runOperation({ kind: 'continue' }, { review: firstPart })}
+                        onClick={() => void runOperation(continueWith(repoId!, state), { review: firstPart })}
                       >
                         {failedStep
                           ? 'Retry'
@@ -563,7 +512,9 @@ export function OpBanner() {
                             ? 'Run again'
                             : amend
                               ? 'Amend & continue'
-                              : 'Continue'}
+                              : state.kind === 'merge'
+                                ? 'Conclude merge'
+                                : 'Continue'}
                       </button>
                     ) : null}
                     {/* A command that will not run again has nothing to skip: Continue goes on. */}
@@ -661,11 +612,7 @@ export function OpBanner() {
                         disabled={starting}
                         onClick={() => void runOperation({ kind: 'abort' }, { review: conflicts.length > 0 })}
                       >
-                        {state.kind === 'bisect'
-                          ? 'Stop bisecting'
-                          : compact
-                            ? `Abort ${state.kind === 'am' ? 'git am' : state.kind}`
-                            : 'Abort'}
+                        {state.kind === 'bisect' ? 'Stop bisecting' : 'Abort'}
                       </button>
                     )}
                   </span>
@@ -693,7 +640,7 @@ export function OpBanner() {
                   </p>
                 ) : null}
                 {split ? <SplitNote state={state} split={split} repoId={repoId} /> : null}
-                {asked && showFiles ? (
+                {asked ? (
                   <EditedFilesQuestion
                     edited={asked.edited}
                     total={asked.paths.length}
@@ -702,15 +649,6 @@ export function OpBanner() {
                     onOthers={() => void take(asked, 'leave')}
                     onCancel={() => setAsked(undefined)}
                   />
-                ) : null}
-                {files > 0 && showFiles ? (
-                  <div className={styles.files} data-conflict-list>
-                    {/* A short panel has no room for it above: it scrolls with the files. */}
-                    {compact && conflicts.length > 1 ? (
-                      <div className={styles.all}>{takeOneSide(styles.small)}</div>
-                    ) : null}
-                    <ConflictFiles repoId={repoId!} state={state} sides={sides} />
-                  </div>
                 ) : null}
               </div>
             );

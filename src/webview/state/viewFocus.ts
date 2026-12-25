@@ -2,8 +2,11 @@ import { useEffect } from 'react';
 import { create } from 'zustand';
 import type { TabKind } from './tabs';
 
-/** What can be asked to take focus: a tab's view, or the commit box of the uncommitted changes. */
-export type FocusTarget = TabKind | 'commitBox';
+/**
+ * What can be asked to take focus: a tab's view, or in the uncommitted changes the commit box or the
+ * files git stopped on.
+ */
+export type FocusTarget = TabKind | 'commitBox' | 'conflicts';
 
 interface FocusRequest {
   readonly kind?: FocusTarget;

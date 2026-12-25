@@ -1,13 +1,14 @@
 import { filterTopology } from '../../shared/graph/filter';
 import { GraphLayout } from '../../shared/graph/layout';
 import { GraphTopology, type TopologyChunk } from '../../shared/graph/topology';
-import type {
-  CommitMeta,
-  CommitStats,
-  RefInfo,
-  RefsSnapshot,
-  ViewConfig,
-  WorkingTreeSummary,
+import {
+  hasChanges,
+  type CommitMeta,
+  type CommitStats,
+  type RefInfo,
+  type RefsSnapshot,
+  type ViewConfig,
+  type WorkingTreeSummary,
 } from '../../shared/models';
 import type { LogEnd } from '../../shared/protocol';
 import type { SignatureStatus } from '../../shared/signature';
@@ -288,7 +289,7 @@ export class LogModel {
         refs.refs.find((ref) => ref.short === (this.view.scope as { refs: readonly string[] }).refs[0])
           ?.target ?? headSha;
     else trunk = trunkRef?.target ?? headSha;
-    const dirty = this.workingTree && Object.values(this.workingTree).some((count) => count > 0);
+    const dirty = this.workingTree && hasChanges(this.workingTree);
     // The working-tree row sits on top of HEAD; when HEAD is the trunk tip it continues lane 0.
     this.trunkSha =
       dirty && trunk && trunk === headSha && this.view.scope.type !== 'refs'

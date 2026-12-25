@@ -351,6 +351,21 @@ describe('settling and reopening conflicts (real git)', () => {
     expect(await ops.opState()).toEqual({ conflicts: [] });
   });
 
+  it('counts the settled files of a stop, which may leave nothing changed', async () => {
+    await twoSides('one.txt', 'two.txt');
+    expect(await ops.settledFiles()).toBe(0);
+    await run({ kind: 'merge', source: 'side', strategy: 'auto' });
+    expect(await ops.settledFiles()).toBe(0);
+    await ops.takeSide(['one.txt', 'two.txt'], 'ours');
+    expect(await test.git('status', '--porcelain')).toBe('');
+    expect(await ops.settledFiles()).toBe(2);
+    // In a merge started elsewhere, before Lanefold looked, as well.
+    const { ops: fresh } = await openOps(test);
+    expect(await fresh.settledFiles()).toBe(2);
+    await run({ kind: 'abort' });
+    expect(await ops.settledFiles()).toBe(0);
+  });
+
   for (const how of ['--no-rebase', '--rebase'])
     it(`settles and reopens the conflict of a pull with ${how}`, async () => {
       await twoSides('one.txt');

@@ -260,3 +260,16 @@ export async function tickOption(
   await page.keyboard.press('Escape');
   await expect(page.getByRole('menu')).toHaveCount(0);
 }
+
+/** The files git stopped on, among the uncommitted changes. */
+export const conflictList = (page: Page): Locator =>
+  page.getByRole('list', { name: 'Files with conflicts' }).filter({ visible: true });
+
+export const conflictRow = (page: Page, file: string): Locator =>
+  conflictList(page).locator(`[data-path=${JSON.stringify(file)}]`);
+
+/** Chooses a way to settle a file in the menu of its button. */
+export async function resolveFile(page: Page, file: string, how: string | RegExp): Promise<void> {
+  await conflictRow(page, file).getByRole('button', { name: 'Resolve', exact: true }).click();
+  await page.getByRole('menuitem', { name: how, exact: typeof how === 'string' }).click();
+}

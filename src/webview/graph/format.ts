@@ -119,6 +119,7 @@ export function workingTreeCounts(tree: WorkingTreeSummary): string[] {
     tree.staged ? `${tree.staged} staged` : '',
     tree.unstaged ? `${tree.unstaged} modified` : '',
     tree.untracked ? `${tree.untracked} untracked` : '',
+    tree.settled ? `${tree.settled} resolved` : '',
   ].filter(Boolean);
 }
 

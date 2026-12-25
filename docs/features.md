@@ -155,15 +155,25 @@ Everything Lanefold does, by area, followed by its keyboard shortcuts and settin
 - While a menu is open, what it acts on stays clear and the rest is tinted: the commit, branch,
   file or stash, every one selected with it, a name in the graph, a heading, a tab or a button.
   After a drop, that is what was dropped and the commit it was dropped on.
-- Conflicts name both sides by branch and open in VS Code's merge editor. Keep or Use takes a side
-  and settles the file with one click; **Take one side for all** settles the files that are still
-  open, and asks first when it would replace something you edited since git stopped. A settled file
-  keeps its row, which says whose version it has or that it was merged by hand, until the operation
-  is over. **Reopen** brings the conflict back as git left it. <kbd>Enter</kbd> goes on to the next
-  open file.
+- When git stops on conflicts, the files come into view in the side panel, among the uncommitted
+  changes. A line above the history says what is going on and how many files are left. From another
+  commit or tab, **Show conflicts** leads back to them.
+- Each file has one button, **Resolve**, with the ways to settle it: line by line in VS Code's merge
+  editor, by hand in the file, or with the whole file of one side, named by its branch. Keep or Use
+  leaves out all that the other side changed in the file, and the menu says so. A file with no
+  conflicts left is not a warning any more: it only waits to be marked as resolved.
+- A resolved file keeps its row until the operation is over. It says whose version the file has, or
+  that it was merged by hand, and **Reopen** brings the conflict back as git left it. The focus goes
+  on to the next open file, then to the button that concludes the merge.
+- **Resolve all** takes one side for the files that are still open, and asks first when it would
+  replace something you edited since git stopped. When no file has conflicts left, one button marks
+  them all as resolved.
 - A file that still has conflicts marked is staged as resolved only after Lanefold has asked, with
-  their number. The operation is continued, skipped or aborted from the same banner. A stash applied
-  with conflicts has the list too, though git has nothing to continue then: **Done** closes it.
+  their number.
+- The message of a merge is below the files, with the button that concludes it. What you wrote there
+  is kept while you look at other commits. A rebase, cherry-pick or revert goes on from the same
+  place, and is skipped or aborted from the line above the history. A stash applied with conflicts
+  has the list too, though git has nothing to continue then: **Done** closes it.
 
 ## History editing
 

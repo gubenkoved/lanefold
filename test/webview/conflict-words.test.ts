@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { ConflictFile, OpState } from '../../src/shared/operations';
 import { openText, settledText } from '../../src/webview/views/ops/ConflictFiles';
-import { describeOperation, sideLabels } from '../../src/webview/views/ops/OpBanner';
+import { sideLabels } from '../../src/webview/views/ops/conflictSides';
+import { describeOperation } from '../../src/webview/views/ops/OpBanner';
 
 const file = (rest: Partial<ConflictFile>): ConflictFile => ({ path: 'a.txt', marked: 0, ...rest });
 const state = (rest: Partial<OpState>): OpState => ({ conflicts: ['a.txt'], branch: 'main', ...rest });
@@ -63,13 +64,13 @@ describe('the words of a conflict', () => {
 
   it('say what is left to do', () => {
     const sides = sideLabels(STOPS.merge!);
-    expect(openText(file({ marked: 1 }), sides)).toBe('1 place left');
-    expect(openText(file({ marked: 14 }), sides)).toBe('14 places left');
+    expect(openText(file({ marked: 1 }), sides)).toBe('1 conflict');
+    expect(openText(file({ marked: 14 }), sides)).toBe('14 conflicts');
     expect(openText(file({ missing: 'theirs' }), sides)).toBe('removed in docs/onboarding');
     expect(openText(file({ missing: 'ours', added: true }), sides)).toBe('not in main');
     expect(openText(file({ missing: 'both' }), sides)).toBe('removed on both sides');
     expect(openText(file({ binary: true }), sides)).toBe('binary file');
-    expect(openText(file({}), sides)).toBe('no places left');
+    expect(openText(file({}), sides)).toBe('no conflicts left');
   });
 
   it('name what was applied, where nothing is in progress', () => {

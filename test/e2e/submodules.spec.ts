@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 import { fixtureDir, harnessUrl } from './paths';
-import { copyDemo, git, graphRow, openedDiffs, switchRepository } from './support';
+import { conflictRow, copyDemo, git, graphRow, openedDiffs, switchRepository } from './support';
 
 test.use({ viewport: { width: 1440, height: 560 } });
 
@@ -298,18 +298,22 @@ test('a conflicted submodule offers each side’s commit, never a text merge', a
   const { app, ours, theirs } = makeConflict();
   await page.goto(harnessUrl({ repo: app }));
   const banner = page.getByRole('region', { name: 'Operation in progress' });
-  const item = banner.getByRole('listitem').filter({ hasText: 'libs/lib' });
+  const item = conflictRow(page, 'libs/lib');
   await expect(item).toContainText(`${short(ours)} and ${short(theirs)}`);
-  await expect(item.getByRole('button', { name: 'Keep main’s commit' })).toBeEnabled();
-  await expect(item.getByRole('button', { name: /conflict markers/ })).toHaveCount(0);
-
-  await item.getByRole('button', { name: 'Use side’s commit' }).click();
+  await item.getByRole('button', { name: 'Resolve', exact: true }).click();
+  await expect(page.getByRole('menuitem')).toHaveText([
+    'Compare the two commits',
+    'Keep main’s commit',
+    'Use side’s commit',
+    'Mark resolved as it is now',
+  ]);
+  await page.getByRole('menuitem', { name: 'Use side’s commit' }).click();
   await expect(page.getByRole('status')).toContainText(`libs/lib records ${short(theirs)}`);
   await expect(page.getByRole('status')).toContainText(`Its folder has ${short(ours)} checked out`);
   await expect
     .poll(() => git(app, 'ls-files', '--stage', '--', 'libs/lib'))
     .toBe(`160000 ${theirs} 0\tlibs/lib`);
-  await expect(banner).toContainText('ready to continue');
+  await expect(banner).toContainText('all resolved');
   // Its row stays, and opens the conflict again.
   await expect(item).toContainText(`side’s version, ${short(theirs)}`);
   await item.getByRole('button', { name: 'Reopen' }).click();

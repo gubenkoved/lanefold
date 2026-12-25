@@ -1,54 +1,162 @@
-/* In a wide panel files stand side by side, but only as many as have room for a whole row (`--row`,
-   see conflictRoom.ts). A column is no wider than that, which keeps the buttons near their file. */
 .list {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, min(100%, max(580px, var(--row, 0px))));
-  align-content: start;
-  gap: 2px 32px;
   margin: 0;
-  padding: 0;
+  padding: 2px 0;
   list-style: none;
 }
 
-/* Rows out of sight are not laid out: there may be hundreds. */
-.list > li {
-  content-visibility: auto;
-  contain-intrinsic-size: auto 24px;
+.row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 26px;
+  padding: 0 8px 0 12px;
+  color: var(--lf-fg);
+  font-size: var(--lf-text-sm);
 }
 
-/* How far the file is: what is left, or whose version it has. */
-/* A long one gives way before the buttons go to a line of their own: its tooltip has it whole. */
-.state,
-.attention {
-  flex: 1 1 9ch;
+.row:hover {
+  background: var(--lf-hover);
+}
+
+/* What it asks stands below the name. */
+.row[data-asked] {
+  flex-wrap: wrap;
+  padding-block: 3px 6px;
+}
+
+.row[data-asked] > [role='group'] {
+  flex: 1 0 100%;
+}
+
+.open,
+.ready,
+.settled {
+  flex: 0 0 auto;
+  font-size: 14px;
+}
+
+.open {
+  color: var(--lf-conflict);
+}
+
+.ready {
+  color: var(--lf-fg-muted);
+}
+
+.settled {
+  color: var(--lf-success);
+}
+
+/* The folder gives way first, then what is said of the file, and its name last. */
+.file {
+  display: flex;
+  flex: 1 1 0;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 38%;
+  padding: 0;
+  border: none;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.file:disabled {
+  color: var(--lf-fg-muted);
+  cursor: default;
+}
+
+.file:focus-visible {
+  border-radius: var(--lf-radius-sm);
+  outline: 1px solid var(--lf-focus);
+  outline-offset: 2px;
+}
+
+.name {
+  flex: 0 0 auto;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.file:hover:not(:disabled) > .name {
+  text-decoration: underline;
+}
+
+/* The end of a long folder stays visible. */
+.dir {
+  flex: 0 1 auto;
   min-width: 0;
   overflow: hidden;
+  color: var(--lf-fg-muted);
+  direction: rtl;
+  font-size: var(--lf-text-xs);
+  text-overflow: ellipsis;
+}
+
+/* How far the file is: what is left, or whose version it has. A long one is whole in its tooltip. */
+.state,
+.attention {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--lf-fg-muted);
   font-size: var(--lf-text-xs);
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.state {
-  color: var(--lf-fg-muted);
 }
 
 .attention {
   color: var(--lf-conflict-text);
 }
 
-.settled {
-  color: var(--lf-success);
-  font-size: 13px;
+/* A submodule's two commits (current and incoming). */
+.commits {
+  flex: 0 0 auto;
+  color: var(--lf-fg-muted);
+  font-family: var(--lf-mono);
+  font-size: var(--lf-text-xs);
+  white-space: nowrap;
 }
 
-li[data-settled] > button:first-of-type {
+.commits .between:global(.codicon) {
+  margin: 0 2px;
+  font-size: 14px;
+  vertical-align: -3px;
+}
+
+/* One width for both: what stands before them lines up. */
+.resolve,
+.back {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  min-width: 76px;
+  height: 20px;
+  padding: 0 6px;
+  border: 1px solid var(--lf-hairline);
+  border-radius: var(--lf-radius-sm);
+  background: transparent;
   color: var(--lf-fg);
+  font-size: var(--lf-text-xs);
+  white-space: nowrap;
 }
 
-/* A side is named in full by the button's tooltip. */
-.side {
-  display: block;
-  max-width: 30ch;
-  overflow: hidden;
-  text-overflow: ellipsis;
+.resolve > :global(.codicon) {
+  font-size: 12px;
+}
+
+.resolve:hover,
+.back:hover {
+  background: var(--lf-hover);
+}
+
+.back {
+  border-color: transparent;
+  color: var(--lf-fg-muted);
 }

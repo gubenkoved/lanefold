@@ -1,5 +1,10 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { viewShowsWorkingTree, type RepoChangeKind, type ViewConfig } from '../../../shared/models';
+import {
+  hasChanges,
+  viewShowsWorkingTree,
+  type RepoChangeKind,
+  type ViewConfig,
+} from '../../../shared/models';
 import type { HostRpc } from '../../bridge/host';
 import { LogModel } from '../../graph/logModel';
 import { useHost } from '../../hostContext';
@@ -233,9 +238,8 @@ export class LogLoader {
     try {
       const summary = await this.rpc.call('repo.workingTree', { repoId: this.repoId });
       if (this.disposed || model !== this.displayed) return;
-      const dirty = summary.staged + summary.unstaged + summary.untracked + summary.conflicted > 0;
       // The row comes and goes with the changes (before the first commit too).
-      if (viewShowsWorkingTree(this.view) && dirty !== model.hasWorkingTreeRow) this.load(true);
+      if (viewShowsWorkingTree(this.view) && hasChanges(summary) !== model.hasWorkingTreeRow) this.load(true);
       else model.setWorkingTree(summary);
     } catch {
       this.load(true);

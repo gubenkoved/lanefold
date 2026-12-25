@@ -3,7 +3,7 @@ import { dirname, join } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 import { lowContrast } from './contrast';
 import { harnessUrl } from './paths';
-import { copyDemo, debugUrl, git, graphRow, historyEditor, pauseRpc, planRow } from './support';
+import { conflictRow, copyDemo, debugUrl, git, graphRow, historyEditor, pauseRpc, planRow } from './support';
 
 /*
  * The review sheets, their confirmations and the banner of a stopped operation: what they say,
@@ -630,11 +630,14 @@ test('a history edit stopped on a conflict: sides named, focus on the file, its 
     .getByRole('button', { name: /^Apply/ })
     .click();
 
-  await expect(banner(page)).toContainText('1 conflict');
+  await expect(banner(page)).toContainText('1 file to resolve');
   // The editor that started it is gone: focus goes to the file to resolve, not to the page.
-  await expect(banner(page).getByRole('button', { name: 'conf.txt', exact: true })).toBeFocused();
-  await expect(banner(page).getByRole('button', { name: 'Keep main' })).toBeVisible();
-  await expect(banner(page).getByRole('button', { name: 'Use “Change conf to three”' })).toBeVisible();
+  const resolve = conflictRow(page, 'conf.txt').getByRole('button', { name: 'Resolve', exact: true });
+  await expect(resolve).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('menuitem', { name: 'Keep main' })).toBeVisible();
+  await expect(page.getByRole('menuitem', { name: 'Use “Change conf to three”' })).toBeVisible();
+  await page.keyboard.press('Escape');
 
   await banner(page).getByRole('button', { name: 'Abort' }).click();
   const sheet = page.getByRole('dialog');

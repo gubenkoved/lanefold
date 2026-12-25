@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 import { lowContrast } from './contrast';
 import { harnessUrl } from './paths';
-import { copyDemo, git } from './support';
+import { conflictRow, copyDemo, git, resolveFile } from './support';
 
 const FILES = ['README.md', 'src/forecast.ts'];
 
@@ -24,7 +24,7 @@ const unmerged = (repo: string) => git(repo, 'diff', '--name-only', '--diff-filt
 async function open(page: Page, repo: string, theme?: string) {
   await page.goto(harnessUrl({ repo, theme }));
   const banner = page.getByRole('region', { name: 'Operation in progress' });
-  const row = (file: string) => banner.getByRole('listitem').filter({ hasText: file });
+  const row = (file: string) => conflictRow(page, file);
   await expect(row('README.md')).toBeVisible();
   return { banner, row };
 }
@@ -33,18 +33,20 @@ test('a file with conflicts left is marked as resolved only after its row asked'
   const repo = stoppedMerge();
   const { banner, row } = await open(page, repo);
   const readme = row('README.md');
-  const resolved = readme.getByRole('button', { name: 'Mark resolved' });
-  await resolved.press('Enter');
+  const resolve = readme.getByRole('button', { name: 'Resolve', exact: true });
+  const mark = (file: string) => resolveFile(page, file, 'Mark resolved as it is now');
+  await resolve.press('Enter');
+  await page.getByRole('menuitem', { name: 'Mark resolved as it is now' }).press('Enter');
   await expect(readme).toContainText('Still has 1 conflict marked. Mark it as resolved anyway?');
   await expect(readme.getByRole('button', { name: 'Open the file' })).toBeFocused();
   expect(unmerged(repo)).toEqual(FILES);
 
-  // Not yet: the buttons are back, with the focus where it was.
+  // Not yet: the button is back, with the focus where it was.
   await readme.getByRole('button', { name: 'Cancel' }).press('Enter');
-  await expect(resolved).toBeFocused();
+  await expect(resolve).toBeFocused();
   expect(unmerged(repo)).toEqual(FILES);
 
-  await resolved.click();
+  await mark('README.md');
   await readme.getByRole('button', { name: 'Mark as resolved' }).click();
   // It keeps its row, which says that the markers are in what is staged.
   await expect(readme).toContainText('resolved with 1 conflict marked');
@@ -52,9 +54,10 @@ test('a file with conflicts left is marked as resolved only after its row asked'
 
   // Solved by hand, there is nothing to ask.
   writeFileSync(join(repo, 'src/forecast.ts'), 'both\n');
-  await row('src/forecast.ts').getByRole('button', { name: 'Mark resolved' }).click();
+  await expect(row('src/forecast.ts')).toContainText('no conflicts left');
+  await mark('src/forecast.ts');
   await expect(row('src/forecast.ts')).toContainText('merged by hand');
-  await expect(banner).toContainText('ready to continue');
+  await expect(banner).toContainText('all resolved');
 });
 
 for (const theme of ['dark-modern', 'light-modern', 'dark-hc', 'light-hc']) {
@@ -62,7 +65,7 @@ for (const theme of ['dark-modern', 'light-modern', 'dark-hc', 'light-hc']) {
     await page.setViewportSize({ width: 480, height: 640 });
     const { row } = await open(page, stoppedMerge(), theme);
     const readme = row('README.md');
-    await readme.getByRole('button', { name: 'Mark resolved' }).click();
+    await resolveFile(page, 'README.md', 'Mark resolved as it is now');
     const question = readme.getByRole('group', { name: 'README.md still has 1 conflict marked' });
     for (const name of ['Open the file', 'Mark as resolved', 'Cancel'])
       await expect(question.getByRole('button', { name })).toBeInViewport({ ratio: 1 });

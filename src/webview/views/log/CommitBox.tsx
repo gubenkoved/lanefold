@@ -8,6 +8,7 @@ import { toast } from '../../components/Toast';
 import { useHost } from '../../hostContext';
 import { indexSettled, useIndexChanges } from '../../state/indexChanges';
 import { followMessage, keepMessage } from '../../state/keptMessage';
+import { continueWith, editMergeMessage, useMergeMessage } from '../../state/mergeMessage';
 import { pushCommitted, runOperation, useOperations } from '../../state/operations';
 import { fetchCommitDetails } from '../../state/queries';
 import { describeOperation, patchNotApplied } from '../ops/OpBanner';
@@ -96,7 +97,7 @@ export function CommitBox(props: CommitBoxProps) {
   if (opState?.split?.opened && !opState.running) return <NewCommitBox {...props} split={opState.split} />;
   // While git is stopped in a merge, pick, revert or rebase, committing means going on with it.
   if (opState?.kind && opState.kind !== 'bisect' && !opState.running)
-    return <ContinueBox state={opState} conflicted={props.conflicted} stash={props.stash} />;
+    return <ContinueBox repoId={props.repoId} state={opState} stash={props.stash} />;
   return <NewCommitBox {...props} />;
 }
 
@@ -118,15 +119,16 @@ function StashButton({ stash: { run, blocked } }: Pick<CommitBoxProps, 'stash'>)
 
 /** Concludes the step git stopped at: the merge commit's message can be edited first. */
 function ContinueBox({
+  repoId,
   state,
-  conflicted,
   stash,
-}: { state: OpState } & Pick<CommitBoxProps, 'conflicted' | 'stash'>) {
+}: { state: OpState } & Pick<CommitBoxProps, 'repoId' | 'stash'>) {
   const busy = useOperations((s) => !!s.starting || !!s.running);
-  const prepared = state.message ?? '';
   // The message follows git's until edited (a new stop starts from git's again).
-  const [edited, setEdited] = useState<{ for: string | undefined; text: string } | undefined>();
-  const message = edited && edited.for === state.commit ? edited.text : prepared;
+  const message = useMergeMessage(repoId, state);
+  // The files are listed above, and the banner says what git is stopped in.
+  const conflicted = state.conflicts.length;
+  const listed = !!state.files?.length;
   const { icon, title, detail } = describeOperation(state);
   const merge = state.kind === 'merge';
   const changes = state.changes ? state.changes.staged + state.changes.unstaged : 0;
@@ -139,7 +141,7 @@ function ContinueBox({
       : `Continue ${state.kind === 'am' ? 'applying' : state.kind}`;
   const reason =
     conflicted > 0
-      ? `Resolve ${conflicted} conflict${conflicted === 1 ? '' : 's'} first`
+      ? `Resolve ${conflicted} file${conflicted === 1 ? '' : 's'} first`
       : patchNotApplied(state)
         ? 'The patch did not apply: stage its changes by hand, or skip it'
         : merge && !message.trim()
@@ -147,28 +149,32 @@ function ContinueBox({
           : undefined;
   const run = () => {
     if (reason || busy) return;
-    void runOperation({
-      kind: 'continue',
-      // Only a merge's message can be set; git's own needs no repeating.
-      message: merge && message.trim() !== prepared.trim() ? message : undefined,
-    });
+    void runOperation(continueWith(repoId, state));
   };
   // Stopped at a commit to split that is still whole: it can be taken apart from here too.
   const splittable = !!state.split && !state.split.opened && conflicted === 0;
   return (
     <form
       className={[styles.box, styles.continue].join(' ')}
+      data-waiting={listed && conflicted > 0 ? '' : undefined}
       aria-label={label}
       onSubmit={(event) => {
         event.preventDefault();
         run();
       }}
+      // A key held down as the last file is settled must not conclude the step as well.
+      onKeyDown={(event) => {
+        if (event.repeat && event.target instanceof HTMLButtonElement && /^(Enter| )$/.test(event.key))
+          event.preventDefault();
+      }}
     >
-      <div className={styles.opHead}>
-        <Icon name={icon} />
-        <span className={styles.opTitle}>{title}</span>
-      </div>
-      {detail ? <div className={styles.opDetail}>{detail}</div> : null}
+      {listed ? null : (
+        <div className={styles.opHead}>
+          <Icon name={icon} />
+          <span className={styles.opTitle}>{title}</span>
+        </div>
+      )}
+      {detail && !listed ? <div className={styles.opDetail}>{detail}</div> : null}
       {merge ? (
         <textarea
           className={styles.message}
@@ -177,7 +183,7 @@ function ContinueBox({
           placeholder="Message of the merge commit (Ctrl+Enter concludes the merge)"
           aria-label="Merge commit message"
           spellCheck
-          onChange={(event) => setEdited({ for: state.commit, text: event.target.value })}
+          onChange={(event) => editMergeMessage(repoId, state, event.target.value)}
           onKeyDown={(event) => {
             if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
               event.preventDefault();
@@ -205,6 +211,7 @@ function ContinueBox({
         ) : null}
         <button
           type="submit"
+          data-way-on
           className={splittable ? styles.secondary : styles.primary}
           disabled={!!reason || busy}
           title={reason ?? (splittable ? 'Keep it whole and go on' : undefined)}
@@ -215,7 +222,8 @@ function ContinueBox({
         <StashButton stash={stash} />
       </div>
       {reason ? (
-        <div className={styles.reason} role="status">
+        // (How many files are left is said by the banner already.)
+        <div className={styles.reason} role={listed && conflicted > 0 ? undefined : 'status'}>
           <Icon name={conflicted > 0 ? 'warning' : 'info'} /> {reason}
         </div>
       ) : null}

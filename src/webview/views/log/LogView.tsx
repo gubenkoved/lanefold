@@ -397,9 +397,12 @@ export function LogView({ tab, repoId, active }: LogViewProps) {
         // the graph, the branches pane steps aside).
         if (reveal.show !== 'row' && reveal.show !== 'ifHere') setDetailsOpen(true);
         // The commit box takes the cursor once it is there (see below).
-        setShowFull(reveal.show === 'details' || reveal.show === 'commitBox');
+        setShowFull(['details', 'commitBox', 'conflicts', 'stopped'].includes(reveal.show));
         if (reveal.show === 'commitBox') focusWhenShown('commitBox');
-        else graph.focus();
+        else if (reveal.show === 'conflicts' || reveal.show === 'stopped') {
+          const active = document.activeElement;
+          if (reveal.show === 'conflicts' || !active || active === document.body) focusWhenShown('conflicts');
+        } else graph.focus();
         return true;
       }
       // Not there yet: a reload may bring it, or the search, which then runs again for a filter.
@@ -409,6 +412,7 @@ export function LogView({ tab, repoId, active }: LogViewProps) {
           // to them.
           if (model.source?.hasWorkingTreeRow) {
             takeReveal(reveal.id);
+            if (reveal.show === 'stopped') return true;
             toast('The uncommitted changes are not in this view', {
               detail: 'The search shows only the commits that match.',
               action: {

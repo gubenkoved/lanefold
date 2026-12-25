@@ -1,9 +1,11 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { execFileSync } from 'node:child_process';
+import { writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { DEMO_REMOTE, harnessUrl } from './paths';
 import {
   branchButton,
+  conflictRow,
   copyDemo,
   drag,
   fileButton,
@@ -13,6 +15,7 @@ import {
   historyEditor,
   planRow,
   repoButton,
+  resolveFile,
 } from './support';
 
 /*
@@ -227,6 +230,35 @@ test('after a drop, what was dropped and the commit it was dropped on stay clear
   await drag(page, 'Polish dashboard layout', 'Improve README');
   await expect(menu(page)).toHaveCount(1);
   await expectClear(page, graphRow(page, 'Improve README'), graphRow(page, 'Polish dashboard layout'));
+});
+
+test('of the files git stopped on, the one to resolve stays clear, or all that are open', async ({
+  page,
+}) => {
+  const repo = copyDemo({ stash: true });
+  const files = ['README.md', 'src/dashboard.css', 'src/forecast.ts'];
+  for (const branch of ['feature/layout', 'main']) {
+    git(repo, 'checkout', '-q', ...(branch === 'main' ? [branch] : ['-b', branch]));
+    for (const file of files) writeFileSync(join(repo, file), `${branch}\n`);
+    git(repo, 'commit', '-q', '-am', `Rewrite on ${branch}`);
+  }
+  expect(() => git(repo, 'merge', 'feature/layout')).toThrow();
+  await page.goto(harnessUrl({ repo }));
+  const [first, second, third] = files.map((file) => conflictRow(page, file)) as [Locator, Locator, Locator];
+  await second.getByRole('button', { name: 'Resolve', exact: true }).click();
+  await expectClear(page, second);
+  await page.keyboard.press('Escape');
+  await rightClick(page, third);
+
+  // The button for all is about those still open, and is clear itself.
+  const all = page.getByRole('button', { name: 'Resolve all' });
+  await all.click();
+  await expectClear(page, all, [first, second, third]);
+  await page.keyboard.press('Escape');
+  await resolveFile(page, files[1]!, 'Keep main');
+  await expect(second).toContainText('main’s version');
+  await all.click();
+  await expectClear(page, all, first, third);
 });
 
 test('rows of the branches pane, headings, tabs and files stay clear', async ({ page }) => {

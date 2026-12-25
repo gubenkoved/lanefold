@@ -4,7 +4,16 @@ import { join } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 import { lowContrast } from './contrast';
 import { harnessUrl } from './paths';
-import { copyDemo, debugUrl, git, graphRow, openedDiffs } from './support';
+import {
+  conflictList,
+  conflictRow,
+  copyDemo,
+  debugUrl,
+  git,
+  graphRow,
+  openedDiffs,
+  resolveFile,
+} from './support';
 
 async function open(page: Page, repo: string): Promise<void> {
   await page.goto(harnessUrl({ repo }));
@@ -323,25 +332,26 @@ test('a conflicting merge stops with a banner and can be aborted', async ({ page
   const banner = page.getByRole('region', { name: 'Operation in progress' });
   // The sides are named by branch, never "ours/theirs".
   await expect(banner).toContainText('Merging readme-rewrite into main');
-  await expect(banner).toContainText('1 conflict');
-  await expect(banner.getByRole('button', { name: 'Keep main' })).toBeVisible();
-  await expect(banner.getByRole('button', { name: 'Use readme-rewrite' })).toBeVisible();
-  await expect(banner.getByRole('button', { name: 'Continue' })).toBeDisabled();
+  await expect(banner).toContainText('1 file to resolve');
+  const file = conflictRow(page, 'README.md');
+  await file.getByRole('button', { name: 'Resolve', exact: true }).click();
+  await expect(page.getByRole('menuitem', { name: 'Keep main' })).toBeVisible();
+  await expect(page.getByRole('menuitem', { name: 'Use readme-rewrite' })).toBeVisible();
+  await page.keyboard.press('Escape');
 
   // The file opens in the 3-way merge editor, its sides titled by branch.
-  await banner.getByRole('button', { name: 'README.md', exact: true }).click();
+  await file.getByRole('button', { name: 'README.md', exact: true }).click();
   await expect
     .poll(async () => JSON.stringify(await openedDiffs(page)))
     .toContain('merge README.md: main ↔ readme-rewrite');
 
-  // The uncommitted changes concludes the merge, once the conflict is resolved.
-  await graphRow(page, 'Uncommitted changes').click();
+  // The uncommitted changes are in view already. They conclude the merge once the file is resolved.
   const card = page.getByRole('form', { name: 'Conclude merge' });
   await expect(card.getByRole('textbox', { name: 'Merge commit message' })).toHaveValue(
     "Merge branch 'readme-rewrite'",
   );
   await expect(card.getByRole('button', { name: /Conclude merge/ })).toBeDisabled();
-  await expect(card).toContainText('Resolve 1 conflict first');
+  await expect(card).toContainText('Resolve 1 file first');
 
   await banner.getByRole('button', { name: 'Abort' }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'Abort', exact: true }).click();
@@ -350,14 +360,15 @@ test('a conflicting merge stops with a banner and can be aborted', async ({ page
   expect(git(repo, 'status', '--porcelain')).toBe('');
 });
 
-test('a short panel opens conflicts first and keeps every file reachable', async ({ page }) => {
+test('a short panel opens the conflicts, and keeps every file and the way back in reach', async ({
+  page,
+}) => {
   const repo = copyDemo({ stash: true });
+  const files = ['README.md', 'src/dashboard.css', 'src/forecast.ts'];
   for (const branch of ['feature/layout', 'main']) {
     if (branch === 'main') git(repo, 'checkout', '-q', branch);
     else git(repo, 'checkout', '-qb', branch);
-    for (const file of ['README.md', 'src/dashboard.css', 'src/forecast.ts']) {
-      writeFileSync(join(repo, file), branch + '\n');
-    }
+    for (const file of files) writeFileSync(join(repo, file), branch + '\n');
     git(repo, 'commit', '-qam', 'Refresh layout');
   }
   expect(() => git(repo, 'merge', 'feature/layout')).toThrow();
@@ -365,54 +376,59 @@ test('a short panel opens conflicts first and keeps every file reachable', async
   await page.goto(harnessUrl({ repo }));
   const banner = page.getByRole('region', { name: 'Operation in progress' });
   const button = (name: string) => banner.getByRole('button', { name, exact: true });
-  const last = button('src/forecast.ts');
-  await expect(banner).toContainText('3 conflicts');
-  await last.focus();
-  await expect(last).toBeInViewport({ ratio: 1, timeout: 2000 });
+  const resolve = (file: string) =>
+    conflictRow(page, file).getByRole('button', { name: 'Resolve', exact: true });
+  const last = conflictRow(page, 'src/forecast.ts').getByRole('button', {
+    name: 'src/forecast.ts',
+    exact: true,
+  });
+  await expect(banner).toContainText('3 files to resolve');
+  await expect(resolve('README.md')).toBeInViewport({ ratio: 1 });
+  await expect(resolve('README.md')).toBeFocused();
+  // (Once the banner has slid open, which takes room from the list.)
+  await expect(async () => {
+    await last.blur();
+    await last.focus();
+    await expect(last).toBeInViewport({ ratio: 0.95, timeout: 200 });
+  }).toPass({ timeout: 5000 });
   await last.click();
   await expect.poll(async () => JSON.stringify(await openedDiffs(page))).toContain('merge src/forecast.ts');
-  await expect(button('Continue')).toBeDisabled();
-  await expect(button('Abort merge')).toBeInViewport();
-  await button('Back to graph').click();
-  await expect(button('Open conflicts')).toBeFocused();
+  await expect(button('Abort')).toBeInViewport({ ratio: 1 });
+  await expect(button('Show conflicts')).toBeHidden();
+
+  const back = page.getByRole('button', { name: 'Back to graph' });
+  await back.click();
   await expect(last).toBeHidden();
-  const changes = graphRow(page, 'Uncommitted changes');
-  await expect(changes).toBeInViewport({ ratio: 1 });
-  await changes.click();
-  await expect(page.getByRole('button', { name: 'View changes', exact: true })).toBeInViewport();
-  await expect(changes).toBeInViewport({ ratio: 1 });
+  await expect(graphRow(page, 'Uncommitted changes')).toBeInViewport({ ratio: 1 });
+  await expect(button('Show conflicts')).toBeInViewport({ ratio: 1 });
   await page.setViewportSize({ width: 520, height: 300 });
-  await expect(button('Open conflicts')).toBeVisible();
-  await button('Open conflicts').press('Enter');
-  await expect(button('README.md')).toBeFocused();
+  await button('Show conflicts').press('Enter');
+  await expect(resolve('README.md')).toBeFocused();
   await page.setViewportSize({ width: 1280, height: 420 });
-  await expect(button('Back to graph')).toBeHidden();
+  await expect(back).toBeHidden();
   await expect(last).toBeInViewport();
   await expect(graphRow(page, 'Uncommitted changes')).toBeInViewport();
 
   await page.setViewportSize({ width: 320, height: 240 });
-  await expect(button('Back to graph')).toBeVisible();
   await page.getByRole('tab', { name: /Console/ }).click();
-  await expect(button('Open conflicts')).toBeVisible();
   await expect(page.getByRole('tabpanel')).toBeVisible();
-  await button('Open conflicts').click();
+  await button('Show conflicts').click();
   // The button for all files is here as well, above them.
-  await button('Take one side for all').click();
+  await button('Resolve all').click();
   await expect(page.getByRole('menuitem', { name: 'Keep main in all 3 files' })).toBeInViewport({ ratio: 1 });
   await page.keyboard.press('Escape');
-  for (const count of [2, 1, 0]) {
-    const row = banner.getByRole('listitem').nth(count);
-    await row.getByRole('button', { name: 'Keep main' }).click();
-    // One click, and the row says so. Nothing was edited: there is no copy to tell of.
-    await expect(row).toContainText('main’s version');
+  for (const file of [...files].reverse()) {
+    await resolveFile(page, file, 'Keep main');
+    // The row says so. Nothing was edited: there is no copy to tell of.
+    await expect(conflictRow(page, file)).toContainText('main’s version');
     await expect(page.getByRole('status')).toBeHidden();
-    await expect(banner.getByRole('listitem')).toHaveCount(3);
+    await expect(conflictList(page).getByRole('listitem')).toHaveCount(3);
   }
-  await expect(button('Continue')).toBeFocused();
-  // The settled files stay in reach until the merge goes on.
-  await button('Back to view').click();
-  await expect(button('Open conflicts')).toBeVisible();
-  await expect(page.getByRole('main')).toBeVisible();
+  const conclude = page.getByRole('form', { name: 'Conclude merge' }).getByRole('button', {
+    name: 'Conclude merge',
+  });
+  await expect(conclude).toBeFocused();
+  await expect(conclude).toBeInViewport({ ratio: 1 });
   expect(git(repo, 'diff', '--name-only', '--diff-filter=U')).toBe('');
 });
 

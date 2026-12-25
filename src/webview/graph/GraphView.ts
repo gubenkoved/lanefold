@@ -1631,12 +1631,13 @@ export class GraphView {
    */
   private changeCounts(tree: LogModel['workingTree'], room: number): ChangeCount[] {
     if (!tree) return [];
-    const { conflicted, staged, unstaged, untracked } = tree;
+    const { conflicted, staged, unstaged, untracked, settled = 0 } = tree;
     const some = (count: number, label: string, tone: string): ChangeCount[] =>
       count > 0 ? [{ text: `${count} ${label}`, tone }] : [];
     const ready = [
       ...some(conflicted, 'conflicted', styles.wipConflicted!),
       ...some(staged, 'staged', styles.wipStaged!),
+      ...some(settled, 'resolved', styles.wipStaged!),
     ];
     const rest = [
       ...some(unstaged, 'modified', styles.wipModified!),
@@ -1655,7 +1656,9 @@ export class GraphView {
         : kinds;
     if (short.length * (CHIP_LEAST + PILL_GAP) <= room) return short;
     const tone = conflicted > 0 ? styles.wipConflicted! : '';
-    return [{ text: String(conflicted + staged + unstaged + untracked), tone, title: named(kinds) }];
+    return [
+      { text: String(conflicted + staged + unstaged + untracked + settled), tone, title: named(kinds) },
+    ];
   }
 
   /**

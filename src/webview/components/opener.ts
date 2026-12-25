@@ -3,7 +3,8 @@ import type { MenuAnchor } from './Menu';
 
 /**
  * Marks what opens a menu when clicked but is no button (a branch's pill in the graph, an action's
- * chip): `data-lf-opener`. With the value `row`, its menu acts on the row it is in.
+ * chip): `data-lf-opener`. With the value `row`, its menu acts on the row it is in. A button whose
+ * menu acts on things elsewhere names them, as a selector: `data-lf-about`.
  */
 const OPENERS = 'button, [data-lf-opener]';
 
@@ -52,10 +53,12 @@ export function closeByPress(event: PointerEvent, anchor: MenuAnchor | undefined
  * its name there (`data-lf-key`).
  */
 function targetsOf(anchor: MenuAnchor): (() => readonly Element[]) | undefined {
+  const elsewhere = anchor instanceof Element && anchor.getAttribute('data-lf-about');
+  if (elsewhere) return () => [anchor, ...document.querySelectorAll(elsewhere)];
   const about = !(anchor instanceof Element)
     ? anchor.about
     : anchor.matches('[data-lf-opener="row"]')
-      ? (anchor.closest('[role="option"]') ?? anchor)
+      ? (anchor.closest('[role="option"], li') ?? anchor)
       : anchor;
   if (!(about instanceof Element)) return about;
   const list = about.closest(LISTS);

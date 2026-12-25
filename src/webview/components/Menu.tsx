@@ -429,6 +429,8 @@ function MenuPanel({ entries, reference, placement, label, keyboard, onBack }: P
             else if (event.key === 'Escape' && onBack) onBack();
             else if (event.key === 'Escape' || event.key === 'Tab') closeMenu();
             else if (event.key === 'Enter' || event.key === ' ') {
+              // Held down since it opened the menu, the key does not choose as well.
+              if (event.repeat) return event.preventDefault();
               // A disabled item stays put: the footer says why it is.
               if (entry && isItem(entry) && entry.aside && (event.ctrlKey || event.metaKey))
                 act(entry, entry.aside.onSelect, false);

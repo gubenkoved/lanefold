@@ -27,9 +27,11 @@ import type { FoundCommits, SearchMarks } from '../../graph/searchMarks';
 import { useHost } from '../../hostContext';
 import { useCodeHosts } from '../../state/codeHosts';
 import { changeIndex } from '../../state/indexChanges';
-import { runOperation } from '../../state/operations';
+import { useNoteChangesShown } from '../../state/changesShown';
+import { runOperation, useOperations } from '../../state/operations';
 import { useCommitDetails, useQuery, useRepoVersion } from '../../state/queries';
 import { useApp } from '../../state/store';
+import { ConflictFiles } from '../ops/ConflictFiles';
 import { ConflictsLeftQuestion } from '../ops/ConflictsLeft';
 import { openStats, STATS_ICON } from '../stats/statsTab';
 import { fileLinkEntries } from './codeLinks';
@@ -37,7 +39,13 @@ import { CommitBox } from './CommitBox';
 import { ContainedIn, useContainedIn } from './ContainedIn';
 import { openAllDiffs, openFileDiff } from './diffActions';
 import { FileAction, FileList, totals, TreeToggle, type FileMatches } from './FileList';
-import { commitFileEntries, fileMenu, type FileMenuScope } from './fileMenus';
+import {
+  commitFileEntries,
+  fileHistoryEntries,
+  fileMenu,
+  openChangesEntry,
+  type FileMenuScope,
+} from './fileMenus';
 import { followed } from './followed';
 import { HashCard } from './HashCard';
 import { useInlineDiffs } from './InlineDiff';
@@ -523,6 +531,21 @@ function WorkingTreeDetails({ repoId, model }: DetailsPaneProps) {
 
   const { listsRef, ...focusProps } = useFocusInLists(data);
 
+  // While git is stopped on files they have a list of their own, with those resolved since.
+  const noteShown = useNoteChangesShown(repoId);
+  const active = useApp((state) => state.activeRepoId === repoId);
+  const stopped = useOperations(({ opState }) =>
+    active && !opState?.running && opState?.files?.length ? opState : undefined,
+  );
+  /** What the menu of one of those files has besides the ways to settle it. */
+  const conflictFileEntries = (path: string) => {
+    const file = [...(data?.conflicted ?? []), ...(data?.staged ?? [])].find((one) => one.path === path);
+    return [
+      ...(file ? [openChangesEntry(() => openFileDiff(host.rpc, repoId, file, headRev, 'WORKTREE'))] : []),
+      ...fileHistoryEntries(file ?? { path, status: 'M', additions: 0, deletions: 0, binary: false }),
+    ];
+  };
+
   const call = (method: 'index.stage' | 'index.unstage', paths: string[]) =>
     void changeIndex(repoId, host.rpc.call(method, { repoId, paths })).catch((error: unknown) =>
       toast(method === 'index.unstage' ? 'Could not unstage' : 'Could not stage', {
@@ -530,8 +553,9 @@ function WorkingTreeDetails({ repoId, model }: DetailsPaneProps) {
         detail: errorText(error),
       }),
     );
-  // A file to mark as resolved that still has conflicts marked: asked above the list, until the
-  // file is off it.
+  // Conflicts of no stop Lanefold knows (left while bisecting, say) are files like the others.
+  // One to mark as resolved that still has conflicts marked: asked above the list, until the file
+  // is off it.
   const [asked, setAsked] = useState<{ file: ConflictsLeft; from: Element | null }>();
   if (asked && data && !data.conflicted.some((file) => file.path === asked.file.path)) setAsked(undefined);
   const markResolved = (path: string, anyway = false) => {
@@ -687,7 +711,7 @@ function WorkingTreeDetails({ repoId, model }: DetailsPaneProps) {
   return (
     <div ref={workRef} className={styles.root} data-worktree>
       <h2 className="visually-hidden">Uncommitted changes</h2>
-      <div className={styles.workingTree} data-inspecting={inspecting || undefined}>
+      <div ref={noteShown} className={styles.workingTree} data-inspecting={inspecting || undefined}>
         <div className={styles.changes} ref={listsRef} {...focusProps}>
           {!data ? (
             changes.error ? (
@@ -696,74 +720,94 @@ function WorkingTreeDetails({ repoId, model }: DetailsPaneProps) {
               <LoadingLine />
             )
           ) : (
-            groups
-              .filter((group) => group.files.length > 0)
-              .map((group) => (
+            <>
+              {stopped ? (
                 <Section
-                  key={group.title}
-                  group={group.kind}
-                  title={group.title}
-                  count={group.files.length}
-                  stats={group.kind === 'untracked' ? undefined : totals(group.files)}
-                  actions={groupActions(group)}
-                  onMenu={(at) =>
-                    worktreeGroupMenu(group, at, () => openGroup(group), unstashable, {
-                      stage,
-                      unstage,
-                      discard,
-                    })
-                  }
+                  group="conflicts"
+                  title="Conflicts"
+                  count={stopped.files!.length}
+                  onMenu={(at) => {
+                    const group = groups.find(({ kind }) => kind === 'conflicts');
+                    if (group?.files.length)
+                      worktreeGroupMenu(group, at, () => openGroup(group), unstashable, {
+                        stage,
+                        unstage,
+                        discard,
+                      });
+                  }}
                 >
-                  {group.kind === 'conflicts' && asked ? (
-                    <ConflictsLeftQuestion
-                      file={asked.file}
-                      onOpen={() => {
-                        setAsked(undefined);
-                        void host.rpc.call('file.open', { repoId, path: asked.file.path });
-                      }}
-                      onMark={() => {
-                        // The question goes with the file: its list goes on with the next one.
-                        if (asked.from instanceof HTMLElement) asked.from.focus();
-                        markResolved(asked.file.path, true);
-                      }}
-                      onCancel={() => {
-                        setAsked(undefined);
-                        if (asked.from instanceof HTMLElement) asked.from.focus();
-                      }}
-                    />
-                  ) : null}
-                  <FileList
-                    files={group.files}
-                    untracked={group.kind === 'untracked'}
-                    onOpen={(file) => openFileDiff(host.rpc, repoId, file, group.base, group.target)}
-                    onContextMenu={(file, event) =>
-                      worktreeFileMenu(
-                        repoId,
-                        file,
-                        group.kind,
-                        event,
-                        () => openFileDiff(host.rpc, repoId, file, group.base, group.target),
-                        {
-                          stage,
-                          unstage,
-                          discard,
-                          markResolved,
-                        },
-                      )
-                    }
-                    actions={fileActions(group.kind)}
-                    expansion={
-                      group.kind === 'conflicts'
-                        ? undefined
-                        : expansion(group.kind, (file) =>
-                            openFileDiff(host.rpc, repoId, file, group.base, group.target),
-                          )
-                    }
-                  />
+                  <ConflictFiles repoId={repoId} state={stopped} more={conflictFileEntries} />
                 </Section>
-              ))
+              ) : null}
+              {groups
+                .filter((group) => group.files.length > 0 && !(stopped && group.kind === 'conflicts'))
+                .map((group) => (
+                  <Section
+                    key={group.title}
+                    group={group.kind}
+                    title={group.title}
+                    count={group.files.length}
+                    stats={group.kind === 'untracked' ? undefined : totals(group.files)}
+                    actions={groupActions(group)}
+                    onMenu={(at) =>
+                      worktreeGroupMenu(group, at, () => openGroup(group), unstashable, {
+                        stage,
+                        unstage,
+                        discard,
+                      })
+                    }
+                  >
+                    {group.kind === 'conflicts' && asked ? (
+                      <ConflictsLeftQuestion
+                        file={asked.file}
+                        onOpen={() => {
+                          setAsked(undefined);
+                          void host.rpc.call('file.open', { repoId, path: asked.file.path });
+                        }}
+                        onMark={() => {
+                          // The question goes with the file: its list goes on with the next one.
+                          if (asked.from instanceof HTMLElement) asked.from.focus();
+                          markResolved(asked.file.path, true);
+                        }}
+                        onCancel={() => {
+                          setAsked(undefined);
+                          if (asked.from instanceof HTMLElement) asked.from.focus();
+                        }}
+                      />
+                    ) : null}
+                    <FileList
+                      files={group.files}
+                      untracked={group.kind === 'untracked'}
+                      onOpen={(file) => openFileDiff(host.rpc, repoId, file, group.base, group.target)}
+                      onContextMenu={(file, event) =>
+                        worktreeFileMenu(
+                          repoId,
+                          file,
+                          group.kind,
+                          event,
+                          () => openFileDiff(host.rpc, repoId, file, group.base, group.target),
+                          {
+                            stage,
+                            unstage,
+                            discard,
+                            markResolved,
+                          },
+                        )
+                      }
+                      actions={fileActions(group.kind)}
+                      expansion={
+                        group.kind === 'conflicts'
+                          ? undefined
+                          : expansion(group.kind, (file) =>
+                              openFileDiff(host.rpc, repoId, file, group.base, group.target),
+                            )
+                      }
+                    />
+                  </Section>
+                ))}
+            </>
           )}
-          {data && all.length === 0 && data.untracked.length === 0 ? (
+          {data && !stopped && all.length === 0 && data.untracked.length === 0 ? (
             <Notice>The working tree is clean.</Notice>
           ) : null}
         </div>

@@ -180,15 +180,15 @@ test('a command that stops on a conflict hands over to the banner', async ({ pag
   await run(page, 'merge clash');
   const banner = page.getByRole('region', { name: 'Operation in progress' });
   await expect(banner).toContainText('Merging clash into main', { timeout: 20_000 });
-  await expect(banner).toContainText('1 conflict');
+  await expect(banner).toContainText('1 file to resolve');
   await expect(page.getByRole('log')).toContainText('CONFLICT (add/add): Merge conflict in clash.txt');
   await expect(page.getByRole('status')).toContainText('Stopped on 1 conflicted file');
 
   // In the middle of it, a command is a step of it: resolving by hand, then the banner goes on.
   await run(page, 'checkout --theirs clash.txt');
   await run(page, 'add clash.txt');
-  await expect(banner).toContainText('ready to continue', { timeout: 20_000 });
-  await banner.getByRole('button', { name: 'Continue' }).click();
+  await expect(banner).toContainText('all resolved', { timeout: 20_000 });
+  await banner.getByRole('button', { name: 'Conclude merge' }).click();
   await expect(banner).toBeHidden({ timeout: 20_000 });
   expect(git(repo, 'show', 'HEAD:clash.txt')).toBe('theirs');
 

@@ -295,7 +295,9 @@ test('a conflicted file’s menu opens it and marks it resolved', async ({ page 
   git(repo, 'checkout', '-q', 'main');
   writeFileSync(join(repo, 'README.md'), 'main\n');
   git(repo, 'commit', '-q', '-am', 'Main README');
-  expect(() => git(repo, 'merge', 'side')).toThrow();
+  // Conflicts of no stop that has a list of its own: left there while bisecting.
+  expect(() => git(repo, 'merge', '--squash', 'side')).toThrow();
+  git(repo, 'bisect', 'start');
   const details = await openChanges(page, repo);
   await fileRow(details, 'README.md').click({ button: 'right' });
   await expect(page.getByRole('menu').getByRole('menuitem')).toHaveText([
