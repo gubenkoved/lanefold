@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { isObjectId } from '../../shared/oid';
 import type { BisectState, OpState, WorkState } from '../../shared/operations';
@@ -364,6 +365,17 @@ export async function operationOrigin(repo: Repository, state: OpState): Promise
     default:
       return undefined;
   }
+}
+
+/** The steps a rebase in progress has done and has left, as one value: it changes with every step. */
+export async function stepsTaken(repo: Repository): Promise<string | undefined> {
+  const [done, todo] = await Promise.all(
+    ['done', 'git-rebase-todo'].map((name) => readText(repo.gitPath(`rebase-merge/${name}`))),
+  );
+  if (done === undefined && todo === undefined) return undefined;
+  return createHash('sha256')
+    .update(JSON.stringify([done, todo]))
+    .digest('hex');
 }
 
 /** What git left when an operation stopped, to tell later whether anything changed since. */

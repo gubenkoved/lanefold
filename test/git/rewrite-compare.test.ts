@@ -1,12 +1,14 @@
 import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { validJournal, type Journal } from '../../src/core/ops/journal';
 import { patchBytes, readCommitChanges, readFileChange } from '../../src/core/repo/commitChanges';
 import type { RepoData } from '../../src/core/repo/repoData';
 import type { Repository } from '../../src/core/repo/repository';
 import { compareRewrite, rewritePairDetails, type RewriteTarget } from '../../src/core/repo/rewriteCompare';
 import type { RewriteComparison } from '../../src/shared/models';
 import type { OperationResult } from '../../src/shared/operations';
+import type { RewriteEntry } from '../../src/shared/rewrite';
 import { openOps, REBASE_SCRIPT, type OpsHarness } from '../fixtures/opsHarness';
 import { ANY_FILE_NAME, BOB, TestRepo } from '../fixtures/repoBuilder';
 
@@ -75,7 +77,10 @@ describe('comparing a branch with what it was before a rewrite (real git)', () =
       const after = await test.rev('feature');
       expect(result.rewrote).toEqual({ branch: 'feature', before: c.three, after, onto: c.base });
 
-      const comparison = await compareRewrite(data, c.three, 'feature', { target: targetOf(result) });
+      const comparison = await compareRewrite(data, c.three, 'feature', {
+        target: targetOf(result),
+        edits: ops.edits,
+      });
       expect(comparison).toMatchObject({
         a: c.three,
         b: 'feature',
@@ -95,7 +100,7 @@ describe('comparing a branch with what it was before a rewrite (real git)', () =
         new: { sha: c.one, subject: 'one' },
       });
       // Without the operation's word (from the reflog, say), the main branch tells them apart.
-      const later = await compareRewrite(data, c.three, 'feature');
+      const later = await compareRewrite(data, c.three, 'feature', { edits: ops.edits });
       expect(later).toMatchObject({ basis: 'trunk', basisName: 'main', old: { base: c.base } });
       expect(summary(later)).toEqual(summary(comparison));
     });
@@ -160,7 +165,10 @@ describe('comparing a branch with what it was before a rewrite (real git)', () =
       });
       expect(result.status, result.message).toBe('done');
       expect(result.rewrote).toMatchObject({ before: c.three, onto: target });
-      const comparison = await compareRewrite(data, c.three, 'feature', { target: targetOf(result) });
+      const comparison = await compareRewrite(data, c.three, 'feature', {
+        target: targetOf(result),
+        edits: ops.edits,
+      });
       expect(comparison).toMatchObject({
         old: { base: c.base, commits: 3 },
         new: { base: target, commits: 2 },
@@ -199,11 +207,11 @@ describe('comparing a branch with what it was before a rewrite (real git)', () =
           'unchanged: two -> two',
           'changed: one -> one',
         ]);
-        // The other way round (someone else pushed over it): what is added here is dropped there.
+        // The other way round (someone else pushed over it): what is added here is only before there.
         const reversed = await compareRewrite(data, 'feature', 'origin/feature');
         expect(reversed).toMatchObject({ basis: 'trunk', old: { base: target }, new: { base: c.base } });
         expect(summary(reversed)).toEqual([
-          'dropped: four -> ∅',
+          'before: four -> ∅',
           'changed: three -> three',
           'unchanged: two -> two',
           'changed: one -> one',
@@ -287,7 +295,7 @@ describe('comparing a branch with what it was before a rewrite (real git)', () =
   });
 
   describe('what it says', () => {
-    it('very different commits are dropped and added: that is what happened', async () => {
+    it('very different commits have none like them: git cannot tell what became of them', async () => {
       await test.git('reset', '-q', '--hard', c.one);
       await test.commit('something else entirely', {
         files: { 'other.txt': 'nothing\nlike\nwhat\nwas\nthere\nbefore\n' },
@@ -295,8 +303,8 @@ describe('comparing a branch with what it was before a rewrite (real git)', () =
       const comparison = await compareRewrite(data, c.three, 'feature');
       expect(summary(comparison)).toEqual([
         'added: ∅ -> something else entirely',
-        'dropped: three -> ∅',
-        'dropped: two -> ∅',
+        'before: three -> ∅',
+        'before: two -> ∅',
         'unchanged: one -> one',
       ]);
     });
@@ -367,6 +375,217 @@ describe('comparing a branch with what it was before a rewrite (real git)', () =
       await expect(
         compareRewrite(data, c.two, 'feature', { signal: controller.signal }),
       ).rejects.toMatchObject({ kind: 'cancelled' });
+    });
+  });
+
+  describe('what became of a commit that none after is like', () => {
+    /** With what Lanefold knows of the edits it made; what a commit was folded into in brackets. */
+    const fates = async (before: string, after = 'feature') => {
+      const { pairs } = await compareRewrite(data, before, after, { edits: ops.edits });
+      return pairs.map(
+        ({ status, old, new: now, into }) =>
+          `${status}: ${old?.subject ?? '∅'} -> ${now?.subject ?? (into ? `[${into.subject}]` : '∅')}`,
+      );
+    };
+    const edit = async (...entries: RewriteEntry[]) => {
+      const result = await run({ kind: 'rewrite', base: c.base, entries });
+      expect(result.status, result.message).toBe('done');
+      return result;
+    };
+    /** `three` folded into `one`, `two` left out. */
+    const foldAndDrop = () =>
+      edit({ sha: c.one, action: 'pick' }, { sha: c.three, action: 'fixup' }, { sha: c.two, action: 'drop' });
+    const FOLDED = ['folded: three -> [one]', 'dropped: two -> ∅', 'changed: one -> one'];
+
+    it('names the commit it was folded into, and tells it from one that is gone', async () => {
+      await foldAndDrop();
+      expect((await fates(c.three)).sort()).toEqual([...FOLDED].sort());
+      const { pairs } = await compareRewrite(data, c.three, 'feature', { edits: ops.edits });
+      expect(pairs.find((pair) => pair.status === 'folded')?.into?.sha).toBe(await test.rev('feature'));
+      // Without the edit, nobody can tell: git takes the larger of the two for the commit it is now.
+      const unknown = await compareRewrite(data, c.three, 'feature');
+      expect(summary(unknown)).toEqual(['changed: three -> one', 'before: two -> ∅', 'before: one -> ∅']);
+    });
+
+    it('still knows it after a reload', async () => {
+      let saved: Journal | undefined;
+      const store = {
+        load: () => saved,
+        save: (journal: Journal) => {
+          saved = validJournal(JSON.parse(JSON.stringify(journal)));
+        },
+      };
+      ops.dispose();
+      data.dispose();
+      ({ repo, data, ops, run, dispose } = await openOps(test, { rebaseScript: REBASE_SCRIPT, store }));
+      await foldAndDrop();
+      const { edits } = ops;
+      ops.dispose();
+      data.dispose();
+      ({ repo, data, ops, run, dispose } = await openOps(test, { rebaseScript: REBASE_SCRIPT, store }));
+      expect(ops.edits).toEqual(edits);
+      expect((await fates(c.three)).sort()).toEqual([...FOLDED].sort());
+    });
+
+    it('follows it through the edits and amends since', async () => {
+      await foldAndDrop();
+      const folded = await test.rev('feature');
+      await edit({ sha: folded, action: 'reword', message: 'one, reworded' });
+      expect(await fates(c.three)).toContain('folded: three -> [one, reworded]');
+      await test.write('four.txt', 'four\n');
+      await test.git('add', 'four.txt');
+      const amended = await run({ kind: 'commit', message: 'one, amended', amend: true });
+      expect(amended.status, amended.message).toBe('done');
+      expect(await fates(c.three)).toContain('folded: three -> [one, amended]');
+      expect(await fates(c.three)).toContain('dropped: two -> ∅');
+
+      // A later commit, and staged changes put into the one below it.
+      await test.commit('five', { files: { 'five.txt': 'five\n' } });
+      await test.write('four.txt', 'four, again\n');
+      await test.git('add', 'four.txt');
+      const into = await run({ kind: 'amendInto', commit: await test.rev('feature~1') });
+      expect(into.status, into.message).toBe('done');
+      expect(await fates(c.three)).toContain('folded: three -> [one, amended]');
+      expect(await fates(c.three)).toContain('dropped: two -> ∅');
+
+      // Rewritten in a terminal: from here on nobody knows.
+      await test.git('commit', '-q', '--amend', '-m', 'five, reworded');
+      await test.git('rebase', '-q', '--force-rebase', '--reset-author-date', c.base);
+      expect(await fates(c.three)).toEqual([
+        'added: ∅ -> five, reworded',
+        'changed: three -> one, amended',
+        'before: two -> ∅',
+        'before: one -> ∅',
+      ]);
+    });
+
+    it('claims nothing of an edit that was undone, and knows it again once redone', async () => {
+      await foldAndDrop();
+      const folded = await test.rev('feature');
+      expect((await ops.undo()).status).toBe('done');
+      expect(await fates(c.three)).toEqual([]);
+      expect(await fates(c.three, folded)).toEqual([
+        'changed: three -> one',
+        'before: two -> ∅',
+        'before: one -> ∅',
+      ]);
+      expect((await ops.redo()).status).toBe('done');
+      expect(await fates(c.three)).toContain('folded: three -> [one]');
+
+      // Undone, and the commits dropped instead.
+      expect((await ops.undo()).status).toBe('done');
+      await edit(
+        { sha: c.one, action: 'reword', message: 'one, reworded' },
+        { sha: c.two, action: 'pick' },
+        { sha: c.three, action: 'drop' },
+      );
+      expect(await fates(c.three)).toEqual([
+        'dropped: three -> ∅',
+        'unchanged: two -> two',
+        'message: one -> one, reworded',
+      ]);
+    });
+
+    it('a commit that was split went into several', async () => {
+      const both = await test.commit('both', { files: { 'a.txt': page(), 'b.txt': page() } });
+      const stopped = await run({
+        kind: 'rewrite',
+        base: c.three,
+        entries: [{ sha: both, action: 'split' }],
+      });
+      expect(stopped.status, stopped.message).toBe('stopped');
+      await test.git('add', 'a.txt');
+      expect((await run({ kind: 'commit', message: 'a alone' })).status).toBe('done');
+      await test.git('add', 'b.txt');
+      const done = await run({ kind: 'continue' });
+      expect(done.status, done.message).toBe('done');
+      expect(done.entry?.fates).toEqual({
+        became: { [both]: await test.rev('feature') },
+        folded: [],
+        split: [both],
+        dropped: [],
+      });
+    });
+
+    it('commits left behind by a branch that only went back are gone, whoever moved it', async () => {
+      await test.git('reset', '-q', '--hard', c.one);
+      expect(await fates(c.three)).toEqual([
+        'dropped: three -> ∅',
+        'dropped: two -> ∅',
+        'unchanged: one -> one',
+      ]);
+    });
+
+    describe('an edit that stopped on the way', () => {
+      /** `two` rewrites the line `one` changed: folding `one` into it, moved below, conflicts. */
+      let four: string;
+      const stop = async () => {
+        four = await test.commit('four', { files: { 'f.txt': lines({ 4: 'EE' }) } });
+        const result = await run({
+          kind: 'rewrite',
+          base: c.base,
+          entries: [
+            { sha: c.two, action: 'pick' },
+            { sha: four, action: 'fixup' },
+            { sha: c.three, action: 'pick' },
+            { sha: c.one, action: 'drop' },
+          ],
+        });
+        expect(result.status, result.message).toBe('conflicts');
+      };
+      const resolve = async () => {
+        await test.write('f.txt', lines({ 4: 'EE' }));
+        await test.git('add', 'f.txt');
+      };
+
+      it('knows once it is through, when every step was taken here', async () => {
+        await stop();
+        await resolve();
+        const done = await run({ kind: 'continue' });
+        expect(done.status, done.message).toBe('done');
+        expect(await fates(four)).toEqual(
+          expect.arrayContaining(['folded: four -> [two]', 'dropped: one -> ∅']),
+        );
+      });
+
+      it('says nothing for certain once a step was skipped', async () => {
+        await stop();
+        const skipped = await run({ kind: 'skip' });
+        expect(skipped.status, skipped.message).toBe('done');
+        expect(await fates(four)).toContain('before: four -> ∅');
+        expect(skipped.entry?.fates).toBeUndefined();
+      });
+
+      it('nor when a terminal took it on in between', async () => {
+        const first = await test.commit('first', { files: { 'f.txt': lines({ 4: 'EE' }) } });
+        const second = await test.commit('second', { files: { 'f.txt': lines({ 4: 'EEE' }) } });
+        const stopped = await run({
+          kind: 'rewrite',
+          base: c.base,
+          entries: [
+            { sha: c.two, action: 'pick' },
+            { sha: first, action: 'fixup' },
+            { sha: second, action: 'fixup' },
+            { sha: c.three, action: 'pick' },
+            { sha: c.one, action: 'drop' },
+          ],
+        });
+        expect(stopped.status, stopped.message).toBe('conflicts');
+        // It stops again at the next one, which git reports as a failure.
+        await expect(test.git('rebase', '--skip')).rejects.toThrow();
+        await resolve();
+        const done = await run({ kind: 'continue' });
+        expect(done.status, done.message).toBe('done');
+        expect(done.entry?.fates).toBeUndefined();
+        expect(await fates(second)).toContain('before: first -> ∅');
+      });
+
+      it('nor when a typed command took it on', async () => {
+        await stop();
+        const typed = await run({ kind: 'runGit', args: ['rebase', '--skip'] });
+        expect(typed.entry?.fates).toBeUndefined();
+        expect(await fates(four)).toContain('before: four -> ∅');
+      });
     });
   });
 

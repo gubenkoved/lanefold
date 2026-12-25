@@ -21,7 +21,10 @@ export const REWRITE_STATUSES: readonly RewriteStatus[] = [
   'message',
   'author',
   'added',
+  'folded',
+  'split',
   'dropped',
+  'before',
 ];
 
 export const STATUS_TEXT: Readonly<Record<RewriteStatus, StatusText>> = {
@@ -30,7 +33,10 @@ export const STATUS_TEXT: Readonly<Record<RewriteStatus, StatusText>> = {
   message: { label: 'Message only', counted: 'message only', icon: 'edit' },
   author: { label: 'Author only', counted: 'author only', icon: 'person' },
   added: { label: 'Added', counted: 'added', icon: 'diff-added' },
+  folded: { label: 'Folded in', counted: 'folded in', icon: 'combine' },
+  split: { label: 'Split', counted: 'split', icon: 'split-vertical' },
   dropped: { label: 'Dropped', counted: 'dropped', icon: 'diff-removed' },
+  before: { label: 'Only before', counted: 'only before', icon: 'circle-slash' },
 };
 
 const plural = (count: number, word: string) =>
@@ -86,7 +92,7 @@ export function comparisonNotes(comparison: RewriteComparison): string[] {
       now.capped ? `${plural(now.commits, 'commit')} after` : '',
     ].filter(Boolean);
     notes.push(
-      `Only the newest ${cap.toLocaleString('en-US')} commits of a side are compared: there are ${sides.join(' and ')}. Commits near the cut may show as added or dropped.`,
+      `Only the newest ${cap.toLocaleString('en-US')} commits of a side are compared: there are ${sides.join(' and ')}. Commits near the cut may show as added or only before.`,
     );
   }
   const merges = old.merges + now.merges;
@@ -97,15 +103,20 @@ export function comparisonNotes(comparison: RewriteComparison): string[] {
   return notes;
 }
 
-/** What a pair's status means, as a sentence for its details. */
-export function statusSentence(pair: RewritePair): string {
+/**
+ * What a pair's status means, as a sentence for its details; `tookIn`: how many commits were
+ * folded into the one after.
+ */
+export function statusSentence(pair: RewritePair, tookIn = 0): string {
   switch (pair.status) {
     case 'unchanged':
       return pair.old?.sha === pair.new?.sha
         ? 'The same commit on both sides: it was not rewritten.'
         : 'The same message and the same changes, as a new commit.';
     case 'changed':
-      return 'Its changes differ.';
+      return tookIn > 0
+        ? `Its changes differ: ${tookIn === 1 ? 'a commit was' : `${tookIn.toLocaleString('en-US')} commits were`} folded into it.`
+        : 'Its changes differ.';
     case 'message':
       return 'Only its message changed: the changes are the same.';
     case 'author':
@@ -113,11 +124,20 @@ export function statusSentence(pair: RewritePair): string {
     case 'added':
       return 'Only after: no commit before is like it.';
     case 'dropped':
-      return 'Only before: no commit after is like it.';
+      return 'It was left out: no commit after is like it.';
+    case 'folded':
+      return 'It was folded into another commit.';
+    case 'split':
+      return 'It was split into several commits.';
+    case 'before':
+      return 'No commit after is like it: it was dropped, or folded into another one.';
   }
 }
 
-/** A pair for a screen reader: "Changed: 1a2b3c4d Fix the lexer, now 5d6e7f8a Fix the lexer". */
+/**
+ * A pair for a screen reader: "Changed: 1a2b3c4d Fix the lexer, now 5d6e7f8a Fix the lexer", or
+ * "Folded in: 1a2b3c4d fixup! Fix the lexer, now in 5d6e7f8a Fix the lexer".
+ */
 export function pairLabel(pair: RewritePair): string {
   const commit = (side: RewritePair['old']) => (side ? `${side.sha.slice(0, 8)} ${side.subject}` : '');
   const sides =
@@ -126,7 +146,8 @@ export function pairLabel(pair: RewritePair): string {
         ? commit(pair.new)
         : `${commit(pair.old)}, now ${commit(pair.new)}`
       : commit(pair.old ?? pair.new);
-  return `${STATUS_TEXT[pair.status].label}: ${sides}`;
+  const into = pair.into ? `, now in ${commit(pair.into)}` : '';
+  return `${STATUS_TEXT[pair.status].label}: ${sides}${into}`;
 }
 
 export interface DiffedLine {

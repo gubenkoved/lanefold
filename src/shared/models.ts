@@ -343,10 +343,12 @@ export interface CompareSummary {
  * What a rewrite (a rebase, a history edit, an amend, a force push) made of a commit, as
  * `git range-diff` pairs the commits before with those after: `unchanged` (the same message and
  * changes, whatever the hash), `changed` (the changes differ), `message` (only the message
- * differs), `author` (only the author does), `added` (no commit before is like it) and `dropped`
- * (no commit after is).
+ * differs), `author` (only the author does), `added` (no commit before is like it) and `before`
+ * (no commit after is). Of the last, an edit of history that Lanefold made tells more: `folded`
+ * (into another commit), `split` (into several) and `dropped` (gone).
  */
-export type RewriteStatus = 'unchanged' | 'changed' | 'message' | 'author' | 'added' | 'dropped';
+export type RewriteStatus =
+  'unchanged' | 'changed' | 'message' | 'author' | 'added' | 'folded' | 'split' | 'dropped' | 'before';
 
 /** A commit on one side of a pair (see {@link RewritePair}). */
 export interface PairedCommit {
@@ -359,8 +361,10 @@ export interface RewritePair {
   readonly status: RewriteStatus;
   /** As it was before (undefined: added). */
   readonly old?: PairedCommit;
-  /** As it is after (undefined: dropped). */
+  /** As it is after (undefined: there is none like it). */
   readonly new?: PairedCommit;
+  /** `folded`: the commit after that has its changes. */
+  readonly into?: PairedCommit;
 }
 
 /** One side of a rewrite: the branch before, or after. */
@@ -396,7 +400,7 @@ export interface RewriteComparison {
   /** How many commits of a side are compared at most (see {@link RewriteSide.capped}). */
   readonly cap: number;
   /**
-   * In the order of the commits after, newest first. A dropped one is above the commits that
+   * In the order of the commits after, newest first. One only before is above the commits that
    * came before it (git shows it once they are shown).
    */
   readonly pairs: readonly RewritePair[];

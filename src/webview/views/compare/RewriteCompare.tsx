@@ -50,6 +50,9 @@ import {
 /** What tells a pair from the others: its two commits. */
 const pairKey = (pair: RewritePair) => `${pair.old?.sha ?? ''}:${pair.new?.sha ?? ''}`;
 
+/** The commit after to go to: the one it became, or the one it was folded into. */
+const commitNow = (pair: RewritePair) => pair.new ?? pair.into;
+
 const fileName = (path: string) => path.slice(path.lastIndexOf('/') + 1);
 const folder = (path: string) => path.slice(0, path.lastIndexOf('/') + 1);
 
@@ -82,14 +85,15 @@ function openOwnChange(rpc: HostRpc, repoId: string, sha: string, path: string):
 
 function pairMenu(repoId: string, pair: RewritePair): MenuEntry[] {
   const { old, new: now } = pair;
+  const target = commitNow(pair);
   return [
     {
       id: 'reveal',
       label: 'Show in the graph',
       icon: 'go-to-file',
-      disabled: !now,
+      disabled: !target,
       reason: 'It is not among the commits after',
-      onSelect: () => now && showInLog(repoId, now.sha),
+      onSelect: () => target && showInLog(repoId, target.sha),
     },
     // The way back to a commit as it was: a branch on it.
     ...(old && old.sha !== now?.sha
@@ -128,10 +132,21 @@ function pairMenu(repoId: string, pair: RewritePair): MenuEntry[] {
   ];
 }
 
-/** A commit of one side in a row: its hash and subject, or a dash where the side has none. */
-function Side({ commit, side }: { commit: PairedCommit | undefined; side: 'before' | 'after' }) {
+/**
+ * A commit of one side in a row: its hash and subject, or a dash where the side has none.
+ * `holds`: it is not what became of the commit before, but what that was folded into.
+ */
+function Side({
+  commit,
+  side,
+  holds,
+}: {
+  commit: PairedCommit | undefined;
+  side: 'before' | 'after';
+  holds?: boolean;
+}) {
   return (
-    <span className={styles.commit}>
+    <span className={styles.commit} data-holds={holds || undefined}>
       <span className={styles.sideTag}>{side}</span>
       {commit ? (
         <>
@@ -322,8 +337,9 @@ function OwnChanges({ repoId, sha }: { repoId: string; sha: string }) {
   );
 }
 
-function PairDetails({ repoId, pair }: { repoId: string; pair: RewritePair }) {
+function PairDetails({ repoId, pair, tookIn }: { repoId: string; pair: RewritePair; tookIn: number }) {
   const { old, new: now, status } = pair;
+  const target = commitNow(pair);
   const text = STATUS_TEXT[status];
   const same = old && now && old.sha === now.sha;
   return (
@@ -333,7 +349,7 @@ function PairDetails({ repoId, pair }: { repoId: string; pair: RewritePair }) {
           <Icon name={text.icon} />
           <span>{text.label}</span>
         </div>
-        <p className={styles.sentence}>{statusSentence(pair)}</p>
+        <p className={styles.sentence}>{statusSentence(pair, tookIn)}</p>
         <dl className={styles.sides}>
           {old && !same ? (
             <>
@@ -344,23 +360,23 @@ function PairDetails({ repoId, pair }: { repoId: string; pair: RewritePair }) {
               </dd>
             </>
           ) : null}
-          {now ? (
+          {target ? (
             <>
-              <dt>{same ? 'Commit' : 'After'}</dt>
+              <dt>{same ? 'Commit' : now ? 'After' : 'Now in'}</dt>
               <dd>
-                <ShaChip sha={now.sha} />
-                <span className={styles.sideSubject}>{now.subject || <em>(no message)</em>}</span>
+                <ShaChip sha={target.sha} />
+                <span className={styles.sideSubject}>{target.subject || <em>(no message)</em>}</span>
               </dd>
             </>
           ) : null}
         </dl>
         <div className={styles.actions}>
-          {now ? (
+          {target ? (
             <ActionButton
               icon="go-to-file"
               label="Show in the graph"
-              title={`Show ${shortSha(now.sha)} in the graph`}
-              onClick={() => showInLog(repoId, now.sha)}
+              title={`Show ${shortSha(target.sha)} in the graph`}
+              onClick={() => showInLog(repoId, target.sha)}
             />
           ) : null}
           {old && !same ? (
@@ -485,7 +501,7 @@ export function RewriteCompare({
     else if (event.key === 'Home') move(-pairs.length);
     else if (event.key === 'End') move(pairs.length);
     else if (event.key === 'Enter' && compact) setDetails(true);
-    else if (event.key === 'Enter' && selected.new) showInLog(repoId, selected.new.sha);
+    else if (event.key === 'Enter' && commitNow(selected)) showInLog(repoId, commitNow(selected)!.sha);
     else if (event.key === 'ContextMenu' || (event.key === 'F10' && event.shiftKey)) {
       const element = document.getElementById(rowId(position));
       if (element) openMenu(element, pairMenu(repoId, selected));
@@ -654,9 +670,11 @@ export function RewriteCompare({
                       setSelectedKey(pairKey(pair));
                       listRef.current?.focus({ preventScroll: true });
                     }}
-                    onDoubleClick={() =>
-                      compact ? setDetails(true) : pair.new && showInLog(repoId, pair.new.sha)
-                    }
+                    onDoubleClick={() => {
+                      const target = commitNow(pair);
+                      if (compact) setDetails(true);
+                      else if (target) showInLog(repoId, target.sha);
+                    }}
                     onContextMenu={(event) => {
                       event.preventDefault();
                       setSelectedKey(pairKey(pair));
@@ -668,7 +686,7 @@ export function RewriteCompare({
                       {STATUS_TEXT[pair.status].label}
                     </span>
                     <Side commit={pair.old} side="before" />
-                    <Side commit={pair.new} side="after" />
+                    <Side commit={commitNow(pair)} side="after" holds={!!pair.into} />
                   </div>
                 ))}
               </div>
@@ -692,7 +710,12 @@ export function RewriteCompare({
               style={compact ? undefined : stacked ? { height: size } : { width: size }}
               aria-label="What differs"
             >
-              <PairDetails key={pairKey(selected)} repoId={repoId} pair={selected} />
+              <PairDetails
+                key={pairKey(selected)}
+                repoId={repoId}
+                pair={selected}
+                tookIn={pairs.filter((pair) => pair.into && pair.into.sha === selected.new?.sha).length}
+              />
             </aside>
           )}
         </div>

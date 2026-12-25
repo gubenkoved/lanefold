@@ -22,6 +22,7 @@ import { revisions } from '../git/args';
 import { count, resolveCommit } from '../git/queries';
 import { parseRangeDiff, type RangeDiffMark, type RangeDiffPair } from '../parsers/rangeDiff';
 import { readCommitChanges, type CommitChanges } from './commitChanges';
+import { KnownFates, withFates, type KnownEdit, type KnownPair } from './commitFates';
 import { emptyTree, type RepoData } from './repoData';
 import type { Repository } from './repository';
 
@@ -191,7 +192,7 @@ export function rewriteStatus(
   after: Fingerprint | undefined,
 ): RewriteStatus {
   if (mark === '=') return 'unchanged';
-  if (mark === '<') return 'dropped';
+  if (mark === '<') return 'before';
   if (mark === '>') return 'added';
   if (!before || !after || before.changes !== after.changes) return 'changed';
   if (before.message !== after.message) return 'message';
@@ -241,6 +242,16 @@ export interface CompareRewriteOptions {
   readonly signal?: AbortSignal;
   /** How many commits of a side are paired at most ({@link REWRITE_CAP}). */
   readonly cap?: number;
+  /** The edits of history Lanefold made here, the latest first. */
+  readonly edits?: readonly KnownEdit[];
+}
+
+/**
+ * Where no commit after is new and both sides start at the same commit, there is none that the
+ * others could have been folded into: they are gone.
+ */
+function onlyLeftBehind(pairs: readonly KnownPair[], before: RewriteSide, after: RewriteSide): boolean {
+  return before.base === after.base && pairs.every((pair) => !pair.new || pair.new === pair.old);
 }
 
 /**
@@ -251,7 +262,7 @@ export async function compareRewrite(
   data: RepoData,
   a: string,
   b: string,
-  { target, signal, cap = REWRITE_CAP }: CompareRewriteOptions = {},
+  { target, signal, cap = REWRITE_CAP, edits = [] }: CompareRewriteOptions = {},
 ): Promise<RewriteComparison> {
   const { repo } = data;
   const [oldTip, newTip, refs] = await Promise.all([
@@ -282,7 +293,10 @@ export async function compareRewrite(
   if (before.side.commits === 0 && after.side.commits === 0) return { ...result, pairs: [] };
   aborted(signal);
 
-  const listed = await pairCommits(repo, before, after, signal);
+  const found = await pairCommits(repo, before, after, signal);
+  const now = new Set(found.flatMap((pair) => (pair.new ? [pair.new] : [])));
+  const listed = withFates(found, new KnownFates(edits, now, newTip!));
+  const leftBehind = onlyLeftBehind(listed, before.side, after.side);
 
   const differing = listed.filter((pair) => pair.mark === '!');
   const fingerprints = new Map<string, Fingerprint>();
@@ -304,16 +318,18 @@ export async function compareRewrite(
   const commit = (sha: string | undefined, fallback: string): PairedCommit | undefined =>
     sha === undefined ? undefined : { sha, subject: subjects.get(sha) ?? fallback };
   const pairs = listed.map((pair): RewritePair => {
-    const status = rewriteStatus(
+    const found = rewriteStatus(
       pair.mark,
       pair.old ? fingerprints.get(pair.old) : undefined,
       pair.new ? fingerprints.get(pair.new) : undefined,
     );
+    const known = pair.into ? 'folded' : (pair.gone ?? (leftBehind ? 'dropped' : undefined));
     // The subject git printed is the commit's after, or the one before where there is none after.
     return {
-      status,
+      status: found === 'before' ? (known ?? found) : found,
       old: commit(pair.old, pair.new ? '' : pair.subject),
       new: commit(pair.new, pair.subject),
+      ...(pair.into ? { into: commit(pair.into, '') } : {}),
     };
   });
   return { ...result, pairs };

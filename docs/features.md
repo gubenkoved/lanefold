@@ -197,8 +197,12 @@ Everything Lanefold does, by area, followed by its keyboard shortcuts and settin
 - Amend any recent commit with the staged changes by dragging them onto it.
 - Compare a branch with what it was before a rebase, a history edit, an amend or a force push,
   commit by commit (`git range-diff`): which commits are unchanged, which changed, which only got
-  another message, which were dropped or added. A changed commit lists the files whose changes
-  differ, and a file opens as the old commit's change to it against the new one's. Only each
+  another message, which were dropped or added. After an edit made in Lanefold, a commit that was
+  folded into another one says so and names the commit it is in now, after a restart too. For a
+  rewrite made elsewhere, or an edit that was undone or is no longer remembered, a commit that
+  none after is like says only that: it was dropped, or folded into another one. A changed commit
+  lists the files whose changes differ, and a file opens as the old commit's change to it against
+  the new one's. Only each
   side's own commits are compared: after a rebase onto a newer target, the target's commits are
   not listed as added. It opens from Compare with before in the operation's toast, from a reflog
   entry, from a branch that is ahead of and behind its upstream, and from As a rewrite in any

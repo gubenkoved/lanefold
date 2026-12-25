@@ -41,6 +41,7 @@ import {
 } from '../rebase/rewrite';
 import { editStopCommit, runSplitStep } from '../rebase/split';
 import { removeBranchSettings, restoreBranchSettings } from '../repo/branchSettings';
+import type { KnownEdit } from '../repo/commitFates';
 import { isFetch } from '../repo/remoteTags';
 import type { RepoData } from '../repo/repoData';
 import type { Repository } from '../repo/repository';
@@ -55,6 +56,7 @@ import {
   JOURNAL_LIMIT,
   type JournalStore,
   type PendingEntry,
+  commitFates,
   entryFrom,
   movedAlong,
   renamedBranches,
@@ -64,8 +66,15 @@ import { fetchedRemote, FetchTracker } from './fetchTracker';
 import { putBackHalfDone, staleFiles, writtenVersions, type HalfDone } from './halfDone';
 import { describeHookRefusal, hookRefusal } from './hooks';
 import { ignoredInWay, incomingPaths, isRegularFile } from './ignored';
-import { conflictedPaths, operationOrigin, readOpState, workSinceStop, type StopRecord } from './opState';
-import { HISTORY_EDIT_MARKER } from './opState';
+import {
+  conflictedPaths,
+  HISTORY_EDIT_MARKER,
+  operationOrigin,
+  readOpState,
+  stepsTaken,
+  workSinceStop,
+  type StopRecord,
+} from './opState';
 import { planOperation, type PlanRecord } from './planner';
 import { isControl } from './planner';
 import { cleanPreview } from './cleanReview';
@@ -77,7 +86,7 @@ import { submoduleFailure, submoduleMessage } from './plans/submodules';
 import { NO_EDITOR_ENV, typedTitle } from './plans/typed';
 import { moveRefs, restageAfterAutostash, stagedEntries } from './refMoves';
 import { diffRefStates, headMoved, readRefState, shortRef } from './refState';
-import { replayTarget, rewrittenBranch } from './rewrote';
+import { amendFates, replayTarget, rewrittenBranch } from './rewrote';
 import { JOURNALED } from './undoReach';
 import {
   CARRIED_BACK,
@@ -240,6 +249,13 @@ export class RepoOperations {
         ? { checkoutReview: { entryId: entry.id, stash: entry.stash.created } }
         : {}),
     };
+  }
+
+  /** The edits of history that are not undone, the latest first: what became of their commits. */
+  get edits(): KnownEdit[] {
+    return this.undoStack
+      .flatMap(({ after, fates }) => (fates ? [{ tip: after.head, fates }] : []))
+      .reverse();
   }
 
   /** The fetch the operation running right now is at. */
@@ -604,6 +620,9 @@ export class RepoOperations {
     // Continue/abort/skip finish the stopped operation only if it is the one in progress.
     if (control && this.pending && this.pending.origin !== (await operationOrigin(this.repo, opState)))
       this.setPending(undefined);
+    // What became of a stopped edit's commits is known as long as every step was taken here.
+    const steps = control ? this.pending?.rewrite?.steps : undefined;
+    const followed = !!steps && plan.operation.kind !== 'skip' && steps === (await stepsTaken(this.repo));
 
     // Never force-add a private copy that changed while the review was open.
     // The usual recheck below still runs immediately before the commands.
@@ -983,6 +1002,15 @@ export class RepoOperations {
           files: await readWorkState(this.repo).catch(() => ({ index: '', worktree: '' })),
           ...(reason ? { reason } : {}),
         };
+      if (control && this.pending?.rewrite) {
+        const now = followed ? await stepsTaken(this.repo) : undefined;
+        // A typed command may have skipped a step: only one that took none leaves it as it was.
+        const { rewrite } = this.pending;
+        this.pending = {
+          ...this.pending,
+          rewrite: { ...rewrite, steps: typed && now !== steps ? undefined : now },
+        };
+      }
       if (!control)
         this.setPending({
           title: plan.title,
@@ -991,7 +1019,10 @@ export class RepoOperations {
           before,
           origin,
           snapshot,
-          rewrite: record.rewrite && rewriteInfo(record),
+          rewrite: record.rewrite && {
+            ...rewriteInfo(record),
+            steps: await stepsTaken(this.repo),
+          },
           flattens: record.flattens,
           moves: movedAlong(plan, before),
           carried,
@@ -1093,6 +1124,8 @@ export class RepoOperations {
         if (pending.carried && pending.snapshot)
           entry = { ...entry, afterFiles: await readWorkState(this.repo) };
         if (pending.rewrite) rewritten = await this.mapRewritten(pending.rewrite);
+        if (rewritten && followed && !typed)
+          entry = { ...entry, fates: commitFates(pending.rewrite!, rewritten) };
       } else if (typed && workAtStop && snapshot && !sameWorkState(filesBefore, filesAfter)) {
         // A typed command that ended the operation where it began (an abort by another name):
         // what was changed since git stopped is gone from the files, and kept as a stash.
@@ -1143,7 +1176,14 @@ export class RepoOperations {
         branchSettings: record.branchSettings,
         onto: replayTarget(record),
       };
-      if (record.rewrite && !failure) rewritten = await this.mapRewritten(rewriteInfo(record));
+      if (record.rewrite && !failure) {
+        const info = rewriteInfo(record);
+        rewritten = await this.mapRewritten(info);
+        if (rewritten) entry = { ...entry, fates: commitFates(info, rewritten) };
+      } else if (!failure) {
+        const fates = await amendFates(this.repo, record, before.head, after.head).catch(() => undefined);
+        if (fates) entry = { ...entry, fates };
+      }
     }
     if (entry) this.record(entry);
 

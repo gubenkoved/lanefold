@@ -94,7 +94,7 @@ describe('a rewrite comparison in words', () => {
         }),
       ),
     ).toEqual([
-      'Only the newest 200 commits of a side are compared: there are 1,240 commits before and 1,310 commits after. Commits near the cut may show as added or dropped.',
+      'Only the newest 200 commits of a side are compared: there are 1,240 commits before and 1,310 commits after. Commits near the cut may show as added or only before.',
     ]);
     expect(comparisonNotes(comparison({ old: side({ merges: 1 }) }))).toEqual([
       '1 merge commit is left out: git compares the commits they brought in.',
@@ -120,6 +120,9 @@ describe('a rewrite comparison in words', () => {
       'Changed: aaaaaaaa Fix the lexer, now bbbbbbbb Fix the lexer, again',
     );
     expect(pairLabel(pair('dropped', A))).toBe('Dropped: aaaaaaaa Fix the lexer');
+    expect(pairLabel({ ...pair('folded', A), into: { sha: B, subject: 'Add the lexer' } })).toBe(
+      'Folded in: aaaaaaaa Fix the lexer, now in bbbbbbbb Add the lexer',
+    );
     expect(pairLabel(pair('added', undefined, B))).toBe('Added: bbbbbbbb Fix the lexer, again');
     // Not rewritten at all: one commit, said once.
     expect(pairLabel(pair('unchanged', A, A))).toBe('Unchanged: aaaaaaaa Fix the lexer, again');
@@ -131,7 +134,15 @@ describe('a rewrite comparison in words', () => {
     );
     expect(statusSentence(pair('message', A, B))).toMatch(/^Only its message changed/);
     expect(statusSentence(pair('author', A, B))).toMatch(/^Only its author changed/);
-    expect(statusSentence(pair('dropped', A))).toMatch(/^Only before/);
+    expect(statusSentence(pair('dropped', A))).toBe('It was left out: no commit after is like it.');
+    expect(statusSentence(pair('changed', A, B))).toBe('Its changes differ.');
+    expect(statusSentence(pair('changed', A, B), 2)).toBe(
+      'Its changes differ: 2 commits were folded into it.',
+    );
+    // Only git's word for it: both reasons there can be.
+    expect(statusSentence(pair('before', A))).toBe(
+      'No commit after is like it: it was dropped, or folded into another one.',
+    );
     expect(statusSentence(pair('added', undefined, B))).toMatch(/^Only after/);
   });
 
@@ -246,6 +257,11 @@ describe('what a rewrite replayed a branch onto, as it travels', () => {
     });
     expect(journal?.undo[0]?.onto).toBe(C);
     expect(journal?.pending?.onto).toBe(C);
+    // What an edit made of its commits comes back too, if it is that.
+    const fates = { became: { [A]: B }, folded: [A], split: [], dropped: [C] };
+    expect(validJournal({ undo: [{ ...entry, fates }], redo: [] })?.undo[0]?.fates).toEqual(fates);
+    for (const wrong of [{}, { ...fates, folded: 'A' }, { ...fates, became: { [A]: 'main' } }])
+      expect(validJournal({ undo: [{ ...entry, fates: wrong }], redo: [] })).toBeUndefined();
     // Read back from storage: anything but a commit hash is not taken.
     expect(validJournal({ undo: [{ ...entry, onto: 'main' }], redo: [] })).toBeUndefined();
     expect(

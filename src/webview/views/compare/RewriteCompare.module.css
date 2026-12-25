@@ -151,7 +151,8 @@
 
 /* What happened stands out; what did not steps back. */
 .row[data-status='unchanged'] .status,
-.row[data-status='unchanged'] .subject {
+.row[data-status='unchanged'] .subject,
+.commit[data-holds] .subject {
   color: var(--lf-fg-muted);
 }
 
@@ -205,6 +206,7 @@
 }
 
 .row[aria-selected='true'] :is(.hash, .absent, .sideTag),
+.row[aria-selected='true'] .commit[data-holds] .subject,
 .row[aria-selected='true'][data-status='unchanged'] :is(.status, .subject) {
   color: var(--lf-fg-muted-selected);
 }

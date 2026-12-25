@@ -795,6 +795,20 @@ export interface JournalEntry {
    * it was before tells each side's own commits by it.
    */
   readonly onto?: string;
+  /** What an edit of history made of the commits it replaced: such a comparison names it. */
+  readonly fates?: CommitFates;
+}
+
+/** What an edit of history made of its commits (those that stayed the same commit are not listed). */
+export interface CommitFates {
+  /** The commit each one became, or was folded into. */
+  readonly became: Readonly<Record<string, string>>;
+  /** Those that were folded into another commit. */
+  readonly folded: readonly string[];
+  /** Those that were split: `became` has the last part. */
+  readonly split: readonly string[];
+  /** Those that were left out, unless the commit they were replayed onto has their changes. */
+  readonly dropped: readonly string[];
 }
 
 /** A branch whose commits an operation replaced with new ones (a rebase, a history edit, an amend). */

@@ -871,6 +871,7 @@ export class Backend implements Disposable {
       'compare.rewrite': ({ repoId, a, b, onto }, { signal }) =>
         compareRewrite(this.data(repoId), checkRev(a), checkRev(b), {
           target: checkRewriteTarget(onto),
+          edits: this.ops(repoId).edits,
           signal,
         }),
       'compare.rewritePair': ({ repoId, old, new: now }, { signal }) =>

@@ -6,6 +6,7 @@
 import { randomUUID } from 'node:crypto';
 import { isObjectId } from '../../shared/oid';
 import type {
+  CommitFates,
   JournalEntry,
   OperationKind,
   OperationPlan,
@@ -44,6 +45,13 @@ export interface PendingEntry {
     readonly splits?: readonly string[];
     /** A commit made of what a merge changed itself: the merge it stands for. */
     readonly merges?: Readonly<Record<string, string>>;
+    /** Commits it leaves out (see `CommitFates.dropped`). */
+    readonly dropped?: readonly string[];
+    /**
+     * The steps done and left as Lanefold saw them last (see `stepsTaken`). None once a step was
+     * skipped or taken elsewhere: what became of its commits is not known for certain then.
+     */
+    readonly steps?: string;
   };
   /** It lays merges out in a straight line where they are: the files should end up the same. */
   readonly flattens?: boolean;
@@ -101,6 +109,12 @@ export function validJournal(value: unknown): Journal | undefined {
             Array.isArray(pair) && pair.length === 2 && pair.every((part) => typeof part === 'string'),
         ),
     );
+  const commits = (x: unknown): boolean => Array.isArray(x) && x.every(isObjectId);
+  const fates = (x: unknown): boolean =>
+    record(x) &&
+    record(x.became) &&
+    Object.entries(x.became).every((pair) => pair.every(isObjectId)) &&
+    [x.folded, x.split, x.dropped].every(commits);
   const entry = (x: unknown): x is JournalEntry =>
     record(x) &&
     typeof x.id === 'string' &&
@@ -128,6 +142,7 @@ export function validJournal(value: unknown): Journal | undefined {
     ) &&
     optional(x.keepFiles, (keep) => typeof keep === 'boolean') &&
     optional(x.branchSettings, branchSettings) &&
+    optional(x.fates, fates) &&
     optional(
       x.stash,
       (stash) =>
@@ -197,15 +212,32 @@ export function rewriteInfo(record: PlanRecord): NonNullable<PendingEntry['rewri
     authors[commit.sha] = { name: commit.authorName, time: commit.authorTime };
     if (commit.fromMerge) merges[commit.sha] = commit.fromMerge.merge;
   }
+  const groups = groupRewrite(rewrite.entries).map((group) => [
+    group.head.sha,
+    ...group.members.map((m) => m.sha),
+  ]);
+  const kept = new Set([...groups.flat(), ...(rewrite.range.alreadyThere ?? [])]);
   return {
     base: rewrite.range.onto?.sha ?? rewrite.range.base,
-    groups: groupRewrite(rewrite.entries).map((group) => [
-      group.head.sha,
-      ...group.members.map((m) => m.sha),
-    ]),
+    groups,
     authors,
     splits: splitCommits(rewrite.entries),
     merges,
+    dropped: rewrite.range.commits.map((commit) => commit.sha).filter((sha) => !kept.has(sha)),
+  };
+}
+
+/** What a finished history edit made of its commits; `became`: the commit each of them became. */
+export function commitFates(
+  { groups, splits = [], dropped = [], merges = {} }: NonNullable<PendingEntry['rewrite']>,
+  became: Readonly<Record<string, string>>,
+): CommitFates {
+  const named = (shas: readonly string[]) => shas.map((sha) => merges[sha] ?? sha);
+  return {
+    became: Object.fromEntries(Object.entries(became).filter(([from, to]) => from !== to)),
+    folded: named(groups.flatMap((group) => group.slice(1))),
+    split: named(splits),
+    dropped: named(dropped),
   };
 }
 

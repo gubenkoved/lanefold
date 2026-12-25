@@ -1,8 +1,11 @@
+import { randomUUID } from 'node:crypto';
+import { writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 import { lowContrast } from './contrast';
 import { harnessUrl } from './paths';
 import { rewriteSearchBranch } from './rewriteFixture';
-import { copyDemo, git, graphRow, historyEditor, openedDiffs } from './support';
+import { copyDemo, git, graphRow, historyEditor, openedDiffs, planRow } from './support';
 
 /** The pairs of a rewrite comparison, as a screen reader hears them, newest first. */
 const pairs = (page: Page) =>
@@ -58,6 +61,71 @@ test('after a history edit, the toast compares the branch with what it was befor
   await page.getByRole('button', { name: /^Undo: Edit history of main/ }).click();
   await expect.poll(() => git(repo, 'rev-parse', 'HEAD')).toBe(before);
   await expect(panel).toContainText(`${before.slice(0, 8)} and main are the same commit.`);
+});
+
+test('a commit folded into another says so, and where it is now, after a reload too', async ({ page }) => {
+  const repo = copyDemo({ stash: true });
+  git(repo, 'commit', '-q', '--allow-empty', '-m', 'wip');
+  writeFileSync(join(repo, 'toggle.txt'), 'Dark\nLight\n');
+  git(repo, 'add', 'toggle.txt');
+  git(repo, 'commit', '-q', '-m', 'fixup! Add dark mode toggle');
+  const before = git(repo, 'rev-parse', 'HEAD');
+  const old = (rev: string) => git(repo, 'rev-parse', `${before}${rev}`).slice(0, 8);
+  const session = randomUUID();
+  await page.goto(harnessUrl({ repo, session }));
+  await graphRow(page, 'Add dark mode toggle').first().click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'Edit history' }).hover();
+  await page.getByRole('menuitem', { name: /Edit main from here/ }).click();
+  await planRow(page, 'wip').click();
+  await page.keyboard.press('d');
+  await planRow(page, 'fixup! Add dark mode toggle').click();
+  await page.keyboard.press('f');
+  await expect(historyEditor(page).getByText('Applies cleanly')).toBeVisible();
+  await page.keyboard.press('Control+Enter');
+  await expect(historyEditor(page)).toBeHidden();
+  await page.getByRole('status').getByRole('button', { name: 'Compare with before' }).click();
+
+  const after = git(repo, 'rev-parse', 'HEAD');
+  const list = page.getByRole('listbox', { name: /what became of them/ });
+  const differs = page.getByRole('complementary', { name: 'What differs' });
+  const folded = list.getByRole('option', { name: /^Folded in/ });
+  const said = [
+    `Dropped: ${old('~1')} wip`,
+    `Folded in: ${old('')} fixup! Add dark mode toggle, now in ${after.slice(0, 8)} Add dark mode toggle`,
+    `Changed: ${old('~2')} Add dark mode toggle, now ${after.slice(0, 8)} Add dark mode toggle`,
+  ].sort();
+  const inPanel = page.getByRole('tabpanel', { name: /^Rewrite from/ });
+  await expect.poll(async () => (await pairs(page)).sort()).toEqual(said);
+  await expect(inPanel).toContainText('3 commits: 1 changed, 1 folded in, 1 dropped');
+  await list.getByRole('option', { name: /^Changed/ }).click();
+  await expect(differs).toContainText('Its changes differ: a commit was folded into it.');
+
+  // Its own files, the commit that has them now, and the way there.
+  await folded.click();
+  await expect(differs).toContainText('It was folded into another commit.');
+  await expect(differs.locator('dl')).toContainText(new RegExp(`Now in\\s*${after.slice(0, 8)}`));
+  await expect(differs.getByRole('button', { name: /toggle\.txt/ })).toBeVisible();
+  await expect(differs.getByRole('button', { name: 'New branch here…' })).toBeVisible();
+  await differs.getByRole('button', { name: 'Show in the graph' }).click();
+  await expect(graphRow(page, after.slice(0, 8))).toHaveAttribute('aria-selected', 'true');
+
+  // Opened later, from the reflog, in every theme.
+  for (const theme of ['dark-modern', 'light-modern', 'dark-hc', 'light-hc']) {
+    await page.goto(harnessUrl({ repo, theme, session }));
+    await page.getByRole('button', { name: 'New view' }).click();
+    await page.getByRole('menuitem', { name: /Reflog/ }).click();
+    await page
+      .getByRole('listbox', { name: 'Reflog' })
+      .getByRole('option', { name: /Committed “fixup! Add dark mode toggle”/ })
+      .click({ button: 'right' });
+    await page.getByRole('menuitem', { name: 'Compare main with what it was here' }).click();
+    await expect.poll(async () => (await pairs(page)).sort()).toEqual(said);
+    await expect.poll(() => lowContrast(list)).toEqual([]);
+    await folded.click();
+    await expect(differs).toContainText('Now in');
+    await expect.poll(() => lowContrast(list)).toEqual([]);
+    await expect.poll(() => lowContrast(differs.locator('header').first())).toEqual([]);
+  }
 });
 
 test('a commit made while the graph was out of sight is shown there from the comparison', async ({
@@ -183,13 +251,15 @@ test('two refs compared as a rewrite: the pairs, what differs in one, and its tw
   await expect(kinds.getByRole('radio', { name: 'As a rewrite' })).toHaveAttribute('aria-checked', 'true');
 
   // main's three newer commits are under the branch now: they are not listed as added.
-  await expect(panel).toContainText('6 commits: 2 unchanged, 1 changed, 1 message only, 1 added, 1 dropped');
+  await expect(panel).toContainText(
+    '6 commits: 2 unchanged, 1 changed, 1 message only, 1 added, 1 only before',
+  );
   await expect(panel).toContainText('the commits main lacks');
   expect(await pairs(page)).toEqual([
     `Added: ${now('')} Keep the last five searches`,
     `Message only: ${old('')} Document search, now ${now('~1')} Document the search box`,
     `Changed: ${old('~1')} Style the search box, now ${now('~2')} Style the search box`,
-    `Dropped: ${old('~2')} Show recent searches`,
+    `Only before: ${old('~2')} Show recent searches`,
     `Unchanged: ${old('~3')} Debounce search requests, now ${now('~3')} Debounce search requests`,
     `Unchanged: ${old('~4')} Add city search box, now ${now('~4')} Add city search box`,
   ]);
@@ -228,9 +298,12 @@ test('two refs compared as a rewrite: the pairs, what differs in one, and its tw
       },
     ]);
 
-  // A dropped commit: the way back to it is a branch on it.
-  await list.getByRole('option', { name: /^Dropped/ }).click();
-  await expect(differs).toContainText('Only before: no commit after is like it.');
+  // A commit that is gone, or folded into another (made elsewhere: nobody knows which). The way
+  // back to it is a branch on it.
+  await list.getByRole('option', { name: /^Only before/ }).click();
+  await expect(differs).toContainText(
+    'No commit after is like it: it was dropped, or folded into another one.',
+  );
   await expect(differs.getByRole('button', { name: /recent\.ts/ })).toBeVisible();
   await differs.getByRole('button', { name: 'New branch here…' }).click();
   const sheet = page.getByRole('dialog', { name: 'Create a branch' });
@@ -271,7 +344,7 @@ for (const theme of ['dark-modern', 'light-modern', 'dark-hc', 'light-hc']) {
     // The selected pair before the list has focus (the selection has another colour then)…
     await expect(differs.getByRole('button', { name: /history\.ts/ })).toBeVisible();
     await expect.poll(own).toEqual([]);
-    await list.getByRole('option', { name: /^Dropped/ }).click();
+    await list.getByRole('option', { name: /^Only before/ }).click();
     await expect(differs.getByRole('button', { name: /recent\.ts/ })).toBeVisible();
     await expect.poll(own).toEqual([]);
     // …and each kind of pair selected in the focused list, with what differs beside it: a
@@ -302,12 +375,14 @@ test('compact rewrite details keep the recovery action, patch and selected pair 
   await page.getByRole('menuitem', { name: /as a rewrite/ }).click();
   const list = page.getByRole('listbox', { name: /what became of them/ });
   const button = (name: string) => page.getByRole('button', { name, exact: true });
-  const dropped = list.getByRole('option', { name: /^Dropped/ });
+  const dropped = list.getByRole('option', { name: /^Only before/ });
   await dropped.click();
   await page.setViewportSize({ width: 520, height: 300 });
   await expect(dropped).toBeInViewport({ ratio: 1 });
   await button('Summary').click();
-  await expect(page.getByRole('region', { name: 'Comparison summary' })).toContainText('1 added, 1 dropped');
+  await expect(page.getByRole('region', { name: 'Comparison summary' })).toContainText(
+    '1 added, 1 only before',
+  );
   await button('Summary').click();
   await button('View details').click();
   await expect(button('Back to commits')).toBeFocused();

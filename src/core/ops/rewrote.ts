@@ -3,7 +3,8 @@
  * with what it was before (see repo/rewriteCompare.ts).
  */
 
-import type { JournalEntry, RewrittenBranch } from '../../shared/operations';
+import type { CommitFates, JournalEntry, RewrittenBranch } from '../../shared/operations';
+import { revisions } from '../git/args';
 import { isAncestor, resolveCommit } from '../git/queries';
 import type { Repository } from '../repo/repository';
 import type { PlanRecord } from './planner';
@@ -43,4 +44,32 @@ export async function rewrittenBranch(
       ? await resolveCommit(repo, `${after.branch}@{upstream}`)
       : undefined);
   return { branch: after.branch, before: before.head, after: after.head, ...(onto ? { onto } : {}) };
+}
+
+/**
+ * What an amend made of the commits it replaced, if it was one: the commit it was for and those
+ * after it became the ones in their places now.
+ */
+export async function amendFates(
+  repo: Repository,
+  record: PlanRecord,
+  before: string | undefined,
+  after: string | undefined,
+): Promise<CommitFates | undefined> {
+  const { operation } = record.plan;
+  const amends = operation.kind === 'amendInto' || (operation.kind === 'commit' && operation.amend);
+  if (!amends || !before || !after || before === after) return undefined;
+  const count = record.amendRange?.length ?? 1;
+  // With the commit below them, which stayed where it was.
+  const newest = async (head: string) => {
+    const { stdout } = await repo.git(
+      ['rev-list', '--first-parent', `--max-count=${count + 1}`, ...revisions(head)],
+      { readOnly: true, background: true, label: 'Map amended commits' },
+    );
+    return stdout.split('\n').filter(Boolean);
+  };
+  const [old, now] = await Promise.all([newest(before), newest(after)]);
+  if (old.length !== now.length || old[count] !== now[count]) return undefined;
+  const became = Object.fromEntries(old.slice(0, count).map((sha, index) => [sha, now[index]!]));
+  return { became, folded: [], split: [], dropped: [] };
 }

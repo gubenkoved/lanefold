@@ -94,7 +94,7 @@ describe('what a rewrite made of a pair', () => {
 
   it('follows git for pairs that are the same, and for commits alone', () => {
     expect(rewriteStatus('=', undefined, undefined)).toBe('unchanged');
-    expect(rewriteStatus('<', undefined, undefined)).toBe('dropped');
+    expect(rewriteStatus('<', undefined, undefined)).toBe('before');
     expect(rewriteStatus('>', undefined, undefined)).toBe('added');
   });
 
