@@ -50,6 +50,7 @@ import type {
   UndoInfo,
 } from './operations';
 import type { RebaseStart, ReplayOptions, RewriteEntry, RewriteRange, RewriteSimulation } from './rewrite';
+import type { CommitMatch } from './searchMatch';
 import type { CommitSignature, SignatureStatus } from './signature';
 import type {
   LanguageStats,
@@ -234,6 +235,17 @@ export interface HostApi {
     query: SearchQuery;
     limit?: number;
   }): SearchResult;
+  /**
+   * Where commits a search found match it, beyond what their rows in the log show: the words of
+   * the description, the files, the changed lines (missing commits are omitted). For
+   * `query.changed` git reads what the commits changed once more: it is asked for the commits on
+   * screen, and cancelling stops it.
+   */
+  'log.matches'(params: {
+    repoId: string;
+    shas: readonly string[];
+    query: SearchQuery;
+  }): readonly CommitMatch[];
   /**
    * Starts streaming the history of several repositories as one log, newest first by commit
    * date (each repository keeps its own order): `log.chunk` events with each row's repository

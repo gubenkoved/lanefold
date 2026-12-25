@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import type { Autolink, CodeHost } from '../../../shared/codeHosts';
 import type { ChangedFile, CommitDetails, CommitMeta, CompareSummary } from '../../../shared/models';
 import { errorText } from '../../bridge/errorText';
@@ -7,6 +7,7 @@ import { EmptyState } from '../../components/EmptyState';
 import { FoldedMessage } from '../../components/FoldedMessage';
 import { Icon } from '../../components/Icon';
 import { IconButton } from '../../components/IconButton';
+import { Marked } from '../../components/Marked';
 import { usePanelSize } from '../../components/usePanelSize';
 import { toast } from '../../components/Toast';
 import {
@@ -19,6 +20,7 @@ import {
 } from '../../graph/format';
 import type { GraphView } from '../../graph/GraphView';
 import type { LogModel } from '../../graph/logModel';
+import type { FoundCommits, SearchMarks } from '../../graph/searchMarks';
 import { useHost } from '../../hostContext';
 import { useCodeHosts } from '../../state/codeHosts';
 import { changeIndex } from '../../state/indexChanges';
@@ -30,7 +32,7 @@ import { fileLinkEntries } from './codeLinks';
 import { CommitBox } from './CommitBox';
 import { ContainedIn, useContainedIn } from './ContainedIn';
 import { openAllDiffs, openFileDiff } from './diffActions';
-import { FileAction, FileList, totals, TreeToggle } from './FileList';
+import { FileAction, FileList, totals, TreeToggle, type FileMatches } from './FileList';
 import { commitFileEntries, fileMenu, type FileMenuScope } from './fileMenus';
 import { HashCard } from './HashCard';
 import { useInlineDiffs } from './InlineDiff';
@@ -59,6 +61,8 @@ export interface DetailsPaneProps {
   readonly model: LogModel;
   /** Selected commits in row order (newest first). */
   readonly selection: readonly string[];
+  /** What the log's search found: a commit it found shows where. */
+  readonly search?: FoundCommits;
   /** The row menu explicitly requested the selected changes, even for a gapped pair. */
   readonly reviewSelection?: boolean;
   /** Selects a commit in the graph and scrolls to it. */
@@ -181,28 +185,63 @@ function followed(model: LogModel): ((file: ChangedFile) => boolean) | undefined
     );
 }
 
+/** What a search found a commit by, where it did: its marks, and what git knows of them. */
+function useFoundIn(search: FoundCommits | undefined, repoId: string, sha: string) {
+  const marks = search?.shas.has(sha) ? search.marks : undefined;
+  useEffect(() => {
+    marks?.wantDetail({ repoId, sha });
+    return () => marks?.wantDetail(undefined);
+  }, [marks, repoId, sha]);
+  const match = useSyncExternalStore(marks?.subscribe ?? never, () => marks?.of(sha));
+  const files = useMemo<FileMatches | undefined>(
+    () =>
+      marks && {
+        path: marks.matcher.path,
+        lines: new Map(match?.changed?.map((line) => [line.path, line])),
+      },
+    [marks, match],
+  );
+  return { marks, files };
+}
+
+const never = () => () => undefined;
+
 function Identity({
   meta,
   verb,
   stats,
   compact,
+  found,
 }: {
   meta: CommitMeta;
   verb: 'authored' | 'committed';
   compact?: boolean;
   /** Offers the person's statistics (in the repository's own log). */
   stats?: boolean;
+  /** Marks what a search matched in the author. */
+  found?: SearchMarks;
 }) {
   const name = verb === 'authored' ? meta.author : meta.committer;
   const email = verb === 'authored' ? meta.authorEmail : meta.committerEmail;
   const time = verb === 'authored' ? meta.authorTime : meta.committerTime;
+  const marks = found?.matcher.author(name, email);
+  // In short, the address stands in for the name where it is all that a search matched.
+  const byEmail = compact && !!marks && marks.name.length === 0 && marks.email.length > 0;
+  const shown = name && !byEmail ? name : email;
   return (
     <div className={styles.identity}>
       <Avatar name={name} email={email} size={compact ? 20 : verb === 'authored' ? 26 : 18} />
       <div className={styles.identityText}>
         <span className={styles.person} title={`${name} <${email}>`}>
-          <strong>{name || email}</strong>
-          {!compact && name ? <span className={styles.email}> {email}</span> : null}
+          <strong>
+            <Marked text={shown} marks={shown === email ? marks?.email : marks?.name} />
+          </strong>
+          {!compact && name ? (
+            <span className={styles.email}>
+              {' '}
+              <Marked text={email} marks={marks?.email} />
+            </span>
+          ) : null}
         </span>
         <span className={styles.when} title={absoluteTime(time)}>
           {compact ? null : `${verb} `}
@@ -229,6 +268,7 @@ function CommitHeader({
   stats,
   hosts,
   autolinks,
+  found,
 }: {
   repoId: string;
   meta: CommitMeta;
@@ -239,23 +279,29 @@ function CommitHeader({
   /** The repository's code hosts (see useCodeHosts). */
   hosts: readonly CodeHost[] | undefined;
   autolinks: readonly Autolink[];
+  /** Marks what a search matched. */
+  found?: SearchMarks;
 }) {
   const refs = model.refsAt(model.rowOf(meta.sha)) ?? [];
   const containment = useContainedIn(repoId, model, meta.sha);
   const committedSeparately = committedByOther(meta) || Math.abs(meta.committerTime - meta.authorTime) > 60;
   const [expanded, setExpanded] = useState(false);
-  const primary = refs.find((ref) => ref.kind === 'tag') ?? refs[0];
+  // In short, one shows: that which a search named, or a tag.
+  const primary =
+    refs.find((ref) => found?.matcher.ref(ref.short)) ?? refs.find((ref) => ref.kind === 'tag') ?? refs[0];
+  const subjectMarks = useMemo(() => found?.matcher.message(meta.subject), [found, meta.subject]);
+  const hashMarks = found?.matcher.hash(meta.sha);
   const hash = hosts?.length ? (
-    <HashCard sha={meta.sha} hosts={hosts} containment={containment} />
+    <HashCard sha={meta.sha} hosts={hosts} containment={containment} marks={hashMarks} />
   ) : (
-    <ShaChip sha={meta.sha} />
+    <ShaChip sha={meta.sha} marks={hashMarks} />
   );
   return (
     <header className={styles.commitHeader} data-expanded={expanded || undefined}>
       <div className={styles.titleRow}>
         <h2 className={styles.subject} title={meta.subject}>
           {meta.subject ? (
-            <MessageText text={meta.subject} host={hosts?.[0]} autolinks={autolinks} />
+            <MessageText text={meta.subject} host={hosts?.[0]} autolinks={autolinks} marks={subjectMarks} />
           ) : (
             <em>(no message)</em>
           )}
@@ -270,7 +316,7 @@ function CommitHeader({
         </button>
       </div>
       <div className={styles.byline}>
-        <Identity meta={meta} verb="authored" stats={stats} compact={!expanded} />
+        <Identity meta={meta} verb="authored" stats={stats} compact={!expanded} found={found} />
         {!expanded ? hash : null}
       </div>
       {expanded ? (
@@ -294,19 +340,26 @@ function CommitHeader({
               </span>
             ))}
           </div>
-          <RefPills refs={refs} />
+          <RefPills refs={refs} matches={found?.matcher.ref} />
           <TagNotes repoId={repoId} refs={refs} />
         </>
       ) : null}
       {meta.signed ? <SignatureLine repoId={repoId} kind="commit" object={meta.sha} /> : null}
       <ContainedIn model={model} containment={containment} onReveal={onReveal}>
-        {!expanded && primary ? <RefPills refs={[primary]} /> : null}
+        {!expanded && primary ? <RefPills refs={[primary]} matches={found?.matcher.ref} /> : null}
       </ContainedIn>
     </header>
   );
 }
 
-function CommitDetailsView({ repoId, model, sha, onReveal, scope }: DetailsPaneProps & { sha: string }) {
+function CommitDetailsView({
+  repoId,
+  model,
+  sha,
+  onReveal,
+  scope,
+  search,
+}: DetailsPaneProps & { sha: string }) {
   const host = useHost();
   const hosts = useCodeHosts(repoId);
   const autolinks = useApp((state) => state.settings.links.autolinks);
@@ -317,6 +370,9 @@ function CommitDetailsView({ repoId, model, sha, onReveal, scope }: DetailsPaneP
   const meta = current ?? model.metaOf(sha);
   const shown = useFilesChoice();
   const [fileFilter, setFileFilter] = useState('');
+  const { marks: found, files: fileMatches } = useFoundIn(search, repoId, sha);
+  const body = current?.body ?? '';
+  const bodyMarks = useMemo(() => found?.matcher.message(body), [found, body]);
   if (!meta) return details.error ? <ErrorLine error={details.error} /> : <LoadingLine />;
   const base = current?.diffBase;
   const files = current?.files ?? [];
@@ -335,10 +391,14 @@ function CommitDetailsView({ repoId, model, sha, onReveal, scope }: DetailsPaneP
         stats={!scope}
         hosts={hosts}
         autolinks={autolinks}
+        found={found}
       />
-      {current?.body ? (
-        <FoldedMessage className={styles.body}>
-          <MessageText text={current.body} host={hosts?.[0]} autolinks={autolinks} />
+      {body ? (
+        <FoldedMessage
+          className={styles.body}
+          openAt={bodyMarks?.length ? `${sha}:${bodyMarks[0]![0]}` : undefined}
+        >
+          <MessageText text={body} host={hosts?.[0]} autolinks={autolinks} marks={bodyMarks} />
         </FoldedMessage>
       ) : null}
       {isMerge ? (
@@ -385,6 +445,7 @@ function CommitDetailsView({ repoId, model, sha, onReveal, scope }: DetailsPaneP
             files={files}
             emptyText="This commit changes no files."
             emphasize={followed(model)}
+            matches={fileMatches}
             onOpen={(file) => openFileDiff(host.rpc, repoId, file, base, sha)}
             onContextMenu={(file, event) =>
               fileMenu(

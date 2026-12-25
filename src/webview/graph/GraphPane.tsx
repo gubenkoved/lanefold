@@ -16,6 +16,7 @@ import {
   type StashMark,
 } from './GraphView';
 import type { LogModel } from './logModel';
+import type { FoundCommits } from './searchMarks';
 
 export interface GraphPaneCallbacks {
   onSelectionChange?(shas: readonly string[], focused: string | undefined): void;
@@ -33,6 +34,8 @@ export interface GraphPaneProps extends GraphPaneCallbacks {
   /** Animate the switch to a new model (refresh, view change, filter). */
   readonly animate?: boolean;
   readonly highlight?: Highlight;
+  /** What a search found: where it matched is marked in the rows. */
+  readonly search?: FoundCommits;
   /** Status chips on commits (an operation's progress). */
   readonly marks?: ReadonlyMap<string, RowMark>;
   /** The commits stashes were made on: each carries a stash pill. */
@@ -50,6 +53,7 @@ export function GraphPane({
   model,
   animate,
   highlight,
+  search,
   marks,
   stashes,
   emptyNote,
@@ -128,6 +132,7 @@ export function GraphPane({
   }, [model]);
 
   useEffect(() => viewRef.current?.setHighlight(highlight), [highlight, model]);
+  useEffect(() => viewRef.current?.setSearch(search), [search]);
   useEffect(() => viewRef.current?.setMarks(marks), [marks, model]);
   useEffect(() => viewRef.current?.setStashes(stashes), [stashes, model]);
   useEffect(() => viewRef.current?.setEmptyNote(emptyNote), [emptyNote]);

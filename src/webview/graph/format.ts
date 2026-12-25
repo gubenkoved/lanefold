@@ -93,6 +93,19 @@ export function cutName(name: string, width: number, measure: (text: string) => 
   return cut(low);
 }
 
+/** How much of a text's start fits `width` px with an ellipsis after it (`measure` as in cutName). */
+export function cutEnd(text: string, width: number, measure: (text: string) => number): string {
+  const chars = [...text];
+  let low = 0;
+  let high = chars.length;
+  while (low < high) {
+    const mid = (low + high + 1) >> 1;
+    if (measure(`${chars.slice(0, mid).join('')}…`) <= width) low = mid;
+    else high = mid - 1;
+  }
+  return chars.slice(0, low).join('').trimEnd();
+}
+
 export function workingTreeCounts(tree: WorkingTreeSummary): string[] {
   return [
     tree.conflicted ? `${tree.conflicted} conflicted` : '',

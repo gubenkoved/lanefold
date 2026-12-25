@@ -299,6 +299,7 @@ export function ReposLogView({ tab, active }: ReposLogViewProps) {
               repoId={selected?.repoId ?? searchIds[0] ?? ''}
               model={model}
               selection={selection}
+              search={search.found}
               compact={layout.hint}
               onReveal={reveal}
               onHighlight={(shas) =>
@@ -363,6 +364,7 @@ export function ReposLogView({ tab, active }: ReposLogViewProps) {
           model={model}
           animate
           highlight={highlight}
+          search={search.found}
           emptyNote={emptyNote}
           graphRef={graphRef}
           label={`${tab.title}: history`}
@@ -401,6 +403,7 @@ export function ReposLogView({ tab, active }: ReposLogViewProps) {
             repoId={hovered.repoId}
             model={model}
             target={hover.target}
+            search={search.found}
             repository={{ name: hovered.name, color: repoColor(hovered.colorIndex, kind) }}
             hold={hover.hold}
           />

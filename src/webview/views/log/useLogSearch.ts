@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { parseSearch, type ViewConfig } from '../../../shared/models';
 import { LogModel } from '../../graph/logModel';
+import { SearchMarks, type FoundCommits } from '../../graph/searchMarks';
 import { useHost } from '../../hostContext';
 import { useQuery } from '../../state/queries';
 import { useModelPhase } from './parts';
@@ -101,6 +102,22 @@ export function useLogSearch(
   const fresh = active && !result.loading ? result.data : undefined;
   if (fresh && (last?.matches !== fresh || last.query !== asked)) setLast({ query: asked, matches: fresh });
   const kept = active && last?.query === asked ? last.matches : undefined;
+  const matches = fresh ?? kept;
+
+  // Where the search matched: kept with the search, through reloads, as commits do not change.
+  const { rpc } = host;
+  const marks = useMemo(
+    () =>
+      debounced ? new SearchMarks({ ...parseSearch(debounced), regex: regex || undefined }, rpc) : undefined,
+    [debounced, regex, rpc],
+  );
+  // Another search, or none: what is still read for this one stops.
+  useEffect(() => () => marks?.stop(), [marks]);
+  const shas = matches?.shas;
+  const found = useMemo<FoundCommits | undefined>(
+    () => (shas && marks ? { shas, marks } : undefined),
+    [shas, marks],
+  );
   return {
     text,
     setText,
@@ -110,7 +127,9 @@ export function useLogSearch(
     pending: text.trim() !== debounced || (active && result.loading) || (active && !ready),
     /** git is running the search (for what commits changed, that takes a while). */
     searching: active && result.loading,
-    matches: fresh ?? kept,
+    matches,
+    /** The commits it found and where it matched them, for the rows and the details to mark. */
+    found,
     error: active ? result.error : undefined,
   };
 }

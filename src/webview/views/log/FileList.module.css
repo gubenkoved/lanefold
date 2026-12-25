@@ -106,6 +106,10 @@
   font-size: var(--lf-text-xs);
 }
 
+.dir mark {
+  color: var(--lf-fg);
+}
+
 .flex {
   flex: 1 1 auto;
 }
@@ -226,6 +230,32 @@
 /* The row itself (an expanded row has its diff under it). */
 .line {
   position: relative;
+}
+
+/* The line a search matched in the file, colored as in its diff. */
+.found {
+  height: 20px;
+  margin: 0 10px 4px 0;
+  padding: 0 6px;
+  overflow: hidden;
+  border-radius: var(--lf-radius-xs);
+  font: var(--lf-text-xs)/20px var(--lf-mono);
+  text-overflow: ellipsis;
+  white-space: pre;
+  tab-size: 2;
+  user-select: text;
+}
+
+.found[data-add='true'] {
+  background: var(--vscode-diffEditor-insertedTextBackground);
+  outline: 1px solid var(--vscode-diffEditor-insertedTextBorder, transparent);
+  outline-offset: -1px;
+}
+
+.found[data-add='false'] {
+  background: var(--vscode-diffEditor-removedTextBackground);
+  outline: 1px dashed var(--vscode-diffEditor-removedTextBorder, transparent);
+  outline-offset: -1px;
 }
 
 /* Expands the row to show the file's diff under it. */

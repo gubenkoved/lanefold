@@ -12,7 +12,9 @@ import {
 } from 'react';
 import { create } from 'zustand';
 import type { ChangedFile, FileStatus, SubmoduleChange } from '../../../shared/models';
+import { around, within, type ChangedLine, type Span } from '../../../shared/searchMatch';
 import { Icon } from '../../components/Icon';
+import { Marked, MarkedLine } from '../../components/Marked';
 import { pointOf, type MenuPoint } from '../../components/Menu';
 import { shortSha } from '../../graph/format';
 import styles from './FileList.module.css';
@@ -208,6 +210,10 @@ function treeRows(root: TreeNode, collapsed: ReadonlySet<string>): Row[] {
 const ROW_HEIGHT = 24;
 /** Leave the splitter's grip clear, with the same gap after the square expand button. */
 const CHEVRON_INSET = 3;
+/** The line of a file that a search matched, under its row (`.found`, with its margin). */
+const FOUND_HEIGHT = 24;
+/** Characters it shows before what matched, which stays in sight in a narrow pane. */
+const LINE_LEAD = 20;
 /** The list's padding above its first row (`.list`). */
 const LIST_PADDING = 2;
 /** Lists up to this long render every row; longer ones only those near the view. */
@@ -247,6 +253,14 @@ class RowLayout {
   }
 }
 
+/** What a search matched in a commit's files. */
+export interface FileMatches {
+  /** In a file's path. */
+  readonly path: (path: string) => readonly Span[];
+  /** In what the commit changed: the first line that matches of each file, by its path. */
+  readonly lines: ReadonlyMap<string, ChangedLine>;
+}
+
 export interface FileListProps {
   readonly files: readonly ChangedFile[];
   readonly onOpen: (file: ChangedFile) => void;
@@ -263,6 +277,8 @@ export interface FileListProps {
   readonly actions?: (file: ChangedFile) => ReactNode;
   /** Files to make stand out (the file whose history a view follows). */
   readonly emphasize?: (file: ChangedFile) => boolean;
+  /** What a search matched is marked in the paths, and the line it matched shows under its file. */
+  readonly matches?: FileMatches;
   readonly emptyText?: string;
   /** The files are untracked (new files git does not know yet). */
   readonly untracked?: boolean;
@@ -321,6 +337,9 @@ const FileRow = memo(function FileRow({
 }) {
   const status = props.untracked ? UNTRACKED : (STATUS[file.status] ?? STATUS.X);
   const { dir, name } = splitPath(file.path);
+  const marks = props.matches?.path(file.path);
+  const nameAt = file.path.length - name.length;
+  const found = props.matches?.lines.get(file.path);
   // A submodule has no lines to show under its row (its changes are commits of its own, which
   // opening it shows): no chevron, but the room for one, so the rows stay aligned.
   const expansion = file.submodule && !props.pathsOnly ? undefined : props.expansion;
@@ -359,7 +378,11 @@ const FileRow = memo(function FileRow({
           ) : null}
         </>
       ) : null}
-      <span className={styles.name}>{inlinePath(name)}</span>
+      <span className={styles.name}>
+        <MarkedLine text={name} marks={marks && within(marks, nameAt, file.path.length)}>
+          {inlinePath}
+        </MarkedLine>
+      </span>
       {!props.pathsOnly && file.oldPath && file.status === 'R' ? (
         <span className={styles.renamedFrom}>
           <Icon name="arrow-small-left" className={styles.inlineArrow} />
@@ -367,7 +390,11 @@ const FileRow = memo(function FileRow({
         </span>
       ) : null}
       {showDir && dir ? (
-        <span className={styles.dir}>{inlinePath(dir)}</span>
+        <span className={styles.dir}>
+          <Marked text={dir} marks={marks}>
+            {inlinePath}
+          </Marked>
+        </span>
       ) : (
         <span className={styles.flex} />
       )}
@@ -408,6 +435,17 @@ const FileRow = memo(function FileRow({
           {props.actions ? <span className={styles.actions}>{props.actions(file)}</span> : null}
         </div>
       )}
+      {found ? (
+        <div
+          className={styles.found}
+          data-add={found.added}
+          title={found.line.text}
+          style={{ marginLeft: indent + 30 }}
+        >
+          <span className="visually-hidden">{found.added ? 'Added line: ' : 'Removed line: '}</span>
+          <Marked {...around(found.line, LINE_LEAD, found.line.text.length)} />
+        </div>
+      ) : null}
       {expanded && expansion ? expansion.render(file) : null}
     </div>
   );
@@ -418,13 +456,19 @@ const FolderRow = memo(function FolderRow({
   depth,
   open,
   onToggle,
+  marked,
   ...placement
 }: Placement & {
   node: TreeNode;
   depth: number;
   open: boolean;
   onToggle: (path: string) => void;
+  /** What a search matched in a path. */
+  marked?: FileMatches['path'];
 }) {
+  // A folder the search names, or one in it: found as the files in it are.
+  const at = node.path.length - node.name.length;
+  const marks = marked && within(marked(`${node.path}/`), at, node.path.length);
   return (
     <div className={styles.item} {...itemProps(placement)}>
       <button
@@ -438,7 +482,11 @@ const FolderRow = memo(function FolderRow({
       >
         <Icon name={open ? 'chevron-down' : 'chevron-right'} />
         <Icon name="folder" className={styles.folderIcon} />
-        <span className={styles.name}>{inlinePath(node.name)}</span>
+        <span className={styles.name}>
+          <MarkedLine text={node.name} marks={marks}>
+            {inlinePath}
+          </MarkedLine>
+        </span>
       </button>
     </div>
   );
@@ -485,6 +533,7 @@ export function FileAction({
  */
 export function FileList(props: FileListProps) {
   const { files, expansion } = props;
+  const lines = props.matches?.lines;
   const tree = usePresentation((state) => state.tree);
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set());
   // A loop, not Math.max(...spread): commits can change more files than a call takes arguments.
@@ -537,14 +586,16 @@ export function FileList(props: FileListProps) {
   );
   const layout = useMemo(() => {
     const extras: [number, number][] = [];
-    if (expansion && windowed) {
+    if ((expansion || lines?.size) && windowed) {
       rows.forEach((row, index) => {
-        if (row.kind === 'file' && expansion.isExpanded(row.file))
+        if (row.kind !== 'file') return;
+        if (expansion?.isExpanded(row.file))
           extras.push([index, (heights.get(row.key) ?? EXPANDED_GUESS) - ROW_HEIGHT]);
+        else if (lines?.has(row.file.path)) extras.push([index, FOUND_HEIGHT]);
       });
     }
     return new RowLayout(rows.length, extras);
-  }, [rows, expansion, windowed, heights]);
+  }, [rows, expansion, lines, windowed, heights]);
 
   // The row with focus stays rendered wherever the view goes; arrows move it (rendering the next).
   const [focusKey, setFocusKey] = useState<string>();
@@ -717,6 +768,7 @@ export function FileList(props: FileListProps) {
           depth={row.depth}
           open={!collapsed.has(row.node.path)}
           onToggle={toggleFolder}
+          marked={props.matches?.path}
           {...placement}
         />
       ),

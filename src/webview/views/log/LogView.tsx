@@ -469,6 +469,7 @@ export function LogView({ tab, repoId, active }: LogViewProps) {
           repoId={repoId}
           model={model}
           selection={selection}
+          search={search.found}
           reviewSelection={review}
           compact={layout.hint}
           onReveal={reveal}
@@ -591,6 +592,7 @@ export function LogView({ tab, repoId, active }: LogViewProps) {
             model={model}
             animate
             highlight={highlight}
+            search={search.found}
             marks={marks}
             stashes={stashPills}
             emptyNote={emptyNote}
@@ -657,7 +659,13 @@ export function LogView({ tab, repoId, active }: LogViewProps) {
             repoIdOf={() => repoId}
           />
         ) : (
-          <HoverCard repoId={repoId} model={model} target={hover.target} hold={hover.hold} />
+          <HoverCard
+            repoId={repoId}
+            model={model}
+            target={hover.target}
+            search={search.found}
+            hold={hover.hold}
+          />
         )
       ) : null}
       <AnimatePresence>

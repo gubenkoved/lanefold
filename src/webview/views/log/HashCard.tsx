@@ -8,6 +8,7 @@ import {
   type KeyboardEvent,
 } from 'react';
 import type { CodeHost } from '../../../shared/codeHosts';
+import type { Span } from '../../../shared/searchMatch';
 import { Icon } from '../../components/Icon';
 import { useHost } from '../../hostContext';
 import { openLink } from '../../state/codeHosts';
@@ -29,11 +30,14 @@ export function HashCard({
   sha,
   hosts,
   containment,
+  marks,
 }: {
   sha: string;
   /** The repository's code hosts (not empty), in the order links prefer them. */
   hosts: readonly CodeHost[];
   containment: Containment;
+  /** What a search matched in the hash. */
+  marks?: readonly Span[];
 }) {
   const { rpc } = useHost();
   // Open for this commit: another one selected, its card waits to be asked for.
@@ -103,7 +107,7 @@ export function HashCard({
       onBlur={onBlur}
       onKeyDown={onKeyDown}
     >
-      <ShaChip sha={sha} />
+      <ShaChip sha={sha} marks={marks} />
       {open ? (
         <div ref={cardRef} className={styles.card} role="group" aria-labelledby={`${id}-hash`}>
           <div id={`${id}-hash`} className={styles.hash}>

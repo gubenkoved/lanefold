@@ -127,6 +127,16 @@ body.vscode-high-contrast-light ::selection {
   cursor: text;
 }
 
+/* What a search matched, wherever it shows. */
+mark {
+  border-radius: var(--lf-radius-xs);
+  background: var(--lf-match-bg);
+  color: inherit;
+  box-shadow: var(--lf-match-edge);
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+
 .visually-hidden {
   position: absolute;
   width: 1px;

@@ -1,0 +1,31 @@
+/* A line whose first match stays in sight: the text after it shrinks first, then that before it. */
+.line {
+  position: relative;
+  display: flex;
+  min-width: 0;
+  white-space: pre;
+}
+
+.line > * {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* The mark is in the line's text, as in every other: as high, and the text as it was without it. */
+.match {
+  flex: 0 1 auto;
+}
+
+.before {
+  flex: 0 1000 auto;
+}
+
+.after {
+  flex: 0 1000000 auto;
+}
+
+/* Seen to go on, however little of it there is room for. */
+.after[data-long] {
+  min-width: 1.2em;
+}

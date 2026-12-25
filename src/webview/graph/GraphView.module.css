@@ -198,6 +198,21 @@
   font-weight: 600;
 }
 
+/* On the selected row's own color a soft mark is lost: it is solid there. */
+.root:focus-within .row.selected mark {
+  padding: 0 1px;
+  border-radius: 2px;
+  background: var(--lf-match-solid);
+  color: var(--lf-match-solid-fg);
+  font-weight: 600;
+}
+
+:global(body.vscode-high-contrast) .root:focus-within .row.selected mark,
+:global(body.vscode-high-contrast-light) .root:focus-within .row.selected mark {
+  font-weight: inherit;
+  text-decoration: underline;
+}
+
 .cell {
   min-width: 0;
   padding: 0 var(--lf-2);
@@ -257,6 +272,73 @@
 }
 
 /*
+ * Where a search matched in what the row does not show: the words, quoted after the subject. They
+ * keep the room they are given (see GraphView.fillWords). With several, those there is no room for
+ * go to a second line, out of sight.
+ */
+.quotes {
+  display: none;
+  flex: 1 1 0;
+  flex-wrap: wrap;
+  column-gap: 12px;
+  height: var(--lf-row-h);
+  overflow: hidden;
+  color: var(--lf-fg-muted);
+  font-size: var(--lf-text-sm);
+}
+
+.row[data-quoted] .quotes {
+  display: flex;
+}
+
+.row[data-quoted] .subject {
+  flex: 0 1000000 auto;
+}
+
+.quote {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex: 1 1 178px;
+  min-width: 0;
+  height: var(--lf-row-h);
+}
+
+.quote :global(.codicon) {
+  flex: none;
+  font-size: 13px;
+}
+
+.quoteText {
+  min-width: 0;
+  /* As high as the row, so that the edge of a mark is not cut off with the text. */
+  line-height: var(--lf-row-h);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.quoteCode {
+  font-family: var(--lf-mono);
+  font-size: var(--lf-text-xs);
+}
+
+.quoteRest {
+  flex: none;
+}
+
+/* Muted words: what matched in them reads as the text around does not. */
+.quote mark,
+.sha mark {
+  color: var(--lf-fg);
+}
+
+/* Muted text is hard to read on a selected row's color, whether the log has the focus or not. */
+.row.selected .quotes {
+  color: inherit;
+}
+
+/*
  * How the description starts, in the room a subject leaves: the subject comes first, whole where it
  * fits. With less room than a word or two needs, the text goes to a second line, out of sight.
  */
@@ -290,6 +372,11 @@
 
 .root[data-description] .description {
   display: flex;
+}
+
+/* A quote says more of a commit that was searched for than how its description starts. */
+.root[data-description] .row[data-quoted] .description {
+  display: none;
 }
 
 /* No wider than its text; it still gives way before the pills do. */
@@ -458,6 +545,21 @@
   min-width: auto;
   padding: 0 6px;
   background: transparent;
+}
+
+/* The branch or tag a search named, on any lane's color; or it is among those left out. */
+.pillFound .pillText {
+  margin: 0 -2px;
+  padding: 0 2px;
+  border-radius: 2px;
+  background: var(--lf-match-solid);
+  color: var(--lf-match-solid-fg);
+  box-shadow: var(--lf-match-edge);
+}
+
+.pillMore.pillFound {
+  border: 1px solid var(--lf-match);
+  color: var(--lf-fg);
 }
 
 .wipChip {

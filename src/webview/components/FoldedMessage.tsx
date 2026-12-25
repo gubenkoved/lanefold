@@ -52,14 +52,23 @@ export interface FoldedMessageProps {
   readonly frame?: string;
   /** The share of the pane's height that frame may fill. */
   readonly share?: number;
+  /**
+   * Opens the message at the first mark in it: the fold keeps the lines around it, and the pane
+   * scrolls to it in a message shown whole. It names that mark (of which message, and where), so
+   * that another one is gone to; undefined: there is none.
+   */
+  readonly openAt?: string;
 }
+
+/** Lines kept above the first mark in a folded message. */
+const LINES_ABOVE = 2;
 
 /**
  * A commit message body that folds where it would push what follows it out of view, with a fade
  * and “Show N more lines”. It shows whole when it fits, and once expanded every message does,
  * until “Show less”.
  */
-export function FoldedMessage({ children, className, frame, share = 1 }: FoldedMessageProps) {
+export function FoldedMessage({ children, className, frame, share = 1, openAt }: FoldedMessageProps) {
   const expanded = useSyncExternalStore(subscribe, expandedSnapshot);
   const wrapRef = useRef<HTMLDivElement>(null);
   const textRef = useRef<HTMLPreElement>(null);
@@ -131,6 +140,40 @@ export function FoldedMessage({ children, className, frame, share = 1 }: FoldedM
   }, [frame, share]);
 
   const folded = fold !== undefined && !expanded;
+  const height = folded ? fold.height : undefined;
+
+  // Folded, the text shows the lines around its first mark; fading where it goes on.
+  const [cut, setCut] = useState({ above: false, below: true });
+  useLayoutEffect(() => {
+    const text = textRef.current;
+    if (!text) return;
+    const style = getComputedStyle(text);
+    const line = parseFloat(style.lineHeight) || (parseFloat(style.fontSize) || 12) * 1.5;
+    const mark = height === undefined || !openAt ? null : text.querySelector('mark');
+    let top = 0;
+    if (mark && height !== undefined) {
+      const at = Math.floor(
+        (mark.getBoundingClientRect().top - text.getBoundingClientRect().top + text.scrollTop) / line,
+      );
+      // Within the first lines, before they fade out, it is seen from the start.
+      if ((at + 1) * line > height - 2.5 * line) top = Math.max(0, at - LINES_ABOVE) * line;
+    }
+    text.scrollTop = top;
+    const above = text.scrollTop > 0;
+    const below = height !== undefined && text.scrollTop + height < text.scrollHeight - 1;
+    setCut((old) => (old.above === above && old.below === below ? old : { above, below }));
+  }, [height, openAt]);
+
+  const whole = fold !== undefined && expanded;
+  useLayoutEffect(() => {
+    const text = textRef.current;
+    const mark = whole && openAt ? text?.querySelector('mark') : undefined;
+    const pane = mark && scrollingPane(mark);
+    if (!mark || !pane) return;
+    const { top, bottom } = mark.getBoundingClientRect();
+    const view = pane.getBoundingClientRect();
+    if (top < view.top || bottom > view.bottom) pane.scrollTop += top - view.top - view.height / 3;
+  }, [whole, openAt]);
   return (
     <div ref={wrapRef} className={className}>
       <pre
@@ -138,6 +181,8 @@ export function FoldedMessage({ children, className, frame, share = 1 }: FoldedM
         ref={textRef}
         className={styles.text}
         data-folded={folded || undefined}
+        data-above={(folded && cut.above) || undefined}
+        data-below={(folded && cut.below) || undefined}
         style={folded ? { maxHeight: fold.height } : undefined}
       >
         {children}

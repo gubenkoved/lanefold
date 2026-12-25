@@ -1,7 +1,9 @@
 import { Fragment, useMemo, useState, useSyncExternalStore, type MouseEvent, type ReactNode } from 'react';
 import { linkMessage, type Autolink, type CodeHost } from '../../../shared/codeHosts';
 import type { RefInfo } from '../../../shared/models';
+import { within, type SearchMatcher, type Span } from '../../../shared/searchMatch';
 import { Icon } from '../../components/Icon';
+import { Marked } from '../../components/Marked';
 import { toast } from '../../components/Toast';
 import { initials, shortSha, stringHash } from '../../graph/format';
 import type { LogModel } from '../../graph/logModel';
@@ -14,6 +16,7 @@ import { usePalette, useThemeKind } from '../../state/theme';
 import styles from './parts.module.css';
 
 const noop = () => () => undefined;
+const NO_MARKS: readonly Span[] = [];
 
 /** Re-renders when the model changes (rows streamed in, metadata loaded). */
 export function useModelVersion(model: LogModel | undefined): number {
@@ -55,19 +58,30 @@ export async function copyWithToast(text: string, what: string): Promise<void> {
 
 /**
  * A commit message (or part of one) with its web addresses and issue references as links: they
- * read as the text around them until pointed at. `host`: whose issues `#12` names.
+ * read as the text around them until pointed at. `host`: whose issues `#12` names; `marks`: what
+ * a search matched in it.
  */
 export function MessageText({
   text,
   host,
   autolinks,
+  marks = NO_MARKS,
 }: {
   text: string;
   host: CodeHost | undefined;
   autolinks: readonly Autolink[];
+  marks?: readonly Span[];
 }) {
   const { rpc } = useHost();
-  const parts = useMemo(() => linkMessage(text, host, autolinks), [text, host, autolinks]);
+  const parts = useMemo(() => {
+    const linked = [];
+    let at = 0;
+    for (const part of linkMessage(text, host, autolinks)) {
+      linked.push({ ...part, marks: within(marks, at, at + part.text.length) });
+      at += part.text.length;
+    }
+    return linked;
+  }, [text, host, autolinks, marks]);
   return parts.map((part, index) =>
     part.url ? (
       <a
@@ -80,16 +94,26 @@ export function MessageText({
           openLink(rpc, part.url!);
         }}
       >
-        {part.text}
+        <Marked text={part.text} marks={part.marks} />
       </a>
     ) : (
-      <Fragment key={index}>{part.text}</Fragment>
+      <Fragment key={index}>
+        <Marked text={part.text} marks={part.marks} />
+      </Fragment>
     ),
   );
 }
 
-/** A commit hash that copies itself on click. */
-export function ShaChip({ sha, length = 8 }: { sha: string; length?: number }) {
+/** A commit hash that copies itself on click (`marks`: what a search matched in it). */
+export function ShaChip({
+  sha,
+  length = 8,
+  marks,
+}: {
+  sha: string;
+  length?: number;
+  marks?: readonly Span[];
+}) {
   const [copied, setCopied] = useState(false);
   return (
     <button
@@ -105,7 +129,9 @@ export function ShaChip({ sha, length = 8 }: { sha: string; length?: number }) {
       }}
     >
       <Icon name={copied ? 'check' : 'copy'} />
-      {shortSha(sha, length)}
+      <span>
+        <Marked text={shortSha(sha, length)} marks={marks} />
+      </span>
     </button>
   );
 }
@@ -150,7 +176,14 @@ export function CommitChip({
   );
 }
 
-export function RefPills({ refs }: { refs: readonly RefInfo[] }) {
+export function RefPills({
+  refs,
+  matches,
+}: {
+  refs: readonly RefInfo[];
+  /** Marks the one a search named. */
+  matches?: SearchMatcher['ref'];
+}) {
   if (refs.length === 0) return null;
   return (
     <span className={styles.refs}>
@@ -175,7 +208,9 @@ export function RefPills({ refs }: { refs: readonly RefInfo[] }) {
                     : 'git-branch'
             }
           />
-          <span className={styles.refText}>{ref.short}</span>
+          <span className={styles.refText}>
+            {matches?.(ref.short) ? <mark>{ref.short}</mark> : ref.short}
+          </span>
         </span>
       ))}
     </span>

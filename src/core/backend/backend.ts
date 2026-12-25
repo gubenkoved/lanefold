@@ -680,6 +680,8 @@ export class Backend implements Disposable {
         const head = await data.head({ shared: true });
         return data.search(view, head, query, checkCount(limit, 20_000, 2000), signal);
       },
+      'log.matches': ({ repoId, shas, query }, { signal }) =>
+        this.data(repoId).searchMatches(checkObjectIds(shas, 200), query, signal),
       'log.openRepos': async (params) => {
         let streams = this.logStreams.get(endpoint);
         if (!streams) this.logStreams.set(endpoint, (streams = new Map()));

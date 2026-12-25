@@ -1,4 +1,5 @@
 import type { AnimationLevel, CommitStats, Density, RefInfo } from '../../shared/models';
+import { around, pieces, type Span } from '../../shared/searchMatch';
 import { describeSignature, type SignatureStatus, type SignatureTone } from '../../shared/signature';
 import { tagMark } from '../../shared/tagMarks';
 import {
@@ -22,6 +23,7 @@ import {
   branchTooltip,
   committedByOther,
   compactCount,
+  cutEnd,
   cutName,
   filesChangedText,
   initials,
@@ -39,6 +41,7 @@ import { recentRenames } from './renames';
 import { paintGraph, RowFlag } from './painter';
 import { avatarColor, luminance, type Palette } from './palette';
 import { laneColors, repoColor } from './repoColors';
+import { rowQuotes, type FoundCommits, type RowQuote, type SearchMarks } from './searchMarks';
 import styles from './GraphView.module.css';
 import { mark } from '../perf';
 
@@ -192,6 +195,8 @@ interface Slot {
   marker?: HTMLSpanElement;
   readonly refs: HTMLSpanElement;
   readonly subject: HTMLSpanElement;
+  /** What a search matched that the row does not show (see fillWords). */
+  readonly quotes: HTMLSpanElement;
   /** How the commit's description starts (see GraphColumns.description). */
   readonly description: HTMLSpanElement;
   readonly avatar: HTMLSpanElement;
@@ -606,6 +611,43 @@ export class GraphView {
     this.invalidate();
   }
 
+  /**
+   * What a search found: where it matched is marked in the rows of those commits, and quoted where
+   * a row does not show it. Which commits stand out is setHighlight's to say.
+   */
+  setSearch(search: FoundCommits | undefined): void {
+    if (search?.marks === this.search?.marks && search?.shas === this.search?.shas) return;
+    if (search?.marks !== this.search?.marks) {
+      this.unsubscribeSearch?.();
+      this.unsubscribeSearch = search?.marks.subscribe(() => this.onModelChange());
+    }
+    this.search = search;
+    this.contentVersion++;
+    this.invalidate();
+  }
+
+  private search: FoundCommits | undefined;
+  private unsubscribeSearch: (() => void) | undefined;
+  /** The rows the search's matches were last asked for (as LogModel's keys). */
+  private searchKey = '';
+
+  /** Has it read where the search matched the commits in rows `[first, last]` (and a few below). */
+  private requestMatches(model: LogModel, first: number, last: number): void {
+    // Which commits need it is known once their metadata is in: the content changes then.
+    const key = this.search ? `${first}:${last}:${this.contentVersion}` : '';
+    if (key === this.searchKey) return;
+    this.searchKey = key;
+    if (!this.search) return;
+    const { shas, marks } = this.search;
+    const wanted: string[] = [];
+    for (let row = first; row <= Math.min(model.rowCount - 1, last + MATCHES_AHEAD); row++) {
+      const sha = model.sha(row);
+      const meta = shas.has(sha) ? model.metaOf(sha) : undefined;
+      if (meta && marks.asks(meta)) wanted.push(sha);
+    }
+    marks.want(wanted, (sha) => model.repoOf(sha));
+  }
+
   /** What to say, and offer, when there are no rows (undefined: the graph's own words). */
   setEmptyNote(note: EmptyNote | undefined): void {
     const words = (n: EmptyNote | undefined) =>
@@ -746,6 +788,7 @@ export class GraphView {
     cancelAnimationFrame(this.frame);
     this.resizeObserver.disconnect();
     this.unsubscribeModel?.();
+    this.unsubscribeSearch?.();
     clearTimeout(this.hoverTimer);
     clearTimeout(this.closeTimer);
     this.root.remove();
@@ -765,8 +808,7 @@ export class GraphView {
     const style = getComputedStyle(this.root);
     this.background = style.getPropertyValue('--lf-bg').trim() || this.background;
     this.accent = style.getPropertyValue('--lf-focus').trim() || this.accent;
-    this.findMatch =
-      style.getPropertyValue('--vscode-editorOverviewRuler-findMatchForeground').trim() || this.findMatch;
+    this.findMatch = style.getPropertyValue('--lf-match').trim() || this.findMatch;
   }
 
   private measure(): void {
@@ -929,6 +971,7 @@ export class GraphView {
     // What commits changed is read only while a column shows it (a narrow graph leaves them out).
     model.requestStats(first, last, last < 0 ? 'none' : this.statsWanted);
     model.requestSignatures(first, last, last >= 0 && this.signaturesWanted);
+    this.requestMatches(model, first, last);
 
     animating = this.updateGraphWidth(first, last) || animating;
     const transitionT = this.transitionProgress();
@@ -1130,10 +1173,11 @@ export class GraphView {
       const message = el('div', `${styles.cell} ${styles.message}`);
       const refs = el('span', styles.refs!);
       const subject = el('span', styles.subject!);
+      const quotes = el('span', styles.quotes!);
       const description = el('span', styles.description!);
       const descriptionText = el('span', styles.descriptionText!);
       description.append(descriptionText);
-      message.append(refs, subject, description);
+      message.append(refs, subject, quotes, description);
       const signature = el('div', `${styles.cell} ${styles.signature}`);
       const author = el('div', `${styles.cell} ${styles.author}`);
       const avatar = el('span', styles.avatar!);
@@ -1164,6 +1208,7 @@ export class GraphView {
         graph,
         refs,
         subject,
+        quotes,
         description: descriptionText,
         avatar,
         authorName,
@@ -1294,22 +1339,34 @@ export class GraphView {
       return;
     }
     slot.el.classList.toggle(styles.loading!, !meta);
-    const match = !!this.highlight?.shas.has(sha);
-    slot.el.classList.toggle(styles.match!, match);
-    this.fillRefs(
+    const found = this.search?.shas.has(sha) ? this.search.marks : undefined;
+    // What a search matched is marked in the row's words; other commits that stand out are bold.
+    const bold = !!this.highlight?.shas.has(sha) && this.highlight.shas !== this.search?.shas;
+    slot.el.classList.toggle(styles.match!, bold);
+    const quotes =
+      found && meta
+        ? rowQuotes(found, meta, {
+            author: this.visible.includes('author') && !this.compact.has('author'),
+            sha: this.visible.includes('sha'),
+          })
+        : [];
+    const subject = meta && this.subjectWidth(slot, meta.subject, bold);
+    const pills = this.fillRefs(
       model,
       slot,
       row,
       this.marks?.get(sha),
-      meta && this.subjectWidth(slot, meta.subject, match),
+      subject === undefined ? undefined : subject + (quotes.length > 0 ? QUOTE_ROOM : 0),
+      found,
     );
-    slot.subject.className = styles.subject!;
-    slot.subject.textContent = meta?.subject ?? '';
+    this.fillWords(slot, meta?.subject ?? '', found, quotes, this.messageRoom() - pills);
     if (this.options.columns.description) slot.description.textContent = meta?.excerpt ?? '';
-    slot.sha.textContent = shortSha(sha);
+    fillMarked(slot.sha, shortSha(sha), found?.matcher.hash(sha));
     if (this.statsWanted !== 'none') this.fillStats(slot, model.statsOf(sha));
     if (this.signaturesWanted) this.fillSignature(slot, !!meta?.signed, model.signatureOf(sha));
     this.fillPerson(slot.avatar, slot.authorName, meta?.author, meta?.authorEmail);
+    if (found && meta)
+      fillMarked(slot.authorName, meta.author, found.matcher.author(meta.author, meta.authorEmail).name);
     this.fillDate(slot, 'date', meta?.authorTime);
     if (this.visible.includes('committer')) {
       // Blank where the author made the commit too: the others stand out.
@@ -1318,6 +1375,85 @@ export class GraphView {
     }
     if (this.visible.includes('committed')) this.fillDate(slot, 'committed', meta?.committerTime);
     slot.el.title = '';
+  }
+
+  /**
+   * Writes a commit's subject with what a search matched in it marked, and after it the matches the
+   * row does not show, quoted: each with an icon for where the words are from. `room`: the pixels
+   * the pills leave. The first match always shows: where the subject is too long, what comes
+   * before the match is cut, not the match.
+   */
+  private fillWords(
+    slot: Slot,
+    subject: string,
+    found: SearchMarks | undefined,
+    quotes: readonly RowQuote[],
+    room: number,
+  ): void {
+    slot.subject.className = styles.subject!;
+    const quoted = quotes.length > 0;
+    const least = quoted ? Math.floor(Math.min(QUOTE_ROOM, room * 0.45)) : 0;
+    const own = room - least - (quoted ? QUOTE_GAP : 0);
+    const marks = found?.matcher.message(subject) ?? [];
+    if (marks.length === 0) slot.subject.textContent = subject;
+    else {
+      const measure = (text: string) => this.subjectWidth(slot, text, false);
+      const [start, end] = marks[0]!;
+      const after = Math.min(measure(subject.slice(end)), SUBJECT_TAIL) + SUBJECT_SLACK;
+      if (start > 0 && measure(subject.slice(0, end)) + after > own) {
+        const lead = cutEnd(
+          subject.slice(0, start),
+          own - after - measure(subject.slice(start, end)),
+          measure,
+        );
+        const cut = el('span', '');
+        cut.setAttribute('aria-hidden', 'true');
+        cut.textContent = '…';
+        // Out of sight, not out of the text: a screen reader reads the subject whole.
+        const rest = el('span', 'visually-hidden');
+        rest.textContent = subject.slice(lead.length, start);
+        slot.subject.replaceChildren(lead, cut, rest, ...markedNodes(subject, marks, start));
+      } else fillMarked(slot.subject, subject, marks);
+    }
+
+    slot.el.toggleAttribute('data-quoted', quoted);
+    if (!quoted) {
+      if (slot.quotes.firstChild) slot.quotes.replaceChildren();
+      return;
+    }
+    slot.quotes.style.minWidth = `${least}px`;
+    const wide = Math.max(least, room - this.subjectWidth(slot, subject, false) - QUOTE_GAP);
+    const beside = Math.min(quotes.length, Math.max(1, Math.floor(wide / QUOTE_ROOM)));
+    slot.quotes.replaceChildren(...quotes.map((quote) => this.quoteElement(quote, wide / beside)));
+  }
+
+  /** A quote after a subject, `room` px wide: its first match shows whole, what follows gives way. */
+  private quoteElement(quote: RowQuote, room: number): HTMLSpanElement {
+    const element = el('span', styles.quote!);
+    const place = el('span', 'visually-hidden');
+    place.textContent = `${quote.place}: `;
+    const words = el('span', quote.code ? `${styles.quoteText} ${styles.quoteCode}` : styles.quoteText!);
+    const [start, end] = quote.marks[0] ?? [0, 0];
+    const width = (text: string) =>
+      quote.code ? this.textWidth(text, 400, CODE_SIZE, true) : this.textWidth(text, 400, QUOTE_SIZE);
+    const rest = quote.rest ? this.textWidth(quote.rest, 400, QUOTE_SIZE) + QUOTE_GAP : 0;
+    const spare = room - QUOTE_CHROME - rest - width(quote.text.slice(start, end));
+    // What comes before the match has the room that what follows it leaves, and 40% at least.
+    const lead = Math.max(spare * 0.4, spare - width(quote.text.slice(end)));
+    let before = start;
+    if (width(quote.text.slice(0, start)) > lead) {
+      const ahead = [...quote.text.slice(0, start)].reverse().join('');
+      before = cutEnd(ahead, lead, width).length;
+    }
+    const { text, marks } = around(quote, before, quote.text.length);
+    fillMarked(words, text, marks);
+    element.append(icon(quote.icon), place, words);
+    if (quote.rest) {
+      const more = el('span', styles.quoteRest!);
+      more.textContent = quote.rest;
+      element.append(more);
+    }
+    return element;
   }
 
   /** A person's avatar and name, or nothing (no such person, or the commit's text is on its way). */
@@ -1439,6 +1575,8 @@ export class GraphView {
     }
     slot.subject.className = `${styles.subject} ${styles.wipSubject}`;
     slot.subject.textContent = 'Uncommitted changes';
+    slot.quotes.replaceChildren();
+    slot.el.removeAttribute('data-quoted');
     slot.description.textContent = '';
     // Dragging them is not something a row says by itself.
     slot.el.title =
@@ -1456,8 +1594,9 @@ export class GraphView {
   }
 
   /**
-   * Fills a row's pills. `subject` is the width its subject needs (undefined while the commit's
-   * text is still on its way): the pills may take the room a short one leaves.
+   * Fills a row's pills. `subject` is the width its words need (undefined while the commit's
+   * text is still on its way): the pills may take the room short ones leave. The branch or tag a
+   * search `found` the commit by is marked. Returns the width the pills take.
    */
   private fillRefs(
     model: LogModel,
@@ -1465,7 +1604,8 @@ export class GraphView {
     row: number,
     status: RowMark | undefined,
     subject: number | undefined,
-  ): void {
+    found?: SearchMarks,
+  ): number {
     slot.refs.replaceChildren();
     const refs = model.refsAt(row) ?? [];
     const color = this.colors[model.layout.nodeColor[row] ?? 0] ?? this.colors[0]!;
@@ -1544,11 +1684,19 @@ export class GraphView {
     const stashed = this.stashes?.get(slot.shownSha);
     const stashPill = stashed ? this.stashPill(slot.shownSha, stashed) : undefined;
     const chip = status && this.markChip(status);
-    const budget =
-      this.refsBudget(subject) -
-      (stashPill ? this.pillWidth(stashPill) + PILL_GAP : 0) -
+    const others =
+      (stashPill ? this.pillWidth(stashPill) + PILL_GAP : 0) +
       (status ? this.textWidth(status.label, 600, 10) + MARK_CHROME + PILL_GAP : 0);
-    const shown = this.fitPills(pills, budget);
+    const budget = this.refsBudget(subject) - others;
+    const { shown, width } = this.fitPills(pills, budget);
+    const matches = (pill: HTMLElement) => {
+      const target = this.pillTargets.get(pill);
+      return (
+        !!found &&
+        target?.kind === 'ref' &&
+        [target.ref, target.upstream].some((ref) => ref && found.matcher.ref(ref.short))
+      );
+    };
     if (chip) slot.refs.append(chip);
     if (shown < pills.length) {
       const more = el('span', `${styles.pill} ${styles.pillMore}`);
@@ -1561,12 +1709,15 @@ export class GraphView {
         kind: 'more',
         pills: pills.slice(shown).map((pill) => this.pillTargets.get(pill)!),
       });
+      more.classList.toggle(styles.pillFound!, pills.slice(shown).some(matches));
       slot.refs.append(...pills.slice(0, shown), more);
     } else slot.refs.append(...pills);
     if (stashPill) slot.refs.append(stashPill);
+    if (found) for (const pill of pills) pill.classList.toggle(styles.pillFound!, matches(pill));
     // Where the view shows a card by each pill: no tooltip besides.
     if (this.cards)
       for (const pill of slot.refs.children) if (this.pillTargets.has(pill)) pill.removeAttribute('title');
+    return width + others;
   }
 
   /**
@@ -1574,9 +1725,12 @@ export class GraphView {
    * can have at least their readable least (see pillLeast; the first always shows), keeping room
    * for "+N" when some are left over. The room left goes to the first pill, then to the others in
    * turn; a pill given less than its name needs shows the name cut (see cutName). Returns how
-   * many show.
+   * many show, and the width they take.
    */
-  private fitPills(pills: readonly HTMLElement[], budget: number): number {
+  private fitPills(
+    pills: readonly HTMLElement[],
+    budget: number,
+  ): { readonly shown: number; readonly width: number } {
     const natural = pills.map((pill) => Math.min(this.pillWidth(pill), PILL_MAX_WIDTH));
     const least = pills.map((pill, index) => Math.min(natural[index]!, this.pillLeast(pill)));
     const moreWidth = MORE_PILL_WIDTH + PILL_GAP;
@@ -1588,11 +1742,13 @@ export class GraphView {
       used += least[shown]! + PILL_GAP;
       shown++;
     }
-    let spare = budget - used - (shown < pills.length ? moreWidth : 0);
+    if (shown < pills.length) used += moreWidth;
+    let spare = budget - used;
     for (let index = 0; index < shown; index++) {
       const pill = pills[index]!;
       const width = least[index]! + Math.max(0, Math.min(spare, natural[index]! - least[index]!));
       spare -= width - least[index]!;
+      used += width - least[index]!;
       // CSS keeps each pill between its least and its share: should the estimates be short of the
       // room the row has, the pills give way (the current branch's last) instead of being cut off.
       // A pill with all the room its name needs keeps it, as its text measures on screen.
@@ -1604,7 +1760,7 @@ export class GraphView {
       const room = width - (this.pillWidth(pill) - this.textWidth(name, pillWeight(pill)));
       label.textContent = cutName(name, room, (text) => this.textWidth(text, pillWeight(pill)));
     }
-    return shown;
+    return { shown, width: used };
   }
 
   /** The pill of the stashes made on a commit: one pill, with their number when several were. */
@@ -1634,14 +1790,19 @@ export class GraphView {
    * less than SUBJECT_ROOM (the first pill still shows, at its least).
    */
   private refsBudget(subject: number | undefined): number {
-    let columns = this.graphWidth;
-    for (const id of this.visible) if (id !== 'message') columns += columnWidth(id, this.compact);
-    const message = this.viewportWidth - columns - MESSAGE_PADDING;
+    const message = this.messageRoom();
     const least = Math.min(message * 0.62, message - SUBJECT_ROOM);
     return Math.max(0, least, subject === undefined ? 0 : message - subject - SUBJECT_SLACK);
   }
 
-  /** The width a row's subject needs, in its type (bold where it matches a search). */
+  /** Pixels the message column has for a commit's pills and words. */
+  private messageRoom(): number {
+    let columns = this.graphWidth;
+    for (const id of this.visible) if (id !== 'message') columns += columnWidth(id, this.compact);
+    return this.viewportWidth - columns - MESSAGE_PADDING;
+  }
+
+  /** The width a row's subject needs, in its type (bold where its commit is to stand out). */
   private subjectWidth(slot: Slot, subject: string, bold: boolean): number {
     if (!subject) return 0;
     this.subjectSize ||= parseFloat(getComputedStyle(slot.subject).fontSize) || 13;
@@ -1653,16 +1814,19 @@ export class GraphView {
   private subjectSize = 0;
   private measureContext: CanvasRenderingContext2D | null | undefined;
   private measureFont = '';
+  private codeFont = '';
 
-  /** Width of a text in the pills' type, at `weight` and `size`, cached. */
-  private textWidth(text: string, weight: number, size = 11): number {
-    const key = `${weight} ${size} ${text}`;
+  /** Width of a text in the pills' type (or that of `code`), at `weight` and `size`, cached. */
+  private textWidth(text: string, weight: number, size = 11, code = false): number {
+    const key = `${code ? 'code ' : ''}${weight} ${size} ${text}`;
     let width = this.textWidths.get(key);
     if (width === undefined) {
       this.measureContext ??= document.createElement('canvas').getContext('2d');
       if (this.measureContext) {
-        this.measureFont ||= getComputedStyle(this.root).fontFamily;
-        this.measureContext.font = `${weight} ${size}px ${this.measureFont}`;
+        const style = getComputedStyle(this.root);
+        this.measureFont ||= style.fontFamily;
+        if (code) this.codeFont ||= style.getPropertyValue('--lf-mono').trim();
+        this.measureContext.font = `${weight} ${size}px ${code ? this.codeFont : this.measureFont}`;
         width = this.measureContext.measureText(text).width;
       } else width = text.length * size * 0.6;
       if (this.textWidths.size > 4000) this.textWidths.clear();
@@ -2236,7 +2400,7 @@ export class GraphView {
     if (x >= graph.left && x < graph.right) return true;
     const { bottom } = slot.el.getBoundingClientRect();
     const words = (this.words ??= document.createRange());
-    return [slot.subject, slot.description].some((element) => {
+    return [slot.subject, slot.description, ...slot.quotes.children].some((element) => {
       const box = element.getBoundingClientRect();
       // Not shown, or without room beside the subject (see .description).
       if (!box.width || box.top >= bottom - 1) return false;
@@ -2717,6 +2881,18 @@ const MESSAGE_PADDING = 24;
 const SUBJECT_ROOM = 120;
 /** Room (px) kept past a short subject's measured width, so that it is not cut by a rounding. */
 const SUBJECT_SLACK = 8;
+/** Room (px) kept after a match in a cut subject, so that it is seen to go on. */
+const SUBJECT_TAIL = 16;
+/** Room (px) a quote after a subject has at least, unless that is too much of a narrow column. */
+const QUOTE_ROOM = 190;
+/** The gap between a subject and its quotes, and a quote's icon with the gap after it (px). */
+const QUOTE_GAP = 6;
+const QUOTE_CHROME = 18;
+/** The type size of quotes, and of code in them (px). */
+const QUOTE_SIZE = 12;
+const CODE_SIZE = 11;
+/** Rows past the screen whose matches are read ahead. */
+const MATCHES_AHEAD = 10;
 
 /** The weight a pill's name is written in: the current branch's in bold. */
 function pillWeight(pill: HTMLElement): number {
@@ -2749,6 +2925,25 @@ function syncMark(direction: 'up' | 'down', count?: number): HTMLSpanElement {
   mark.append(icon(direction === 'up' ? 'arrow-small-up' : 'arrow-small-down'));
   if (count !== undefined) mark.append(String(count));
   return mark;
+}
+
+/** Writes a text with the parts a search matched marked. */
+function fillMarked(element: HTMLElement, text: string, marks: readonly Span[] = []): void {
+  if (marks.length === 0) element.textContent = text;
+  else element.replaceChildren(...markedNodes(text, marks));
+}
+
+/** A text's nodes, those of the parts that match being marks; from `from` on (between two parts). */
+function markedNodes(text: string, marks: readonly Span[], from = 0): (string | HTMLElement)[] {
+  return pieces(
+    text.slice(from),
+    marks.map(([start, end]) => [start - from, end - from] as const),
+  ).map((piece) => {
+    if (!piece.mark) return piece.text;
+    const found = document.createElement('mark');
+    found.textContent = piece.text;
+    return found;
+  });
 }
 
 function icon(name: string): HTMLSpanElement {

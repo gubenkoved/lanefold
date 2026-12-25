@@ -18,11 +18,13 @@ import type {
   WorkingTreeSummary,
   WorktreeChanges,
 } from '../../shared/models';
+import type { CommitMatch } from '../../shared/searchMatch';
 import { filePaths, revisions } from '../git/args';
 import { CatFileReader } from '../git/catFile';
 import { GitError } from '../git/errors';
 import { EarlierNames } from '../log/follow';
 import { badPattern, hidesMany, searchArgs, viewStarts } from '../log/revList';
+import { readSearchMatches } from '../log/searchMatches';
 import { bodyOf, excerptOf, parseCommit, subjectOf, type RawCommit } from '../parsers/commit';
 import { COMMIT_STATS_FLAGS, COMMIT_STATS_LINES_FLAG, parseCommitStats } from '../parsers/commitStats';
 import { parseRawNumstat } from '../parsers/diff';
@@ -615,6 +617,17 @@ export class RepoData {
       for (const sha of lines) seen.add(sha);
     }
     return { shas: [...seen], truncated };
+  }
+
+  /** Where commits a search found match it (see {@link readSearchMatches}); missing ones are left out. */
+  async searchMatches(
+    shas: readonly string[],
+    query: SearchQuery,
+    signal?: AbortSignal,
+  ): Promise<CommitMatch[]> {
+    const raws = await Promise.all(shas.map((sha) => this.rawCommit(sha)));
+    const commits = raws.flatMap((raw, index) => (raw ? [{ ...raw, sha: shas[index]! }] : []));
+    return readSearchMatches(this.repo, commits, query, signal);
   }
 
   /** Commits reachable from `include` but not from `exclude` (newest first, capped). */

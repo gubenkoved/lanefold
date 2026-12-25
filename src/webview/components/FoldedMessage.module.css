@@ -8,11 +8,34 @@
   word-break: inherit;
 }
 
-/* Folded: cut at a whole line, fading out so the cut reads as one. */
+/* Folded: cut at a whole line, fading out so the cut reads as one (at the top too, where it opens
+   further down). */
 .text[data-folded] {
+  --above: 0em;
+  --below: 0em;
   overflow: hidden;
-  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 2.5em), transparent);
-  mask-image: linear-gradient(to bottom, #000 calc(100% - 2.5em), transparent);
+  -webkit-mask-image: linear-gradient(
+    to bottom,
+    transparent,
+    #000 var(--above),
+    #000 calc(100% - var(--below)),
+    transparent
+  );
+  mask-image: linear-gradient(
+    to bottom,
+    transparent,
+    #000 var(--above),
+    #000 calc(100% - var(--below)),
+    transparent
+  );
+}
+
+.text[data-above] {
+  --above: 2.5em;
+}
+
+.text[data-below] {
+  --below: 2.5em;
 }
 
 .toggle {

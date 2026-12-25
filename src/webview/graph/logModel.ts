@@ -578,7 +578,7 @@ export class LogModel {
   }
 
   /** The repository a loaded commit is read from. */
-  protected repoOf(_sha: string): string | undefined {
+  repoOf(_sha: string): string | undefined {
     return this.repoId;
   }
 

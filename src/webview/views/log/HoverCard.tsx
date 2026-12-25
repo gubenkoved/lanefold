@@ -1,7 +1,10 @@
+import { useMemo } from 'react';
 import type { CommitDetails } from '../../../shared/models';
+import { Marked } from '../../components/Marked';
 import { useGraphColumns } from '../../graph/columnMenus';
 import { absoluteTime, committedByOther, isWorkingTreeSha, relativeLong, shortSha } from '../../graph/format';
 import type { LogModel } from '../../graph/logModel';
+import type { FoundCommits } from '../../graph/searchMarks';
 import { useHost } from '../../hostContext';
 import { fetchCommitDetails, useQuery } from '../../state/queries';
 import { totals } from './FileList';
@@ -19,6 +22,7 @@ export function HoverCard({
   model,
   target,
   repository,
+  search,
   hold,
 }: {
   repoId: string;
@@ -26,6 +30,8 @@ export function HoverCard({
   target: HoverTarget;
   /** The commit's repository, named in a log of several. */
   repository?: { readonly name: string; readonly color: string };
+  /** What the log's search found: a commit it found shows where. */
+  search?: FoundCommits;
   /** Keeps the card while the pointer is on it. */
   hold?: CardHold;
 }) {
@@ -41,10 +47,26 @@ export function HoverCard({
   // Beside the pointer, clear of its arrow, with the top edge at the pointer's height.
   const ref = useCardPosition(target.rect, 16, 'right-start');
 
-  if (!sha || !meta || isWorkingTreeSha(sha)) return null;
   const current = details.data?.sha === sha ? details.data : undefined;
-  const bodyLines = current?.body.split('\n') ?? [];
-  const body = bodyLines.slice(0, BODY_LINES).join('\n').trim();
+  const found = sha && search?.shas.has(sha) ? search.marks.matcher : undefined;
+  const body = useMemo(() => {
+    const lines = current?.body.split('\n') ?? [];
+    // The lines around what a search matched, where the first ones do not have it.
+    const at = found ? lines.findIndex((line) => found.message(line).length > 0) : -1;
+    const from = at < BODY_LINES ? 0 : Math.min(at - 2, lines.length - BODY_LINES);
+    const text = lines
+      .slice(from, from + BODY_LINES)
+      .join('\n')
+      .trim();
+    return {
+      text,
+      marks: found?.message(text),
+      before: from > 0 ? '…\n' : '',
+      after: from + BODY_LINES < lines.length ? '\n…' : '',
+    };
+  }, [current, found]);
+
+  if (!sha || !meta || isWorkingTreeSha(sha)) return null;
   const refs = model.refsAt(target.row) ?? [];
   const stats = current ? totals(current.files) : undefined;
   const committedApart = committedByOther(meta) || meta.committerTime !== meta.authorTime;
@@ -57,16 +79,21 @@ export function HoverCard({
           {repository.name}
         </div>
       ) : null}
-      <div className={styles.subject}>{meta.subject}</div>
-      {body ? (
+      <div className={styles.subject}>
+        <Marked text={meta.subject} marks={found?.message(meta.subject)} />
+      </div>
+      {body.text ? (
         <pre className={styles.body}>
-          {body}
-          {bodyLines.length > BODY_LINES ? '\n…' : ''}
+          {body.before}
+          <Marked text={body.text} marks={body.marks} />
+          {body.after}
         </pre>
       ) : null}
       <div className={styles.meta}>
         <Avatar name={meta.author} email={meta.authorEmail} size={18} />
-        <span className={styles.author}>{meta.author}</span>
+        <span className={styles.author}>
+          <Marked text={meta.author} marks={found?.author(meta.author, meta.authorEmail).name} />
+        </span>
         <span className={styles.muted}>
           {relativeLong(meta.authorTime)} · {absoluteTime(meta.authorTime)}
         </span>
@@ -85,7 +112,9 @@ export function HoverCard({
         <SignatureLine repoId={repoId} kind="commit" object={sha} />
       ) : null}
       <div className={styles.footer}>
-        <span className={styles.sha}>{shortSha(sha, 10)}</span>
+        <span className={styles.sha}>
+          <Marked text={shortSha(sha, 10)} marks={found?.hash(sha)} />
+        </span>
         {stats ? (
           <span className={styles.muted}>
             {current!.files.length} file{current!.files.length === 1 ? '' : 's'}
@@ -95,7 +124,7 @@ export function HoverCard({
         ) : null}
         {meta.parents.length > 1 ? <span className={styles.muted}>merge</span> : null}
       </div>
-      {refs.length > 0 ? <RefPills refs={refs} /> : null}
+      {refs.length > 0 ? <RefPills refs={refs} matches={found?.ref} /> : null}
     </div>
   );
 }

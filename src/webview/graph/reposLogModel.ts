@@ -210,7 +210,7 @@ export class ReposLogModel extends LogModel {
     return row < 0 ? undefined : this.sourceAt(row);
   }
 
-  protected override repoOf(sha: string): string | undefined {
+  override repoOf(sha: string): string | undefined {
     return this.sourceOf(sha)?.repoId;
   }
 

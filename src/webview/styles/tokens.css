@@ -67,6 +67,16 @@
   --lf-thumb: color-mix(in srgb, var(--lf-fg) 13%, transparent);
   --lf-thumb-shadow: var(--lf-shadow-1);
 
+  /*
+   * What a search matched: amber, soft behind the words, and solid where they stand on the
+   * selected row's own color.
+   */
+  --lf-match: var(--vscode-editorWarning-foreground, #cca700);
+  --lf-match-bg: color-mix(in srgb, var(--lf-match) 26%, transparent);
+  --lf-match-solid: var(--lf-match);
+  --lf-match-solid-fg: #111111;
+  --lf-match-edge: none;
+
   /* Semantic (git) */
   --lf-added: var(--vscode-gitDecoration-addedResourceForeground, #81b88b);
   --lf-modified: var(--vscode-gitDecoration-modifiedResourceForeground, #e2c08d);
@@ -199,6 +209,10 @@ body.vscode-light {
   --lf-warning: color-mix(in srgb, var(--vscode-editorWarning-foreground, #bf8803) 60%, var(--lf-fg));
   --lf-thumb: var(--lf-bg);
   --lf-thumb-shadow: var(--lf-shadow-1), 0 0 0 1px var(--lf-hairline);
+  --lf-match: color-mix(in srgb, var(--vscode-editorWarning-foreground, #bf8803) 75%, #000000);
+  --lf-match-bg: color-mix(in srgb, var(--lf-match) 20%, transparent);
+  --lf-match-solid: var(--lf-match);
+  --lf-match-solid-fg: #ffffff;
 }
 
 /* High contrast: no translucency, crisp contrast borders everywhere. */
@@ -217,4 +231,10 @@ body.vscode-high-contrast-light {
   --lf-track: transparent;
   --lf-thumb: var(--lf-bg);
   --lf-thumb-shadow: 0 0 0 1px var(--lf-hairline);
+  /* A match has an edge in place of a fill. */
+  --lf-match: var(--vscode-editor-findMatchHighlightBorder, var(--vscode-contrastActiveBorder, #f38518));
+  --lf-match-bg: transparent;
+  --lf-match-solid: transparent;
+  --lf-match-solid-fg: currentcolor;
+  --lf-match-edge: inset 0 0 0 1px var(--lf-match);
 }
