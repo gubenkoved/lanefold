@@ -430,6 +430,9 @@ suite('Lanefold', () => {
       // What the Git extension asks of the merge editors it shows its button in.
       assert.equal(base.scheme, 'git');
       assert.equal((await vscode.workspace.openTextDocument(base)).getText(), before);
+      // The editor merges what it can once it has loaded: before that, it would save the markers.
+      const result = await vscode.workspace.openTextDocument(join(root, relative));
+      await waitFor(() => !result.getText().includes('<<<<<<<'));
       await waitFor(async () => {
         await vscode.commands.executeCommand('git.acceptMerge');
         return unmerged() === '';
