@@ -115,8 +115,12 @@ export function HoverCard({
         {stats ? (
           <span className={styles.muted}>
             {current!.files.length} file{current!.files.length === 1 ? '' : 's'}
-            <span className={styles.plus}> +{stats.additions}</span>
-            <span className={styles.minus}> −{stats.deletions}</span>
+            {stats.uncounted ? null : (
+              <>
+                <span className={styles.plus}> +{stats.additions}</span>
+                <span className={styles.minus}> −{stats.deletions}</span>
+              </>
+            )}
           </span>
         ) : null}
         {meta.parents.length > 1 ? <span className={styles.muted}>merge</span> : null}

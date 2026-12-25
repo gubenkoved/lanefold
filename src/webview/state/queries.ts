@@ -3,6 +3,7 @@ import type { CommitDetails, RepoChangeKind } from '../../shared/models';
 import { SharedReads } from '../../shared/sharedReads';
 import { errorText } from '../bridge/errorText';
 import type { HostRpc } from '../bridge/host';
+import { filesFirst } from './filesFirst';
 import { REFRESH_EVENT } from './store';
 
 export interface QueryState<T> {
@@ -15,11 +16,12 @@ export interface QueryState<T> {
 /**
  * Runs `fetcher` whenever `key` changes, cancelling the previous request. Keeps returning the
  * previous data while the next request runs (consumers fade it), which avoids flicker when
- * stepping through commits with the keyboard. `key` undefined disables the query.
+ * stepping through commits with the keyboard. `key` undefined disables the query. What the fetcher
+ * hands to `show` meanwhile shows until its result is there (see {@link filesFirst}).
  */
 export function useQuery<T>(
   key: string | undefined,
-  fetcher: (signal: AbortSignal) => Promise<T>,
+  fetcher: (signal: AbortSignal, show: (data: T) => void) => Promise<T>,
 ): QueryState<T> {
   const [state, setState] = useState<{ key?: string; data?: T; error?: string }>({});
   const fetcherRef = useRef(fetcher);
@@ -30,15 +32,13 @@ export function useQuery<T>(
   useEffect(() => {
     if (key === undefined) return;
     const controller = new AbortController();
-    fetcherRef.current(controller.signal).then(
-      (data) => {
-        if (!controller.signal.aborted) setState({ key, data });
-      },
-      (error: unknown) => {
-        if (controller.signal.aborted) return;
-        setState({ key, error: errorText(error) });
-      },
-    );
+    const show = (data: T) => {
+      if (!controller.signal.aborted) setState({ key, data });
+    };
+    fetcherRef.current(controller.signal, show).then(show, (error: unknown) => {
+      if (controller.signal.aborted) return;
+      setState({ key, error: errorText(error) });
+    });
     return () => controller.abort();
   }, [key]);
 
@@ -66,14 +66,31 @@ export function fetchCommitDetails(
   );
 }
 
+/** {@link fetchCommitDetails} for a view: `show` gets the commit before a long count of its lines. */
+export function readCommitDetails(
+  rpc: HostRpc,
+  repoId: string,
+  sha: string,
+  signal: AbortSignal,
+  show: (details: CommitDetails) => void,
+): Promise<CommitDetails> {
+  return filesFirst(
+    (lines) =>
+      lines
+        ? fetchCommitDetails(rpc, repoId, sha, signal)
+        : rpc.call('commit.details', { repoId, sha, lines }, { signal }),
+    show,
+  );
+}
+
 /** The details of the commit a view is about (undefined: of none). */
 export function useCommitDetails(
   rpc: HostRpc,
   repoId: string,
   sha: string | undefined,
 ): QueryState<CommitDetails> {
-  return useQuery<CommitDetails>(sha && `${repoId}:${sha}`, (signal) =>
-    fetchCommitDetails(rpc, repoId, sha!, signal),
+  return useQuery<CommitDetails>(sha && `${repoId}:${sha}`, (signal, show) =>
+    readCommitDetails(rpc, repoId, sha!, signal, show),
   );
 }
 

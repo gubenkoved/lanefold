@@ -9,6 +9,7 @@ import { Splitter, usePersistentSize } from '../../components/Splitter';
 import { toast } from '../../components/Toast';
 import { useHost } from '../../hostContext';
 import { compareSavedFiles, runOperation, useOperations } from '../../state/operations';
+import { filesFirst } from '../../state/filesFirst';
 import { useQuery, useRepoVersion } from '../../state/queries';
 import { selectStash, useStashSelection } from '../../state/stashes';
 import { showInLog, useApp } from '../../state/store';
@@ -116,8 +117,11 @@ function StashDetailsPane({
   const head = useApp((state) => state.heads[repoId]);
   const review = useOperations((state) => state.undo.checkoutReview);
   const running = useOperations((state) => state.running);
-  const details = useQuery<StashDetails>(`${repoId}:${entry.sha}`, (signal) =>
-    host.rpc.call('stash.details', { repoId, sha: entry.sha }, { signal }),
+  const details = useQuery<StashDetails>(`${repoId}:${entry.sha}`, (signal, show) =>
+    filesFirst(
+      (lines) => host.rpc.call('stash.details', { repoId, sha: entry.sha, lines }, { signal }),
+      show,
+    ),
   );
   const data = details.data?.sha === entry.sha ? details.data : undefined;
   const staged = new Set(data?.staged.map((file) => file.path));

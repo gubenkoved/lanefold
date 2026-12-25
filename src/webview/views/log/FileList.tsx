@@ -56,14 +56,23 @@ function readTreePreference(): boolean {
   }
 }
 
-export function totals(files: readonly ChangedFile[]): { additions: number; deletions: number } {
+/** Lines added and deleted in all the files (`uncounted`: git is still counting them). */
+export interface LineTotals {
+  readonly additions: number;
+  readonly deletions: number;
+  readonly uncounted: boolean;
+}
+
+export function totals(files: readonly ChangedFile[]): LineTotals {
   let additions = 0;
   let deletions = 0;
+  let uncounted = false;
   for (const file of files) {
     additions += file.additions;
     deletions += file.deletions;
+    uncounted ||= !!file.uncounted;
   }
-  return { additions, deletions };
+  return { additions, deletions, uncounted };
 }
 
 function splitPath(path: string): { dir: string; name: string } {
@@ -75,7 +84,8 @@ function splitPath(path: string): { dir: string; name: string } {
 function DiffBar({ file, scale }: { file: ChangedFile; scale: number }) {
   if (file.binary) return <span className={styles.binary}>binary</span>;
   const total = file.additions + file.deletions;
-  // No line changes (a pure rename or mode change, or an untracked file): keep the column, skip the bar.
+  // No line changes (a pure rename or mode change, or an untracked file), or none counted yet:
+  // keep the column, skip the bar.
   if (total === 0) return <span className={styles.stat} aria-hidden="true" style={{ width: 36 }} />;
   const width = Math.max(3, Math.round((Math.log1p(total) / scale) * 36));
   const added = Math.round((file.additions / total) * width);

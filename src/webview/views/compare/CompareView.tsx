@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState, type Ref } from 'react';
+import { useLayoutEffect, useMemo, useRef, useState, type Ref } from 'react';
 import type { CompareSummary, RefsSnapshot, ViewConfig } from '../../../shared/models';
 import { errorText } from '../../bridge/errorText';
 import { Count } from '../../components/Count';
@@ -15,6 +15,7 @@ import type { LogModel } from '../../graph/logModel';
 import { useHost } from '../../hostContext';
 import { useFavoriteRefs } from '../../state/favorites';
 import { useRemotes } from '../../state/remotes';
+import { filesFirst } from '../../state/filesFirst';
 import { useQuery, useRepoVersion } from '../../state/queries';
 import { useApp } from '../../state/store';
 import {
@@ -197,15 +198,29 @@ export function CompareView({ tab, repoId, active }: CompareViewProps) {
   const ready = a !== '' && b !== '';
   // As a rewrite, the commits are paired instead (see RewriteCompare): no summary, no graphs.
   const rewrite = mode === 'rewrite';
+  /** The comparison that shows, if it is the one asked for. */
+  const showing = useRef<CompareSummary>(undefined);
   const summary = useQuery<CompareSummary>(
     ready && !rewrite ? `${repoId}:${a}:${b}:${mode}:${version}` : undefined,
-    (signal) =>
-      host.rpc.call('compare.summary', { repoId, a, b, mode: rewrite ? undefined : mode }, { signal }),
+    (signal, show) =>
+      filesFirst(
+        (lines) =>
+          host.rpc.call(
+            'compare.summary',
+            { repoId, a, b, mode: rewrite ? undefined : mode, lines },
+            { signal },
+          ),
+        // Read again after a change of the repository: what shows stays, with its counts.
+        showing.current ? undefined : show,
+      ),
   );
   const data =
     summary.data && summary.data.a === a && summary.data.b === b && summary.data.mode === mode
       ? summary.data
       : undefined;
+  useLayoutEffect(() => {
+    showing.current = data;
+  });
 
   const graphA = useRef<GraphView | undefined>(undefined);
   const graphB = useRef<GraphView | undefined>(undefined);

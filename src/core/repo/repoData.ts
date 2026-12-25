@@ -19,6 +19,7 @@ import type {
   WorktreeChanges,
 } from '../../shared/models';
 import type { CommitMatch } from '../../shared/searchMatch';
+import { SharedReads } from '../../shared/sharedReads';
 import { filePaths, revisions } from '../git/args';
 import { CatFileReader } from '../git/catFile';
 import { GitError } from '../git/errors';
@@ -64,9 +65,13 @@ export function emptyTree(objectFormat: 'sha1' | 'sha256'): string {
  * object names (a submodule's commits).
  */
 const DIFF_FLAGS = ['-z', '--raw', '--numstat', '-M', '--no-ext-diff', '--no-textconv', '--no-abbrev'];
+/** The same without counting lines, for which git reads what is in the files: many times quicker. */
+const LIST_FLAGS = DIFF_FLAGS.filter((flag) => flag !== '--numstat');
 
 /** How changed files are read. */
 export interface FilesRead {
+  /** Their lines are counted too (as they are unless this is false: see {@link ChangedFile.uncounted}). */
+  readonly lines?: boolean;
   /** Stops git when nobody waits for them any more. */
   readonly signal?: AbortSignal;
 }
@@ -99,6 +104,13 @@ export class RepoData {
     string,
     { readonly epoch: number; readonly result: Promise<unknown> }
   >();
+
+  /**
+   * Where two revisions part and how far each went on, per state of the repository (see
+   * {@link epoch}): git walks history for it, and a comparison is read twice (see `lines` in
+   * {@link FilesRead}).
+   */
+  private readonly partings = new SharedReads<Pick<CompareSummary, 'mergeBase' | 'onlyInA' | 'onlyInB'>>(20);
 
   /** The names files had before they were renamed, for the histories that follow them. */
   readonly earlierNames: EarlierNames;
@@ -455,19 +467,20 @@ export class RepoData {
   async diffFiles(
     base: string | undefined,
     target: string,
-    { signal }: FilesRead = {},
+    { lines = true, signal }: FilesRead = {},
   ): Promise<ChangedFile[]> {
     const from = base ?? emptyTree(this.repo.objectFormat);
+    const flags = lines ? DIFF_FLAGS : LIST_FLAGS;
     let args: string[];
-    if (target === 'WORKTREE') args = ['diff', ...DIFF_FLAGS, ...(from === 'INDEX' ? [] : revisions(from))];
-    else if (target === 'INDEX') args = ['diff', '--cached', ...DIFF_FLAGS, ...revisions(from)];
-    else args = ['diff-tree', '-r', ...DIFF_FLAGS, ...revisions(from, target)];
+    if (target === 'WORKTREE') args = ['diff', ...flags, ...(from === 'INDEX' ? [] : revisions(from))];
+    else if (target === 'INDEX') args = ['diff', '--cached', ...flags, ...revisions(from)];
+    else args = ['diff-tree', '-r', ...flags, ...revisions(from, target)];
     const { stdout } = await this.repo.git(args, {
       readOnly: true,
-      label: 'Changed files',
+      label: lines ? 'Changed files' : 'Names of changed files',
       signal,
     });
-    const files = parseRawNumstat(stdout);
+    const files = parseRawNumstat(stdout, lines);
     // On disk, a submodule is at the commit checked out in it (git's diff leaves it out).
     return target === 'WORKTREE' ? withCheckedOutCommits(this.repo, files) : files;
   }
@@ -577,18 +590,27 @@ export class RepoData {
     mode: 'three-dot' | 'two-dot' = 'three-dot',
     read: FilesRead = {},
   ): Promise<CompareSummary> {
+    const parting = await this.partings.read(
+      `${this.epoch}\0${a}\0${b}`,
+      (signal) => this.readParting(a, b, signal),
+      read.signal,
+    );
+    const base = mode === 'three-dot' ? (parting.mergeBase ?? emptyTree(this.repo.objectFormat)) : a;
+    const files = await this.diffFiles(base, b, read);
+    return { a, b, ...parting, files, mode };
+  }
+
+  private async readParting(a: string, b: string, signal: AbortSignal) {
     const [mergeBase, counts] = await Promise.all([
-      this.mergeBase(a, b, read.signal),
+      this.mergeBase(a, b, signal),
       this.repo.git(['rev-list', '--left-right', '--count', ...revisions(`${a}...${b}`)], {
         readOnly: true,
         label: 'Compare',
-        signal: read.signal,
+        signal,
       }),
     ]);
     const [onlyInA, onlyInB] = counts.stdout.trim().split(/\s+/).map(Number);
-    const base = mode === 'three-dot' ? (mergeBase ?? emptyTree(this.repo.objectFormat)) : a;
-    const files = await this.diffFiles(base, b, read);
-    return { a, b, mergeBase, onlyInA: onlyInA ?? 0, onlyInB: onlyInB ?? 0, files, mode };
+    return { mergeBase, onlyInA: onlyInA ?? 0, onlyInB: onlyInB ?? 0 };
   }
 
   /**

@@ -717,7 +717,8 @@ export class Backend implements Disposable {
       'repo.workingTree': ({ repoId }) => this.data(repoId).workingTree({ shared: true }),
       'repo.worktreeChanges': ({ repoId }, { signal }) =>
         this.data(repoId).worktreeChanges({ shared: true, signal }),
-      'commit.details': ({ repoId, sha }, { signal }) => this.data(repoId).commitDetails(sha, { signal }),
+      'commit.details': ({ repoId, sha, lines }, { signal }) =>
+        this.data(repoId).commitDetails(sha, { lines: lines !== false, signal }),
       'commit.containedIn': ({ repoId, sha }, { signal }) =>
         this.data(repoId).refsContaining(checkObjectId(sha), signal),
       'commit.authors': ({ repoId }, { signal }) => readRecentAuthors(this.repo(repoId), signal),
@@ -792,9 +793,11 @@ export class Backend implements Disposable {
         (await platform.pickFile(this.repo(repoId), title)) ?? null,
       'host.openExternal': ({ url }) => platform.openExternal(checkWebUrl(url)),
       'stash.list': ({ repoId }) => this.data(repoId).stashList(),
-      'stash.details': ({ repoId, sha }, { signal }) => this.data(repoId).stashDetails(sha, { signal }),
-      'diff.files': ({ repoId, base, target }, { signal }) =>
+      'stash.details': ({ repoId, sha, lines }, { signal }) =>
+        this.data(repoId).stashDetails(sha, { lines: lines !== false, signal }),
+      'diff.files': ({ repoId, base, target, lines }, { signal }) =>
         this.data(repoId).diffFiles(base === undefined ? undefined : checkRev(base), checkRev(target), {
+          lines: lines !== false,
           signal,
         }),
       'diff.excerpt': ({ repoId, base, target, path, oldPath }, { signal }) =>
@@ -804,8 +807,9 @@ export class Backend implements Disposable {
           oldPath === undefined ? [checkFilePath(path)] : [checkFilePath(oldPath), checkFilePath(path)],
           signal,
         ),
-      'compare.summary': ({ repoId, a, b, mode }, { signal }) =>
+      'compare.summary': ({ repoId, a, b, mode, lines }, { signal }) =>
         this.data(repoId).compare(checkRev(a), checkRev(b), checkOneOf(mode, COMPARE_MODES, 'three-dot'), {
+          lines: lines !== false,
           signal,
         }),
       'compare.commits': ({ repoId, exclude, include, limit }, { signal }) =>

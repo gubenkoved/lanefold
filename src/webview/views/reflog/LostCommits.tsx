@@ -16,7 +16,8 @@ import { toast } from '../../components/Toast';
 import { shortSha } from '../../graph/format';
 import { useHost } from '../../hostContext';
 import { runOperation } from '../../state/operations';
-import { fetchCommitDetails, useQuery } from '../../state/queries';
+import { filesFirst } from '../../state/filesFirst';
+import { fetchCommitDetails, readCommitDetails, useQuery } from '../../state/queries';
 import { openAllDiffs, openFileDiff } from '../log/diffActions';
 import { FileList, totals, TreeToggle } from '../log/FileList';
 import { ActionButton, copyWithToast, ErrorLine, LoadingLine, Section, ShaChip } from '../log/parts';
@@ -169,10 +170,16 @@ function LostDetails({
 }) {
   const host = useHost();
   const { sha } = commit;
-  const query = useQuery<Changes>(`${repoId}:${sha}`, async (signal) =>
+  const query = useQuery<Changes>(`${repoId}:${sha}`, async (signal, show) =>
     commit.stash
-      ? fromStash(await host.rpc.call('stash.details', { repoId, sha }, { signal }))
-      : fromCommit(await fetchCommitDetails(host.rpc, repoId, sha, signal)),
+      ? filesFirst(
+          async (lines) =>
+            fromStash(await host.rpc.call('stash.details', { repoId, sha, lines }, { signal })),
+          show,
+        )
+      : fromCommit(
+          await readCommitDetails(host.rpc, repoId, sha, signal, (details) => show(fromCommit(details))),
+        ),
   );
   const data = query.data?.sha === commit.sha ? query.data : undefined;
   const files = data?.files ?? [];

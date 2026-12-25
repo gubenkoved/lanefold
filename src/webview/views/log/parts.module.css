@@ -159,6 +159,28 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* In the place of the numbers while git counts. */
+.counting {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+  color: var(--lf-fg-muted);
+  font-size: var(--lf-text-xs);
+  white-space: nowrap;
+}
+
+/* Without room for the words, the spinner alone (they stay for screen readers and in its tooltip). */
+@container section-header (max-width: 460px) {
+  .counting > span:last-child {
+    position: absolute;
+    overflow: hidden;
+    width: 1px;
+    height: 1px;
+    clip-path: inset(50%);
+  }
+}
+
 .plus {
   color: var(--lf-added-text);
 }

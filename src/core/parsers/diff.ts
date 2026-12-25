@@ -18,9 +18,10 @@ function gitlinkChange(fields: readonly string[]): SubmoduleChange | undefined {
 /**
  * Parses `git diff-tree -r -z --raw --numstat …` (or `git diff -z --raw --numstat …`): raw
  * records (":srcmode dstmode srcsha dstsha STATUS\0path\0[newpath\0]") followed by numstat
- * records ("added\tdeleted\tpath\0" or, for renames, "added\tdeleted\t\0old\0new\0").
+ * records ("added\tdeleted\tpath\0" or, for renames, "added\tdeleted\t\0old\0new\0"). Read without
+ * `--numstat` (`counted` false), the files say that their lines are not counted.
  */
-export function parseRawNumstat(output: string): ChangedFile[] {
+export function parseRawNumstat(output: string, counted = true): ChangedFile[] {
   const tokens = output.split('\0');
   const raw: {
     status: FileStatus;
@@ -69,6 +70,7 @@ export function parseRawNumstat(output: string): ChangedFile[] {
   return raw.map((file) => {
     const stat = stats.get(file.path) ?? { additions: 0, deletions: 0, binary: false };
     // A submodule's counts are of git's "Subproject commit <hash>" lines: no lines of anything.
-    return file.submodule ? { ...file, ...stat, additions: 0, deletions: 0 } : { ...file, ...stat };
+    if (file.submodule) return { ...file, ...stat, additions: 0, deletions: 0 };
+    return counted ? { ...file, ...stat } : { ...file, ...stat, uncounted: true };
   });
 }

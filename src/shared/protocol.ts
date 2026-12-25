@@ -273,7 +273,12 @@ export interface HostApi {
   'repo.workingTree'(params: { repoId: string }): WorkingTreeSummary;
   /** Uncommitted changes as file lists. */
   'repo.worktreeChanges'(params: { repoId: string }): WorktreeChanges;
-  'commit.details'(params: { repoId: string; sha: string }): CommitDetails;
+  /**
+   * A commit's message and changed files. Counting their lines is the slow part (git reads the
+   * files' contents): with `lines` false the files come without (`uncounted`), many times sooner
+   * where a commit changed thousands. So for the other reads of files that take `lines`.
+   */
+  'commit.details'(params: { repoId: string; sha: string; lines?: boolean }): CommitDetails;
   /**
    * The branches, remote branches and tags whose history holds a commit, the oldest first
    * (without upstreams). git walks history for it: on a large repository it takes a while, and
@@ -383,10 +388,15 @@ export interface HostApi {
   'reflog.lost'(params: { repoId: string }): LostCommits;
   /** The stash list, newest first. */
   'stash.list'(params: { repoId: string }): readonly StashEntry[];
-  /** The files a stash holds. */
-  'stash.details'(params: { repoId: string; sha: string }): StashDetails;
-  /** Files changed from `base` (undefined: the empty tree) to `target`. */
-  'diff.files'(params: { repoId: string; base?: string; target: string }): readonly ChangedFile[];
+  /** The files a stash holds (`lines`: see `commit.details`). */
+  'stash.details'(params: { repoId: string; sha: string; lines?: boolean }): StashDetails;
+  /** Files changed from `base` (undefined: the empty tree) to `target` (`lines`: see `commit.details`). */
+  'diff.files'(params: {
+    repoId: string;
+    base?: string;
+    target: string;
+    lines?: boolean;
+  }): readonly ChangedFile[];
   /** First changed lines of a file in a selection, for a read-only inline preview. */
   'diff.excerpt'(params: {
     repoId: string;
@@ -395,11 +405,13 @@ export interface HostApi {
     path: string;
     oldPath?: string;
   }): readonly string[];
+  /** How two revisions differ (`lines`: see `commit.details`). */
   'compare.summary'(params: {
     repoId: string;
     a: string;
     b: string;
     mode?: 'three-dot' | 'two-dot';
+    lines?: boolean;
   }): CompareSummary;
   /** Commits reachable from `include` but not `exclude` (newest first). */
   'compare.commits'(params: {

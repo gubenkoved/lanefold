@@ -175,6 +175,23 @@ describe('parseStatus', () => {
 });
 
 describe('parseRawNumstat', () => {
+  it('says that lines are not counted when git was not asked to count them', () => {
+    const output = [
+      ':100644 100644 aaa bbb R087',
+      'old/b.ts',
+      'src/b.ts',
+      ':160000 160000 aaa bbb M',
+      'vendor/lib',
+      '',
+    ].join('\0');
+    const none = { additions: 0, deletions: 0, binary: false };
+    expect(parseRawNumstat(output, false)).toEqual([
+      { status: 'R', score: 87, oldPath: 'old/b.ts', path: 'src/b.ts', ...none, uncounted: true },
+      // (A submodule has no lines to count.)
+      { status: 'M', path: 'vendor/lib', submodule: { from: 'aaa', to: 'bbb' }, ...none },
+    ]);
+  });
+
   it('joins raw status with line counts, including renames and binaries', () => {
     const output = [
       ':100644 100644 aaa bbb M',

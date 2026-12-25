@@ -34,7 +34,8 @@ Everything Lanefold does, by area, followed by its keyboard shortcuts and settin
   select the branch and tag count to see where it appears, or **Details** for the committer,
   parents and tag notes. A long message folds where it would push the files
   out of view; **Show N more lines** unfolds it, and every long message after it, until **Show
-  less**.
+  less**. A commit that changed thousands of files lists them at once, and shows how many lines
+  changed as soon as git has counted them. Choosing another commit stops the count.
 - The details sit beside the graph, and below it once the view is narrow. To keep them on one side,
   right-click the details button, or open View options, and choose **Beside the graph** or **Below
   the graph**. The choice holds for every view with details, wherever there is room for it.

@@ -5,6 +5,7 @@ import { openPicker } from '../../components/Picker';
 import { Segmented, segmentedClass } from '../../components/Segmented';
 import { initials, isWorkingTreeSha, relativeTime, shortSha } from '../../graph/format';
 import { useHost } from '../../hostContext';
+import { filesFirst } from '../../state/filesFirst';
 import { useQuery, useRepoVersion } from '../../state/queries';
 import type { DetailsPaneProps } from './DetailsPane';
 import { diffTitle, openAllDiffs, openFileDiff, sideLabel } from './diffActions';
@@ -90,10 +91,14 @@ function Selection({ range, ...props }: DetailsPaneProps & { range: SelectionRan
   const key = `${repoId}:${start}:${target}:${comparingCommits ? difference : 'net'}:${revision}`;
   const result = useQuery<CompareSummary | { files: readonly ChangedFile[] }>(
     individual ? undefined : key,
-    async (signal) =>
-      comparingCommits
-        ? rpc.call('compare.summary', { repoId, a: from, b: to, mode: difference }, { signal })
-        : { files: await rpc.call('diff.files', { repoId, base: start, target }, { signal }) },
+    (signal, show) =>
+      filesFirst<CompareSummary | { files: readonly ChangedFile[] }>(
+        async (lines) =>
+          comparingCommits
+            ? rpc.call('compare.summary', { repoId, a: from, b: to, mode: difference, lines }, { signal })
+            : { files: await rpc.call('diff.files', { repoId, base: start, target, lines }, { signal }) },
+        show,
+      ),
   );
   const data = result.loading ? undefined : result.data;
   const summary = data && 'mode' in data ? data : undefined;

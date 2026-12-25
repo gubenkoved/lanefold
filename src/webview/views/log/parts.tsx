@@ -220,7 +220,8 @@ export function RefPills({
 
 /**
  * A titled block in the details pane, with optional count and actions. In place of a title, a
- * control that chooses what the block shows names it as well.
+ * control that chooses what the block shows names it as well. Lines git is still counting say so
+ * where their numbers will be.
  */
 export function Section({
   title,
@@ -231,7 +232,7 @@ export function Section({
 }: {
   title: ReactNode;
   count?: number;
-  stats?: { additions: number; deletions: number };
+  stats?: { additions: number; deletions: number; uncounted?: boolean };
   actions?: ReactNode;
   children: ReactNode;
 }) {
@@ -240,7 +241,12 @@ export function Section({
       <header className={styles.sectionHeader}>
         {typeof title === 'string' ? <span className={styles.sectionTitle}>{title}</span> : title}
         {count !== undefined ? <Count>{count}</Count> : null}
-        {stats && (stats.additions > 0 || stats.deletions > 0) ? (
+        {stats?.uncounted ? (
+          <span className={styles.counting} title="Counting lines…">
+            <Icon name="loading" spin />
+            <span>Counting lines…</span>
+          </span>
+        ) : stats && (stats.additions > 0 || stats.deletions > 0) ? (
           <span className={styles.stats}>
             <span className={styles.plus}>+{stats.additions.toLocaleString()}</span>
             <span className={styles.minus}>−{stats.deletions.toLocaleString()}</span>

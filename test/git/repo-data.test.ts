@@ -7,6 +7,7 @@ import { readReflog } from '../../src/core/repo/reflog';
 import { Repository } from '../../src/core/repo/repository';
 import { GraphLayout } from '../../src/shared/graph/layout';
 import { GraphTopology, type TopologyChunk } from '../../src/shared/graph/topology';
+import type { ChangedFile } from '../../src/shared/models';
 import type { TestRepo } from '../fixtures/repoBuilder';
 
 describe('RepoData and LogEngine on the demo repository', () => {
@@ -79,6 +80,27 @@ describe('RepoData and LogEngine on the demo repository', () => {
     expect(root).toBeUndefined();
   });
 
+  it('lists the same files without counting their lines', async () => {
+    const merge = (await demo.repo.log('main', '%H %s')).find((l) =>
+      l.includes("Merge branch 'feature/login'"),
+    )!;
+    const uncounted = (files: readonly ChangedFile[]) =>
+      files.map((file) => ({ ...file, additions: 0, deletions: 0, binary: false, uncounted: true }));
+    const quick = { lines: false } as const;
+    const sha = merge.split(' ')[0]!;
+    const details = await data.commitDetails(sha);
+    expect(details.files.some((file) => file.additions > 0)).toBe(true);
+    expect(await data.commitDetails(sha, quick)).toEqual({ ...details, files: uncounted(details.files) });
+    const compared = await data.compare('main', 'feature/search');
+    expect(await data.compare('main', 'feature/search', 'three-dot', quick)).toEqual({
+      ...compared,
+      files: uncounted(compared.files),
+    });
+    const edited = await data.diffFiles('HEAD', 'WORKTREE');
+    expect(edited.length).toBeGreaterThan(0);
+    expect(await data.diffFiles('HEAD', 'WORKTREE', quick)).toEqual(uncounted(edited));
+  });
+
   it('stops git when nobody waits for the changes any more', async () => {
     const head = await demo.repo.rev('HEAD');
     const gone = { signal: AbortSignal.abort() };
@@ -90,7 +112,16 @@ describe('RepoData and LogEngine on the demo repository', () => {
       cancelled,
     );
     await expect(readReflog(repo, 10, 'HEAD', gone.signal)).rejects.toMatchObject(cancelled);
-    await expect(data.compare('main', 'feature/login', 'two-dot', gone)).rejects.toMatchObject(cancelled);
+    await expect(data.compare('main', 'feature/login', 'two-dot', gone)).rejects.toMatchObject({
+      code: 'cancelled',
+    });
+    // One who left does not take the comparison from another who waits for the same.
+    const leaving = new AbortController();
+    const left = data.compare('main', 'feature/login', 'two-dot', { signal: leaving.signal });
+    const stays = data.compare('main', 'feature/login', 'two-dot');
+    leaving.abort();
+    await expect(left).rejects.toThrow('Cancelled');
+    expect((await stays).files.length).toBeGreaterThan(0);
   });
 
   it('previews the net change, a single edit and the tracked working tree', async () => {

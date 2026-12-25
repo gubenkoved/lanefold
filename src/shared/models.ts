@@ -243,6 +243,8 @@ export interface ChangedFile {
   readonly additions: number;
   readonly deletions: number;
   readonly binary: boolean;
+  /** Its lines are not counted (yet): the counts say nothing, nor does `binary`. */
+  readonly uncounted?: boolean;
   /** The path is a submodule (a gitlink) on either side: which commits it records. */
   readonly submodule?: SubmoduleChange;
 }

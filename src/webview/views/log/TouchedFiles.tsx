@@ -45,7 +45,9 @@ export function Excerpt({
   const { rpc } = useHost();
   const key = `${repoId}:${base}:${target}:${revision}:${file.path}`;
   const result = useQuery(
-    file.binary || file.submodule || (!file.additions && !file.deletions) ? undefined : key,
+    file.binary || file.submodule || (!file.uncounted && !file.additions && !file.deletions)
+      ? undefined
+      : key,
     (signal) =>
       rpc.call('diff.excerpt', { repoId, base, target, path: file.path, oldPath: file.oldPath }, { signal }),
   );
