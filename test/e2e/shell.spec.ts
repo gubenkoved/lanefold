@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import { expect, test } from '@playwright/test';
 import { harnessUrl } from './paths';
 import { copyDemo, debugUrl, git, graphRow, openedDiffs } from './support';
@@ -103,6 +104,33 @@ test('pickers work from the keyboard: typing filters, Enter chooses, Escape give
   await page.keyboard.press('Enter');
   await expect(picker).toBeHidden();
   await expect(page.getByRole('tab', { name: 'feature/login' })).toHaveAttribute('aria-selected', 'true');
+});
+
+test('a list of thousands of branches draws the first ones, and the rest as it scrolls', async ({ page }) => {
+  const repo = copyDemo();
+  const names = Array.from({ length: 3000 }, (_, i) => `many/${String(i).padStart(4, '0')}`);
+  execFileSync('git', ['-C', repo, 'update-ref', '--stdin'], {
+    input: names.map((name) => `create refs/heads/${name} main\n`).join(''),
+  });
+  await page.goto(harnessUrl({ repo }));
+  await page.getByRole('button', { name: 'New view' }).click();
+  await page.getByRole('menuitem', { name: /Branch or tag/ }).click();
+  const picker = page.getByRole('dialog', { name: 'Show history of' });
+  const options = picker.getByRole('option');
+  const first = await options.count();
+  expect(first).toBeLessThan(200);
+  // It says how many there are all the same.
+  expect(Number(await options.first().getAttribute('aria-setsize'))).toBeGreaterThan(3000);
+
+  await picker.getByRole('listbox').hover();
+  await page.mouse.wheel(0, 2000);
+  await expect.poll(() => options.count()).toBeGreaterThan(first);
+  // The keys go on past what is drawn, and typing finds any of them.
+  for (let i = 0; i < 20; i++) await page.keyboard.press('PageDown');
+  await expect(picker.locator('[data-active="true"]')).toBeInViewport();
+  await page.keyboard.type('many 2987');
+  await expect(options).toHaveCount(1);
+  await expect(options).toContainText('many/2987');
 });
 
 test('a comparison is set up from the keyboard', async ({ page }) => {

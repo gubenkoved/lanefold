@@ -110,6 +110,9 @@ function score(item: PickerItem, words: readonly string[]): number {
 /** Items a Page Up or Page Down moves by. */
 const PAGE = 10;
 
+/** Rows drawn at first, and added each time the list is scrolled close to the last of them. */
+const DRAWN = 100;
+
 function PickerPanel({ anchor, options }: { anchor: MenuAnchor; options: PickerOptions }) {
   const panelRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -126,6 +129,8 @@ function PickerPanel({ anchor, options }: { anchor: MenuAnchor; options: PickerO
         )
       : 0,
   );
+  // A repository can have tens of thousands of branches and tags: the list grows as it is scrolled.
+  const [drawn, setDrawn] = useState(DRAWN);
   const [checked, setChecked] = useState<ReadonlySet<string>>(() => new Set(options.selected ?? []));
   const [except, setExcept] = useState(options.except?.on ?? false);
   const [position, setPosition] = useState<{ x: number; y: number } | undefined>();
@@ -293,8 +298,9 @@ function PickerPanel({ anchor, options }: { anchor: MenuAnchor; options: PickerO
   const isChecked = (item: PickerItem) => (item.none ? checked.size === 0 : checked.has(item.value));
 
   // A group header above the first item of each group (not while searching: results mix).
-  const headers = visible.map((item, index) =>
-    !query && (index === 0 || visible[index - 1]!.group !== item.group) ? item.group : undefined,
+  const shown = visible.slice(0, Math.max(drawn, active + 1));
+  const headers = shown.map((item, index) =>
+    !query && (index === 0 || shown[index - 1]!.group !== item.group) ? item.group : undefined,
   );
   return (
     <div
@@ -335,6 +341,7 @@ function PickerPanel({ anchor, options }: { anchor: MenuAnchor; options: PickerO
           onChange={(event) => {
             setQuery(event.target.value);
             setActive(0);
+            setDrawn(DRAWN);
           }}
           onKeyDown={(event) => {
             // Enter that confirms an input method's word is not a choice.
@@ -363,9 +370,13 @@ function PickerPanel({ anchor, options }: { anchor: MenuAnchor; options: PickerO
         role="listbox"
         aria-label={options.title ?? 'Choices'}
         aria-multiselectable={!!options.multi}
+        onScroll={({ currentTarget: { scrollTop, clientHeight, scrollHeight } }) => {
+          if (shown.length < visible.length && scrollHeight - scrollTop < 3 * clientHeight)
+            setDrawn(shown.length + DRAWN);
+        }}
       >
         {visible.length === 0 ? <div className={styles.empty}>{options.empty ?? 'No matches'}</div> : null}
-        {visible.map((item, index) => {
+        {shown.map((item, index) => {
           const header = headers[index];
           return (
             <div key={`${item.group ?? ''}:${item.value}`} role="presentation">
@@ -378,6 +389,8 @@ function PickerPanel({ anchor, options }: { anchor: MenuAnchor; options: PickerO
                 // The list is driven from the search box: its items are not Tab stops.
                 tabIndex={-1}
                 aria-selected={options.multi || marks ? isChecked(item) : index === active}
+                aria-posinset={index + 1}
+                aria-setsize={visible.length}
                 aria-keyshortcuts={live && !item.none ? 'Control+Enter' : undefined}
                 className={styles.item}
                 data-active={index === active}
