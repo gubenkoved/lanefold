@@ -253,6 +253,11 @@ Everything Lanefold does, by area, followed by its keyboard shortcuts and settin
   - Push to another branch, include annotated tags or skip the local pre-push hook for this
     push (`--no-verify`). Server checks still apply. The commit box’s Skip hooks applies to the
     commit alone. When the branches have diverged, the menu also offers a force push with lease.
+- When the remote branch has commits that yours lacks, the review of a push names them and offers
+  two ways on: replace them (with a lease), or pull first and push then. It chooses Replace when they
+  are the ones you amended, rebased or dropped, and Pull first when one of them was never in your
+  branch. On `main` and other shared branches, and where Git keeps no record (reflog) of the branch,
+  it chooses nothing.
 - A pull does what git is set to do: fast-forward only (`pull.ff=only`), or a rebase or a merge
   (`branch.<name>.rebase`, then `pull.rebase`). Its review names the setting and lets you choose
   otherwise. With none set, it moves a branch with no commits of its own forward, and reviews a

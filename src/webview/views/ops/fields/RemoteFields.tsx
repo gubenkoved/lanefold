@@ -1,8 +1,14 @@
-import { type Operation, type OperationPlan, type PullMode } from '../../../../shared/operations';
+import {
+  type DivergedPush,
+  type Operation,
+  type OperationPlan,
+  type PullMode,
+} from '../../../../shared/operations';
+import { relativeTime } from '../../../../shared/time';
 import { Icon } from '../../../components/Icon';
 import { openPicker } from '../../../components/Picker';
 import { editSheet } from '../../../state/operations';
-import { TextField, Choice, Checkbox, type FieldProps } from './controls';
+import { TextField, Choice, Checkbox, Ways, type FieldProps } from './controls';
 import { type FieldError } from '../sheetReview';
 import styles from './controls.module.css';
 
@@ -54,7 +60,7 @@ function RemoteField({
             onPick: ([picked]) => {
               if (picked === undefined || picked === remote) return;
               if (operation.kind === 'fetch') editSheet({ ...operation, remote: picked || undefined });
-              else editSheet({ ...operation, remote: picked, force: false, noVerify: false });
+              else editSheet({ ...operation, remote: picked, force: undefined, noVerify: false });
             },
           })
         }
@@ -92,7 +98,7 @@ function PushElsewhere({
         onChange={(to) =>
           editSheet({
             ...operation,
-            force: false,
+            force: undefined,
             noVerify: false,
             to: to.trim() === to ? to : to.replace(/\s/g, '-'),
           })
@@ -147,17 +153,96 @@ export function PullFields({ operation, plan }: FieldProps<'pull'>) {
   );
 }
 
+const commits = (count: number) => (count === 1 ? '1 commit' : `${count.toLocaleString()} commits`);
+
+/** Which commits of the remote the branch lacks, and so why a way on is chosen, or none. */
+function whatIsThere({ remote, branch, total, unseen, ahead }: DivergedPush): string {
+  const there = `${remote}/${branch}`;
+  if (unseen === undefined) return `${there} has ${commits(total)} that your branch lacks:`;
+  if (unseen === 0)
+    return `${there} still has ${commits(total)} that you ${ahead ? 'replaced' : 'dropped'} here:`;
+  const were = unseen === 1 ? 'was' : 'were';
+  return unseen === total
+    ? `${there} has ${commits(total)} that ${were} never in your branch:`
+    : `${there} has ${commits(total)} that your branch lacks. ${unseen.toLocaleString()} of them ${were} never in it:`;
+}
+
+/** A push to a branch with commits this one lacks: what they are, and the two ways on. */
+function PushWays({
+  operation,
+  diverged,
+}: {
+  operation: Extract<Operation, { kind: 'push' }>;
+  diverged: DivergedPush;
+}) {
+  const { remote, branch, local, checkedOut, total, unseen, shared } = diverged;
+  const more = total - diverged.commits.length;
+  const mixed = !!unseen && unseen < total;
+  const those = total === 1 ? 'that commit' : 'those commits';
+  const ways = [
+    {
+      value: 'replace' as const,
+      label: 'Replace',
+      detail: `Your branch takes the place of ${remote}/${branch}. Git refuses if somebody pushed since the last fetch.`,
+    },
+    {
+      value: 'pull' as const,
+      label: 'Pull first',
+      detail: checkedOut
+        ? `Bring ${those} into your branch, then push.`
+        : `Check out ${local}, bring ${those} into it, then push.`,
+    },
+  ];
+  // While the plan for another way is coming, that way shows.
+  const way = operation.force === undefined ? diverged.way : operation.force ? 'replace' : 'pull';
+  const change = (next: 'replace' | 'pull') => {
+    if (next !== way) editSheet({ ...operation, force: next === 'replace' });
+  };
+  return (
+    <>
+      <div className={styles.there}>
+        <span>{whatIsThere(diverged)}</span>
+        <ul>
+          {diverged.commits.map((commit) => (
+            <li key={commit.sha}>
+              <Icon name="git-commit" />
+              <span title={commit.subject}>{commit.subject || commit.sha.slice(0, 8)}</span>
+              <small>
+                {commit.author}, {relativeTime(commit.time)}
+                {mixed ? (commit.unseen ? ', never in your branch' : ', replaced here') : ''}
+              </small>
+            </li>
+          ))}
+          {more > 0 ? <li>and {commits(more)} more</li> : null}
+        </ul>
+      </div>
+      <Ways label="How" value={way} options={ways} onChange={change} />
+      {way ? null : (
+        <span className={styles.hint}>
+          {shared
+            ? `Nothing is chosen for you, because others may build on ${branch}.`
+            : 'Nothing is chosen for you, because Git keeps no record here of what your branch had before.'}
+        </span>
+      )}
+    </>
+  );
+}
+
 export function PushFields({ operation, plan, errors }: FieldProps<'push'>) {
   return (
     <>
       {operation.to !== undefined ? (
         <PushElsewhere operation={operation} preview={plan?.push} error={errors.to} />
       ) : null}
-      <Checkbox
-        label="Force push, with lease (only if the remote is still as last fetched)"
-        checked={!!operation.force}
-        onChange={(force) => editSheet({ ...operation, force })}
-      />
+      {plan?.diverged ? (
+        <PushWays operation={operation} diverged={plan.diverged} />
+      ) : (
+        <Checkbox
+          label="Force push, with lease (only if the remote is still as last fetched)"
+          checked={!!operation.force}
+          onChange={(force) => editSheet({ ...operation, force: force || undefined })}
+        />
+      )}
       <Checkbox
         label="Also push annotated tags on these commits"
         checked={!!operation.tags}

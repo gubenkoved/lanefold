@@ -31,6 +31,9 @@ export function useSheetDialog(sheet: SheetState | undefined) {
       } else if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
         event.preventDefault();
         void confirmSheet();
+      } else if (event.key === 'Enter' && (event.target as HTMLElement).dataset?.wayOn !== undefined) {
+        // Only Space, a click or the arrows choose, as with any radio button or checkbox.
+        event.preventDefault();
       } else if (event.key === 'Enter' && (event.target as HTMLElement).dataset?.submit !== undefined) {
         event.preventDefault();
         // What takes something away is not run from a field: Enter goes to its button first.
@@ -60,8 +63,9 @@ export function useSheetDialog(sheet: SheetState | undefined) {
   }, [sheet]);
 
   // A review starts on what one came for: its text field, else, once the plan arrives, the button
-  // that runs it, or Cancel when it takes something away (and in a Reset). A checkbox gets the
-  // focus only where ticking it is the way on: Space presses a button, and would tick it instead.
+  // that runs it, or Cancel when it takes something away (and in a Reset). A checkbox, or a list
+  // with nothing chosen, gets the focus only where that is the way on: Space, which presses a
+  // button, would tick it instead.
   const open = !!sheet;
   const ready = !!plan && !sheet?.busy;
   const destructive = plan?.destructive;

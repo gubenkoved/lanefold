@@ -276,7 +276,9 @@ describe('fetch, pull and push (real git)', () => {
     const refused = await ops.plan({ kind: 'push' });
     expect((await ops.plan({ kind: 'push', noVerify: true })).blocked).toBe(true);
     expect(refused.blocked).toBe(true);
-    expect(refused.notices[0]!.text).toMatch(/has 1 commit that main lacks/);
+    // On main nothing is chosen, not even though the commit is somebody else's.
+    expect(refused.diverged).toMatchObject({ total: 1, unseen: 1, shared: true, way: undefined });
+    expect((await ops.execute(refused.id)).status).toBe('refused');
 
     const forced = await ops.plan({ kind: 'push', force: true });
     expect(forced.blocked).toBeFalsy();

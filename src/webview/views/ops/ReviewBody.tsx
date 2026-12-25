@@ -36,6 +36,8 @@ export function ReviewBody({
   const messageFirst = carryCheckout(plan);
   const compareAfterSwitch = messageFirst && !!plan?.carryOver?.untracked;
   const reset = operation.kind === 'reset' ? operation : undefined;
+  /** It asks for the way on first (or goes on with a pull): the push as such would not run. */
+  const notThisPush = !!plan?.diverged && !!plan.blocked;
   // Never show the command or the files of the mode chosen before.
   const outdated = !!reset && sheet.busy && !sheet.running;
   // Keep the branch input and discard checkbox anchored as the proposed command changes.
@@ -87,7 +89,7 @@ export function ReviewBody({
         {compact && reset ? description : null}
         <Remedies sheet={sheet} />
         {/* A reset's description says where the branch goes. */}
-        {plan && !blocked && !compareAfterSwitch && !reset && <PlanEffects plan={plan} />}
+        {plan && !blocked && !compareAfterSwitch && !reset && !notThisPush && <PlanEffects plan={plan} />}
         {outdated ? null : <ReviewFiles sheet={sheet} blocked={blocked} />}
         {/* A rebase replays the commits as they are; arranged first, some can be left out. */}
         {plan && !blocked && operation.kind === 'rebase' && !sheet.running ? (
@@ -112,7 +114,8 @@ export function ReviewBody({
         {/* Never offer to copy the unrestricted commit that the squash review just blocked. */}
         {outdated ? (
           <p className={styles.summary}>Updating Git commands…</p>
-        ) : plan && !(blocked && operation.kind === 'merge' && operation.strategy === 'squash') ? (
+        ) : notThisPush ? null : plan &&
+          !(blocked && operation.kind === 'merge' && operation.strategy === 'squash') ? (
           compareAfterSwitch ? (
             <ReviewDetails label="Git commands">
               {!blocked && <PlanEffects plan={plan} />}

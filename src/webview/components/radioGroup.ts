@@ -3,10 +3,12 @@ import { useRef, type KeyboardEvent } from 'react';
 /**
  * The buttons of a radio group: one tab stop, arrow keys, Home and End move the choice, and focus
  * with it. Gives the props of the button at an index; the group itself takes `role="radiogroup"`.
+ * Without a `value` nothing is chosen yet: the first is where the group is entered, and in a
+ * review the way on (see `useSheetDialog`).
  */
 export function useRadioGroup<T extends string>(
   options: readonly { readonly value: T; readonly disabled?: boolean }[],
-  value: T,
+  value: T | undefined,
   onChange: (value: T) => void,
 ) {
   const buttons = useRef<(HTMLButtonElement | null)[]>([]);
@@ -35,7 +37,8 @@ export function useRadioGroup<T extends string>(
     },
     type: 'button' as const,
     role: 'radio' as const,
-    'aria-checked': index === current,
+    'aria-checked': options[index]!.value === value,
+    'data-way-on': (value === undefined && index === current) || undefined,
     tabIndex: index === current ? 0 : -1,
     onClick: () => onChange(options[index]!.value),
     onKeyDown: (event: KeyboardEvent) => onKeyDown(event, index),

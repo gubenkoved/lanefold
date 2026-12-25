@@ -55,5 +55,6 @@ export function canRequestConfirmation(sheet: SheetState): boolean {
 export function canPressRun(sheet: SheetState): boolean {
   if (!canRequestConfirmation(sheet)) return false;
   if (sheet.busy) return sheet.operation.kind !== 'reset';
-  return !!sheet.plan && !sheet.plan.blocked;
+  // “Pull first” is no push: the button opens the pull.
+  return !!sheet.plan && (!sheet.plan.blocked || sheet.plan.diverged?.way === 'pull');
 }

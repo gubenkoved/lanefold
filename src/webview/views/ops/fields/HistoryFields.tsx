@@ -6,8 +6,7 @@ import {
 } from '../../../../shared/operations';
 import { editSheet } from '../../../state/operations';
 import { CheckOption, MergeMore, StopBeforeCommitting, UnrelatedHistories } from '../CommitOptions';
-import { useViewport } from '../../../components/useViewport';
-import { TextField, Choice, ChoiceList, Checkbox, type FieldProps } from './controls';
+import { TextField, Choice, Checkbox, Ways, type FieldProps } from './controls';
 import { RESET_MODES } from '../resetModes';
 import { carryCheckout } from '../sheetReview';
 
@@ -117,21 +116,10 @@ export function CherryPickFields({ operation, plan }: FieldProps<'cherryPick'>) 
 }
 
 export function ResetFields({ operation }: FieldProps<'reset'>) {
-  // In a small panel the list would push what the mode risks out of view: one row of buttons there.
-  const roomy = useViewport('(min-width: 600px) and (min-height: 440px)');
   const change = (mode: ResetMode) => {
     if (mode !== operation.mode) editSheet({ ...operation, mode });
   };
-  return roomy ? (
-    <ChoiceList label="Mode" value={operation.mode} options={RESET_MODES} onChange={change} />
-  ) : (
-    <Choice
-      label="Mode"
-      value={operation.mode}
-      options={RESET_MODES.map((mode) => ({ ...mode, title: mode.detail }))}
-      onChange={change}
-    />
-  );
+  return <Ways label="Mode" value={operation.mode} options={RESET_MODES} onChange={change} />;
 }
 
 export function RevertFields({ operation, plan }: FieldProps<'revert'>) {

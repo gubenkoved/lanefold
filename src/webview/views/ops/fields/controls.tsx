@@ -3,6 +3,7 @@ import { type Operation, type OperationPlan } from '../../../../shared/operation
 import { Icon } from '../../../components/Icon';
 import { useRadioGroup } from '../../../components/radioGroup';
 import { Segmented } from '../../../components/Segmented';
+import { useViewport } from '../../../components/useViewport';
 import { type FieldError, type FieldErrors } from '../sheetReview';
 import styles from './controls.module.css';
 
@@ -17,7 +18,10 @@ export interface FieldProps<K extends Operation['kind'] = Operation['kind']> ext
   operation: Extract<Operation, { kind: K }>;
 }
 
-/** One of a few choices (a radio group: arrow keys move the choice), with what it means below. */
+/**
+ * One of a few choices (a radio group: arrow keys move the choice), with what it means below.
+ * While nothing is chosen, that is what each of them means.
+ */
 export function Choice<T extends string>({
   label,
   value,
@@ -26,7 +30,7 @@ export function Choice<T extends string>({
   note,
 }: {
   label: string;
-  value: T;
+  value: T | undefined;
   options: readonly { value: T; label: string; detail: string; title?: string }[];
   onChange: (value: T) => void;
   /** What chose the value, when nobody did here (“As git is set to: …”). */
@@ -49,14 +53,23 @@ export function Choice<T extends string>({
         className={styles.segmented}
       />
       <span className={styles.hint} id={`${id}-hint`}>
-        {options.find((o) => o.value === value)?.detail}
+        {value === undefined
+          ? options.map((option) => (
+              <span key={option.value} className={styles.each}>
+                {option.label}: {option.detail}
+              </span>
+            ))
+          : options.find((o) => o.value === value)?.detail}
       </span>
       {note ? <span className={styles.hint}>{note}</span> : null}
     </div>
   );
 }
 
-/** One of a few choices, each with what it means beside it, to compare them before choosing. */
+/**
+ * One of a few choices, each with what it means beside it, to compare them before choosing.
+ * Without a `value` nothing is chosen yet: the review cannot go on until something is.
+ */
 export function ChoiceList<T extends string>({
   label,
   value,
@@ -64,7 +77,7 @@ export function ChoiceList<T extends string>({
   onChange,
 }: {
   label: string;
-  value: T;
+  value: T | undefined;
   options: readonly { value: T; label: string; detail: string }[];
   onChange: (value: T) => void;
 }) {
@@ -92,6 +105,27 @@ export function ChoiceList<T extends string>({
         ))}
       </div>
     </div>
+  );
+}
+
+/**
+ * The ways to go about something, each with what comes of it: a list, or, in a small panel, where
+ * that would push what follows out of view, a row of buttons with the chosen one explained.
+ */
+export function Ways<T extends string>({
+  options,
+  ...choice
+}: {
+  label: string;
+  value: T | undefined;
+  options: readonly { value: T; label: string; detail: string }[];
+  onChange: (value: T) => void;
+}) {
+  const roomy = useViewport('(min-width: 600px) and (min-height: 440px)');
+  return roomy ? (
+    <ChoiceList {...choice} options={options} />
+  ) : (
+    <Choice {...choice} options={options.map((option) => ({ ...option, title: option.detail }))} />
   );
 }
 

@@ -46,7 +46,7 @@ export function Segmented<T extends string>({
   label: string;
   labelledBy?: string;
   describedBy?: string;
-  value: T;
+  value: T | undefined;
   options: readonly SegmentOption<T>[];
   onChange: (value: T) => void;
   size?: SegmentSize;

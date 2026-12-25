@@ -78,6 +78,10 @@
   line-height: 1.4;
 }
 
+.each {
+  display: block;
+}
+
 /* A git setting named in a hint (“pull.rebase”). */
 .hint code {
   font-family: var(--lf-mono);
@@ -140,6 +144,12 @@
 .segmented {
   align-self: flex-start;
   max-width: 100%;
+}
+
+/* With nothing chosen yet, high contrast has no edge to show that these are buttons. */
+:global(body:is(.vscode-high-contrast, .vscode-high-contrast-light))
+  .segmented:not(:has([aria-checked='true'])) {
+  box-shadow: inset 0 0 0 1px var(--vscode-contrastBorder);
 }
 
 /* Long choices must all stay in view. Keep the same tab stop and source order. */
@@ -299,4 +309,50 @@
 .more:focus-visible {
   outline: 1px solid var(--lf-focus);
   outline-offset: 1px;
+}
+
+/* The commits a push meets on the remote, said before the ways on. */
+.there {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  font-size: var(--lf-text-sm);
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.there ul {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.there li {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+}
+
+.there li > span:not(:global(.codicon)) {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.there small {
+  flex: 0 0 auto;
+  color: var(--lf-fg-muted);
+  font-size: var(--lf-text-xs);
+}
+
+.there :global(.codicon) {
+  flex: 0 0 auto;
+  align-self: center;
+  color: var(--lf-fg-muted);
+  font-size: 14px;
 }

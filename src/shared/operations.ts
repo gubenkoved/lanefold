@@ -323,6 +323,11 @@ export type Operation =
       readonly afterCommit?: { readonly head: string; readonly destination: string };
       readonly remote?: string;
       readonly setUpstream?: boolean;
+      /**
+       * Replace the remote branch, with a lease. Where it has commits this one lacks, `false` is to
+       * pull them first; left out, the plan chooses the way that fits, if one does
+       * (`OperationPlan.diverged`).
+       */
       readonly force?: boolean;
       /** Also push annotated tags that point at the pushed commits (--follow-tags). */
       readonly tags?: boolean;
@@ -561,6 +566,8 @@ export interface OperationPlan {
   readonly upstreamRemote?: string;
   /** A clean, or a worktree removal git would refuse unless forced: what it would delete. */
   readonly clean?: CleanPreview;
+  /** A push to a branch with commits the one pushed lacks: which they are, and the ways on. */
+  readonly diverged?: DivergedPush;
 }
 
 /**
@@ -980,4 +987,41 @@ export interface UndoInfo {
 export interface ConflictsLeft {
   readonly path: string;
   readonly conflicts: number;
+}
+
+/**
+ * What stands in the way of a push: commits on the remote that the branch lacks. There are two
+ * ways on, to replace them or to pull them first.
+ */
+export interface DivergedPush {
+  /** The branch here, and whether it is checked out (else it has to be, to pull into it). */
+  readonly local: string;
+  readonly checkedOut: boolean;
+  /** The remote, and its branch the push goes to. */
+  readonly remote: string;
+  readonly branch: string;
+  /** The remote branch to pull from (“origin/feature”), where that is not the upstream. */
+  readonly from?: string;
+  /** How many commits it has that the branch here lacks. */
+  readonly total: number;
+  /**
+   * How many of them were never in the branch here: somebody else's. The others were rewritten
+   * or dropped here. Undefined when git keeps no record of what the branch had before.
+   */
+  readonly unseen?: number;
+  /** The branch here has commits of its own (else it only lost some). */
+  readonly ahead: boolean;
+  /** The first few of them, those never in the branch here before the others. */
+  readonly commits: readonly {
+    readonly sha: string;
+    readonly subject: string;
+    readonly author: string;
+    /** Author date (seconds since the epoch). */
+    readonly time: number;
+    readonly unseen: boolean;
+  }[];
+  /** By its name, others build on it (main, release/…): nothing is chosen in advance. */
+  readonly shared: boolean;
+  /** The way chosen: asked for, else the one that fits (none, when that cannot be told). */
+  readonly way?: 'replace' | 'pull';
 }

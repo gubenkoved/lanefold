@@ -258,6 +258,8 @@ export class PlanBuilder {
   syncTarget: OperationPlan['syncTarget'];
   pushRemote: string | undefined;
   pushPreview: PushPreview | undefined;
+  /** A push to a branch with commits the one pushed lacks. */
+  diverged: OperationPlan['diverged'];
   /** A merge: its two sides, for the review. */
   mergePreview: MergePreview | undefined;
   restorePaths: string[] | undefined;
@@ -632,6 +634,7 @@ export async function planOperation(ctx: PlanContext, operation: Operation): Pro
     remoteBranch: b.remoteBranch,
     upstreamRemote: b.upstreamRemote,
     clean: b.cleanPreview,
+    diverged: b.diverged,
   };
   return {
     plan,

@@ -5,7 +5,7 @@
 import { createHash } from 'node:crypto';
 import type { RefInfo } from '../../../shared/models';
 import { isObjectId } from '../../../shared/oid';
-import type { Operation } from '../../../shared/operations';
+import type { DivergedPush, Operation } from '../../../shared/operations';
 import { revisions, validateRefName } from '../../git/args';
 import { remoteNames } from '../../git/queries';
 import { readPullSettings } from '../../repo/pullSettings';
@@ -279,20 +279,52 @@ export async function planPull(ctx: PlanContext, op: Extract<Operation, { kind: 
   return title;
 }
 
-/** How many commits of `tip` no entry of `ref`'s reflog contains (what --force-if-includes checks). */
-async function notInReflog(repo: Repository, ref: string, tip: string): Promise<number> {
+/** How many commits a push review names of those the remote branch has more. */
+const COMMITS_NAMED = 3;
+
+/**
+ * The commits of `theirs` that `ours` lacks: how many of them the branch `ref` never had (by its
+ * reflog, as --force-if-includes checks), and the first few of all. `unseen` is undefined when
+ * there is no reflog to tell.
+ */
+async function commitsLacked(
+  repo: Repository,
+  ref: string,
+  theirs: string,
+  ours: string,
+): Promise<Pick<DivergedPush, 'unseen' | 'commits'>> {
+  const options = { readOnly: true, background: true } as const;
   const reflog = await repo.git(['reflog', 'show', '--format=%H', ...revisions(ref)], {
-    readOnly: true,
-    background: true,
+    ...options,
     okExitCodes: [0, 128],
   });
-  const seen = [...new Set(reflog.stdout.split('\n').filter(isObjectId))];
-  const result = await repo.git(['rev-list', '--count', '--stdin'], {
-    readOnly: true,
-    background: true,
-    stdin: [tip, ...seen.map((sha) => `^${sha}`)].join('\n') + '\n',
-  });
-  return Number(result.stdout.trim()) || 0;
+  const had = [...new Set(reflog.stdout.split('\n').filter(isObjectId))];
+  const lacked = [theirs, `^${ours}`].join('\n') + '\n';
+  // (An entry can name a commit that is gone: `--ignore-missing`.)
+  const never = [theirs, `^${ours}`, ...had.map((sha) => `^${sha}`)].join('\n') + '\n';
+  const first = async (stdin: string, unseen: boolean) => {
+    const format = '--format=%H%x00%an%x00%at%x00%s';
+    const args = ['log', format, `--max-count=${COMMITS_NAMED}`, '--ignore-missing', '--stdin'];
+    const log = await repo.git(args, { ...options, stdin });
+    return log.stdout
+      .split('\n')
+      .filter(Boolean)
+      .map((line) => {
+        const [sha = '', author = '', time = '', ...subject] = line.split('\0');
+        return { sha, subject: subject.join('\0'), author, time: Number(time), unseen };
+      });
+  };
+  if (had.length === 0) return { commits: await first(lacked, false) };
+  const [all, strange, counted] = await Promise.all([
+    first(lacked, false),
+    first(never, true),
+    repo.git(['rev-list', '--count', '--ignore-missing', '--stdin'], { ...options, stdin: never }),
+  ]);
+  const others = all.filter(({ sha }) => !strange.some((commit) => commit.sha === sha));
+  return {
+    unseen: Number(counted.stdout.trim()) || 0,
+    commits: [...strange, ...others].slice(0, COMMITS_NAMED),
+  };
 }
 
 /** Capture Git's upstream and effective push URLs before committing. URLs stay in the host. */
@@ -437,10 +469,40 @@ export async function planPush(ctx: PlanContext, op: Extract<Operation, { kind: 
   }
   const partly = op.upTo !== undefined;
   const upTo = partly ? `, up to ${short(tip)},` : '';
-  const outgoing = remoteRef
-    ? await count(ctx.repo, revisions(tip, `^${remoteRef.target}`))
-    : await count(ctx.repo, ['--not', '--remotes', '--not', ...revisions(tip)]);
-  const incoming = remoteRef ? await count(ctx.repo, revisions(remoteRef.target, `^${tip}`)) : 0;
+  const [outgoing, incoming] = await Promise.all([
+    remoteRef
+      ? count(ctx.repo, revisions(tip, `^${remoteRef.target}`))
+      : count(ctx.repo, ['--not', '--remotes', '--not', ...revisions(tip)]),
+    remoteRef ? count(ctx.repo, revisions(remoteRef.target, `^${tip}`)) : 0,
+  ]);
+  // The remote has commits the branch lacks. Rewritten or dropped here, they are to be replaced;
+  // somebody else's are to be pulled first. Which they are tells the branch's reflog.
+  const plain = !elsewhere && !partly;
+  const lacked =
+    remoteRef && incoming > 0 && (plain || op.force)
+      ? await commitsLacked(ctx.repo, `refs/heads/${name}`, remoteRef.target, tip)
+      : undefined;
+  // (Behind only, with nothing to push, is no case for a choice, unless commits were dropped here.)
+  if (plain && lacked && remoteRef && (outgoing > 0 || lacked.unseen === 0)) {
+    const shared = PROTECTED.test(target);
+    const fitting =
+      shared || lacked.unseen === undefined ? undefined : lacked.unseen > 0 ? 'pull' : 'replace';
+    const way = op.force === undefined ? fitting : op.force ? 'replace' : 'pull';
+    b.diverged = {
+      local: name,
+      checkedOut: !!branch.isHead,
+      remote,
+      branch: target,
+      from: toUpstream ? undefined : remoteRef.short,
+      total: incoming,
+      ahead: outgoing > 0,
+      shared,
+      way,
+      ...lacked,
+    };
+    if (way) b.action = way === 'replace' ? 'Force push' : 'Pull first…';
+  }
+  const force = b.diverged ? b.diverged.way === 'replace' : op.force;
   // Pushed elsewhere, or in part, the branch keeps the upstream it has (or none) unless asked.
   const setUpstream = !partly && (op.setUpstream ?? (!elsewhere && !branch.upstream));
 
@@ -454,7 +516,7 @@ export async function planPush(ctx: PlanContext, op: Extract<Operation, { kind: 
   // A branch to create elsewhere is created, or nothing is done: one of that name that was not
   // fetched yet is never moved unseen.
   const creating = elsewhere && named && !remoteRef;
-  if (op.force || creating) {
+  if (force || creating) {
     // The lease: replace the remote branch only if it is still what this plan showed. (With an
     // explicit value, git's --force-if-includes does nothing: the plan checks that instead.)
     args.push(`--force-with-lease=refs/heads/${target}:${remoteRef?.target ?? ''}`);
@@ -490,7 +552,9 @@ export async function planPush(ctx: PlanContext, op: Extract<Operation, { kind: 
           ? `Move the branch ${target} on ${remote} to where ${name} is (${plural(outgoing, 'new commit')}).`
           : `Create the branch ${target} on ${remote} from ${name}${outgoing > 0 ? ` (${plural(outgoing, 'new commit')})` : ''}.`
         : (remoteRef
-            ? `Send ${plural(outgoing, 'commit')} of ${name}${upTo} to ${remote}/${target}.`
+            ? force && outgoing === 0 && incoming > 0
+              ? `Put ${remote}/${target} back to ${short(tip)}, where ${name} is.`
+              : `Send ${plural(outgoing, 'commit')} of ${name}${upTo} to ${remote}/${target}.`
             : unfetched
               ? `Send ${name}${upTo} to ${remote}/${target}.`
               : `Publish ${name}${upTo} as ${remote}/${target}${outgoing > 0 ? ` (${plural(outgoing, 'new commit')})` : ''}.`) +
@@ -498,7 +562,10 @@ export async function planPush(ctx: PlanContext, op: Extract<Operation, { kind: 
     flags,
   );
 
-  if (incoming > 0 && !op.force) {
+  if (b.diverged && !force) {
+    // Not refused: the review asks which way to go on, and runs none of this.
+    b.blocked = true;
+  } else if (incoming > 0 && !force) {
     if (outgoing === 0)
       b.block(
         elsewhere || partly
@@ -511,7 +578,7 @@ export async function planPush(ctx: PlanContext, op: Extract<Operation, { kind: 
           ? `${remote}/${target} has ${plural(incoming, 'commit')} that ${name} lacks, so the push would be rejected. A force push (with lease) replaces ${incoming === 1 ? 'it' : 'them'}.`
           : `${remote}/${target} has ${plural(incoming, 'commit')} that ${name} lacks, so the push would be rejected. Pull first — or, if you rewrote ${name} on purpose, force push (with lease).`,
       );
-  } else if (outgoing === 0 && remoteRef && !op.force && !op.tags) {
+  } else if (outgoing === 0 && remoteRef && !force && !op.tags) {
     b.block(
       partly
         ? `${remote}/${target} already has ${short(tip)} and the commits before it.`
@@ -519,7 +586,7 @@ export async function planPush(ctx: PlanContext, op: Extract<Operation, { kind: 
     );
   }
   if (unfetched) {
-    if (op.force)
+    if (force)
       b.block(
         `${remote}/${target} is left out of what is fetched from ${remote}, so there is no telling what a force push would replace. Choose what to fetch, and bring it back first.`,
         { final: true },
@@ -544,7 +611,7 @@ export async function planPush(ctx: PlanContext, op: Extract<Operation, { kind: 
         ? `${name} keeps its upstream, ${upstream.remote}/${upstream.branch}: pull and push still go there.`
         : `${name} still has no upstream after this.`,
     );
-  if (op.force && incoming > 0) {
+  if (force && incoming > 0) {
     b.risk('Removes commits from the remote');
     b.notice(
       'danger',
@@ -552,18 +619,23 @@ export async function planPush(ctx: PlanContext, op: Extract<Operation, { kind: 
     );
     // Commits a fetch brought in that this branch never had: replacing them unseen is how
     // someone else's work gets lost.
-    const unseen = remoteRef ? await notInReflog(ctx.repo, `refs/heads/${name}`, remoteRef.target) : 0;
-    if (unseen > 0)
+    const unseen = lacked?.unseen;
+    if (unseen === undefined)
+      b.notice(
+        'warning',
+        `Git keeps no record here of what ${name} had before, so there is no telling whether ${incoming === 1 ? 'it is' : 'they are'} yours. Look at ${incoming === 1 ? 'it' : 'them'} in the graph before replacing ${incoming === 1 ? 'it' : 'them'}.`,
+      );
+    else if (unseen > 0)
       b.notice(
         'danger',
         `${unseen === incoming ? (unseen === 1 ? 'It' : 'They') : `${unseen} of them`} never ${unseen === 1 ? 'was' : 'were'} in your ${name}: ${unseen === 1 ? 'it' : 'they'} arrived with a fetch. Look at ${unseen === 1 ? 'it' : 'them'} in the graph before replacing ${unseen === 1 ? 'it' : 'them'}.`,
       );
     if (PROTECTED.test(target))
       b.notice('warning', `${target} looks like a shared branch: force pushing it affects everyone.`);
-  } else if (op.force) {
+  } else if (force) {
     b.notice('info', 'Nothing on the remote would be lost: this is a plain push with a safety check.');
   }
-  b.notice('info', 'A push changes the remote, which Undo cannot take back.');
+  if (!b.diverged || force) b.notice('info', 'A push changes the remote, which Undo cannot take back.');
   // Until the branch it goes to is named, there is no saying what moves.
   if (named && !unfetched)
     b.changes.push({
@@ -571,7 +643,7 @@ export async function planPush(ctx: PlanContext, op: Extract<Operation, { kind: 
       from: remoteRef?.target,
       to: tip,
     });
-  return op.force ? title.replace(/^Push/, 'Force push') : title;
+  return force ? title.replace(/^Push/, 'Force push') : title;
 }
 
 const PROTECTED = /^(?:main|master|trunk|develop|release\/.+)$/;

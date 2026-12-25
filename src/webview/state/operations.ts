@@ -159,7 +159,8 @@ function needsDestinationReview(plan: OperationPlan): boolean {
 
 /** Whether a plan should be reviewed before running, per the `lanefold.confirm` setting. */
 function needsReview(plan: OperationPlan): boolean {
-  if (plan.blocked || needsDestinationReview(plan)) return true;
+  // (A push that has to replace commits, or to pull them first: which one is chosen there.)
+  if (plan.blocked || plan.diverged || needsDestinationReview(plan)) return true;
   if (plan.operation.kind === 'removeWorktree' && plan.operation.missing) return true;
   if (plan.operation.kind === 'push' && plan.operation.noVerify) return true;
   // A rebase that starts where Lanefold picked, not where git would: never without a look.
@@ -343,11 +344,11 @@ export function report(
           action: {
             label: 'Review push…',
             run: () => {
-              if (repoId !== activeRepo()) {
+              if (!repoId || repoId !== activeRepo()) {
                 toast('Switch back to the original repository to review this push.');
                 return;
               }
-              void runOperation({ ...operation, noVerify: false, force: false }, { review: true });
+              reviewPushAgain(repoId, operation, result);
             },
           },
           secondary: { label: 'Git Console', run: () => useApp.getState().showConsole() },
@@ -403,6 +404,50 @@ export function report(
       break;
     }
   }
+}
+
+type Push = Extract<Operation, { kind: 'push' }>;
+
+/** A push to review anew: without the one-off bypass, and with the way on still to be chosen. */
+function freshPush({ force: _force, noVerify: _noVerify, ...push }: Push): Push {
+  return push;
+}
+
+/**
+ * After a push that failed. Where the remote refused it for commits that are not here yet, they
+ * are fetched first: the review names them, instead of offering the same push again.
+ */
+function reviewPushAgain(repoId: string, operation: Push, failed: OperationResult): void {
+  const review = () => void runOperation(freshPush(operation), { review: true, repoId });
+  if (failed.errorKind !== 'nonFastForward') return review();
+  goOn({ kind: 'fetch' }, { repoId }, review);
+}
+
+/** Runs an operation, and what comes after it if it is done and its repository still on screen. */
+function goOn(operation: Operation, options: RunOptions & { repoId: string }, next: () => void): void {
+  void runOperation(operation, {
+    ...options,
+    onDone: ({ status }) => {
+      if (status === 'done' && options.repoId === activeRepo()) next();
+    },
+  });
+}
+
+/** “Pull first” in the review of a push: the pull is reviewed, and then the push again. */
+function pullFirst({ repoId, operation, plan }: SheetState): void {
+  const { diverged } = plan ?? {};
+  if (!diverged || operation.kind !== 'push') return;
+  // What followed a commit is a push like any other once something was pulled.
+  const { afterCommit: _afterCommit, ...push } = freshPush(operation);
+  const pull = () =>
+    goOn(
+      { kind: 'pull', from: diverged.from },
+      { review: true, repoId },
+      () => void runOperation(push, { review: true, repoId }),
+    );
+  closeSheet();
+  if (diverged.checkedOut) pull();
+  else goOn({ kind: 'checkout', target: diverged.local }, { repoId }, pull);
 }
 
 async function plan(repoId: string, operation: Operation): Promise<OperationPlan> {
@@ -487,7 +532,7 @@ export async function runOperation(asked: Operation, options: RunOptions = {}): 
         repositoryNotice(
           repoId,
           'Push needs review',
-          planned.notices.find((n) => n.level === 'danger')?.text ??
+          (!planned.diverged && planned.notices.find((n) => n.level === 'danger')?.text) ||
             'Review the push in the original repository.',
         );
         return;
@@ -600,7 +645,8 @@ async function replan(repoId: string, operation: Operation, form: boolean): Prom
         needsDestinationReview(planned) ||
         (planned.pushDestinations &&
           JSON.stringify(planned.pushDestinations) !== JSON.stringify(before?.plan?.pushDestinations)) ||
-        (operation.kind === 'push' && (operation.noVerify || operation.force)) ||
+        (operation.kind === 'push' &&
+          (operation.noVerify || operation.force || planned.diverged?.way === 'replace')) ||
         (planned.destructive && planned.risk !== queued.risk) ||
         (!!planned.conflicts?.predicted && !queued.conflicts));
     useOperations.setState({
@@ -617,7 +663,10 @@ async function replan(repoId: string, operation: Operation, form: boolean): Prom
         cleanChanged: before?.cleanChanged,
       },
     });
-    if (queued && !planned.blocked && !holdForReview) await confirmSheet();
+    // (“Pull first” just chosen runs nothing: it goes on to the review of the pull.)
+    const pullChosen =
+      planned.diverged?.way === 'pull' && operation.kind === 'push' && operation.force === false;
+    if (queued && (!planned.blocked || pullChosen) && !holdForReview) await confirmSheet();
   } catch (error) {
     if (token !== planToken) return;
     // No plan for this input: Run must not run the plan of the previous input.
@@ -686,6 +735,7 @@ export async function confirmSheet(): Promise<void> {
     return;
   }
   if (!sheet.plan) return;
+  if (sheet.plan.diverged?.way === 'pull') return pullFirst(sheet);
   if (sheet.plan.blocked) {
     useOperations.setState({ sheet: { ...sheet, attempts: (sheet.attempts ?? 0) + 1 } });
     return;
@@ -737,10 +787,7 @@ export async function confirmSheet(): Promise<void> {
       // Things moved: show the fresh plan instead of failing.
       if (!result.destinationsChanged)
         toast('The repository changed — here is the updated plan', { kind: 'info' });
-      const operation =
-        sheet.operation.kind === 'push'
-          ? { ...sheet.operation, noVerify: false, force: false }
-          : sheet.operation;
+      const operation = sheet.operation.kind === 'push' ? freshPush(sheet.operation) : sheet.operation;
       useOperations.setState({
         sheet: {
           ...sheet,
