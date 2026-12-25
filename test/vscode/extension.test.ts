@@ -30,6 +30,19 @@ async function runUntil(command: string, done: () => boolean): Promise<void> {
   });
 }
 
+/**
+ * git in `repo`. Its reads take no lock: `git status` holds index.lock while it looks, and one
+ * that a test repeats as it waits can stop Lanefold's own git half way (a stash pop that leaves
+ * a file out, for good).
+ */
+const gitIn =
+  (repo: string) =>
+  (...args: string[]): string =>
+    execFileSync('git', ['-C', repo, ...args], {
+      encoding: 'utf8',
+      env: { ...process.env, GIT_OPTIONAL_LOCKS: '0' },
+    });
+
 async function api(): Promise<LanefoldExtensionApi> {
   const extension = vscode.extensions.getExtension<LanefoldExtensionApi>('EugeneGubenkov.lanefold-git');
   assert.ok(extension, 'extension is installed');
@@ -93,7 +106,7 @@ suite('Lanefold', () => {
   test('stages, unstages and pops a stash from the Command Palette, in the view in use', async () => {
     const { testing } = await api();
     const repo = await waitFor(() => testing!.repositories().find((root) => root.endsWith('aurora')));
-    const git = (...args: string[]) => execFileSync('git', ['-C', repo, ...args], { encoding: 'utf8' });
+    const git = gitIn(repo);
     // Whether a stash is left. Not `git stash list`: it checks that refs/stash exists, then reads
     // it in a second git process, and fails (“bad revision 'refs/stash'”) when the pop drops the
     // last stash in between, which slow process starts (Windows) make likely.
@@ -146,8 +159,7 @@ suite('Lanefold', () => {
   test('copies a permalink to the selected lines, as of the newest commit a remote has', async () => {
     const { testing } = await api();
     const repo = await waitFor(() => testing!.repositories().find((root) => root.endsWith('aurora')));
-    const git = (...args: string[]) =>
-      execFileSync('git', ['-C', repo, ...args], { encoding: 'utf8' }).trim();
+    const git = (...args: string[]) => gitIn(repo)(...args).trim();
     const url = git('remote', 'get-url', 'origin');
     git('remote', 'set-url', 'origin', 'git@github.com:acme/aurora.git');
     try {
@@ -290,7 +302,7 @@ suite('Lanefold', () => {
   test('blame annotations stay out of a diff’s changed side, where removed lines would sit beside them', async () => {
     const { testing } = await api();
     const root = await waitFor(() => testing!.repositories().find((repo) => repo.endsWith('aurora')));
-    const git = (...args: string[]) => execFileSync('git', ['-C', root, ...args], { encoding: 'utf8' });
+    const git = gitIn(root);
     const relative = 'src/forecast.ts';
     const file = await vscode.workspace.openTextDocument(vscode.Uri.file(join(root, relative)));
     await vscode.window.showTextDocument(file, { preview: false });
@@ -327,7 +339,7 @@ suite('Lanefold', () => {
   test('a diff against the index follows the index: staging updates the open document', async () => {
     const { testing } = await api();
     const root = await waitFor(() => testing!.repositories().find((repo) => repo.endsWith('aurora')));
-    const git = (...args: string[]) => execFileSync('git', ['-C', root, ...args], { encoding: 'utf8' });
+    const git = gitIn(root);
     const relative = 'README.md';
     const original = git('show', `:${relative}`);
     const uri = vscode.Uri.file(join(root, relative)).with({
@@ -351,8 +363,7 @@ suite('Lanefold', () => {
   test('stop tracking a file from the Explorer opens its review: nothing runs before it', async () => {
     const { testing } = await api();
     const repo = await waitFor(() => testing!.repositories().find((root) => root.endsWith('aurora')));
-    const git = (...args: string[]) =>
-      execFileSync('git', ['-C', repo, ...args], { encoding: 'utf8' }).trim();
+    const git = (...args: string[]) => gitIn(repo)(...args).trim();
     await vscode.commands.executeCommand(
       'lanefold.stopTracking',
       vscode.Uri.file(join(repo, 'src', 'forecast.ts')),
@@ -370,7 +381,7 @@ suite('Lanefold', () => {
   test('a commit’s change to a file opens as a patch, made to compare with another commit’s', async () => {
     const { testing } = await api();
     const root = await waitFor(() => testing!.repositories().find((repo) => repo.endsWith('aurora')));
-    const git = (...args: string[]) => execFileSync('git', ['-C', root, ...args], { encoding: 'utf8' });
+    const git = gitIn(root);
     const relative = 'README.md';
     const sha = git('log', '-1', '--format=%H', '--', relative).trim();
     // As a comparison of a rewrite opens it: named after the file, as a diff.

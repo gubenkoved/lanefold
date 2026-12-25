@@ -13,8 +13,9 @@ import { DEMO_REPO, fixtureDir } from './paths';
  * Runs git in `repo` (a folder; `-C`) and returns its output, trimmed. Commits are by
  * "Test <test@example.com>" (`-c user.name=…` among the arguments names someone else); no
  * editor opens (git keeps the message it offers); submodules may be cloned from local folders,
- * which git refuses by default (the tests' own commands allow it, never the app's). A failing
- * command throws with git's messages.
+ * which git refuses by default (the tests' own commands allow it, never the app's). Reads take no
+ * lock: a `git status` repeated while waiting would hold index.lock against the app's own git,
+ * which then fails or stops half way. A failing command throws with git's messages.
  */
 export function git(repo: string, ...args: string[]): string {
   return gitRaw(repo, ...args).trim();
@@ -35,7 +36,11 @@ export function gitRaw(repo: string, ...args: string[]): string {
       'user.email=test@example.com',
       ...args,
     ],
-    { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, GIT_EDITOR: 'true' } },
+    {
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'pipe'],
+      env: { ...process.env, GIT_EDITOR: 'true', GIT_OPTIONAL_LOCKS: '0' },
+    },
   );
 }
 
