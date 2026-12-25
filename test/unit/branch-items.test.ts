@@ -141,6 +141,13 @@ describe('finding branches', () => {
     expect(names(find(refs))[0]).toBe('develop');
     // Every word, in any order; the remote may be typed too.
     expect(names(find(refs, { text: 'master origin/wx-1' }))).toEqual(['WX-1-to-master']);
+    // What only the remote's name finds comes after the rest, however recent.
+    const others = [
+      remote('origin/plan', at(0)),
+      remote('origin/editor', at(9)),
+      remote('origin/orbit', at(20)),
+    ];
+    expect(names(find(others, { text: 'or' }))).toEqual(['orbit', 'editor', 'plan']);
   });
 
   it('lists those of the sources checked, and those in one place only', () => {

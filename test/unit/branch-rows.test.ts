@@ -106,10 +106,23 @@ describe('what the filter matched', () => {
     expect(rowsOf(NAMES).every((row) => !('marks' in row) || !row.marks)).toBe(true);
   });
 
+  it('is every word, wherever it is', () => {
+    expect(found('b wind', [section(...NAMES)])).toEqual(['Local', 'feature/[wind]/[b]']);
+    expect(found('main up', [upstream])).toEqual(['[up]stream', '[main]']);
+    const list = [
+      stash(0, { message: 'Try the wind map', branch: 'feature/map' }),
+      stash(1, { message: 'Try the sun', branch: 'main' }),
+    ];
+    // In its message and its branch together.
+    expect(found('feature wind', [], list)).toEqual(['Stashes', 'Try the [wind] map | [feature]/map']);
+    expect(found('try stash@{1}', [], list)).toEqual(['Stashes', '[Try] the sun | main | [stash@{1}]']);
+    expect(found('wind sun', [], list)).toEqual([]);
+  });
+
   it('is marked in a remote’s heading where its branches were found by the remote’s name', () => {
     expect(found('main', [upstream])).toEqual(['upstream', '[main]']);
     expect(found('stream', [upstream])).toEqual(['up[stream]', 'main', 'feature/up']);
-    expect(found('up', [upstream])).toEqual(['[up]stream', 'main', 'feature/[up]']);
+    expect(found('up', [upstream])).toEqual(['[up]stream', 'feature/[up]', 'main']);
     expect(found('am/main', [upstream])).toEqual(['upstre[am]', '[main]']);
   });
 

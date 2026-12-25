@@ -2,6 +2,7 @@ import type { BranchAuthor, BranchStandings, BranchTips } from '../../../shared/
 import type { BranchesOf } from '../../../shared/fetchChoice';
 import type { RefInfo, RefsSnapshot } from '../../../shared/models';
 import { within, wordMatcher, type Span } from '../../../shared/searchMatch';
+import { fitOf, wordsOf } from '../log/refFilter';
 import { remoteOfName } from '../log/upstreams';
 import { isOfAge, type Age } from './ages';
 
@@ -273,17 +274,6 @@ export function nextSort(sort: Sort | undefined, key: SortKey): Sort | undefined
   return sort.reverse ? undefined : { key, reverse: true };
 }
 
-/**
- * How well a name fits what was typed, best first: it is just that, starts with it, has a part
- * that does (after a "/", then after a "-"), or has it anywhere.
- */
-function rank(name: string, word: string): number {
-  if (name === word) return 0;
-  if (name.startsWith(word)) return 1;
-  if (name.includes(`/${word}`)) return 2;
-  return name.includes(`-${word}`) || name.includes(`_${word}`) ? 3 : 4;
-}
-
 /** What the view knows of the branches beside their refs, as far as it was read. */
 export interface BranchFacts {
   readonly tips?: BranchTips;
@@ -317,18 +307,16 @@ export interface FoundBranches {
 
 const names = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
 
-const wordsOf = (text: string) => text.trim().toLowerCase().split(/\s+/).filter(Boolean);
-
 /** What a search looks in: a branch's name, after its remote's where it is on one. */
 const searchedName = (item: BranchItem) =>
   item.unfetched || item.tracking ? `${item.remote}/${item.name}` : item.name;
 
+/** How well a branch fits the words of a search; undefined when it lacks one of them. */
+const nameFit = (words: readonly string[], item: BranchItem) => fitOf(words, item.name, searchedName(item));
+
 /** Whether a branch's name has all the words; its remote may be typed as well. */
-const nameMatches = (words: readonly string[]) => (item: BranchItem) => {
-  if (words.length === 0) return true;
-  const name = searchedName(item).toLowerCase();
-  return words.every((word) => name.includes(word));
-};
+const nameMatches = (words: readonly string[]) => (item: BranchItem) =>
+  words.length === 0 || nameFit(words, item) !== undefined;
 
 /** Of branches that are not fetched, those a search finds by name, the best match first. */
 export function findUnfetched(items: readonly BranchItem[], text: string): BranchItem[] {
@@ -407,11 +395,10 @@ function sorted(
   { tips, standing }: BranchFacts,
 ): BranchItem[] {
   const latest = (a: BranchItem, b: BranchItem) => b.date - a.date || names.compare(a.name, b.name);
-  const word = words[0];
   if (!sort) {
-    if (word === undefined) return items.toSorted(latest);
-    const ranks = new Map(items.map((item) => [item, rank(item.name.toLowerCase(), word)]));
-    return items.toSorted((a, b) => ranks.get(a)! - ranks.get(b)! || latest(a, b));
+    if (words.length === 0) return items.toSorted(latest);
+    const fits = new Map(items.map((item) => [item, nameFit(words, item) ?? 0]));
+    return items.toSorted((a, b) => fits.get(a)! - fits.get(b)! || latest(a, b));
   }
   const by: Record<SortKey, (a: BranchItem, b: BranchItem) => number> = {
     name: (a, b) => names.compare(a.name, b.name),

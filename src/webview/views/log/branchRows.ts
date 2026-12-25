@@ -1,7 +1,7 @@
 import type { RefInfo, StashEntry } from '../../../shared/models';
 import { within, wordMatcher, type MarkedText, type Span } from '../../../shared/searchMatch';
 import { stashRef, stashTitle } from '../stash/stashText';
-import { matchingRefs } from './refFilter';
+import { matchingRefs, wordsOf } from './refFilter';
 
 /** The rows of the branches pane, and the branches they stand for. */
 
@@ -123,20 +123,27 @@ export interface FoundStash {
   readonly ref?: MarkedText;
 }
 
-/** Whether a stash matches the filter: by its message, the branch it was made on, or its name. */
+/**
+ * Whether a stash matches the filter: by its message, the branch it was made on, or its name, each
+ * word by any of them.
+ */
 function findStash(
   stash: StashEntry,
-  needle: string,
+  words: readonly string[],
   matched: (text: string) => readonly Span[],
 ): FoundStash | undefined {
-  const has = (text: string | undefined) => !!text?.toLowerCase().includes(needle);
+  const has = (...texts: string[]) => {
+    const lower = texts.map((text) => text.toLowerCase());
+    return words.every((word) => lower.some((text) => text.includes(word)));
+  };
   const marked = (text: string): MarkedText => ({ text, marks: matched(text) });
   const title = stashTitle(stash);
   const ref = stashRef(stash);
-  const branch = matched(stash.branch ?? '');
-  if (has(title) || has(stash.branch)) return { title: marked(title), branch };
-  if (has(stash.message)) return { title: marked(stash.message), branch };
-  return has(ref) ? { title: marked(title), branch, ref: marked(ref) } : undefined;
+  const madeOn = stash.branch ?? '';
+  const branch = matched(madeOn);
+  if (has(title, madeOn)) return { title: marked(title), branch };
+  if (has(stash.message, madeOn)) return { title: marked(stash.message), branch };
+  return has(ref, stash.message, madeOn) ? { title: marked(title), branch, ref: marked(ref) } : undefined;
 }
 
 /** What the filter matched in a remote's own name, for the heading over the branches found by it. */
@@ -161,18 +168,19 @@ export function visibleRows(
   stashes: readonly StashEntry[],
 ): Row[] {
   const rows: Row[] = [];
-  const needle = filter.trim().toLowerCase();
-  const matched = wordMatcher([needle]);
+  const words = wordsOf(filter);
+  const filtering = words.length > 0;
+  const matched = wordMatcher(words);
   // "Add remote…" comes after the remotes, before the tags (not while filtering).
-  let addRemotePlaced = needle !== '';
+  let addRemotePlaced = filtering;
   for (const section of sections) {
     if (!addRemotePlaced && section.id === 'tags') {
       rows.push(ADD_REMOTE_ROW);
       addRemotePlaced = true;
     }
-    const refs = needle ? matchingRefs(section.refs, needle, section.labelOf) : section.refs;
-    if (needle && refs.length === 0) continue;
-    const expanded = needle !== '' || !collapsed.has(section.id);
+    const refs = filtering ? matchingRefs(section.refs, words, section.labelOf) : section.refs;
+    if (filtering && refs.length === 0) continue;
+    const expanded = filtering || !collapsed.has(section.id);
     rows.push({
       type: 'section',
       id: section.id,
@@ -181,7 +189,7 @@ export function visibleRows(
       count: refs.length,
       expanded,
       remote: section.remote,
-      ...(needle && section.remote ? { marks: marksInRemote(section.remote, refs, matched) } : {}),
+      ...(filtering && section.remote ? { marks: marksInRemote(section.remote, refs, matched) } : {}),
     });
     if (!expanded) continue;
     if (section.remote !== undefined && refs.length === 0) {
@@ -193,11 +201,11 @@ export function visibleRows(
       if (row.type === 'ref') shown++;
       rows.push(row);
     };
-    if (!section.folders || needle) {
+    if (!section.folders || filtering) {
       for (const ref of refs.slice(0, SECTION_LIMIT)) {
         const label = section.labelOf(ref);
         // The filter looks in the whole name: a part of what it matched can be the remote's.
-        const marks = needle
+        const marks = filtering
           ? within(matched(ref.short), ref.short.length - label.length, ref.short.length)
           : undefined;
         push({ type: 'ref', id: `${section.id}:${ref.name}`, ref, label, marks, depth: 1 });
@@ -251,12 +259,12 @@ export function visibleRows(
   if (!addRemotePlaced) rows.push(ADD_REMOTE_ROW);
   // The stash list comes last, and only when it holds something.
   const listed: { readonly stash: StashEntry; readonly found?: FoundStash }[] = stashes.flatMap((stash) => {
-    if (!needle) return [{ stash }];
-    const found = findStash(stash, needle, matched);
+    if (!filtering) return [{ stash }];
+    const found = findStash(stash, words, matched);
     return found ? [{ stash, found }] : [];
   });
   if (listed.length > 0) {
-    const expanded = needle !== '' || !collapsed.has(STASHES);
+    const expanded = filtering || !collapsed.has(STASHES);
     rows.push({
       type: 'section',
       id: STASHES,

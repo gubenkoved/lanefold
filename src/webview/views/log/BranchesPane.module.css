@@ -286,7 +286,13 @@
 }
 
 .empty {
+  display: flex;
+  flex: 0 0 auto;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
   padding: 12px;
+  overflow-wrap: anywhere;
   color: var(--lf-fg-muted);
   font-size: var(--lf-text-sm);
 }
@@ -315,11 +321,13 @@
   user-select: none;
 }
 
-.showAll > button {
+/* Goes to the Branches view, which has more. */
+.viewButton {
   display: inline-flex;
   align-items: center;
   gap: 5px;
   min-width: 0;
+  max-width: 100%;
   height: 22px;
   padding: 0 8px;
   border: none;
@@ -331,18 +339,18 @@
   box-shadow: inset 0 0 0 1px var(--lf-button-border);
 }
 
-.showAll > button > span {
+.viewButton > span {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.showAll > button:hover,
-.showAll[data-focused='true'] > button {
+.viewButton:hover,
+.showAll[data-focused='true'] > .viewButton {
   background: var(--lf-hover);
 }
 
-.showAll[data-focused='true'] > button {
+.showAll[data-focused='true'] > .viewButton {
   outline: 1px solid var(--lf-focus);
 }
 

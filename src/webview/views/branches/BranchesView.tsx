@@ -28,7 +28,7 @@ import { useFavoriteRefs } from '../../state/favorites';
 import { useBranchesSearch } from '../../state/branchesSearch';
 import { chooseFetched, fetchFromNowOn, fetchOnce } from '../../state/fetchChoice';
 import { useQuery, useRepoVersion } from '../../state/queries';
-import { useRemotes } from '../../state/remotes';
+import { useNarrowedRemotes, useRemotes } from '../../state/remotes';
 import { showInLog, useApp } from '../../state/store';
 import { revLabel, type TabModel } from '../../state/tabs';
 import { useFocusWhenShown } from '../../state/viewFocus';
@@ -114,26 +114,6 @@ interface Answer {
   readonly state: 'asking' | 'known' | 'failed';
   readonly names?: readonly string[];
   readonly error?: string;
-}
-
-const NONE: readonly string[] = [];
-
-/** The remotes whose fetches leave branches out. */
-function useNarrowed(repoId: string, remotes: readonly string[], active: boolean): readonly string[] {
-  const { rpc } = useHost();
-  const version = useRepoVersion(rpc, repoId, ['config']);
-  const { data } = useQuery(
-    active && remotes.length > 0 ? JSON.stringify([repoId, version, remotes]) : undefined,
-    async () => {
-      const read = await Promise.all(
-        remotes.map((remote) => rpc.call('remote.fetched', { repoId, remote }).catch(() => undefined)),
-      );
-      return remotes.filter((_, index) => (read[index]?.choice.mode ?? 'all') !== 'all');
-    },
-  );
-  const [last, setLast] = useState(data);
-  if (data && data !== last) setLast(data);
-  return data ?? last ?? NONE;
 }
 
 /** Every branch, here and on the remotes: to find some of them, and act on one or on many. */
@@ -265,7 +245,7 @@ export function BranchesView({ tab, repoId, active }: BranchesViewProps) {
   );
   const { items } = found;
   // What the remotes have beyond what is fetched: looked for by name, when someone asks.
-  const narrowed = useNarrowed(repoId, remotes, active);
+  const narrowed = useNarrowedRemotes(repoId, remotes, active);
   const [askedOf, setAskedOf] = useState<Readonly<Record<string, Answer>>>({});
   const look = useCallback(
     (remote: string) => {

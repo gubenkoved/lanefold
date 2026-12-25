@@ -704,6 +704,38 @@ async function findAway(page: Page, remote = 'origin'): Promise<void> {
   await expect(list(page).getByText(`5 branches on ${remote}, not fetched here`)).toBeVisible();
 }
 
+test('the branches pane finds a branch by its words, and sends on for those not fetched', async ({
+  page,
+}) => {
+  const { repo } = setupAway();
+  await page.goto(harnessUrl({ repo }));
+  const pane = page.getByRole('complementary', { name: 'Branches' });
+  const filter = pane.getByRole('textbox', { name: 'Filter branches and tags' });
+  await filter.fill('login feature');
+  await expect(pane.getByRole('treeitem', { name: 'feature/login' }).locator('mark')).toHaveText([
+    'feature',
+    'login',
+  ]);
+
+  // Not here: the Branches view can ask origin, and starts with the same words.
+  await filter.fill('wind try');
+  await expect(pane).toContainText('No branches or tags match “wind try”.');
+  await filter.press('Tab');
+  await expect(pane.getByRole('button', { name: 'Look in Branches' })).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(search(page)).toHaveValue('wind try');
+  await list(page)
+    .getByRole('option', { name: /^Look among the branches of origin / })
+    .click();
+  await expect(row(page, 'carol/try-wind')).toBeVisible();
+
+  // With every branch fetched, the view knows no more than the pane.
+  git(repo, 'remote', 'set-branches', 'origin', '*');
+  await page.getByRole('tab', { name: 'All', exact: true }).click();
+  await expect(pane).toContainText('No branches or tags match “wind try”.');
+  await expect(pane.getByRole('button', { name: 'Look in Branches' })).toBeHidden();
+});
+
 const selected = (page: Page) => list(page).getByRole('option', { selected: true });
 const isSelected = (page: Page, names: string[]) =>
   expect

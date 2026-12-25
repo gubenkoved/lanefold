@@ -24,7 +24,7 @@ import { fetchTitle } from '../../state/fetchText';
 import { runOperation, useOperations } from '../../state/operations';
 import { useQuery, useRepoVersion } from '../../state/queries';
 import { findInBranches } from '../../state/branchesSearch';
-import { addRemote, useRemotes } from '../../state/remotes';
+import { addRemote, useNarrowedRemotes, useRemotes } from '../../state/remotes';
 import { showStash } from '../../state/stashes';
 import { showStashes } from '../../state/store';
 import type { TabModel } from '../../state/tabs';
@@ -323,6 +323,13 @@ export function BranchesPane({
     () => visibleRows(sections, collapsed, filter, stashes ?? []),
     [sections, collapsed, filter, stashes],
   );
+  // With nothing found, the Branches view may know more: it can ask remotes for what is not fetched.
+  const nothingFound = rows.length === 0 && filter.trim() !== '';
+  const allRemotes = useMemo(
+    () => (configuredRemotes ?? []).map((remote) => remote.name),
+    [configuredRemotes],
+  );
+  const narrowed = useNarrowedRemotes(repoId, allRemotes, nothingFound);
   const checkedOutElsewhere = useMemo(
     () =>
       new Map(
@@ -739,6 +746,22 @@ export function BranchesPane({
           }}
         />
       </div>
+      {nothingFound ? (
+        <div className={styles.empty}>
+          <span>No branches or tags match “{filter.trim()}”.</span>
+          {narrowed.length > 0 ? (
+            <button
+              type="button"
+              className={styles.viewButton}
+              title={`The Branches view can also look among the branches of ${narrowed.join(', ')} that are not fetched here`}
+              onClick={() => findInBranches({ text: filter.trim() })}
+            >
+              <Icon name="list-tree" />
+              <span>Look in Branches</span>
+            </button>
+          ) : null}
+        </div>
+      ) : null}
       <ScrollArea
         ref={treeRef}
         className={styles.tree}
@@ -752,7 +775,6 @@ export function BranchesPane({
         onBlur={() => setTreeFocused(false)}
         onScroll={tagHover.hide}
       >
-        {rows.length === 0 ? <div className={styles.empty}>No branches or tags match “{filter}”.</div> : null}
         {rows.map((row, index) => {
           if (row.type === 'ref') {
             return (
@@ -833,7 +855,12 @@ export function BranchesPane({
                   style={{ paddingLeft: 6 + row.depth * 12 }}
                   onClick={() => showAll(row)}
                 >
-                  <button type="button" tabIndex={-1} title="Every branch, with its author and date">
+                  <button
+                    type="button"
+                    className={styles.viewButton}
+                    tabIndex={-1}
+                    title="Every branch, with its author and date"
+                  >
                     <Icon name="list-tree" />
                     <span>Show all {row.all.toLocaleString()} in Branches</span>
                   </button>
