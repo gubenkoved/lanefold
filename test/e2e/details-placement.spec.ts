@@ -2,7 +2,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { fixtureDir, harnessUrl } from './paths';
-import { copyDemo, git, graphRow } from './support';
+import { copyDemo, git, graphRow, tickOption } from './support';
 
 function smallRepo(): string {
   const repo = fixtureDir('details-placement');
@@ -23,6 +23,7 @@ const graph = (page: Page) => page.getByRole('tabpanel').getByRole('grid').first
 async function place(page: Page, label: RegExp): Promise<void> {
   await page.getByRole('button', { name: /(Hide|Show) details/ }).click({ button: 'right' });
   await page.getByRole('menuitemcheckbox', { name: label }).click();
+  await page.keyboard.press('Escape');
 }
 
 /** Every button in `pane` is inside the window: none is cut off at the right. */
@@ -55,8 +56,7 @@ test('the details pane goes below the graph in a wide view when asked, and back 
   // The branches pane stays, beside the graph.
   await expect(page.getByRole('complementary', { name: 'Branches' })).toBeVisible();
 
-  await page.getByRole('button', { name: 'View options' }).click();
-  await page.getByRole('menuitemcheckbox', { name: /Beside the graph/ }).click();
+  await tickOption(page, 'Beside the graph', 'Details pane');
   await expect.poll(beside).toBe(true);
 });
 

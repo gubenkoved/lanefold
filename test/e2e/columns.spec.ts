@@ -1,7 +1,16 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { harnessUrl } from './paths';
 import { signedDemo } from './signing';
-import { copyDemo, git, graphRow, hoverCommit, pauseRpc, setAnimations, setSettings } from './support';
+import {
+  copyDemo,
+  git,
+  graphRow,
+  hoverCommit,
+  pauseRpc,
+  setAnimations,
+  setSettings,
+  tickOption,
+} from './support';
 
 // Wide enough for every column beside the branches and details panes.
 test.use({ viewport: { width: 1600, height: 560 } });
@@ -62,6 +71,7 @@ test('columns are switched off, moved from the menu, the keyboard or by dragging
     'true',
   );
   await page.getByRole('menuitemcheckbox', { name: 'Author', exact: true, checked: true }).click();
+  await page.keyboard.press('Escape');
   await expect.poll(() => headings(page)).toEqual(['COMMIT MESSAGE', 'DATE', 'COMMIT']);
   await expect(graphRow(page, 'Update dependencies').getByText('Bob Builder')).toBeHidden();
 
@@ -110,8 +120,7 @@ test('columns are switched off, moved from the menu, the keyboard or by dragging
   await page.getByRole('menuitem', { name: /Local branches/ }).click();
   await expect(graphRow(page, 'Add dark mode toggle')).toBeVisible();
   expect(await headings(page)).toEqual(['COMMIT', 'COMMIT MESSAGE', 'DATE']);
-  await page.getByRole('button', { name: 'View options' }).click();
-  await page.getByRole('menuitemcheckbox', { name: 'Author', exact: true, checked: false }).click();
+  await tickOption(page, 'Author', 'Columns');
   await expect.poll(() => headings(page)).toEqual(['COMMIT', 'COMMIT MESSAGE', 'DATE', 'AUTHOR']);
 
   // Kept for next time.
@@ -237,6 +246,7 @@ test('in a narrow graph, pills show whole or with their names cut short, never c
   // Nor with descriptions after the subjects: they take only what is left over.
   await heading(page, 'Commit message').click({ button: 'right' });
   await page.getByRole('menuitemcheckbox', { name: 'Description after the subject' }).click();
+  await page.keyboard.press('Escape');
   await expect(page.getByRole('menu')).toBeHidden();
   for (const width of [480, 600, 760, 1600]) {
     await page.setViewportSize({ width, height: 520 });
@@ -306,9 +316,7 @@ test('the counts of files and lines are off, and read from git only once switche
   await expect(row.getByRole('gridcell').last()).toHaveAttribute('title', '1 file: 1 added');
 
   // The lines too.
-  await page.getByRole('button', { name: 'View options' }).click();
-  await page.getByRole('menuitemcheckbox', { name: 'Lines changed', checked: false }).click();
-  await page.keyboard.press('Escape');
+  await tickOption(page, 'Lines changed', 'Columns');
   await expect
     .poll(() => headings(page))
     .toEqual(['COMMIT MESSAGE', 'AUTHOR', 'DATE', 'COMMIT', 'FILES', 'LINES']);
@@ -352,13 +360,16 @@ test('View options says which of the columns switched on have no room', async ({
   // Both panes are open beside the graph.
   await page.setViewportSize({ width: 1280, height: 560 });
   await open(page);
-  const options = page.getByRole('button', { name: 'View options' });
+  const options = async () => {
+    await page.getByRole('button', { name: 'View options' }).click();
+    await page.getByRole('menuitem', { name: /^Columns/ }).click();
+  };
   const files = page.getByRole('menuitemcheckbox', { name: /^Files changed/ });
-  await options.click();
+  await options();
   await expect(files).toHaveAccessibleName('Files changed');
   await files.click();
   await expect.poll(() => headings(page)).not.toContain('FILES');
-  await options.click();
+  // Said at once, in the menu that is still open.
   await expect(files).toBeChecked();
   await expect(files).toHaveAccessibleName(/No room$/);
   await files.hover();
@@ -369,6 +380,7 @@ test('View options says which of the columns switched on have no room', async ({
     page.getByRole('menuitemcheckbox', { name: 'Lines changed', exact: true, checked: false }),
   ).toBeVisible();
   await page.keyboard.press('Escape');
+  await page.keyboard.press('Escape');
 
   // The headings' own menu says it in the same words.
   await heading(page, 'Date').click({ button: 'right' });
@@ -378,7 +390,7 @@ test('View options says which of the columns switched on have no room', async ({
   // Once there is room, the column shows and the words go.
   await page.setViewportSize({ width: 1600, height: 560 });
   await expect.poll(() => headings(page)).toContain('FILES');
-  await options.click();
+  await options();
   await expect(files).toHaveAccessibleName('Files changed');
 });
 
@@ -435,12 +447,14 @@ test('the committer and the commit date are off, and show who made a commit wher
 
   await heading(page, 'Date').click({ button: 'right' });
   await page.getByRole('menuitemcheckbox', { name: 'Committer', checked: false }).click();
+  await page.keyboard.press('Escape');
   await expect
     .poll(() => headings(page))
     .toEqual(['COMMIT MESSAGE', 'AUTHOR', 'COMMITTER', 'DATE', 'COMMIT']);
   // The heading says which date it is once both show.
   await heading(page, 'Date').click({ button: 'right' });
   await page.getByRole('menuitemcheckbox', { name: 'Commit date', checked: false }).click();
+  await page.keyboard.press('Escape');
   await expect
     .poll(() => headings(page))
     .toEqual(['COMMIT MESSAGE', 'AUTHOR', 'COMMITTER', 'AUTHOR DATE', 'COMMIT DATE', 'COMMIT']);
@@ -532,7 +546,6 @@ test('the message can show how the description starts, where the subject leaves 
   await page.setViewportSize({ width: 1600, height: 560 });
 
   // And from the view options.
-  await page.getByRole('button', { name: 'View options' }).click();
-  await page.getByRole('menuitemcheckbox', { name: 'Description after the subject', checked: true }).click();
+  await tickOption(page, 'Description after the subject', 'Columns');
   await expect(text).toBeHidden();
 });

@@ -19,7 +19,7 @@ import type { CommitStats } from '../../../shared/models';
 import { followPointer } from '../../components/followPointer';
 import { Icon } from '../../components/Icon';
 import { Marked, MarkedLine } from '../../components/Marked';
-import { openMenu, pointOf, type MenuAnchor } from '../../components/Menu';
+import { openMenu, pointOf, type MenuAnchor, type MenuEntry } from '../../components/Menu';
 import { SyncCount } from '../../components/SyncCount';
 import { moveInOrder } from '../../graph/columnOrder';
 import type { StatsWant } from '../../graph/commitStats';
@@ -751,8 +751,21 @@ export function BranchList({
     if (refocus.current) headingOf(refocus.current)?.focus();
     refocus.current = undefined;
   }, [columns]);
+  // The menu stays open from tick to tick: each time it says how the columns fit the list then.
+  const columnMenu = useRef<(column: BranchColumn | undefined) => MenuEntry[]>(() => []);
+  useLayoutEffect(() => {
+    columnMenu.current = (column) => headingMenuEntries(fit, column, fitToText);
+  });
   const openColumnMenu = (column: BranchColumn | undefined, at: MenuAnchor) =>
-    openMenu(at, headingMenuEntries(fit, column, fitToText));
+    openMenu(
+      at,
+      () => columnMenu.current(column),
+      () => {
+        // Its own column taken out of the list, a heading cannot have the focus back.
+        if (at instanceof Element && !at.isConnected)
+          head.current?.querySelector<HTMLElement>('[data-column] > button')?.focus();
+      },
+    );
   const onHeadingKey = (column: BranchColumn, event: KeyboardEvent<HTMLElement>) => {
     const index = columns.indexOf(column);
     const focusAt = (at: number) => {

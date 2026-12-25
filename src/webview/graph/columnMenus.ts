@@ -74,6 +74,7 @@ export function descriptionEntry(columns: GraphColumns): MenuEntry {
     id: 'column-description',
     label: 'Description after the subject',
     checked: !!columns.description,
+    stays: true,
     hint: 'How the description starts, where the subject leaves room',
     onSelect: () => setGraphColumns(toggleDescription(useGraphColumns.getState().columns)),
   };
@@ -101,6 +102,7 @@ export function columnToggleEntries(
         id: `column-${id}`,
         label: COLUMN_NAMES[id],
         checked: shown,
+        stays: true,
         disabled: id === 'message',
         reason: 'The commit message always shows',
         value: shown && options.dropped?.has(id) ? 'No room' : undefined,

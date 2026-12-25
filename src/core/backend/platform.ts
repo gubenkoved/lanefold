@@ -1,4 +1,4 @@
-import type { ChangedFile, DiffSide, Settings } from '../../shared/models';
+import type { ChangedFile, DiffSide, LookSetting, Settings } from '../../shared/models';
 import type { HostCommand } from '../../shared/protocol';
 import type { Repository } from '../repo/repository';
 import type { Disposable } from '../util/emitter';
@@ -42,6 +42,8 @@ export interface Platform {
 
   getSettings(): Settings;
   onDidChangeSettings(listener: (settings: Settings) => void): Disposable;
+  /** Writes a setting where the person keeps their own (not the workspace's). */
+  writeSetting(setting: LookSetting, value: string): Promise<void>;
 
   /** Per-workspace persistent storage (tabs, layout, journal). */
   storageGet(key: string): unknown;

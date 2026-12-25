@@ -70,20 +70,8 @@ export interface GraphViewCallbacks {
   onStashClick?(sha: string, event: MouseEvent): void;
   /** A branch/tag pill or the selected commits were dropped on a row. */
   onDrop?(item: DragItem, targetRow: number, at: MenuPoint): void;
-  /**
-   * The column headings' menu, opened on a heading (`column`) or on the lanes' (undefined).
-   * `visible`: the columns on screen; `dropped`: those a narrow graph leaves out; `compact`: those
-   * it shortens.
-   */
-  onColumnsMenu?(
-    column: ColumnId | undefined,
-    anchor: MenuAnchor,
-    context: {
-      readonly visible: readonly ColumnId[];
-      readonly dropped: ReadonlySet<ColumnId>;
-      readonly compact: ReadonlySet<ColumnId>;
-    },
-  ): void;
+  /** The column headings' menu, opened on a heading (`column`) or on the lanes' (undefined). */
+  onColumnsMenu?(column: ColumnId | undefined, anchor: MenuAnchor): void;
   /** The columns were rearranged here: a heading dragged, or moved from the keyboard. */
   onColumnsChange?(columns: GraphColumns): void;
 }
@@ -722,9 +710,17 @@ export class GraphView {
     return Math.floor(this.scrollTop / this.rowHeight);
   }
 
-  /** The columns switched on that this width leaves out (`dropped`) or shortens (`compact`). */
-  get columnFit(): ColumnFit {
-    return { dropped: this.dropped, compact: this.compact };
+  /**
+   * The columns on screen, and those switched on that this width leaves out (`dropped`) or shortens
+   * (`compact`).
+   */
+  get columnFit(): ColumnFit & { readonly visible: readonly ColumnId[] } {
+    return { visible: this.visible, dropped: this.dropped, compact: this.compact };
+  }
+
+  /** Focuses the headings, on the one Tab reaches. */
+  focusHeadings(): void {
+    this.headerCells[this.headerFocus].focus({ preventScroll: true });
   }
 
   /** Selects one row and scrolls it into view (e.g. stepping through search matches). */
@@ -2178,11 +2174,7 @@ export class GraphView {
 
   private openColumnsMenu(column: ColumnId | undefined, anchor: MenuAnchor): void {
     this.forgetHover();
-    this.callbacks.onColumnsMenu?.(column, anchor, {
-      visible: this.visible,
-      dropped: this.dropped,
-      compact: this.compact,
-    });
+    this.callbacks.onColumnsMenu?.(column, anchor);
   }
 
   /** Keys on a focused heading: arrows move between headings, Alt+arrows move the column. */

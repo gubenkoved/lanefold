@@ -339,27 +339,40 @@ if (typeof window !== 'undefined') {
 // ---- menus -----------------------------------------------------------------------------------
 
 /** A checkable item per column but the name, for a list the columns fit as `shown`. */
-export function branchColumnEntries(shown: readonly BranchColumn[]): MenuEntry[] {
+function branchColumnEntries(shown: readonly BranchColumn[]): MenuEntry[] {
   const { columns } = useBranchColumns.getState();
-  return [
-    { kind: 'header', label: 'Columns' },
-    ...columns.order
-      .filter((column) => column !== 'name')
-      .map((column): MenuEntry => {
-        const on = !columns.hidden.includes(column);
-        return {
-          id: `column-${column}`,
-          label: BRANCH_COLUMN_NAMES[column],
-          checked: on,
-          hint: on && !shown.includes(column) ? 'Shown when the list is wider' : HINTS[column],
-          onSelect: () => toggle(column),
-        };
-      }),
-  ];
+  return columns.order
+    .filter((column) => column !== 'name')
+    .map((column): MenuEntry => {
+      const on = !columns.hidden.includes(column);
+      return {
+        id: `column-${column}`,
+        label: BRANCH_COLUMN_NAMES[column],
+        checked: on,
+        stays: true,
+        hint: on && !shown.includes(column) ? 'Shown when the list is wider' : HINTS[column],
+        onSelect: () => toggle(column),
+      };
+    });
+}
+
+/** A menu's entry that opens the columns, for a list they fit as `shown`. */
+export function branchColumnsMenu(shown: readonly BranchColumn[]): MenuEntry {
+  const { columns } = useBranchColumns.getState();
+  // (The name always shows: it is not one to count.)
+  const on = columns.order.filter((column) => column !== 'name' && !columns.hidden.includes(column)).length;
+  return {
+    kind: 'submenu',
+    id: 'columns',
+    label: 'Columns',
+    value: `${on} on`,
+    hint: 'The same for every repository',
+    entries: [...branchColumnEntries(shown), { kind: 'separator' }, resetColumnsEntry()],
+  };
 }
 
 /** The usual columns back. */
-export function resetColumnsEntry(): MenuEntry {
+function resetColumnsEntry(): MenuEntry {
   return {
     id: 'column-reset',
     label: 'Reset columns',
@@ -377,7 +390,7 @@ export function headingMenuEntries(
   column: BranchColumn | undefined,
   onFit: (column: BranchColumn) => void,
 ): MenuEntry[] {
-  const entries = branchColumnEntries(fit.shown);
+  const entries: MenuEntry[] = [{ kind: 'header', label: 'Columns' }, ...branchColumnEntries(fit.shown)];
   if (column) {
     const name = BRANCH_COLUMN_NAMES[column];
     const index = fit.shown.indexOf(column);

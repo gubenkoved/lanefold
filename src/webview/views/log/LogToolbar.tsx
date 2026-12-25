@@ -6,13 +6,13 @@ import { openMenu, pointOf, type MenuEntry } from '../../components/Menu';
 import { openPicker } from '../../components/Picker';
 import { segmentedClass } from '../../components/Segmented';
 import { SCOPE_ICONS } from '../../components/TabStrip';
-import { columnToggleEntries, descriptionEntry, useGraphColumns } from '../../graph/columnMenus';
 import type { ColumnFit } from '../../graph/columns';
 import type { LogModel } from '../../graph/logModel';
 import { placementEntries } from '../../state/detailsPlacement';
 import { useApp } from '../../state/store';
 import { scopeTitle, type TabModel } from '../../state/tabs';
 import { customRefOrPattern, refPickerItems } from '../refItems';
+import { everyViewEntries } from '../viewOptions';
 import { useModelVersion } from './parts';
 import type { SearchMatches } from './useLogSearch';
 import { hiddenRefs, shortRefName, viewLabel, withoutHidden } from './viewRefs';
@@ -21,6 +21,11 @@ import styles from './LogToolbar.module.css';
 
 export function scopeLabel(scope: RefScope): string {
   return viewLabel({ scope });
+}
+
+/** The tab as it is now, for what outlives the render that had it (a menu that stays open). */
+export function currentTab(tab: TabModel): TabModel {
+  return useApp.getState().tabs.tabs.find((one) => one.id === tab.id) ?? tab;
 }
 
 /** Applies a view change to a tab, retitling it when it still has its automatic title. */
@@ -454,19 +459,23 @@ export function LogToolbar({
     openMenu(anchor, entries);
   };
 
-  const optionsMenu = (anchor: Element) => {
-    const set = (patch: Partial<ViewConfig>) => updateView(tab, { ...view, ...patch });
+  // The menu stays open from tick to tick: each time it says how the view is then.
+  const optionsEntries = (): MenuEntry[] => {
+    const now = currentTab(tab);
+    const view = now.view!;
+    const set = (patch: Partial<ViewConfig>) => updateView(now, { ...view, ...patch });
     const order = view.order ?? usualOrder;
     const file = followedPath(view);
     const opened = source && source.phase !== 'opening' && followedPath(source.view) === file;
     const folder = opened && source.earlierNames === undefined;
-    openMenu(anchor, [
+    return [
       { kind: 'header', label: 'Order' },
       {
         id: 'topo',
         label: 'Keep branches together',
         hint: '--topo-order',
         checked: order === 'topo',
+        stays: true,
         onSelect: () => set({ order: 'topo' }),
       },
       {
@@ -474,6 +483,7 @@ export function LogToolbar({
         label: 'By commit date',
         hint: '--date-order',
         checked: order === 'date',
+        stays: true,
         onSelect: () => set({ order: 'date' }),
       },
       { kind: 'separator' },
@@ -482,6 +492,7 @@ export function LogToolbar({
         label: 'First parent only',
         hint: '--first-parent',
         checked: !!view.firstParent,
+        stays: true,
         onSelect: () => set({ firstParent: !view.firstParent }),
       },
       {
@@ -489,6 +500,7 @@ export function LogToolbar({
         label: 'Hide merge commits',
         hint: '--no-merges',
         checked: !!view.noMerges,
+        stays: true,
         onSelect: () => set({ noMerges: !view.noMerges }),
       },
       // One file's history only: left out once the host said that the path is a folder.
@@ -499,22 +511,13 @@ export function LogToolbar({
               label: 'Follow renames',
               hint: 'The history goes on under the names the file had before',
               checked: view.follow !== false,
+              stays: true,
               onSelect: () => set({ follow: view.follow === false ? undefined : false }),
             } satisfies MenuEntry,
           ]
         : []),
-      // The same in every view; the headings' own menu also moves them.
-      { kind: 'separator' },
-      { kind: 'header', label: 'Columns' },
-      descriptionEntry(useGraphColumns.getState().columns),
-      ...columnToggleEntries(useGraphColumns.getState().columns, {
-        ...columnFit?.(),
-        hint: 'In every view; drag a column heading to move it',
-      }),
-      { kind: 'separator' },
-      { kind: 'header', label: 'Details pane' },
-      ...placementEntries(),
-    ]);
+      ...everyViewEntries(columnFit?.()),
+    ];
   };
 
   // Set out of the ordinary: the usual order chosen by hand is not.
@@ -567,7 +570,7 @@ export function LogToolbar({
         icon="settings"
         label="View options"
         pressed={optionsActive}
-        onClick={(event) => optionsMenu(event.currentTarget)}
+        onClick={(event) => openMenu(event.currentTarget, optionsEntries)}
       />
       <DetailsButton open={detailsOpen} below={detailsBelow} onToggle={onToggleDetails} />
     </div>
@@ -597,7 +600,7 @@ export function DetailsButton({
       onClick={onToggle}
       onContextMenu={(event) => {
         event.preventDefault();
-        openMenu(pointOf(event), [
+        openMenu(pointOf(event), () => [
           { kind: 'header', label: 'Details pane' },
           ...placementEntries(undefined, of),
         ]);

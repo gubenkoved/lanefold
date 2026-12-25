@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   checkCount,
   checkFilePaths,
+  checkLook,
   checkOneOf,
   checkReflogRef,
   checkRev,
@@ -54,6 +55,14 @@ describe('request checks', () => {
     expect(checkOneOf(undefined, modes, 'three-dot')).toBe('three-dot');
     expect(checkOneOf('two-dot', modes, 'three-dot')).toBe('two-dot');
     expect(() => checkOneOf('four-dot', modes, 'three-dot')).toThrow('Not one of three-dot, two-dot');
+  });
+
+  it('takes the settings View options offers, with their own values only', () => {
+    expect(checkLook('density', 'compact')).toEqual(['density', 'compact']);
+    expect(() => checkLook('density', 'curved')).toThrow('Not one of compact, comfortable, spacious');
+    expect(() => checkLook('density', ['compact'])).toThrow('Not one of');
+    expect(() => checkLook('confirm', 'never')).toThrow('Not a setting Lanefold changes: confirm');
+    expect(() => checkLook('constructor', 'compact')).toThrow('Not a setting');
   });
 
   it('takes lists of file paths only', () => {

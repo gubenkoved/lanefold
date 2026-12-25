@@ -127,6 +127,13 @@
   white-space: nowrap;
 }
 
+/* A submenu's end: what is chosen in it, then its arrow. */
+.submenuEnd {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
 /* A second action at the end of a row: as tall as the row, so that it is easy to hit. */
 .aside {
   display: inline-flex;

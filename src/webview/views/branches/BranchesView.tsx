@@ -23,7 +23,7 @@ import { usePanelSize } from '../../components/usePanelSize';
 import type { StatsWant } from '../../graph/commitStats';
 import { LogModel } from '../../graph/logModel';
 import { useHost } from '../../hostContext';
-import { fitPane, placementEntries, useStacked } from '../../state/detailsPlacement';
+import { fitPane, useStacked } from '../../state/detailsPlacement';
 import { useFavoriteRefs } from '../../state/favorites';
 import { useBranchesSearch } from '../../state/branchesSearch';
 import { chooseFetched, fetchFromNowOn, fetchOnce } from '../../state/fetchChoice';
@@ -39,6 +39,7 @@ import { ActionButton, ErrorLine, LoadingLine } from '../log/parts';
 import { favoriteEntry } from '../log/refDisplay';
 import { deleteRefsEntries, fetchEntries, refsEntries, type RefsContext } from '../log/refsMenu';
 import { customRevision, refPickerItems } from '../refItems';
+import { placementMenu } from '../viewOptions';
 import { agesOf, isOfAge, USUAL_AGES, type Age } from './ages';
 import {
   OneBranch,
@@ -82,7 +83,7 @@ import {
   type Where,
 } from './branchItems';
 import { BranchChanges } from './branchChanges';
-import { branchColumnEntries, fitBranchColumns, resetColumnsEntry, useBranchColumns } from './branchColumns';
+import { branchColumnsMenu, fitBranchColumns, useBranchColumns, type BranchColumn } from './branchColumns';
 import { BranchList, rowId, type BranchListHandle } from './BranchList';
 import { authorsText, branches, MERGED_TEXT, sourceName, whereText } from './branchText';
 import { unfetchedEntries, type FetchActions } from './unfetchedMenu';
@@ -552,6 +553,12 @@ export function BranchesView({ tab, repoId, active }: BranchesViewProps) {
   const pane = stacked
     ? fitPane(height, MIN_HEIGHT, 900, body.height, LIST_HEIGHT)
     : fitPane(width, MIN_WIDTH, 640, body.width, LIST_WIDTH);
+  const listWidth = detailsOpen && !stacked ? body.width - pane.size : body.width;
+  // The columns there is room for, for a menu that stays open as they change.
+  const shownColumns = useRef<readonly BranchColumn[]>([]);
+  useLayoutEffect(() => {
+    shownColumns.current = fitBranchColumns(columns, listWidth).shown;
+  }, [columns, listWidth]);
   useFocusWhenShown('branches', active && !!snapshot, () => {
     if (!search.current) return false;
     search.current.focus();
@@ -761,18 +768,13 @@ export function BranchesView({ tab, repoId, active }: BranchesViewProps) {
         : []),
     ]);
   };
-  const listWidth = detailsOpen && !stacked ? body.width - pane.size : body.width;
   const viewOptions = (anchor: Element) =>
-    openMenu(anchor, [
-      ...branchColumnEntries(fitBranchColumns(columns, listWidth).shown),
-      { kind: 'separator' },
-      resetColumnsEntry(),
-      { kind: 'separator' },
+    openMenu(anchor, () => [
       { kind: 'header', label: 'Ahead and behind' },
       compareEntry(anchor, base === undefined ? undefined : `Now with ${baseLabel}`),
       { kind: 'separator' },
-      { kind: 'header', label: 'Details pane' },
-      ...placementEntries(undefined, 'list'),
+      branchColumnsMenu(shownColumns.current),
+      placementMenu('list'),
     ]);
 
   const chooseRemote = (anchor: MenuAnchor) => {

@@ -62,9 +62,13 @@ export type MenuEntry =
       readonly id: string;
       readonly label: string;
       readonly icon?: string;
+      /** A note for the footer (see an item's). */
+      readonly hint?: string;
       readonly disabled?: boolean;
       /** Why the submenu is disabled (see an item's). */
       readonly reason?: string;
+      /** What is chosen in it now, before its arrow. */
+      readonly value?: string;
       readonly entries: readonly MenuEntry[];
     }
   | { readonly kind: 'separator' }
@@ -114,6 +118,8 @@ interface MenuState {
   readonly entries: readonly MenuEntry[];
   /** The entries as they are now, once one that `stays` was chosen. */
   readonly refresh?: () => readonly MenuEntry[];
+  /** The item that was chosen last and left the menu open: screen readers hear what it is now. */
+  readonly chosen?: string;
   readonly onClose?: () => void;
   /** Where focus goes back to when the menu closes (what had it before the menu opened). */
   readonly returnFocus?: HTMLElement;
@@ -146,10 +152,16 @@ export function openMenu(
     ...(typeof entries === 'function'
       ? { entries: entries(), refresh: entries }
       : { entries, refresh: undefined }),
+    chosen: undefined,
     onClose,
     returnFocus,
     version: state.version + 1,
   }));
+}
+
+/** Asks an open menu's entries again: what they say of changed (see `openMenu`). */
+export function refreshMenu(): void {
+  useMenuStore.setState(({ entries, refresh }) => ({ entries: refresh?.() ?? entries }));
 }
 
 export function closeMenu(): void {
@@ -159,6 +171,7 @@ export function closeMenu(): void {
     anchor: undefined,
     entries: [],
     refresh: undefined,
+    chosen: undefined,
     onClose: undefined,
     returnFocus: undefined,
   });
@@ -220,7 +233,7 @@ function ComparisonFooter({ from, to }: ComparisonHint) {
 /** The footer line for the active item: why it is disabled, or its hint. */
 function FooterLine({ entry }: { entry: ActionEntry | undefined }) {
   if (!entry) return <span className={styles.footerIdle}>Point at an action for details</span>;
-  const hint = isItem(entry) ? entry.hint : undefined;
+  const { hint } = entry;
   if (entry.disabled && (entry.reason || !hint)) {
     return (
       <span className={styles.reason}>
@@ -245,13 +258,15 @@ interface PanelProps {
   readonly entries: readonly MenuEntry[];
   readonly reference: Element | VirtualElement;
   readonly placement: Placement;
+  /** What the entry that opened it is called, for a submenu. */
+  readonly label?: string;
   /** Start with the first item active (opened from the keyboard or a button). */
   readonly keyboard: boolean;
   /** Close this (sub)menu and return focus to the parent panel. */
   readonly onBack?: () => void;
 }
 
-function MenuPanel({ entries, reference, placement, keyboard, onBack }: PanelProps) {
+function MenuPanel({ entries, reference, placement, label, keyboard, onBack }: PanelProps) {
   /** The panel (placed on screen) and, inside it, the menu itself (focused, scrolls). */
   const panelRef = useRef<HTMLDivElement>(null);
   const ref = useRef<HTMLDivElement>(null);
@@ -264,12 +279,19 @@ function MenuPanel({ entries, reference, placement, keyboard, onBack }: PanelPro
   const [child, setChild] = useState<
     { index: number; element: HTMLElement; keyboard: boolean } | undefined
   >();
-  const [position, setPosition] = useState<{ x: number; y: number; origin: string } | undefined>();
+  /** Where it is, and as wide as it was before a choice changed what it says: it does not narrow. */
+  const [position, setPosition] = useState<
+    { x: number; y: number; origin: string; width: number } | undefined
+  >();
   const hoverTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
   useLayoutEffect(() => {
-    if (!panelRef.current) return;
-    void computePosition(reference, panelRef.current, {
+    const panel = panelRef.current;
+    if (!panel) return;
+    // A menu that takes its own column out of the graph is left without its heading: it stays put.
+    const gone = () => reference instanceof Element && reference.getClientRects().length === 0;
+    if (gone()) return;
+    void computePosition(reference, panel, {
       strategy: 'fixed',
       placement,
       middleware: [
@@ -280,11 +302,14 @@ function MenuPanel({ entries, reference, placement, keyboard, onBack }: PanelPro
         shift({ padding: 6, crossAxis: true }),
       ],
     }).then(({ x, y, placement: final }) => {
+      if (gone()) return;
       const vertical = final.startsWith('top') ? 'bottom' : 'top';
       const horizontal = final.endsWith('end') || final.startsWith('left') ? 'right' : 'left';
-      setPosition({ x, y, origin: `${vertical} ${horizontal}` });
+      setPosition({ x, y, origin: `${vertical} ${horizontal}`, width: panel.offsetWidth });
     });
-  }, [reference, placement]);
+    // (Entries that say something else after a choice can make this menu, or the one it opened
+    // from, wider.)
+  }, [reference, placement, entries]);
 
   // Take focus once the panel is visible (a hidden element cannot have it), so its keys work.
   const placed = position !== undefined;
@@ -343,7 +368,10 @@ function MenuPanel({ entries, reference, placement, keyboard, onBack }: PanelPro
   const act = (entry: ItemEntry, onSelect: () => void, review: boolean) => {
     if (entry.stays) {
       onSelect();
-      useMenuStore.setState(({ entries, refresh }) => ({ entries: refresh?.() ?? entries }));
+      useMenuStore.setState({ chosen: entry.id });
+      refreshMenu();
+      // What it changed is laid out by then (which columns the graph has no room for, say).
+      requestAnimationFrame(refreshMenu);
       return;
     }
     closeMenu();
@@ -354,10 +382,11 @@ function MenuPanel({ entries, reference, placement, keyboard, onBack }: PanelPro
   // What the active item runs (or why it cannot) shows in a footer line: compact menus that
   // still say exactly what happens. Menus with nothing to say there have none.
   const hasFooter = entries.some(
-    (entry) => focusable(entry) && ((entry.disabled && entry.reason) || (isItem(entry) && entry.hint)),
+    (entry) => focusable(entry) && ((entry.disabled && entry.reason) || entry.hint),
   );
   const activeEntry = entries[active];
   const title = entries.find((entry) => entry.kind === 'title' || entry.kind === 'header');
+  const name = label ?? (title && 'label' in title ? title.label : undefined);
 
   return (
     <>
@@ -367,6 +396,7 @@ function MenuPanel({ entries, reference, placement, keyboard, onBack }: PanelPro
         style={{
           left: position?.x ?? 0,
           top: position?.y ?? 0,
+          minWidth: position?.width,
           visibility: position ? 'visible' : 'hidden',
           ['--lf-menu-origin' as string]: position?.origin,
         }}
@@ -375,7 +405,7 @@ function MenuPanel({ entries, reference, placement, keyboard, onBack }: PanelPro
         <div
           ref={ref}
           role="menu"
-          aria-label={title && 'label' in title ? pathLabel(title.label) : undefined}
+          aria-label={name === undefined ? undefined : pathLabel(name)}
           // Focus stays on the menu (it scrolls; Tab closes it); screen readers follow the active item.
           tabIndex={0}
           aria-activedescendant={
@@ -394,6 +424,8 @@ function MenuPanel({ entries, reference, placement, keyboard, onBack }: PanelPro
             else if (event.key === 'ArrowRight' && entry && isSubmenu(entry) && !entry.disabled)
               openChild(active, true);
             else if (event.key === 'ArrowLeft' && onBack) onBack();
+            // Escape leaves a submenu as it leaves the menu: one at a time.
+            else if (event.key === 'Escape' && onBack) onBack();
             else if (event.key === 'Escape' || event.key === 'Tab') closeMenu();
             else if (event.key === 'Enter' || event.key === ' ') {
               // A disabled item stays put: the footer says why it is.
@@ -496,7 +528,10 @@ function MenuPanel({ entries, reference, placement, keyboard, onBack }: PanelPro
                 </span>
                 <span className={styles.shortcut}>
                   {submenu ? (
-                    <Icon name="chevron-right" />
+                    <span className={styles.submenuEnd}>
+                      {entry.value !== undefined ? <span className={styles.value}>{entry.value}</span> : null}
+                      <Icon name="chevron-right" />
+                    </span>
                   ) : entry.aside && index === active ? (
                     // Not a button: it is in one. From the keyboard, Ctrl+Enter does it, and the
                     // item's hint is the place to say so.
@@ -538,6 +573,7 @@ function MenuPanel({ entries, reference, placement, keyboard, onBack }: PanelPro
           entries={childEntry.entries}
           reference={child.element}
           placement="right-start"
+          label={childEntry.label}
           keyboard={child.keyboard}
           onBack={() => {
             setChild(undefined);
@@ -549,9 +585,28 @@ function MenuPanel({ entries, reference, placement, keyboard, onBack }: PanelPro
   );
 }
 
+/** An item among the entries and those of their submenus. */
+function itemWithId(entries: readonly MenuEntry[], id: string): ItemEntry | undefined {
+  for (const entry of entries) {
+    const found = isSubmenu(entry)
+      ? itemWithId(entry.entries, id)
+      : isItem(entry) && entry.id === id
+        ? entry
+        : undefined;
+    if (found) return found;
+  }
+  return undefined;
+}
+
+/** What screen readers hear of an item chosen in a menu that stays open ("Author: checked"). */
+function stateOf({ label, checked, value }: ItemEntry): string {
+  if (checked === undefined) return '';
+  return [`${label}: ${checked ? 'checked' : 'not checked'}`, ...(value ? [value] : [])].join(', ');
+}
+
 /** Renders the single active menu (and its open submenus). Mount once at the app root. */
 export function MenuHost() {
-  const { open, anchor, entries, version } = useMenuStore();
+  const { open, anchor, entries, chosen, version } = useMenuStore();
   const rootRef = useRef<HTMLDivElement>(null);
   const reference = useMemo(() => (anchor ? toReference(anchor) : undefined), [anchor]);
   useOpener(anchor);
@@ -584,6 +639,7 @@ export function MenuHost() {
   }, [open]);
 
   if (!open || !anchor || !reference) return null;
+  const last = chosen === undefined ? undefined : itemWithId(entries, chosen);
   // Menus opened from a button (keyboard-friendly) start with the first item active.
   return (
     <div ref={rootRef} className={styles.root} data-lf-menu>
@@ -594,6 +650,9 @@ export function MenuHost() {
         placement={anchor instanceof Element ? 'bottom-start' : 'right-start'}
         keyboard={anchor instanceof Element}
       />
+      <span className="visually-hidden" role="status">
+        {last ? stateOf(last) : ''}
+      </span>
     </div>
   );
 }

@@ -24,6 +24,10 @@ Everything Lanefold does, by area, followed by its keyboard shortcuts and settin
   size and branches beside the pointer. The empty part of a row and the other columns stay quiet.
 - **Description after the subject**, in View options and in the menu of the Commit message heading,
   shows how a commit's description starts in the room a short subject leaves.
+- **View options** stay open while you tick, to set up several things at once. **Columns**,
+  **Details pane** and **Look** open beside the menu. Look has the row height, the dates and the
+  shape of the lanes, and keeps them in your VS Code settings. A value that the workspace sets is
+  marked and cannot be changed there. **All settings…** opens the rest.
 - Views as tabs: all branches, the current branch, local branches or the branches you choose;
   file, folder and line history; comparisons between two refs (their difference, or commit by
   commit as a rewrite); stashes, the reflog of HEAD or of any branch, and statistics.
@@ -52,8 +56,9 @@ Everything Lanefold does, by area, followed by its keyboard shortcuts and settin
   in words. Changes of whitespace at the start or end of lines are left out when VS Code's diff editor
   leaves them out (`diffEditor.ignoreTrimWhitespace`).
 - The details sit beside the graph, and below it once the view is narrow. To keep them on one side,
-  right-click the details button, or open View options, and choose **Beside the graph** or **Below
-  the graph**. The choice holds for every view with details, wherever there is room for it.
+  right-click the details button, or open **Details pane** in View options, and choose **Beside the
+  graph** or **Below the graph**. The choice holds for every view with details, wherever there is
+  room for it.
 - The buttons at the two ends of the toolbar show and hide the branches and the details, and the
   filled side of their icon says that the pane is open. A button in color means that something is set
   out of the ordinary: on **View options** another order, or merge commits hidden.
@@ -409,7 +414,8 @@ the one used last, brought forward. The panel opens only when there is neither.
 
 <kbd>Shift</kbd>+click selects a range of commits and <kbd>Ctrl</kbd>+click adds one. In the history
 editor, dropping a commit onto another squashes it (<kbd>Alt</kbd> for fixup). In a menu, typing goes
-to the next entry that starts with the letters typed, and <kbd>Shift</kbd>+click or
+to the next entry that starts with the letters typed, <kbd>Space</kbd> ticks, <kbd>→</kbd> opens what
+is folded, <kbd>←</kbd> or <kbd>Esc</kbd> goes back, and <kbd>Shift</kbd>+click or
 <kbd>Shift</kbd>+<kbd>Enter</kbd> opens the review of the operation first.
 
 A review starts on its text field, or else on the button that runs it, so <kbd>Enter</kbd> goes on.

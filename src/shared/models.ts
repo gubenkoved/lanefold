@@ -59,7 +59,20 @@ export interface Settings {
    * only in whitespace at their start or end.
    */
   readonly ignoreTrimWhitespace: boolean;
+  /** Of those Lanefold changes itself: the ones this workspace's own settings decide. */
+  readonly ofWorkspace: readonly LookSetting[];
 }
+
+/** The settings View options changes itself, and what each can be. */
+export const LOOK_VALUES = {
+  density: ['compact', 'comfortable', 'spacious'],
+  dateFormat: ['relative', 'absolute'],
+  graphStyle: ['curved', 'angular'],
+} as const satisfies { readonly [Setting in keyof Settings]?: readonly Settings[Setting][] };
+
+export type LookSetting = keyof typeof LOOK_VALUES;
+
+export const LOOK_SETTINGS = Object.keys(LOOK_VALUES) as readonly LookSetting[];
 
 export interface DefaultTabTemplate {
   readonly name: string;
@@ -90,6 +103,7 @@ export const DEFAULT_SETTINGS: Settings = {
   ],
   links: DEFAULT_LINK_SETTINGS,
   ignoreTrimWhitespace: true,
+  ofWorkspace: [],
 };
 
 /** One git command as shown in the Git Console. */

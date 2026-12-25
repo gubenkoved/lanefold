@@ -5,9 +5,28 @@ import type { Repository } from '../core/repo/repository';
 import type { Disposable } from '../core/util/emitter';
 import { paths } from '../core/util/paths';
 import { readLinkSettings } from '../shared/codeHosts';
-import { DEFAULT_SETTINGS, fetchIntervalMinutes, type Settings } from '../shared/models';
+import {
+  DEFAULT_SETTINGS,
+  fetchIntervalMinutes,
+  LOOK_SETTINGS,
+  type LookSetting,
+  type Settings,
+} from '../shared/models';
 import type { HostCommand } from '../shared/protocol';
 import { emptyUri, revisionUri } from './revisionFs';
+
+/** What VS Code calls the settings Lanefold changes itself. */
+const LOOK_KEYS: Readonly<Record<LookSetting, string>> = {
+  density: 'graph.density',
+  dateFormat: 'dateFormat',
+  graphStyle: 'graph.style',
+};
+
+/** Whether the workspace says what a setting is: then it does not matter what the person's own say. */
+function isOfWorkspace(config: vscode.WorkspaceConfiguration, key: string): boolean {
+  const own = config.inspect(key);
+  return own?.workspaceValue !== undefined || own?.workspaceFolderValue !== undefined;
+}
 
 export function readSettings(): Settings {
   const config = vscode.workspace.getConfiguration('lanefold');
@@ -26,6 +45,7 @@ export function readSettings(): Settings {
     ignoreTrimWhitespace: vscode.workspace
       .getConfiguration('diffEditor')
       .get('ignoreTrimWhitespace', DEFAULT_SETTINGS.ignoreTrimWhitespace),
+    ofWorkspace: LOOK_SETTINGS.filter((setting) => isOfWorkspace(config, LOOK_KEYS[setting])),
   };
 }
 
@@ -152,6 +172,14 @@ export class VscodePlatform implements Platform {
       if (['lanefold', 'diffEditor.ignoreTrimWhitespace'].some((name) => event.affectsConfiguration(name)))
         listener(readSettings());
     });
+  }
+
+  async writeSetting(setting: LookSetting, value: string): Promise<void> {
+    const config = vscode.workspace.getConfiguration('lanefold');
+    const key = LOOK_KEYS[setting];
+    // As VS Code's own settings editor does: what is as it comes takes no line in the file.
+    const usual = config.inspect(key)?.defaultValue === value;
+    await config.update(key, usual ? undefined : value, vscode.ConfigurationTarget.Global);
   }
 
   storageGet(key: string): unknown {

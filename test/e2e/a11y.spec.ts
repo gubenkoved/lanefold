@@ -10,7 +10,17 @@ import { OWN_CHANGE, withMerge } from './mergeFixture';
 import { DEMO_REMOTE, DEMO_REPO, harnessUrl } from './paths';
 import { rewriteSearchBranch } from './rewriteFixture';
 import { signedDemo } from './signing';
-import { branchButton, copyDemo, debugUrl, fileButton, git, graphRow, repoButton } from './support';
+import {
+  branchButton,
+  copyDemo,
+  debugUrl,
+  fileButton,
+  git,
+  graphRow,
+  repoButton,
+  setSettings,
+  tickOption,
+} from './support';
 
 /**
  * Accessibility audit: axe (WCAG 2.1 A and AA) over every view and the transient UI (menus,
@@ -263,9 +273,16 @@ test.describe('accessibility', () => {
     await expect(page.getByTitle(/^Commits that touch src\/weather\.ts/)).toContainText('and 1 earlier name');
     await expect(graphRow(page, 'Add forecast API client')).toBeVisible();
     await audit(page, 'file history with an earlier name');
+    // (One of the settings is the workspace's to decide.)
+    await setSettings(page, { ofWorkspace: ['density'] });
     await page.getByRole('button', { name: 'View options' }).click();
     await expect(page.getByRole('menuitemcheckbox', { name: 'Follow renames' })).toBeVisible();
     await audit(page, 'view options of a file history');
+    await page.getByRole('menuitem', { name: /^Look/ }).click();
+    await page.getByRole('menuitemcheckbox', { name: 'Compact' }).hover();
+    await expect(page.getByText('The settings of this workspace decide it')).toBeVisible();
+    await audit(page, 'the look in view options');
+    await auditContrast(page.getByRole('menu', { name: 'Look' }), 'the look in view options');
   });
 
   test('the search box: its tips, the regular expression switch and a bad expression', async ({ page }) => {
@@ -406,6 +423,8 @@ test.describe('accessibility', () => {
     await page.getByRole('menuitem', { name: 'This file, for everyone' }).hover();
     await expect(page.getByText(/^Adds “\/logs\/debug\.log” to \.gitignore/)).toBeVisible();
     await audit(page, 'ignore menu');
+    // Out of the submenu, then out of the menu.
+    await page.keyboard.press('Escape');
     await page.keyboard.press('Escape');
     await row('dashboard.css').click({ button: 'right' });
     await page.getByRole('menuitem', { name: 'Stop tracking…' }).click();
@@ -769,10 +788,7 @@ test.describe('accessibility', () => {
     // Every column there is, with a branch chosen that has something in each.
     const size = page.viewportSize()!;
     await page.setViewportSize({ width: 1900, height: size.height });
-    for (const name of ['Remote', 'Files changed', 'Lines changed']) {
-      await view.getByRole('button', { name: 'View options' }).click();
-      await page.getByRole('menuitemcheckbox', { name }).click();
-    }
+    for (const name of ['Remote', 'Files changed', 'Lines changed']) await tickOption(page, name, 'Columns');
     await expect(rows.filter({ hasText: 'feature/search' })).toHaveAccessibleName(/lines? added/);
     await rows.filter({ hasText: 'feature/search' }).click();
     await audit(page, 'the Branches view, every column');

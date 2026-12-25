@@ -9,7 +9,7 @@ import type {
 } from '../../src/core/backend/platform';
 import type { Repository } from '../../src/core/repo/repository';
 import type { Disposable } from '../../src/core/util/emitter';
-import { DEFAULT_SETTINGS, type Settings } from '../../src/shared/models';
+import { DEFAULT_SETTINGS, type LookSetting, type Settings } from '../../src/shared/models';
 import type { HostCommand } from '../../src/shared/protocol';
 
 /** A diff the webview asked the host to open (single file or multi-file). */
@@ -121,6 +121,10 @@ export class HarnessPlatform implements Platform {
   onDidChangeSettings(listener: (settings: Settings) => void): Disposable {
     this.settingsListeners.add(listener);
     return { dispose: () => this.settingsListeners.delete(listener) };
+  }
+
+  async writeSetting(setting: LookSetting, value: string): Promise<void> {
+    this.updateSettings({ [setting]: value });
   }
 
   storageGet(key: string): unknown {

@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { dirname, join } from 'node:path';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { DEMO_REMOTE, harnessUrl } from './paths';
-import { copyDemo, git, graphRow } from './support';
+import { copyDemo, git, graphRow, tickOption } from './support';
 
 /* The Branches view: finding branches, acting on them, and choosing which a remote's fetches bring. */
 
@@ -270,14 +270,12 @@ test('View options says which columns show, and where the details go', async ({ 
   const { repo } = setup();
   await page.setViewportSize({ width: 1400, height: 800 });
   await open(page, repo);
-  const options = () => view(page).getByRole('button', { name: 'View options' }).click();
   const heading = (name: RegExp) => view(page).getByRole('button', { name });
   const commitWidth = async () => (await row(page, 'main').locator('> span').nth(1).boundingBox())!.width;
 
   await expect(heading(/^Sort by author/)).toBeVisible();
   const before = await commitWidth();
-  await options();
-  await page.getByRole('menuitemcheckbox', { name: 'Author' }).click();
+  await tickOption(page, 'Author', 'Columns');
   await expect(heading(/^Sort by author/)).toHaveCount(0);
   // The latest commit has its room.
   expect(await commitWidth()).toBeGreaterThan(before);
@@ -292,12 +290,11 @@ test('View options says which columns show, and where the details go', async ({ 
   await expect(heading(/^Sort by author/)).toHaveCount(0);
   await expect(heading(/^Compared with/)).toHaveCount(0);
 
-  await options();
-  await page.getByRole('menuitemcheckbox', { name: /^Below the list/ }).click();
+  await tickOption(page, 'Below the list', 'Details pane');
   await expect
     .poll(async () => (await details(page).boundingBox())!.y)
     .toBeGreaterThan((await list(page).boundingBox())!.y + 20);
-  await options();
+  await view(page).getByRole('button', { name: 'View options' }).click();
   await page.getByRole('menuitem', { name: /^Compare with another branch/ }).click();
   await expect(page.getByRole('combobox')).toBeFocused();
 });
@@ -440,10 +437,7 @@ test('files, lines and the remote have columns, counted only while they show', a
   });
   await open(page, repo);
   const asked = () => page.evaluate(() => (globalThis as unknown as { asked: string[] }).asked);
-  const show = async (name: string) => {
-    await view(page).getByRole('button', { name: 'View options' }).click();
-    await page.getByRole('menuitemcheckbox', { name }).click();
-  };
+  const show = (name: string) => tickOption(page, name, 'Columns');
   const at = async (name: string, column: string) =>
     row(page, name)
       .locator('> span')

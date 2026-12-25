@@ -14,6 +14,7 @@ import type {
   DiffSide,
   GitInfo,
   HeadInfo,
+  LookSetting,
   LostCommits,
   ReflogEntry,
   RefInfo,
@@ -206,6 +207,8 @@ export interface HostApi {
   'app.init'(): InitState;
 
   'host.command'(params: { command: HostCommand; args?: unknown }): void;
+  /** Writes one of the settings View options offers to the person's own settings. */
+  'settings.set'(params: { setting: LookSetting; value: string }): void;
   'repo.select'(params: { repoId: string }): void;
   'repo.state'(params: { repoId: string }): RepoState;
   'console.clear'(): void;

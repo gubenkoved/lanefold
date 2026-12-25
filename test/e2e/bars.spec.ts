@@ -2,7 +2,7 @@ import { appendFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { harnessUrl } from './paths';
-import { copyDemo, git, graphRow } from './support';
+import { copyDemo, git, graphRow, tickOption } from './support';
 
 /*
  * What the buttons of the top bar and the toolbars say by their look: color means that something is
@@ -56,8 +56,7 @@ for (const theme of ['dark-modern', 'light-modern', 'dark-hc', 'light-hc'])
     }
 
     await expect.poll(() => look(options)).toEqual(QUIET);
-    await options.click();
-    await page.getByRole('menuitemcheckbox', { name: /Hide merge commits/ }).click();
+    await tickOption(page, 'Hide merge commits');
     await expect(options).toHaveAttribute('aria-pressed', 'true');
     await page.mouse.move(700, 400);
     await expect.poll(() => look(options)).not.toEqual(QUIET);
@@ -83,13 +82,9 @@ test('the usual order chosen by hand is nothing out of the ordinary', async ({ p
   await page.goto(harnessUrl({ repo: copyDemo() }));
   await expect(graphRow(page, 'Add dark mode toggle')).toBeVisible();
   const options = button(page, 'View options');
-  const choose = async (name: RegExp) => {
-    await options.click();
-    await page.getByRole('menuitemcheckbox', { name }).click();
-  };
-  await choose(/By commit date/);
+  await tickOption(page, 'By commit date');
   await expect(options).toHaveAttribute('aria-pressed', 'true');
-  await choose(/Keep branches together/);
+  await tickOption(page, 'Keep branches together');
   await expect(options).toHaveAttribute('aria-pressed', 'false');
 });
 

@@ -243,3 +243,20 @@ export async function openReview(page: Page, repo: string, operation: Operation)
   await expect(sheet.locator('[data-busy="false"]')).toBeVisible();
   return sheet;
 }
+
+/**
+ * Ticks something in the View options of the tab on screen, in the menu itself or in one it opens
+ * (`within`), and closes them: ticks leave them open.
+ */
+export async function tickOption(
+  page: Page,
+  name: string | RegExp,
+  within?: 'Columns' | 'Details pane' | 'Look',
+): Promise<void> {
+  await page.getByRole('tabpanel').getByRole('button', { name: 'View options' }).click();
+  if (within) await page.getByRole('menuitem', { name: new RegExp(`^${within}`) }).click();
+  await page.getByRole('menuitemcheckbox', { name, exact: true }).click();
+  if (within) await page.keyboard.press('Escape');
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('menu')).toHaveCount(0);
+}

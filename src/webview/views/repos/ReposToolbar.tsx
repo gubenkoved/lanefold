@@ -5,15 +5,23 @@ import { IconButton } from '../../components/IconButton';
 import { openMenu, pointOf, type MenuEntry, type MenuPoint } from '../../components/Menu';
 import { SCOPE_ICONS } from '../../components/TabStrip';
 import { toast } from '../../components/Toast';
+import type { ColumnFit } from '../../graph/columns';
 import type { ThemeKind } from '../../graph/palette';
 import { repoColor } from '../../graph/repoColors';
 import type { ReposLogModel } from '../../graph/reposLogModel';
-import { placementEntries } from '../../state/detailsPlacement';
 import { useApp } from '../../state/store';
 import type { TabModel } from '../../state/tabs';
 import { useThemeKind } from '../../state/theme';
-import { DetailsButton, scopeLabel, SearchBox, SearchModes, type SearchBoxProps } from '../log/LogToolbar';
+import {
+  currentTab,
+  DetailsButton,
+  scopeLabel,
+  SearchBox,
+  SearchModes,
+  type SearchBoxProps,
+} from '../log/LogToolbar';
 import { useModelVersion } from '../log/parts';
+import { everyViewEntries } from '../viewOptions';
 import type { RepoStore } from './reposTab';
 import toolbar from '../log/LogToolbar.module.css';
 import styles from './ReposLogView.module.css';
@@ -250,6 +258,8 @@ export interface ReposToolbarProps {
   readonly onToggleDetails: () => void;
   /** The details pane sits under the graph (else beside it). */
   readonly detailsBelow?: boolean;
+  /** How the graph has the columns that are on (see `GraphView.columnFit`). */
+  readonly columnFit?: () => ColumnFit | undefined;
 }
 
 /** The toolbar of the "All repositories" view: search, legend and filter, what it shows. */
@@ -265,6 +275,7 @@ export function ReposToolbar({
   detailsOpen,
   onToggleDetails,
   detailsBelow,
+  columnFit,
 }: ReposToolbarProps) {
   const view = tab.view!;
   const setView = (next: ViewConfig) => useApp.getState().updateTab(tab.id, { view: next });
@@ -282,8 +293,10 @@ export function ReposToolbar({
       })),
     ]);
 
-  const optionsMenu = (anchor: Element) =>
-    openMenu(anchor, [
+  // The menu stays open from tick to tick: each time it says how the view is then.
+  const optionsEntries = (): MenuEntry[] => {
+    const view = currentTab(tab).view!;
+    return [
       { kind: 'header', label: 'Order' },
       {
         // The only order several repositories can be merged in.
@@ -300,6 +313,7 @@ export function ReposToolbar({
         label: 'First parent only',
         hint: '--first-parent',
         checked: !!view.firstParent,
+        stays: true,
         onSelect: () => setView({ ...view, firstParent: !view.firstParent }),
       },
       {
@@ -307,12 +321,12 @@ export function ReposToolbar({
         label: 'Hide merge commits',
         hint: '--no-merges',
         checked: !!view.noMerges,
+        stays: true,
         onSelect: () => setView({ ...view, noMerges: !view.noMerges }),
       },
-      { kind: 'separator' },
-      { kind: 'header', label: 'Details pane' },
-      ...placementEntries(),
-    ]);
+      ...everyViewEntries(columnFit?.()),
+    ];
+  };
 
   return (
     <div className={toolbar.toolbar}>
@@ -348,7 +362,7 @@ export function ReposToolbar({
         icon="settings"
         label="View options"
         pressed={!!(view.firstParent || view.noMerges)}
-        onClick={(event) => optionsMenu(event.currentTarget)}
+        onClick={(event) => openMenu(event.currentTarget, optionsEntries)}
       />
       <DetailsButton open={detailsOpen} below={detailsBelow} onToggle={onToggleDetails} />
     </div>

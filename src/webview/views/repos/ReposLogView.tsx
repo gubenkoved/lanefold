@@ -360,6 +360,7 @@ export function ReposLogView({ tab, active }: ReposLogViewProps) {
         detailsOpen={detailsOpen}
         onToggleDetails={() => setDetailsOpen(!detailsOpen)}
         detailsBelow={stacked}
+        columnFit={() => graphRef.current?.columnFit}
       />
       <div className={logStyles.body} ref={bodyRef} data-stacked={stacked}>
         <GraphPane

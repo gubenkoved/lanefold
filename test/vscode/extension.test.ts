@@ -1,9 +1,11 @@
 import * as assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import * as vscode from 'vscode';
 import type { LanefoldExtensionApi } from '../../src/extension/extension';
+import { VscodePlatform } from '../../src/extension/vscodePlatform';
+import type { Settings } from '../../src/shared/models';
 
 async function waitFor<T>(
   probe: () => T | undefined | false | Promise<T | undefined | false>,
@@ -407,6 +409,35 @@ suite('Lanefold', () => {
       assert.equal((await vscode.workspace.openTextDocument(other)).getText(), '');
     } finally {
       await vscode.commands.executeCommand('workbench.action.closeAllEditors');
+    }
+  });
+
+  test('View options write to the user settings, and see what the workspace decides', async () => {
+    const { testing } = await api();
+    const root = await waitFor(() => testing!.repositories().find((repo) => repo.endsWith('aurora')));
+    const platform = new VscodePlatform({
+      asAbsolutePath: (path: string) => path,
+    } as unknown as vscode.ExtensionContext);
+    const config = () => vscode.workspace.getConfiguration('lanefold');
+    let told: Settings | undefined;
+    const listening = platform.onDidChangeSettings((settings) => (told = settings));
+    try {
+      await platform.writeSetting('density', 'compact');
+      assert.equal(config().inspect('graph.density')?.globalValue, 'compact');
+      await waitFor(() => told?.density === 'compact');
+      // What is as it comes takes no line in the settings.
+      await platform.writeSetting('density', 'comfortable');
+      assert.equal(config().inspect('graph.density')?.globalValue, undefined);
+      await waitFor(() => told?.density === 'comfortable');
+      assert.deepEqual(platform.getSettings().ofWorkspace, []);
+
+      await config().update('dateFormat', 'absolute', vscode.ConfigurationTarget.Workspace);
+      await waitFor(() => told?.ofWorkspace.join() === 'dateFormat');
+      assert.equal(told?.dateFormat, 'absolute');
+    } finally {
+      listening.dispose();
+      await config().update('dateFormat', undefined, vscode.ConfigurationTarget.Workspace);
+      rmSync(join(root, '.vscode'), { recursive: true, force: true });
     }
   });
 

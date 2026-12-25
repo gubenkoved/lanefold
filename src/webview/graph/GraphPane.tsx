@@ -106,8 +106,15 @@ export function GraphPane({
         onDrop: callbacksRef.current.onDrop
           ? (item, row, at) => callbacksRef.current.onDrop?.(item, row, at)
           : undefined,
-        onColumnsMenu: (column, anchor, context) =>
-          openMenu(anchor, columnMenuEntries(useGraphColumns.getState().columns, { column, ...context })),
+        onColumnsMenu: (column, anchor) =>
+          openMenu(
+            anchor,
+            () => columnMenuEntries(useGraphColumns.getState().columns, { column, ...view.columnFit }),
+            () => {
+              // Its own column taken out of the graph, a heading cannot have the focus back.
+              if (anchor instanceof Element && anchor.getClientRects().length === 0) view.focusHeadings();
+            },
+          ),
         onColumnsChange: setGraphColumns,
       },
       options,

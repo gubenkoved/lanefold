@@ -3,8 +3,10 @@ import type * as vscode from 'vscode';
 import { VscodePlatform } from '../../src/extension/vscodePlatform';
 import type { Settings } from '../../src/shared/models';
 
-const { values, listeners } = vi.hoisted(() => ({
+const { values, ofWorkspace, listeners } = vi.hoisted(() => ({
   values: new Map<string, unknown>(),
+  /** Those of the values that the workspace's own settings give. */
+  ofWorkspace: new Set<string>(),
   listeners: new Set<(event: { affectsConfiguration: (name: string) => boolean }) => void>(),
 }));
 
@@ -13,6 +15,10 @@ vi.mock('vscode', () => ({
   workspace: {
     getConfiguration: (section: string) => ({
       get: (key: string, fallback: unknown) => values.get(`${section}.${key}`) ?? fallback,
+      inspect: (key: string) => {
+        const name = `${section}.${key}`;
+        return { [ofWorkspace.has(name) ? 'workspaceValue' : 'globalValue']: values.get(name) };
+      },
     }),
     onDidChangeConfiguration: (
       listener: (event: { affectsConfiguration: (name: string) => boolean }) => void,
@@ -34,7 +40,10 @@ function change(name: string, value: unknown): void {
   for (const listener of listeners) listener({ affectsConfiguration });
 }
 
-beforeEach(() => values.clear());
+beforeEach(() => {
+  values.clear();
+  ofWorkspace.clear();
+});
 
 it('previews follow VS Code’s own setting for whitespace in its diff editor', () => {
   expect(platform.getSettings().ignoreTrimWhitespace).toBe(true);
@@ -49,4 +58,15 @@ it('previews follow VS Code’s own setting for whitespace in its diff editor', 
   expect(told).toHaveLength(2);
   expect(told[1]).toMatchObject({ popupTint: 20, ignoreTrimWhitespace: false });
   watching.dispose();
+});
+
+it('says which of the settings in View options the workspace decides', () => {
+  values.set('lanefold.graph.density', 'spacious');
+  values.set('lanefold.dateFormat', 'absolute');
+  ofWorkspace.add('lanefold.dateFormat');
+  expect(platform.getSettings()).toMatchObject({
+    density: 'spacious',
+    dateFormat: 'absolute',
+    ofWorkspace: ['dateFormat'],
+  });
 });

@@ -68,8 +68,15 @@ export function useStacked(width: number, besideFrom: number, height?: number, b
   return isStacked(useDetailsPlacement(), width, besideFrom, height, belowFrom);
 }
 
+/** The placement in a word, whatever the details are of. */
+export const PLACEMENT_NAMES: Readonly<Record<DetailsPlacement, string>> = {
+  auto: 'Automatic',
+  beside: 'Beside',
+  below: 'Below',
+};
+
 const LABELS: Record<DetailsPlacement, (of: string) => string> = {
-  auto: () => 'Automatic',
+  auto: () => PLACEMENT_NAMES.auto,
   beside: (of) => `Beside the ${of}`,
   below: (of) => `Below the ${of}`,
 };
@@ -93,6 +100,7 @@ export function placementEntries(
     label: LABELS[placement](of),
     hint: HINTS[placement],
     checked: current === placement,
+    stays: true,
     onSelect: () => setDetailsPlacement(placement),
   }));
 }

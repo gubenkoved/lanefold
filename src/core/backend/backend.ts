@@ -57,6 +57,7 @@ import { paths } from '../util/paths';
 import {
   checkCount,
   checkFilePaths,
+  checkLook,
   checkObjectId,
   checkObjectIds,
   checkOneOf,
@@ -572,6 +573,10 @@ export class Backend implements Disposable {
       },
 
       'host.command': ({ command, args }) => platform.runCommand(command, args),
+      'settings.set': ({ setting, value }) => {
+        const [name, to] = checkLook(setting, value);
+        return platform.writeSetting(name, to);
+      },
       'repo.select': ({ repoId }) => {
         registry.setActive(repoId);
       },

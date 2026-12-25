@@ -3,6 +3,7 @@
  * process: a value of the wrong type fails here, with a plain message, instead of reaching git.
  */
 
+import { LOOK_SETTINGS, LOOK_VALUES, type LookSetting } from '../../shared/models';
 import { isObjectId } from '../../shared/oid';
 import { assertRevision, validateRefName } from '../git/args';
 import { isFilePath } from '../repo/lineStaging';
@@ -70,6 +71,16 @@ export function checkOneOf<T extends string>(value: unknown, allowed: readonly T
   if (value === undefined || value === null) return fallback;
   if (!allowed.includes(value as T)) throw new Error(`Not one of ${allowed.join(', ')}: ${String(value)}.`);
   return value as T;
+}
+
+/** A setting the webview may write, and a value it can have. */
+export function checkLook(setting: unknown, value: unknown): readonly [LookSetting, string] {
+  const name = LOOK_SETTINGS.find((candidate) => candidate === setting);
+  if (!name) throw new Error(`Not a setting Lanefold changes: ${String(setting)}.`);
+  const values: readonly string[] = LOOK_VALUES[name];
+  if (typeof value !== 'string' || !values.includes(value))
+    throw new Error(`Not one of ${values.join(', ')}: ${String(value)}.`);
+  return [name, value];
 }
 
 /** File paths as git lists them (see {@link isFilePath}). */
