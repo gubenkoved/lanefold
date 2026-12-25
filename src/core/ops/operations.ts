@@ -160,11 +160,12 @@ const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 /** Text starting with a capital letter. */
 const capitalized = (text: string) => `${text.charAt(0).toUpperCase()}${text.slice(1)}`;
 
-/** Two parts of a message as sentences (`second` may be missing): “a was at 1a2b. b is gone.” */
-function sentences(first: string, second: string | undefined): string {
-  if (!second) return first;
-  if (!first) return second;
-  return `${first}${/[.!?]$/.test(first) ? '' : '.'} ${second}`;
+/** The parts of a message (any may be missing) as sentences: “a was at 1a2b. b is gone.” */
+function sentences(...parts: readonly (string | undefined)[]): string {
+  return parts.reduce<string>(
+    (text, part) => (text && part ? `${text}${/[.!?]$/.test(text) ? '' : '.'} ${part}` : text || part || ''),
+    '',
+  );
 }
 
 /** They change the remote or remote-tracking refs, which Undo cannot (and should not) restore. */
@@ -1059,8 +1060,8 @@ export class RepoOperations {
         ...(failedStep && failure instanceof GitError
           ? { errorKind: failure.kind, files: failure.files }
           : {}),
-        message:
-          (conflicts > 0
+        message: sentences(
+          conflicts > 0
             ? `Stopped on ${conflicts} conflicted file${conflicts === 1 ? '' : 's'}.`
             : split?.opened && (opened || plan.operation.kind === 'startSplit')
               ? `Splitting ${short(split.commit)}: its changes are uncommitted now. Stage and commit them in parts, then continue.`
@@ -1076,9 +1077,10 @@ export class RepoOperations {
                         ? `${quote(stateAfter.failedExec.command)} failed${stateAfter.failedExec.commit ? ` after ${short(stateAfter.failedExec.commit)}` : ''}: the ${stateAfter.kind} stopped there.`
                         : !failure && mergeStopsBeforeCommitting(plan.operation)
                           ? MERGE_NOT_COMMITTED
-                          : `The ${stateAfter.kind} stopped.`) +
-          (carried ? CARRIED_WAIT : '') +
-          (savedWork ? SAVED_WORK : ''),
+                          : `The ${stateAfter.kind} stopped.`,
+          carried && CARRIED_WAIT,
+          savedWork ? SAVED_WORK : undefined,
+        ),
         conflicts: stateAfter.conflicts,
       };
     }
@@ -1188,21 +1190,27 @@ export class RepoOperations {
       const title = entry?.title ?? plan.title;
       const from = pending?.before ?? before;
       const summary = describeRefs(from, after, 'confirmation', plan.rewrite);
-      const message =
-        ((comparison?.length === 0
+      const said =
+        (comparison?.length === 0
           ? 'The saved files already match the destination. Copies remain in Stashes.'
           : undefined) ??
-          stashMessage(plan.operation, stash) ??
-          submoduleMessage(plan.operation) ??
-          record.doneMessage ??
-          synced ??
-          // Files changed, not refs (a discard): the headline says it all.
-          sentences(entry && summary.text === NOTHING_CHANGED ? '' : summary.text, goneAlready)) +
-        ((pending ?? record).flattens && entry
+        stashMessage(plan.operation, stash) ??
+        submoduleMessage(plan.operation) ??
+        record.doneMessage ??
+        synced;
+      const besides = sentences(
+        said === undefined ? goneAlready : undefined,
+        (pending ?? record).flattens && entry
           ? await this.filesAfterFlattening(from.head, after.head)
-          : '') +
-        (carriedBack ? CARRIED_BACK : '') +
-        (savedWork ? SAVED_WORK : '');
+          : undefined,
+        carriedBack && CARRIED_BACK,
+        savedWork ? SAVED_WORK : undefined,
+        stale && describeStaleFiles(stale),
+      );
+      // Files changed, not refs (a discard, an abort): what is said besides, or the headline,
+      // says it all.
+      const moves = (entry || besides) && summary.text === NOTHING_CHANGED ? undefined : summary.text;
+      const message = sentences(said ?? moves, besides);
       return {
         status: 'done',
         title,
@@ -1210,10 +1218,7 @@ export class RepoOperations {
         outcome: synced
           ? firstSentence(synced)
           : ((pending ? undefined : record.outcome) ?? pastTense(title)),
-        ...resultMessage(
-          summary,
-          stale ? [message, describeStaleFiles(stale)].filter(Boolean).join(' ') : message,
-        ),
+        ...resultMessage(summary, message),
         pushDestination:
           committed && after.head?.startsWith(committed) && after.branch === before.branch
             ? record.pushDestination
@@ -1585,8 +1590,11 @@ export class RepoOperations {
   }
 
   /** After merges were laid out in a straight line where they are: whether any file changed. */
-  private async filesAfterFlattening(from: string | undefined, to: string | undefined): Promise<string> {
-    if (!from || !to || from === to) return '';
+  private async filesAfterFlattening(
+    from: string | undefined,
+    to: string | undefined,
+  ): Promise<string | undefined> {
+    if (!from || !to || from === to) return undefined;
     try {
       const trees = await this.repo.git(['rev-parse', ...[from, to].map((sha) => `${sha}^{tree}`)], {
         readOnly: true,
@@ -1596,10 +1604,10 @@ export class RepoOperations {
       const [before, after] = trees.stdout.trim().split('\n');
       const files = await differingFiles(this.repo, before!, after!);
       return files.fileCount === 0
-        ? ' Every file is the same as before.'
-        : ` ${describeFiles(files)} ${files.fileCount === 1 ? 'is' : 'are'} not as before.`;
+        ? 'Every file is the same as before.'
+        : `${describeFiles(files)} ${files.fileCount === 1 ? 'is' : 'are'} not as before.`;
     } catch {
-      return '';
+      return undefined;
     }
   }
 
@@ -1954,11 +1962,6 @@ export class RepoOperations {
     this.persist();
     const after = await readRefState(this.repo);
     const summary = describeRefs(current, after, 'changes');
-    // Files came back, not refs: saying that says it all.
-    const moves =
-      (entry.mixedReset || entry.stoppedTracking || entry.cleaned) && summary.text === NOTHING_CHANGED
-        ? ''
-        : `${summary.text}.`;
     const restored = entry.mixedReset
       ? ' Staging area restored. Files on disk unchanged.'
       : !restoreFiles
@@ -1968,6 +1971,11 @@ export class RepoOperations {
           : entry.cleaned
             ? ' The deleted files are back.'
             : ' Uncommitted changes restored.';
+    // Files came back, not refs: saying that says it all.
+    const moves =
+      (restored || entry.stoppedTracking || entry.cleaned) && summary.text === NOTHING_CHANGED
+        ? ''
+        : `${summary.text}.`;
     const saved = untrackedSaved ? ' (Untracked files were saved to a snapshot first.)' : '';
     // Files the switch went on past, with their old content still.
     const stale = await staleFiles(this.repo, printed, current.head, { label: title });

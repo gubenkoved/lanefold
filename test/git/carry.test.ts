@@ -117,7 +117,9 @@ describe('carrying uncommitted changes through a cherry-pick or revert (real git
       title: 'Cherry-pick “side clash” onto main',
       outcome: 'Cherry-picked “side clash” onto main',
     });
-    expect(done.message).toMatch(/Your uncommitted changes are back\.$/);
+    expect(done.message).toBe(
+      `main moved to ${(await test.rev('HEAD')).slice(0, 8)}. Your uncommitted changes are back.`,
+    );
     expect(await test.git('stash', 'list')).toBe('');
     expect(await test.git('status', '--porcelain')).toBe(status);
     expect(await read('shared.txt')).toBe('resolved\n');
@@ -139,8 +141,11 @@ describe('carrying uncommitted changes through a cherry-pick or revert (real git
     const abort = await h.ops.plan({ kind: 'abort' });
     expect(abort.title).toBe('Abort the cherry-pick');
     const aborted = await h.ops.execute(abort.id);
-    expect(aborted, aborted.message).toMatchObject({ status: 'done', outcome: 'Aborted the cherry-pick' });
-    expect(aborted.message).toMatch(/Your uncommitted changes are back\.$/);
+    expect(aborted, aborted.message).toMatchObject({
+      status: 'done',
+      outcome: 'Aborted the cherry-pick',
+      message: 'Your uncommitted changes are back.',
+    });
     expect(await test.rev('HEAD')).toBe(head);
     expect(await test.git('status', '--porcelain')).toBe(status);
     expect(await test.git('stash', 'list')).toBe('');

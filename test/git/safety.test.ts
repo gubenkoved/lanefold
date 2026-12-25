@@ -67,7 +67,7 @@ describe('safety (real git)', () => {
 
     const result = await ops.execute(plan.id);
     expect(result.status).toBe('done');
-    expect(result.message).toMatch(/saved as stash@\{0\}/);
+    expect(result.message).toBe('Your changes since git stopped were saved as stash@{0}.');
     expect((await ops.opState()).kind).toBeUndefined();
     expect(await read('two.txt')).toBe('two\n');
     expect(await stashes()).toMatch(/changes saved before/);
@@ -80,7 +80,11 @@ describe('safety (real git)', () => {
     await writeFile(join(test.path, 'shared.txt'), 'hand-merged\n');
     await test.git('add', 'shared.txt');
     const result = await run({ kind: 'abort' });
-    expect(result.message).toMatch(/saved as stash@\{0\}/);
+    // One thing at a time: not that nothing changed as well.
+    expect(result).toMatchObject({
+      outcome: 'Aborted the merge',
+      message: 'Your changes since git stopped were saved as stash@{0}.',
+    });
     expect(await read('shared.txt')).toBe('main\n');
     await test.git('stash', 'apply');
     expect(await read('shared.txt')).toBe('hand-merged\n');

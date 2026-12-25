@@ -33,6 +33,13 @@ describe('Undo Discard (real git)', () => {
   });
   afterEach(() => h.dispose());
 
+  it('says what came back, not that nothing changed', async () => {
+    await test.write('a', 'edited');
+    await discard('a');
+    expect(await h.ops.undo()).toMatchObject({ status: 'done', message: 'Uncommitted changes restored.' });
+    expect(await read('a')).toBe('edited');
+  });
+
   it.skipIf(process.platform === 'win32')(
     'protects a target change even when both links resolve to the same bytes',
     async () => {

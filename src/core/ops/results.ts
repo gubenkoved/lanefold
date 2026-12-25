@@ -81,14 +81,14 @@ export function firstSentence(message: string): string {
   return end < 0 ? message : message.slice(0, end);
 }
 
-export const SAVED_WORK = ' Your changes since git stopped were saved as stash@{0}.';
+export const SAVED_WORK = 'Your changes since git stopped were saved as stash@{0}.';
 
 /** A stop of an operation that set uncommitted changes aside. */
 export const CARRIED_WAIT =
-  ' Your uncommitted changes wait on the stash list: they come back once it is done or aborted.';
+  'Your uncommitted changes wait on the stash list: they come back once it is done or aborted.';
 
 /** It is over, and the changes it set aside are back. */
-export const CARRIED_BACK = ' Your uncommitted changes are back.';
+export const CARRIED_BACK = 'Your uncommitted changes are back.';
 
 export function describeError(error: unknown): string {
   return error instanceof GitError
