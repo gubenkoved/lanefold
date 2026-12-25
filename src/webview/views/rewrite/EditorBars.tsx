@@ -293,8 +293,14 @@ export function ActionBar({ session }: { session: RewriteSession }) {
   const actions = new Set(session.entries.filter((e) => selected.has(e.sha)).map((e) => e.action));
   const current = actions.size === 1 ? [...actions][0] : undefined;
   const count = selected.size;
+  const folds = autosquashCandidates(session.range.commits) > 0;
   return (
-    <div className={styles.actionBar} role="toolbar" aria-label="Actions for the selected commits">
+    <div
+      className={styles.actionBar}
+      role="toolbar"
+      aria-label="Actions for the selected commits"
+      data-folds={folds || undefined}
+    >
       <div className={styles.actions}>
         {ACTION_ORDER.map((action) => (
           <button
@@ -311,7 +317,7 @@ export function ActionBar({ session }: { session: RewriteSession }) {
             onClick={() => setAction(useRewrite.getState().session?.selection ?? [], action)}
           >
             <Icon name={ACTIONS[action].icon} />
-            <span>{ACTIONS[action].label}</span>
+            <span className={styles.actionName}>{ACTIONS[action].label}</span>
             <kbd>{ACTIONS[action].key.toUpperCase()}</kbd>
           </button>
         ))}
@@ -340,14 +346,15 @@ export function ActionBar({ session }: { session: RewriteSession }) {
       >
         Start over
       </button>
-      {autosquashCandidates(session.range.commits) > 0 ? (
+      {folds ? (
         <button
           type="button"
           className={styles.textButton}
+          aria-label="Autosquash"
           title="Fold “fixup!”, “squash!” and “amend!” commits into the commits they name (like git rebase --autosquash)"
           onClick={() => arrange((entries, current) => autosquash(entries, current.range.commits))}
         >
-          <Icon name="wand" /> Autosquash
+          <Icon name="wand" /> <span>Autosquash</span>
         </button>
       ) : null}
       <span className={styles.spacer} />

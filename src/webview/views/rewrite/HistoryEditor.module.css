@@ -448,9 +448,14 @@ button.predict:focus-visible {
   cursor: default;
 }
 
+/* The first to give way: the rows show what is selected. */
 .selectionCount {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
   color: var(--lf-fg-muted);
   font-size: var(--lf-text-xs);
+  text-overflow: ellipsis;
   white-space: nowrap;
   padding-right: var(--lf-1);
 }
@@ -1637,6 +1642,20 @@ button.predict:focus-visible {
   }
 }
 
+/* The actions show their icon and key alone where their names would push others out of the bar:
+   Autosquash, when there is something to fold, and Start over. */
+@container (max-width: 900px) {
+  .actionBar[data-folds] .actionName {
+    display: none;
+  }
+}
+
+@container (max-width: 800px) {
+  .actionName {
+    display: none;
+  }
+}
+
 @container (max-width: 760px) {
   .titleText {
     display: none;
@@ -1670,9 +1689,6 @@ button.predict:focus-visible {
     height: var(--result-h, auto);
     max-height: var(--result-h, 38%);
   }
-  .actionButton span {
-    display: none;
-  }
   /* The notes fold behind one line (the list and the result keep the room); what cannot be
      applied and the warnings show in full. */
   .footer:not([data-expanded]) [data-foldable] {
@@ -1680,6 +1696,18 @@ button.predict:focus-visible {
   }
   .moreNotes {
     display: inline-flex;
+  }
+}
+
+@container (max-width: 660px) {
+  .actionBar[data-folds] .actionButton kbd {
+    display: none;
+  }
+}
+
+@container (max-width: 440px) {
+  .actionBar[data-folds] .textButton :global(.codicon) + span {
+    display: none;
   }
 }
 

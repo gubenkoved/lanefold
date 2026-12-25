@@ -177,6 +177,28 @@ test('reorders and drops with the keyboard, showing the exact todo', async ({ pa
   ]);
 });
 
+test('every action of the toolbar is in view in an editor of any width', async ({ page }) => {
+  const repo = copyDemo();
+  git(repo, 'commit', '-qm', 'fixup! Improve README');
+  await open(page, repo);
+  await graphRow(page, 'Update dependencies').click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'Edit history' }).hover();
+  await page.getByRole('menuitem', { name: 'Edit main from here…' }).click();
+  const bar = page.getByRole('toolbar', { name: 'Actions for the selected commits' });
+  const autosquash = bar.getByRole('button', { name: 'Autosquash' });
+  await expect(autosquash).toBeVisible();
+  for (const width of [1280, 960, 860, 790, 701, 640, 560, 480, 420, 380]) {
+    await page.setViewportSize({ width, height: 700 });
+    // The bar scrolls sideways when it holds more than fits: then something is out of view.
+    await expect.poll(() => bar.evaluate((it) => it.scrollWidth - it.clientWidth), `${width} px`).toBe(0);
+    // What shows as an icon alone keeps its icon, and its name.
+    const squash = bar.getByRole('button', { name: 'Squash', exact: true });
+    await expect(squash.locator('.codicon')).toBeVisible();
+    await expect(autosquash.locator('.codicon')).toBeVisible();
+    await expect(autosquash).toBeInViewport({ ratio: 1 });
+  }
+});
+
 test('amending a commit keeps a later fixup separate from its target', async ({ page }) => {
   const repo = copyDemo();
   git(repo, 'commit', '-qm', 'fixup! Improve README');
