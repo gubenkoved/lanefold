@@ -273,6 +273,48 @@ test('hundreds of conflicts stay quick, and leave the history its room', async (
   expect(git(repo, 'diff', '--cached', '--name-only').split('\n')).toHaveLength(298);
 });
 
+for (const left of ['1 place left', 'no places left'])
+  test(`files stand side by side only where a whole row fits, and settling one moves no other (${left})`, async ({
+    page,
+  }) => {
+    const files = ['actions/api.py', 'actions/base.py', 'app.py', 'rules/evaluate.py', 'web/schema.d.ts'];
+    const long = 'worktree-agent-a63aed7d0bf25c88d';
+    const repo = twoSides(files.map((file) => `library/${file}`));
+    git(repo, 'branch', '-m', SIDE, long);
+    expect(() => git(repo, 'merge', long)).toThrow();
+    if (left === 'no places left') for (const file of files) write(repo, `library/${file}`, 'merged\n');
+    await page.setViewportSize({ width: 1900, height: 700 });
+    const { banner, button } = await open(page, repo);
+    await expect(banner).toContainText(left);
+    const places = async () => {
+      const rows = await banner.getByRole('listitem').all();
+      return Promise.all(rows.map(async (row) => (await row.boundingBox())!));
+    };
+    for (const [width, columns] of [
+      [2560, undefined],
+      [1900, 2],
+      [1600, undefined],
+      [1400, 1],
+      [1240, 1],
+      [1000, 1],
+    ] as const) {
+      await page.setViewportSize({ width, height: 700 });
+      const rows = await places();
+      expect({ width, wrapped: rows.filter(({ height }) => height > 32).length }).toEqual({
+        width,
+        wrapped: 0,
+      });
+      if (columns)
+        expect({ width, columns: new Set(rows.map(({ x }) => x)).size }).toEqual({ width, columns });
+    }
+
+    await page.setViewportSize({ width: 1900, height: 700 });
+    const before = await places();
+    for (const file of files.slice(0, 4)) await button(file, 'Keep main').click();
+    await expect(banner).toContainText('1 of 5 conflicts left');
+    expect(await places()).toEqual(before);
+  });
+
 /** What sticks out of the banner at its sides, or lies on something else in its row. */
 const misplaced = (banner: Locator) =>
   banner.evaluate((root) => {

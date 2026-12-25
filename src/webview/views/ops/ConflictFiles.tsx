@@ -9,6 +9,7 @@ import { toast } from '../../components/Toast';
 import { shortSha } from '../../graph/format';
 import { useHost } from '../../hostContext';
 import { count, onConflicts, reopenConflicts, sayCopies } from './conflictActions';
+import { useRowRoom } from './conflictRoom';
 import { ConflictsLeftQuestion } from './ConflictsLeft';
 import { SubmoduleConflictRow, type ConflictSides } from './SubmoduleConflict';
 import styles from './ConflictFiles.module.css';
@@ -104,6 +105,7 @@ export function ConflictFiles({
   const host = useHost();
   const files = state.files;
   const list = useRef<HTMLUListElement>(null);
+  useRowRoom(list, files, sides);
   const id = useId();
   // A file to mark as resolved that still has conflicts marked: its row asks first, until the
   // file is settled.

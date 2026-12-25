@@ -1,7 +1,8 @@
-/* In a wide panel the files stand in two columns: more of them in sight, and the buttons near their file. */
+/* In a wide panel files stand side by side, but only as many as have room for a whole row (`--row`,
+   see conflictRoom.ts). A column is no wider than that, which keeps the buttons near their file. */
 .list {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 580px), 1fr));
+  grid-template-columns: repeat(auto-fill, min(100%, max(580px, var(--row, 0px))));
   align-content: start;
   gap: 2px 32px;
   margin: 0;
