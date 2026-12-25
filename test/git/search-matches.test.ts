@@ -136,12 +136,13 @@ describe('where a search matched (real git)', () => {
     const queries: SearchQuery[] = [
       { message: '^wait|DOCS$', regex: true },
       { message: '[[:alpha:]]+-by: ', regex: true },
-      { message: 'time(out)?\\>', regex: true },
-      { message: '\\bone c', regex: true },
       { text: 'e{0,1}r <b', regex: true },
       { author: '^bob [a-z]+ <', regex: true },
       { author: ALICE.email },
     ];
+    // The edges of words are GNU's own: git on macOS uses the system's expressions, without them.
+    if (process.platform !== 'darwin')
+      queries.push({ message: 'time(out)?\\>', regex: true }, { message: '\\bone c', regex: true });
     for (const query of queries) {
       const { shas } = await data.search(HEAD_VIEW, head, query);
       const matcher = searchMatcher(query);
