@@ -1,5 +1,25 @@
 # Changelog
 
+## 2.0.1
+
+- Fixed: the close button of a tab covered the end of its name, and nearly all of a short one such
+  as "All". While all tabs fit, each has room for the button beside its name, and the tab in front
+  always shows it. In a narrow panel the tabs move closer together, and the button comes in the gap
+  after the name.
+- Fixed: **Discard**, in the question before you leave an edited history, was hard to read in some
+  dark themes.
+- Fixed: in a wide panel, files with conflicts stood in columns too narrow for them, which put their
+  buttons on a second line. Files now stand side by side only where each fits on one line, and the
+  buttons are next to the names.
+- Fixed: text and icons that were hard to read, found by going through the whole interface in all
+  of VS Code's built-in themes: labels on selected commits in the history editor, hints in empty
+  fields, grey text on a row you point at, status letters, line numbers, authors' initials, small
+  icons in light themes, and the chosen file under **Compare saved files** in High Contrast Light.
+  Where a color of your theme is too weak for the place it is used in, Lanefold makes it stronger,
+  only as much as it takes.
+- Changed: commits that a search does not match are grey instead of faded, so that you can still
+  read them. A dialog no longer fades while it prepares, nor do statistics while others load.
+
 ## 2.0.0
 
 The whole interface, gone through screen by screen: fewer things to look at, and more that you can
