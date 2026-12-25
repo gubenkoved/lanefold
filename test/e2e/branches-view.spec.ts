@@ -568,6 +568,30 @@ test('compares with another branch than the main one', async ({ page }) => {
   await expect(row(page, 'feature/search')).not.toContainText('Merged');
 });
 
+test('names the branch compared with in full over its column, sorted by it too', async ({ page }) => {
+  const { repo } = setup();
+  // Two remotes have a main: the heading says whose it is.
+  git(repo, 'remote', 'add', 'backup', join(dirname(repo), 'backup.git'));
+  git(repo, 'update-ref', 'refs/remotes/backup/main', 'main~1');
+  await open(page, repo);
+  await view(page)
+    .getByRole('button', { name: /Compare with another branch$/ })
+    .click();
+  await page.getByRole('dialog').getByRole('combobox').fill('origin/main');
+  await page
+    .getByRole('dialog')
+    .getByRole('option', { name: /^origin\/main/ })
+    .first()
+    .click();
+  const heading = view(page).getByRole('button', { name: /^Sort(ed)? by vs\. origin\/main/ });
+  const missing = () =>
+    heading.getByText('Vs. origin/main').evaluate((text) => text.scrollWidth - text.clientWidth);
+  await expect.poll(missing).toBe(0);
+  await heading.click();
+  await expect(heading).toHaveAttribute('aria-pressed', 'true');
+  expect(await missing()).toBe(0);
+});
+
 test('leaves branches out of what is fetched, and finds them again on the remote', async ({ page }) => {
   const { repo } = setup();
   await open(page, repo);

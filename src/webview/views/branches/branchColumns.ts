@@ -80,7 +80,8 @@ const USUAL: Readonly<Record<Exclude<BranchColumn, 'name' | 'subject'>, number>>
   date: 104,
   files: 58,
   lines: 100,
-  standing: 132,
+  // “Vs. origin/main”, with the arrow of the sort.
+  standing: 152,
   sha: 84,
 };
 const NAME_SHARE = 0.37;

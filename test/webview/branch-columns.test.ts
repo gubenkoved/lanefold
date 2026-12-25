@@ -67,9 +67,9 @@ describe('how the columns fit a list', () => {
   it('gives the latest commit the room that is left', () => {
     const fit = fitBranchColumns(DEFAULT_COLUMNS, 1200);
     expect(fit.shown).toEqual(['name', 'subject', 'author', 'date', 'standing', 'sha']);
-    expect(fit.widths).toEqual({ name: 444, author: 168, date: 104, standing: 132, sha: 84, subject: 262 });
-    expect(branchGrid(fit)).toBe('444px minmax(0, 1fr) 168px 104px 132px 84px');
-    expect(columnStarts(fit)).toMatchObject({ name: 6, subject: 450, author: 712 });
+    expect(fit.widths).toEqual({ name: 444, author: 168, date: 104, standing: 152, sha: 84, subject: 242 });
+    expect(branchGrid(fit)).toBe('444px minmax(0, 1fr) 168px 104px 152px 84px');
+    expect(columnStarts(fit)).toMatchObject({ name: 6, subject: 450, author: 692 });
     // Without it, the name has it.
     const without = fitBranchColumns(having({ hidden: ['subject'], widths: { name: 200 } }), 1200);
     expect(without.rest).toBe('name');
@@ -88,7 +88,7 @@ describe('how the columns fit a list', () => {
       return BRANCH_COLUMNS.filter((column) => !columns.hidden.includes(column) && !shown.includes(column));
     };
     expect(gone(all(), 1500)).toEqual([]);
-    expect(gone(all(), 1050)).toEqual(['sha']);
+    expect(gone(all(), 1075)).toEqual(['sha']);
     expect(gone(all(), 1000)).toEqual(['lines', 'sha']);
     expect(gone(all(), 900)).toEqual(['files', 'lines', 'sha']);
     expect(gone(all(), 780)).toEqual(['remote', 'files', 'lines', 'sha']);
@@ -133,7 +133,7 @@ describe('resizing', () => {
 
   it('stops where the latest commit, or the column, would be too narrow', () => {
     expect(widthWithin(fit, 'author', 200)).toBe(200);
-    expect(widthWithin(fit, 'author', 5000)).toBe(168 + 262 - 120);
+    expect(widthWithin(fit, 'author', 5000)).toBe(168 + 242 - 120);
     expect(widthWithin(fit, 'author', 1)).toBe(34);
     // As wide as it gets, no other column goes for it.
     const widest = having({ widths: { author: widthWithin(fit, 'author', 5000) } });
