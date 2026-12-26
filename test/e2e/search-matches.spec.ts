@@ -54,6 +54,8 @@ function telemetry(): string {
   return repo;
 }
 
+// A narrow row can shorten the words before the match. The rest of the subject stays intact.
+const reportRow = (page: Page) => graphRow(page, 'Telemetry from the client');
 const searchBox = (page: Page) => page.getByRole('textbox', { name: /Search commits/ });
 const details = (page: Page) => page.getByRole('complementary', { name: 'Commit details' });
 const marks = (within: Locator) => within.locator('mark');
@@ -78,7 +80,7 @@ test('a match in the subject is marked there, one in the description is quoted a
   await search(page, 'message:telemetry', 'Filter');
   await expect(graphRows(page)).toHaveCount(4);
 
-  const subject = graphRow(page, 'Report Telemetry');
+  const subject = reportRow(page);
   await expect(marks(subject)).toHaveText(['Telemetry']);
   await expect(subject).not.toContainText('Description:');
 
@@ -115,7 +117,7 @@ test('a match in the subject is marked there, one in the description is quoted a
 
 test('Highlight dims the other commits and marks the matches, without bold subjects', async ({ page }) => {
   await search(page, 'message:telemetry', 'Highlight');
-  const row = graphRow(page, 'Report Telemetry');
+  const row = reportRow(page);
   await expect(marks(row)).toHaveText(['Telemetry']);
   await expect(row.locator('[class*="subject"]')).toHaveCSS('font-weight', '400');
   await expect(marks(graphRow(page, 'Move the client'))).toHaveCount(0);
@@ -177,7 +179,7 @@ test('files, changed lines, addresses, branches and hashes show where they match
 
   // A branch, by its own name: marked on its label, here and in the details.
   await searchBox(page).fill('spike/telemetry');
-  const reported = graphRow(page, 'Report Telemetry');
+  const reported = reportRow(page);
   await expect(reported.locator('[class*="pillFound"]')).toHaveText(['spike/telemetry']);
   await reported.click();
   await expect(marks(pane)).toHaveText(['spike/telemetry']);
@@ -201,7 +203,7 @@ test('a long description opens at the first match, folded and shown whole', asyn
   await expect(marks(pane)).toBeInViewport({ ratio: 1 });
 
   // So does the next commit selected, and this one when it is come back to.
-  await graphRow(page, 'Report Telemetry').click();
+  await reportRow(page).click();
   await expect(pane.getByRole('heading', { name: 'Report Telemetry' })).toBeVisible();
   await graphRow(page, 'Explain at length').click();
   await expect(marks(pane)).toHaveText(['telemetry']);
@@ -232,7 +234,7 @@ for (const theme of ['dark-modern', 'light-modern', 'dark-hc', 'light-hc'])
     await quoted.click();
     await expect(marks(details(page))).toHaveText(['telemetry']);
     await page.mouse.move(2, 2);
-    const reported = graphRow(page, 'Report Telemetry');
+    const reported = reportRow(page);
     await expect(marks(reported)).toHaveText(['Telemetry']);
     for (const row of [quoted, reported]) await expect.poll(() => lowContrast(row)).toEqual([]);
     await expect.poll(() => lowContrast(details(page).locator('pre').first())).toEqual([]);
