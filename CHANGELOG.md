@@ -1,5 +1,15 @@
 # Changelog
 
+## 2.1.2
+
+- In the Branches view, a narrow **Author** heading now shows the same person icon as the commit
+  graph. The sort direction stays visible beside it.
+- Right-click **Author** in either view to choose **Avatar only**, **Compact names** or
+  **Standard width**. **Reset widths** keeps your choice and order of columns. Each view remembers
+  its own layout.
+- Widen a column in the Branches view to see more of a name, date or commit hash, or exact file
+  and line counts. Both views use the same date format, which you can change in **View options**.
+
 ## 2.1.1
 
 - Drag the edge of a column heading in the commit graph to resize it. Double-click to fit the
