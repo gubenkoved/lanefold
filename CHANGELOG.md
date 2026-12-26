@@ -1,5 +1,16 @@
 # Changelog
 
+## 2.1.3
+
+- In the history editor, drag a column heading to move it or its edge to resize it. Double-click
+  the edge to fit the text. **Author** offers the same **Avatar only**, **Compact names** and
+  **Standard width** choices as the commit graph and Branches. The editor remembers its own layout.
+- The width stays readable over the guide while you drag. In **Changes**, the commit title
+  stays level below the tabs when the file actions wrap onto a second line.
+- Drag the divider between **Before** and **After** when comparing a rewrite. In **Statistics**,
+  give contributor names and paths more room by dragging the divider beside the bars.
+  Double-click either divider to reset it.
+
 ## 2.1.2
 
 - In the Branches view, a narrow **Author** heading now shows the same person icon as the commit
