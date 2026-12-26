@@ -16,6 +16,7 @@ import {
   type RewriteStep,
 } from '../../../shared/rewrite';
 import { Icon } from '../../components/Icon';
+import { NAMES } from '../../components/names';
 import type { LogModel } from '../../graph/logModel';
 import {
   arrange,
@@ -344,7 +345,7 @@ export function ActionBar({ session }: { session: RewriteSession }) {
         onClick={resetArrangement}
         disabled={session.past.length === 0}
       >
-        <Icon name="debug-restart" />
+        <Icon name={NAMES.reset.icon} />
         <span>Start over</span>
       </button>
       {folds ? (
