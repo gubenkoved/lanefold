@@ -8,7 +8,13 @@ import { LOOK_VALUES, type LookSetting, type Settings } from '../../shared/model
 import { errorText } from '../bridge/errorText';
 import { refreshMenu, type MenuEntry } from '../components/Menu';
 import { toast } from '../components/Toast';
-import { columnToggleEntries, descriptionEntry, useGraphColumns } from '../graph/columnMenus';
+import {
+  authorWidthEntry,
+  resetWidthsEntry,
+  columnToggleEntries,
+  descriptionEntry,
+  useGraphColumns,
+} from '../graph/columnMenus';
 import type { ColumnFit } from '../graph/columns';
 import { detailsPlacement, PLACEMENT_NAMES, placementEntries } from '../state/detailsPlacement';
 import { hostRpc, useApp } from '../state/store';
@@ -108,6 +114,8 @@ export function everyViewEntries(fit: ColumnFit | undefined): MenuEntry[] {
         ...columnToggleEntries(columns, { ...fit, hint: 'In every view; drag a column heading to move it' }),
         { kind: 'separator' },
         descriptionEntry(columns),
+        authorWidthEntry(columns),
+        resetWidthsEntry(columns, true),
       ],
     },
     placementMenu(),

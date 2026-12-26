@@ -37,7 +37,13 @@
 }
 
 .headerCell {
+  position: relative;
+  min-width: 0;
   padding: 0 var(--lf-2);
+}
+
+.headingLabel {
+  display: block;
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
@@ -53,12 +59,13 @@
 }
 
 /* The signature's heading is an icon over its column of icons. */
-.headerCell[data-column='signature'] {
+.headerCell[data-column='signature'],
+.headerCell[data-icon] {
   padding: 0;
   text-align: center;
 }
 
-.headerCell[data-column='signature'] :global(.codicon) {
+.headingLabel :global(.codicon) {
   font-size: 14px;
   vertical-align: text-bottom;
 }
@@ -76,6 +83,81 @@
 .headerCell:focus-visible {
   background: var(--lf-hover);
   color: var(--lf-fg);
+}
+
+/* The edge at the side facing the message. Drag the rest of the heading to move it. */
+.edge {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: -5px;
+  width: 10px;
+  z-index: 3;
+  cursor: col-resize;
+  touch-action: none;
+}
+
+.edge[data-right] {
+  left: auto;
+  right: -5px;
+}
+
+.edge::after {
+  content: '';
+  position: absolute;
+  inset: 5px 4px 5px 5px;
+  background: var(--lf-fg-muted);
+  opacity: 0.35;
+  pointer-events: none;
+}
+
+.header:hover .edge::after {
+  opacity: 0.65;
+}
+
+.header .edge:is(:hover, [data-held])::after {
+  inset: 2px 4px;
+  opacity: 1;
+  background: var(--lf-focus);
+}
+
+.header .edge[data-held]::after {
+  bottom: auto;
+  height: 100cqh;
+}
+
+.widthHint {
+  position: absolute;
+  z-index: 1;
+  top: 26px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 1px 5px;
+  border: 1px solid var(--lf-focus);
+  border-radius: var(--lf-radius-sm);
+  background: var(--lf-bg);
+  color: var(--lf-fg);
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+  text-transform: none;
+  line-height: 16px;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.resizing,
+.resizing .headerCell {
+  cursor: col-resize;
+  user-select: none;
+}
+
+.resizing .body,
+.columnsDragging .edge {
+  pointer-events: none;
+}
+
+.columnsDragging .edge {
+  visibility: hidden;
 }
 
 /* The heading being dragged rides above the others; a line shows where it would go. */
@@ -697,20 +779,24 @@
   color: var(--lf-error);
 }
 
-/* The author in its short form (a narrow graph): the avatar alone, and a heading without words. */
-.root[data-short-author] .author {
+/* Keep the avatar centred under its icon, with the full identity on the cell. */
+.root[data-short-author] .author,
+.root[data-short-committer] .committer {
   justify-content: center;
   padding: 0;
 }
 
-.root[data-short-author] .authorName {
+.root[data-short-author] .authorName,
+.root[data-short-committer] .committerName {
   display: none;
 }
 
-.root[data-short-author] .headerCell[data-column='author'] {
-  color: transparent;
+.email {
+  margin-left: 8px;
+  font-size: var(--lf-text-sm);
 }
 
+.email,
 .date,
 .committed {
   color: var(--lf-fg-muted);
@@ -724,11 +810,11 @@
   color: var(--lf-fg-muted);
 }
 
-.row.selected :is(.description, .date, .committed, .sha) {
+.row.selected :is(.description, .email, .date, .committed, .sha) {
   color: var(--lf-fg-muted-selected);
 }
 
-.root:focus-within .row.selected :is(.description, .signature, .date, .committed, .sha) {
+.root:focus-within .row.selected :is(.description, .email, .signature, .date, .committed, .sha) {
   color: var(--lf-selection-muted);
 }
 
@@ -751,7 +837,8 @@
 
 .lines .count {
   position: relative;
-  flex: 0 0 38px;
+  flex: 1 1 0;
+  min-width: 0;
   line-height: 18px;
 }
 

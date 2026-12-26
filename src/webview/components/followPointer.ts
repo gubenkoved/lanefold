@@ -1,5 +1,3 @@
-import type { PointerEvent as ReactPointerEvent } from 'react';
-
 export interface PointerFollower {
   /** How far (px) the pointer is to the right of where it was pressed, and where it is. */
   readonly onMove: (dx: number, clientX: number) => void;
@@ -8,7 +6,10 @@ export interface PointerFollower {
 }
 
 /** Follows a pressed pointer sideways, wherever it goes, until it is let go. Returns how to stop. */
-export function followPointer(event: ReactPointerEvent, { onMove, onEnd }: PointerFollower): () => void {
+export function followPointer(
+  event: Pick<PointerEvent, 'pointerId' | 'clientX'>,
+  { onMove, onEnd }: PointerFollower,
+): () => void {
   const { pointerId, clientX: from } = event;
   const move = (e: PointerEvent) => {
     if (e.pointerId === pointerId) onMove(e.clientX - from, e.clientX);

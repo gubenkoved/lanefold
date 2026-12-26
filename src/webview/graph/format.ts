@@ -11,6 +11,8 @@ import type {
 export {
   absoluteTime,
   dayAndTime,
+  detailedDate,
+  minimalDate,
   relativeLong,
   relativeTime,
   shortDate,

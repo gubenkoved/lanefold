@@ -134,34 +134,110 @@ test('columns are switched off, moved from the menu, the keyboard or by dragging
   await expect.poll(() => headings(page)).toEqual(['COMMIT MESSAGE', 'AUTHOR', 'DATE', 'COMMIT']);
 });
 
-test('a narrow graph leaves out the hash, shortens the author and the date, and its menu says so', async ({
-  page,
-}) => {
+test('the graph shortens names before dropping the hash, then restores them', async ({ page }) => {
   await open(page);
   const row = graphRow(page, 'Add dark mode toggle');
-  const author = row.getByText('Carol Chen', { exact: true });
-  const cellsOf = () => inScreenOrder(row.getByRole('gridcell'));
-  // Beside the branches and details panes, the graph has room for the author's avatar alone.
+  const author = heading(page, 'Author');
+  const hash = heading(page, 'Commit');
   await page.setViewportSize({ width: 1180, height: 520 });
-  await expect.poll(() => headings(page)).toEqual(['COMMIT MESSAGE', 'AUTHOR', 'DATE']);
-  await expect(author).toBeHidden();
-  await expect.poll(async () => (await cellsOf()).at(-2)).toBe('CC');
+  await expect(author.locator('.codicon-person')).toBeVisible();
+  await expect(row.getByText('CC', { exact: true })).toBeVisible();
+  await expect(row.getByText('Carol Chen', { exact: true })).toBeHidden();
+  await expect(hash).toBeVisible();
+  await page.setViewportSize({ width: 1120, height: 520 });
+  await expect(hash).toBeHidden();
   await heading(page, 'Date').click({ button: 'right' });
   await page.getByRole('menuitemcheckbox', { name: 'Commit hash', checked: true }).hover();
   await expect(page.getByText('Shown when the graph is wider')).toBeVisible();
   await page.getByRole('menuitemcheckbox', { name: 'Author', exact: true, checked: true }).hover();
-  await expect(page.getByText('Shortened while the graph is narrow')).toBeVisible();
-  // Without the date, the author's name fits.
-  await page.getByRole('menuitemcheckbox', { name: 'Author date' }).click();
-  await expect.poll(() => headings(page)).toEqual(['COMMIT MESSAGE', 'AUTHOR']);
-  await expect(author).toBeVisible();
+  await expect(page.getByText('Shortened to fit the column')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await page.setViewportSize({ width: 1600, height: 520 });
+  await expect(row.getByText('Carol Chen', { exact: true })).toBeVisible();
+  await expect(hash).toBeVisible();
+});
 
-  // Narrower: the author goes, and the date is written short ("3h", "Mar 4", "Mar 2025").
-  await heading(page, 'Author').click({ button: 'right' });
-  await page.getByRole('menuitemcheckbox', { name: 'Author date' }).click();
+const widthOf = async (cell: Locator) => Math.round((await cell.boundingBox())!.width);
+
+async function dragEdge(page: Page, name: string, dx: number, cancel = false) {
+  const edge = grid(page).getByRole('separator', { name: 'Width of ' + name, exact: true });
+  const box = (await edge.boundingBox())!;
+  const x = box.x + box.width / 2;
+  const y = box.y + box.height / 2;
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x + dx, y, { steps: 6 });
+  if (cancel) await page.keyboard.press('Escape');
+  await page.mouse.up();
+}
+
+test('resizing folds a person, keeps the full identity, fits visible names and remembers only completed drags', async ({
+  page,
+}) => {
+  await open(page);
+  const author = heading(page, 'Author');
+  const message = heading(page, 'Commit message');
+  const row = graphRow(page, 'Add dark mode toggle');
+  // The graph lanes on its left can still be settling. Its right edge follows the drag exactly.
+  const end = async () => {
+    const box = (await message.boundingBox())!;
+    return box.x + box.width;
+  };
+  const initial = await end();
+  await dragEdge(page, 'Author', 65);
+  await expect.poll(() => widthOf(author)).toBe(103);
+  await expect(row.getByText('Carol C.', { exact: true })).toBeVisible();
+  await expect.poll(end).toBe(initial + 65);
+  await dragEdge(page, 'Author', 55, true);
+  await expect.poll(() => widthOf(author)).toBe(103);
+  await dragEdge(page, 'Author', 55);
+  await expect.poll(() => widthOf(author)).toBe(34);
+  const person = row.getByRole('gridcell', { name: /Carol Chen/ });
+  await expect(person).toHaveAttribute('title', /Carol Chen/);
+  await expect(person).toHaveText('CC');
+  await expect.poll(() => widthOf(person)).toBe(34);
+  await page.reload();
+  await expect(person).toBeVisible();
+  await expect.poll(() => widthOf(author)).toBe(34);
+  await grid(page).getByRole('separator', { name: 'Width of Author', exact: true }).dblclick();
+  await expect(row.getByText('Carol Chen', { exact: true })).toBeVisible();
+  expect(await widthOf(author)).toBeLessThan(168);
+  await author.click({ button: 'right' });
+  await page.getByRole('menuitem', { name: /^Avatar only/ }).click();
+  await expect.poll(() => widthOf(author)).toBe(34);
+  await author.press('Shift+ArrowRight');
+  await expect.poll(() => widthOf(author)).toBe(70);
+  await author.press('Alt+ArrowLeft');
+  await expect.poll(() => headings(page)).toEqual(['AUTHOR', 'COMMIT MESSAGE', 'DATE', 'COMMIT']);
+  await dragEdge(page, 'Author', 115);
+  await expect.poll(() => widthOf(author)).toBe(185);
   await page.setViewportSize({ width: 760, height: 520 });
-  await expect.poll(() => headings(page)).toEqual(['COMMIT MESSAGE', 'DATE']);
-  await expect.poll(async () => (await cellsOf()).at(-1)).toMatch(/^(now|\d+[mhd]|\S+ \d{1,2}|\S+ \d{4})$/);
+  await expect.poll(() => widthOf(author)).toBeLessThan(185);
+  await page.setViewportSize({ width: 1600, height: 520 });
+  await expect.poll(() => widthOf(author)).toBe(185);
+  await author.click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'Reset widths' }).click();
+  await expect.poll(() => widthOf(author)).toBe(168);
+  expect(await headings(page)).toEqual(['AUTHOR', 'COMMIT MESSAGE', 'DATE', 'COMMIT']);
+});
+
+test('date and hash use their own widths, and a folded author still shows where a search matched', async ({
+  page,
+}) => {
+  await open(page);
+  const row = graphRow(page, 'Add dark mode toggle');
+  const hash = row.getByRole('gridcell').last();
+  await expect(hash).toHaveText(/^[0-9a-f]{8}$/);
+  await dragEdge(page, 'Commit hash', -38);
+  await expect(hash).toHaveText(/^[0-9a-f]{12,}$/);
+  await dragEdge(page, 'Author date', 24);
+  await expect(row.locator('[data-time]')).toHaveText('Jun 2024');
+  await expect.poll(() => widthOf(heading(page, 'Date'))).toBe(80);
+  await dragEdge(page, 'Author', 135);
+  await grid(page).getByRole('separator', { name: 'Width of Author date', exact: true }).dblclick();
+  await expect(row.locator('[data-time]')).toHaveText(/Jun \d+, 2024, \d+:\d\d [AP]M/);
+  await page.getByRole('textbox', { name: 'Search commits' }).fill('author:Chen');
+  await expect(row.locator('mark')).toHaveText('Chen');
 });
 
 test('dates follow the setting as it changes, and their columns fit them', async ({ page }) => {
@@ -410,11 +486,13 @@ test('a narrow graph leaves out the counts first, and reads none of them', async
 
   // Too narrow for them: the column goes, and a reloaded graph asks git nothing for it.
   await page.setViewportSize({ width: 760, height: 520 });
-  await expect.poll(() => headings(page)).toEqual(['COMMIT MESSAGE', 'DATE']);
+  await expect(heading(page, 'Lines')).toBeHidden();
+  await expect(heading(page, 'Date')).toBeVisible();
   asked.length = 0;
   await page.reload();
   await expect(graphRow(page, 'Add dark mode toggle')).toBeVisible();
-  await expect.poll(() => headings(page)).toEqual(['COMMIT MESSAGE', 'DATE']);
+  await expect(heading(page, 'Lines')).toBeHidden();
+  await expect(heading(page, 'Date')).toBeVisible();
   await heading(page, 'Date').click({ button: 'right' });
   await page.getByRole('menuitemcheckbox', { name: 'Lines changed', checked: true }).hover();
   await expect(page.getByText('Shown when the graph is wider')).toBeVisible();

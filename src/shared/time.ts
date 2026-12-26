@@ -5,6 +5,7 @@ const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
 
 const monthDay = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric' });
+const numericDay = new Intl.DateTimeFormat(undefined, { month: 'numeric', day: 'numeric' });
 const monthDayYear = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
 const full = new Intl.DateTimeFormat(undefined, {
   weekday: 'short',
@@ -52,6 +53,14 @@ export function shortDate(epochSeconds: number, nowMs = Date.now()): string {
   return label;
 }
 
+/** Last resort when even the abbreviated month is too wide for the date column. */
+export function minimalDate(epochSeconds: number, nowMs = Date.now()): string {
+  const date = new Date(epochSeconds * 1000);
+  return date.getFullYear() === new Date(nowMs).getFullYear()
+    ? numericDay.format(date)
+    : String(date.getFullYear());
+}
+
 /** Compact relative time for the date column ("just now", "5m ago", "Mar 4", "Mar 4, 2023"). */
 export function relativeTime(epochSeconds: number, nowMs = Date.now()): string {
   const delta = Math.max(0, nowMs / 1000 - epochSeconds);
@@ -78,6 +87,19 @@ const monthDayTime = new Intl.DateTimeFormat(undefined, {
   hour: 'numeric',
   minute: '2-digit',
 });
+const dateAndTime = new Intl.DateTimeFormat(undefined, {
+  month: 'short',
+  day: 'numeric',
+  year: 'numeric',
+  hour: 'numeric',
+  minute: '2-digit',
+});
+
+/** A widened date column can show both the year and the time. */
+export function detailedDate(epochSeconds: number): string {
+  return dateAndTime.format(epochSeconds * 1000);
+}
+
 /** Days with their time, by minute (see {@link dayAndTime}). */
 const minuteLabels = new Map<number, string>();
 
