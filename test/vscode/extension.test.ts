@@ -408,6 +408,10 @@ suite('Lanefold', () => {
         join(root, relative),
         `${before}<<<<<<< HEAD\n=======\nFrom the other side.\n>>>>>>> other\n`,
       );
+      // The tests before had the file open. Opened with that copy, the merge editor would take the
+      // markers that arrive afterwards for its result, and save them (seen on macOS).
+      const result = await vscode.workspace.openTextDocument(join(root, relative));
+      await waitFor(() => result.getText().includes('<<<<<<<'));
       await vscode.commands.executeCommand('git.refresh');
       const label = (title: string) => ({ title, detail: undefined });
       const platform = new VscodePlatform({
@@ -430,8 +434,7 @@ suite('Lanefold', () => {
       // What the Git extension asks of the merge editors it shows its button in.
       assert.equal(base.scheme, 'git');
       assert.equal((await vscode.workspace.openTextDocument(base)).getText(), before);
-      // The editor merges what it can once it has loaded: before that, it would save the markers.
-      const result = await vscode.workspace.openTextDocument(join(root, relative));
+      // The editor merges what it can once it has loaded.
       await waitFor(() => !result.getText().includes('<<<<<<<'));
       await waitFor(async () => {
         await vscode.commands.executeCommand('git.acceptMerge');
