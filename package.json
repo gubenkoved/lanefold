@@ -759,7 +759,7 @@
             "absolute"
           ],
           "default": "relative",
-          "description": "How commit dates are shown in the graph."
+          "description": "How commit dates are shown in the graph and the Branches view."
         },
         "lanefold.views.defaultTabs": {
           "type": "array",

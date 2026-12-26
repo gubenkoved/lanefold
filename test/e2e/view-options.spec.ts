@@ -222,7 +222,9 @@ test('the Branches view keeps its options open too, and all in sight', async ({ 
   await optionsButton(page).click();
   expect(await whole(menus(page))).toBe(true);
   await entry(page, /^Columns/).click();
+  expect(await whole(submenu(page, 'Columns'))).toBe(true);
   await choice(page, 'Author').click();
+  await expect(entry(page, /^Author width/)).toBeDisabled();
   await choice(page, 'Remote').click();
   await expect(choice(page, 'Author')).not.toBeChecked();
   await expect(choice(page, 'Remote')).toBeChecked();

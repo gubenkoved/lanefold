@@ -1,0 +1,20 @@
+.widthHint {
+  position: absolute;
+  z-index: 1;
+  top: 26px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 1px 5px;
+  border: 1px solid var(--lf-focus);
+  border-radius: var(--lf-radius-sm);
+  background: var(--lf-bg);
+  color: var(--lf-fg);
+  font-size: var(--lf-text-xs);
+  font-weight: 400;
+  letter-spacing: 0.03em;
+  font-variant-numeric: tabular-nums;
+  text-transform: none;
+  line-height: 16px;
+  white-space: nowrap;
+  pointer-events: none;
+}

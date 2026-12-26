@@ -9,8 +9,7 @@ import { errorText } from '../bridge/errorText';
 import { refreshMenu, type MenuEntry } from '../components/Menu';
 import { toast } from '../components/Toast';
 import {
-  authorWidthEntry,
-  resetWidthsEntry,
+  graphWidthEntries,
   columnToggleEntries,
   descriptionEntry,
   useGraphColumns,
@@ -51,7 +50,7 @@ function setLook(setting: LookSetting, value: string): void {
 }
 
 /** The values of one setting; none to choose from while the workspace decides it. */
-function lookEntries(setting: LookSetting): MenuEntry[] {
+export function lookEntries(setting: LookSetting): MenuEntry[] {
   const { settings } = useApp.getState();
   const ofWorkspace = settings.ofWorkspace.includes(setting);
   const { label, values } = LOOK_NAMES[setting];
@@ -109,13 +108,12 @@ export function everyViewEntries(fit: ColumnFit | undefined): MenuEntry[] {
       id: 'columns',
       label: 'Columns',
       value: `${on} on`,
-      hint: 'The same in every view',
+      hint: 'The same in every graph',
       entries: [
-        ...columnToggleEntries(columns, { ...fit, hint: 'In every view; drag a column heading to move it' }),
+        ...columnToggleEntries(columns, { ...fit, hint: 'Drag a column heading to move it' }),
         { kind: 'separator' },
         descriptionEntry(columns),
-        authorWidthEntry(columns),
-        resetWidthsEntry(columns, true),
+        ...graphWidthEntries(columns),
       ],
     },
     placementMenu(),

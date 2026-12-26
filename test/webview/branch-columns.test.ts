@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
+import { clampWidth } from '../../src/webview/graph/columns';
 import {
   BRANCH_COLUMNS,
   branchGrid,
@@ -57,7 +58,7 @@ describe('the columns of the Branches view as they are kept', () => {
     ]);
     expect(read.hidden).toEqual(['remote', 'author', 'files', 'lines']);
     // The latest commit has no width of its own, and none is too narrow to be dragged back.
-    expect(read.widths).toEqual({ name: 300, date: 64 });
+    expect(read.widths).toEqual({ name: 300, date: clampWidth('date', 3) });
     for (const garbled of [7, 'x', {}, { order: 'name' }])
       expect(parseBranchColumns(garbled)).toBe(DEFAULT_COLUMNS);
   });
@@ -119,6 +120,17 @@ describe('how the columns fit a list', () => {
 
 describe('resizing', () => {
   const fit = fitBranchColumns(DEFAULT_COLUMNS, 1200);
+
+  it('uses the same limits and avatar snap as the graph, including for saved widths', () => {
+    for (const column of ['author', 'date', 'files', 'lines', 'sha'] as const) {
+      const roomy = fitBranchColumns(all(), 3000);
+      for (const width of [1, 34, 69, 70, 108, 168, 3000]) {
+        const expected = clampWidth(column, width);
+        expect(widthWithin(roomy, column, width)).toBe(expected);
+        expect(parseBranchColumns(all({ [column]: width })).widths[column]).toBe(expected);
+      }
+    }
+  });
 
   it('takes the room from the latest commit, on either side of it', () => {
     expect(edgeAfter(fit, 'name')).toEqual({ column: 'name', sign: 1 });

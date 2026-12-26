@@ -1,6 +1,8 @@
 import { execFileSync } from 'node:child_process';
 import { dirname, join } from 'node:path';
 import { expect, test, type Locator, type Page } from '@playwright/test';
+import { lowContrast } from './contrast';
+import { setTheme } from './themes';
 import { DEMO_REMOTE, harnessUrl } from './paths';
 import { copyDemo, git, graphRow, tickOption } from './support';
 
@@ -440,6 +442,135 @@ test('columns are resized at their edges, and the latest commit has the room tha
   await expect(row(page, 'main')).toBeVisible();
   expect(await widthOf(page, 'author')).toBeCloseTo(fitted, 0);
   expect(await widthOf(page, 'name')).toBeCloseTo(name - 80, 0);
+});
+
+test('a folded Author keeps its icon, its sort direction and the full identity', async ({ page }) => {
+  const { repo } = setup();
+  await open(page, repo);
+  const author = headings(page).getByRole('button', { name: /^Sort by author/ });
+  const person = author.locator('.codicon-person');
+  const identity = row(page, 'main').locator('> span').nth(2);
+  const avatar = identity.locator('> span').first();
+  await expect(identity).toContainText('Carol Chen');
+
+  // Drag through the gap between a readable name and a single avatar.
+  await dragBy(page, edge(page, 'Author'), 105, false);
+  await expect(person).toBeVisible();
+  await expect(headings(page).getByText('34 px')).toBeVisible();
+  await page.mouse.up();
+  await expect.poll(() => widthOf(page, 'author')).toBe(34);
+  await expect(author).toHaveAccessibleName('Sort by author');
+  await expect(person).toHaveAttribute('aria-hidden', 'true');
+  await expect(identity).toHaveText('CC');
+  await expect(identity).toHaveAttribute('title', 'Carol Chen <carol@aurora.dev>');
+  await expect(row(page, 'main')).toHaveAccessibleName(/Carol Chen/);
+  const center = async (target: Locator) => {
+    const box = (await target.boundingBox())!;
+    return box.x + box.width / 2;
+  };
+  expect(await center(person)).toBeCloseTo(await center(avatar), 0);
+
+  await author.click();
+  await expect(author).toHaveAccessibleName('Sort by author (now)');
+  await expect(author.locator('.codicon-chevron-down')).toBeVisible();
+  await author.click();
+  await expect(author).toHaveAccessibleName('Sort by author (now the other way round)');
+  const arrow = author.locator('.codicon-chevron-up');
+  await expect(arrow).toBeVisible();
+  const box = (await cell(page, 'author').boundingBox())!;
+  const left = (await person.boundingBox())!;
+  const right = (await arrow.boundingBox())!;
+  expect(left.x).toBeGreaterThanOrEqual(box.x);
+  expect(left.x + left.width).toBeLessThanOrEqual(right.x);
+  expect(right.x + right.width).toBeLessThanOrEqual(box.x + box.width);
+  await page.mouse.move(0, 0);
+  for (const theme of ['dark-modern', 'light-modern']) {
+    await setTheme(page, theme);
+    await expect.poll(() => lowContrast(author, 4.5, { icons: true })).toEqual([]);
+  }
+
+  await author.press('Shift+ArrowRight');
+  await expect.poll(() => widthOf(page, 'author')).toBe(70);
+  await expect(person).toBeVisible(); // The sort arrow needs room too.
+  await edge(page, 'Author').dblclick();
+  await expect(identity).toContainText('Carol Chen');
+  await expect(author).toHaveText('Author');
+  await expect(person).toHaveCount(0);
+});
+
+test('both column menus set author widths, and a narrow list keeps the preference', async ({ page }) => {
+  const { repo, origin } = setup();
+  addAged(repo, origin, [['long', 'Nia Extremelylongsurname', 4]]);
+  await open(page, repo);
+  const author = headings(page).getByRole('button', { name: /^Sort by author/ });
+  const choose = (name: RegExp) => page.getByRole('menuitem', { name }).click();
+  const width = (pixels: number) => expect.poll(() => widthOf(page, 'author')).toBe(pixels);
+  await author.click({ button: 'right' });
+  await choose(/^Avatar only/);
+  await width(34);
+  await page.reload();
+  await expect(author.locator('.codicon-person')).toBeVisible();
+  await width(34);
+  await author.press('Shift+F10');
+  await choose(/^Compact names/);
+  await width(108);
+  const long = row(page, 'aged/long');
+  await expect(long.getByText('Nia E.', { exact: true })).toBeVisible();
+  await expect(long).toHaveAccessibleName(/Nia Extremelylongsurname/);
+  await author.click({ button: 'right' });
+  await choose(/^Fit to text/);
+  await expect(long.getByText('Nia Extremelylongsurname', { exact: true })).toBeVisible();
+
+  await view(page).getByRole('button', { name: 'View options' }).click();
+  await choose(/^Columns/);
+  await choose(/^Author width/);
+  await choose(/^Standard width/);
+  await width(168);
+  await choose(/^Compact names/);
+  await width(108);
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Escape');
+  await page.setViewportSize({ width: 650, height: 760 });
+  await expect(author.locator('.codicon-person')).toBeVisible();
+  await width(34);
+  await page.setViewportSize({ width: 1440, height: 760 });
+  await width(108);
+  await expect(author).toHaveText('Author');
+
+  await author.press('Alt+ArrowLeft');
+  await tickOption(page, 'Commit hash', 'Columns');
+  const order = await headingOrder(page);
+  await author.click({ button: 'right' });
+  await choose(/^Reset widths/);
+  await width(168);
+  expect(await headingOrder(page)).toEqual(order);
+});
+
+test('dates and hashes use the room given to them, including the date setting', async ({ page }) => {
+  await page.setViewportSize({ width: 2000, height: 760 });
+  const { repo } = setup();
+  await open(page, repo);
+  const main = row(page, 'main').locator('> span');
+  const date = main.nth(3);
+  const hash = main.last();
+  await tickOption(page, 'Day and time');
+  await expect.poll(() => widthOf(page, 'date')).toBe(138);
+  await dragBy(page, edge(page, 'Date'), 80);
+  await expect(cell(page, 'date').locator('.codicon-calendar')).toBeVisible();
+  await expect(date).toHaveText(/^2024$|^Jun 2024$/);
+  await edge(page, 'Date').dblclick();
+  await expect(date).toHaveText(/Jun .*2024, .*:/);
+  await edge(page, 'Commit hash').dblclick();
+  const full = git(repo, 'rev-parse', 'main');
+  await expect(hash).toHaveText(full);
+  await page.setViewportSize({ width: 1440, height: 760 });
+  await expect(cell(page, 'sha')).toHaveCount(0);
+  await cell(page, 'date').click({ button: 'right' });
+  await expect(page.getByRole('menuitemcheckbox', { name: /^Commit hash/ })).toContainText('No room');
+  await page.keyboard.press('Escape');
+  await page.setViewportSize({ width: 2000, height: 760 });
+  await expect(hash).toHaveText(full);
 });
 
 test('files, lines and the remote have columns, counted only while they show', async ({ page }) => {

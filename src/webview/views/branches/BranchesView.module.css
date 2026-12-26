@@ -231,6 +231,18 @@
   font-size: 12px;
 }
 
+/* Keep the icon and the sort direction together even over a single avatar. */
+.heading[data-icon] {
+  width: 100%;
+  justify-content: center;
+  padding: 0;
+  gap: 2px;
+}
+
+.heading .headingIcon {
+  font-size: 14px;
+}
+
 .heading:hover,
 .heading[aria-pressed='true'] {
   color: var(--lf-fg);
@@ -546,6 +558,15 @@
   text-overflow: ellipsis;
 }
 
+.email {
+  margin-left: 8px;
+  color: var(--lf-fg-muted);
+}
+
+.date {
+  overflow: hidden;
+}
+
 .date,
 .standing {
   color: var(--lf-fg-muted);
@@ -594,7 +615,8 @@
 
 .count {
   position: relative;
-  flex: 0 0 38px;
+  flex: 1 1 0;
+  min-width: 0;
   line-height: 18px;
 }
 
@@ -643,7 +665,7 @@
   flex-basis: 60px;
 }
 
-.row[aria-selected='true'] :is(.date, .standing, .kind, .both, .prefix, .remote, .sha, .countNone) {
+.row[aria-selected='true'] :is(.date, .email, .standing, .kind, .both, .prefix, .remote, .sha, .countNone) {
   color: var(--lf-fg-muted-selected);
 }
 
@@ -686,7 +708,12 @@
   text-align: center;
 }
 
-.scroller[data-avatars] :is(.authorName, .headCell[data-column='author'] .headingText) {
+.scroller[data-avatars] .author {
+  padding: 0;
+  justify-content: center;
+}
+
+.scroller[data-avatars] .authorName {
   display: none;
 }
 

@@ -8,7 +8,6 @@ import {
   columnHeading,
   COLUMN_NAMES,
   COLUMN_WIDTHS,
-  DAY_AND_TIME_WIDTH,
   MIN_MESSAGE,
   NAME_WIDTH,
   clampWidth,
@@ -20,33 +19,29 @@ import {
   COMPACT_COLUMNS,
   fitColumns,
   gridTemplate,
+  headingTitle,
   isColumnId,
   moveColumn,
   shiftColumn,
+  steppedWidth,
   visibleColumns,
   type ColumnFit,
   type ColumnId,
   type CompactColumn,
   type GraphColumns,
 } from './columns';
+import { ColumnText } from './columnText';
 import {
   absoluteTime,
   branchTooltip,
   committedByOther,
-  compactCount,
   cutEnd,
   cutName,
-  dayAndTime,
-  detailedDate,
   filesChangedText,
   initials,
   linesBarWidth,
   linesChangedText,
-  minimalDate,
-  relativeTime,
-  shortDate,
   shortSha,
-  shortTime,
   stringHash,
 } from './format';
 import { followPointer } from '../components/followPointer';
@@ -59,6 +54,7 @@ import { avatarColor, drawnColor, pillFill, type Palette } from './palette';
 import { laneColors, repoColor } from './repoColors';
 import { rowQuotes, type FoundCommits, type RowQuote, type SearchMarks } from './searchMarks';
 import styles from './GraphView.module.css';
+import columnStyles from './Column.module.css';
 import { mark } from '../perf';
 
 export interface GraphViewCallbacks {
@@ -202,8 +198,6 @@ const LANE_WIDTH: Record<Density, number> = { compact: 12, comfortable: 14, spac
 /** Lanes close up to this spacing at most when the graph has too little room for them. */
 const MIN_LANE_WIDTH = 7;
 const GRAPH_PADDING = 10;
-/** Two 8px insets, an 18px avatar and the space to its name. */
-const PERSON_CHROME = 40;
 const TRANSITION_MS = 280;
 
 let graphCounter = 0;
@@ -401,6 +395,7 @@ export class GraphView {
     this.laneWidth = this.baseLaneWidth = LANE_WIDTH[options.density];
 
     this.root = el('div', styles.root!);
+    this.text = new ColumnText(this.root);
     this.root.tabIndex = 0;
     this.root.setAttribute('role', 'grid');
     this.root.setAttribute('aria-label', 'Commit graph');
@@ -947,20 +942,17 @@ export class GraphView {
       const name = columnHeading(id, this.visible);
       const label = cell.firstElementChild!;
       cell.setAttribute('aria-label', name);
-      cell.title = `${name}. Drag or press Alt+Left or Alt+Right to move. Right-click to choose columns.`;
+      cell.title = headingTitle(name, resizable(id));
       if (!resizable(id)) continue;
-      cell.title += ' Shift+Left or Shift+Right to resize.';
       const edge = cell.lastElementChild!;
       edge.toggleAttribute('data-right', this.beforeMessage(id));
       cell.setAttribute(
         'aria-description',
         `${this.widths[id]} pixels. Shift+Left or Shift+Right to resize.`,
       );
-      const person = id === 'author' || id === 'committer';
-      const date = id === 'date' || id === 'committed';
-      const small = (person || date) && this.widths[id] < this.textWidth(name.toUpperCase(), 600) + 22;
-      cell.toggleAttribute('data-icon', small);
-      if (small) label.replaceChildren(icon(person ? 'person' : 'calendar'));
+      const small = this.text.headingIcon(id, name, this.widths[id]);
+      cell.toggleAttribute('data-icon', !!small);
+      if (small) label.replaceChildren(icon(small));
       else label.textContent = name;
     }
   }
@@ -985,27 +977,15 @@ export class GraphView {
       if (!meta) continue;
       if (person) {
         if (id === 'committer' && !committedByOther(meta)) continue;
-        width = Math.max(width, this.textWidth(meta[id], 400, this.subjectSize || 13) + PERSON_CHROME);
+        width = Math.max(width, this.text.personWidth(meta[id], this.subjectSize || 13));
       } else if (id === 'sha') {
-        width = Math.max(width, this.textWidth(meta.sha, 400, 11, true) + 17);
+        width = Math.max(width, this.text.hashWidth(meta.sha));
       } else if (id === 'date' || id === 'committed') {
         const time = id === 'date' ? meta.authorTime : meta.committerTime;
-        width = Math.max(
-          width,
-          DAY_AND_TIME_WIDTH + 1,
-          this.textWidth(detailedDate(time), 400, this.subjectSize || 13) + 17,
-        );
+        width = Math.max(width, this.text.dateWidth(time, this.subjectSize || 13));
       } else {
         const stats = this.model?.statsOf(slot.shownSha);
-        if (!stats) continue;
-        const measure = (n: number) => this.textWidth(n.toLocaleString(), 400, 12);
-        if (id === 'files')
-          width = Math.max(width, measure(stats.added + stats.modified + stats.removed) + 16);
-        else if (stats.lines)
-          width = Math.max(
-            width,
-            40 + 2 * Math.max(measure(stats.lines.added), measure(stats.lines.removed)),
-          );
+        if (stats) width = Math.max(width, this.text.countWidth(id, stats));
       }
     }
     width = Math.ceil(width);
@@ -1022,7 +1002,7 @@ export class GraphView {
     const max = this.maximumWidth(id);
     const sign = this.beforeMessage(id) ? 1 : -1;
     let width = from;
-    const size = el('span', styles.widthHint!);
+    const size = el('span', columnStyles.widthHint!);
     size.setAttribute('aria-hidden', 'true');
     size.textContent = `${from} px`;
     edge.append(size);
@@ -1542,11 +1522,7 @@ export class GraphView {
     );
     this.fillWords(slot, meta?.subject ?? '', found, quotes, this.messageRoom() - pills);
     if (this.options.columns.description) slot.description.textContent = meta?.excerpt ?? '';
-    const hashLength =
-      this.widths.sha <= COLUMN_WIDTHS.sha
-        ? 8
-        : Math.max(8, Math.floor((this.widths.sha - 16) / this.textWidth('0', 400, 11, true)));
-    fillMarked(slot.sha, shortSha(sha, hashLength), found?.matcher.hash(sha));
+    fillMarked(slot.sha, this.text.hash(sha, this.widths.sha), found?.matcher.hash(sha));
     slot.sha.title = sha;
     if (this.statsWanted !== 'none') this.fillStats(slot, model.statsOf(sha));
     if (this.signaturesWanted) this.fillSignature(slot, !!meta?.signed, model.signatureOf(sha));
@@ -1556,13 +1532,8 @@ export class GraphView {
     if (
       meta &&
       person === meta.author &&
-      this.widths.author > COLUMN_WIDTHS.author &&
       meta.authorEmail &&
-      this.textWidth(person, 400, this.subjectSize || 13) +
-        this.textWidth(meta.authorEmail, 400, 12) +
-        PERSON_CHROME +
-        8 <=
-        this.widths.author
+      this.text.fitsEmail(person, meta.authorEmail, this.widths.author, this.subjectSize || 13)
     ) {
       const email = el('span', styles.email!);
       email.textContent = meta.authorEmail;
@@ -1642,8 +1613,8 @@ export class GraphView {
     const words = el('span', quote.code ? `${styles.quoteText} ${styles.quoteCode}` : styles.quoteText!);
     const [start, end] = quote.marks[0] ?? [0, 0];
     const width = (text: string) =>
-      quote.code ? this.textWidth(text, 400, CODE_SIZE, true) : this.textWidth(text, 400, QUOTE_SIZE);
-    const rest = quote.rest ? this.textWidth(quote.rest, 400, QUOTE_SIZE) + QUOTE_GAP : 0;
+      quote.code ? this.text.measure(text, 400, CODE_SIZE, true) : this.text.measure(text, 400, QUOTE_SIZE);
+    const rest = quote.rest ? this.text.measure(quote.rest, 400, QUOTE_SIZE) + QUOTE_GAP : 0;
     const spare = room - QUOTE_CHROME - rest - width(quote.text.slice(start, end));
     // What comes before the match has the room that what follows it leaves, and 40% at least.
     const lead = Math.max(spare * 0.4, spare - width(quote.text.slice(end)));
@@ -1665,19 +1636,7 @@ export class GraphView {
 
   /** Keep a whole name whenever possible. A short label never changes the underlying identity. */
   private personLabel(id: 'author' | 'committer', name: string): string {
-    if (!this.visible.includes(id) || this.compact.has(id)) return '';
-    const room = this.widths[id] - PERSON_CHROME;
-    const fits = (value: string) => this.textWidth(value, 400, this.subjectSize || 13) <= room;
-    if (fits(name)) return name;
-    const words = name.trim().split(/\s+/);
-    if (words.length > 1) {
-      const first = words[0]!;
-      const short = `${first} ${Array.from(words[1]!)[0]}.`;
-      if (fits(short)) return short;
-      if (fits(first)) return first;
-    }
-    // A long single name has no natural break. CSS ellipsizes it beside the avatar.
-    return name;
+    return this.visible.includes(id) ? this.text.person(name, this.widths[id], this.subjectSize || 13) : '';
   }
 
   private fillPerson(avatar: HTMLElement, label: HTMLElement, name?: string, email = '', text = ''): void {
@@ -1706,15 +1665,7 @@ export class GraphView {
       delete cell.dataset.time;
       return;
     }
-    const width = this.widths[column];
-    const room = width - 16;
-    const fits = (label: string) => this.textWidth(label, 400, this.subjectSize || 13) <= room;
-    const absolute = this.dates === 'absolute';
-    let text = width > DAY_AND_TIME_WIDTH ? detailedDate(time) : '';
-    if (!text || !fits(text))
-      text = absolute || width >= DAY_AND_TIME_WIDTH ? dayAndTime(time) : relativeTime(time);
-    if (this.compact.has(column) || !fits(text)) text = absolute ? shortDate(time) : shortTime(time);
-    cell.textContent = fits(text) ? text : minimalDate(time);
+    cell.textContent = this.text.date(time, this.widths[column], this.subjectSize || 13, this.dates);
     // The full date is formatted on hover (Intl formatting is too slow for every scrolled row).
     cell.dataset.time = String(time);
   }
@@ -1755,7 +1706,8 @@ export class GraphView {
     lines.removeAttribute('title');
     const total = known && known.added + known.modified + known.removed;
     files.classList.toggle(styles.statsLoading!, stats === undefined);
-    slot.fileCount.textContent = total === undefined ? '' : this.countLabel(total, this.widths.files - 16);
+    slot.fileCount.textContent =
+      total === undefined ? '' : this.text.count('files', total, this.widths.files);
     slot.fileCount.classList.toggle(styles.countNone!, total === 0);
 
     const [added, removed] = slot.lineCounts;
@@ -1768,15 +1720,9 @@ export class GraphView {
     added.classList.toggle(styles.countNone!, noLines);
   }
 
-  private countLabel(count: number, room: number): string {
-    if (count < 1000) return String(count);
-    const exact = count.toLocaleString();
-    return this.textWidth(exact, 400, 12) <= room ? exact : compactCount(count);
-  }
-
   /** A count of lines over its bar; nothing for none. */
   private fillLines(cell: HTMLElement, sign: string, count: number): void {
-    cell.textContent = count > 0 ? `${sign}${this.countLabel(count, (this.widths.lines - 20) / 2 - 10)}` : '';
+    cell.textContent = count > 0 ? `${sign}${this.text.count('lines', count, this.widths.lines)}` : '';
     cell.style.setProperty('--lf-bar', `${linesBarWidth(count)}px`);
   }
 
@@ -1855,7 +1801,7 @@ export class GraphView {
     ];
     const kinds = [...ready, ...rest];
     const width = kinds.reduce(
-      (sum, { text }) => sum + this.textWidth(text, 400) + CHIP_CHROME + PILL_GAP,
+      (sum, { text }) => sum + this.text.measure(text, 400) + CHIP_CHROME + PILL_GAP,
       0,
     );
     if (width <= room) return kinds;
@@ -1964,11 +1910,11 @@ export class GraphView {
     const chip = status && this.markChip(status);
     // Written as a number, the stashes take less than in words: what that saves is the subject's.
     const saved = stashed
-      ? this.textWidth(stashWords(stashed), 400) - this.textWidth(String(stashed.count), 400)
+      ? this.text.measure(stashWords(stashed), 400) - this.text.measure(String(stashed.count), 400)
       : 0;
     const others =
       (stashPill ? this.pillWidth(stashPill) + PILL_GAP : 0) +
-      (status ? this.textWidth(status.label, 600, 10) + MARK_CHROME + PILL_GAP : 0);
+      (status ? this.text.measure(status.label, 600, 10) + MARK_CHROME + PILL_GAP : 0);
     const budget = this.refsBudget(subject, saved) - others;
     const { shown, width } = this.fitPills(pills, budget);
     const matches = (pill: HTMLElement) => {
@@ -2038,8 +1984,8 @@ export class GraphView {
       if (!label || width >= this.pillWidth(pill) - 0.5) continue;
       pill.style.maxWidth = `${Math.ceil(width) + 1}px`;
       const name = label.textContent ?? '';
-      const room = width - (this.pillWidth(pill) - this.textWidth(name, pillWeight(pill)));
-      label.textContent = cutName(name, room, (text) => this.textWidth(text, pillWeight(pill)));
+      const room = width - (this.pillWidth(pill) - this.text.measure(name, pillWeight(pill)));
+      label.textContent = cutName(name, room, (text) => this.text.measure(text, pillWeight(pill)));
     }
     return { shown, width: used };
   }
@@ -2091,40 +2037,20 @@ export class GraphView {
   private subjectWidth(slot: Slot, subject: string, bold: boolean): number {
     if (!subject) return 0;
     this.subjectSize ||= parseFloat(getComputedStyle(slot.subject).fontSize) || 13;
-    return this.textWidth(subject, bold ? 600 : 400, this.subjectSize);
+    return this.text.measure(subject, bold ? 600 : 400, this.subjectSize);
   }
 
-  private readonly textWidths = new Map<string, number>();
+  private readonly text: ColumnText;
   /** The subjects' font size (px), read once it is needed. */
   private subjectSize = 0;
-  private measureContext: CanvasRenderingContext2D | null | undefined;
-  private measureFont = '';
-  private codeFont = '';
-
-  /** Width of a text in the pills' type (or that of `code`), at `weight` and `size`, cached. */
-  private textWidth(text: string, weight: number, size = 11, code = false): number {
-    const key = `${code ? 'code ' : ''}${weight} ${size} ${text}`;
-    let width = this.textWidths.get(key);
-    if (width === undefined) {
-      this.measureContext ??= document.createElement('canvas').getContext('2d');
-      if (this.measureContext) {
-        const style = getComputedStyle(this.root);
-        this.measureFont ||= style.fontFamily;
-        if (code) this.codeFont ||= style.getPropertyValue('--lf-mono').trim();
-        this.measureContext.font = `${weight} ${size}px ${code ? this.codeFont : this.measureFont}`;
-        width = this.measureContext.measureText(text).width;
-      } else width = text.length * size * 0.6;
-      if (this.textWidths.size > 4000) this.textWidths.clear();
-      this.textWidths.set(key, width);
-    }
-    return width;
-  }
 
   /** A pill's width as it comes: its name, icon, padding, border and badge (not the gap after it). */
   private pillWidth(pill: HTMLElement): number {
     if (pill.classList.contains(styles.pillMore!)) return MORE_PILL_WIDTH;
     const label = pill.querySelector(`.${styles.pillText}`);
-    return this.textWidth(label?.textContent ?? '', pillWeight(pill)) + PILL_CHROME + this.badgeWidth(pill);
+    return (
+      this.text.measure(label?.textContent ?? '', pillWeight(pill)) + PILL_CHROME + this.badgeWidth(pill)
+    );
   }
 
   /** The least a pill is cut to: its icon, badge and the first four characters of its name. */
@@ -2132,7 +2058,7 @@ export class GraphView {
     if (pill.classList.contains(styles.pillStash!)) return this.pillWidth(pill);
     const name = pill.querySelector(`.${styles.pillText}`)?.textContent ?? '';
     const short = name.length > 6 ? `${name.slice(0, 4)}…` : name;
-    return this.textWidth(short, pillWeight(pill)) + PILL_CHROME + this.badgeWidth(pill);
+    return this.text.measure(short, pillWeight(pill)) + PILL_CHROME + this.badgeWidth(pill);
   }
 
   /** Width of a pill's badge (in sync, ahead and behind, a tag's warning), with its gap. */
@@ -2142,7 +2068,9 @@ export class GraphView {
     let width = BADGE_CHROME + 2 * Math.max(0, badge.children.length - 1);
     // An icon is as wide as its 12px glyph; an arrow and its count, 8px and the digits.
     for (const part of badge.children)
-      width += part.classList.contains('codicon') ? 12 : 8 + this.textWidth(part.textContent ?? '', 600, 10);
+      width += part.classList.contains('codicon')
+        ? 12
+        : 8 + this.text.measure(part.textContent ?? '', 600, 10);
     return width;
   }
 
@@ -2451,13 +2379,7 @@ export class GraphView {
       const next = shiftColumn(this.options.columns, column, event.key === 'ArrowLeft' ? -1 : 1, visible);
       if (next) this.callbacks.onColumnsChange?.(next);
     } else if (horizontal && event.shiftKey && resizable(column)) {
-      const current = this.widths[column];
-      const grow = event.key === 'ArrowRight';
-      const next =
-        grow && (column === 'author' || column === 'committer')
-          ? Math.max(NAME_WIDTH, current + 16)
-          : current + (grow ? 16 : -16);
-      this.setWidth(column, next);
+      this.setWidth(column, steppedWidth(column, this.widths[column], event.key === 'ArrowRight' ? 1 : -1));
     } else if (horizontal) focusAt(index + (event.key === 'ArrowLeft' ? -1 : 1));
     else if (event.key === 'Home') focusAt(0);
     else if (event.key === 'End') focusAt(visible.length - 1);

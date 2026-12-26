@@ -15,7 +15,7 @@ import {
   type Ref,
 } from 'react';
 import type { BranchAuthor, BranchTips } from '../../../shared/branches';
-import type { CommitStats } from '../../../shared/models';
+import type { CommitStats, DateFormat } from '../../../shared/models';
 import { AsWritten } from '../../components/AsWritten';
 import { followPointer } from '../../components/followPointer';
 import { Icon } from '../../components/Icon';
@@ -23,17 +23,19 @@ import { Marked, MarkedLine } from '../../components/Marked';
 import { openMenu, pointOf, type MenuAnchor, type MenuEntry } from '../../components/Menu';
 import { SyncCount } from '../../components/SyncCount';
 import { moveInOrder } from '../../graph/columnOrder';
+import { COLUMN_WIDTHS, NAME_WIDTH, headingTitle, steppedWidth } from '../../graph/columns';
+import { ColumnText } from '../../graph/columnText';
+import columnStyles from '../../graph/Column.module.css';
 import type { StatsWant } from '../../graph/commitStats';
 import {
   absoluteTime,
-  compactCount,
   filesChangedText,
   goneText,
   linesBarWidth,
   linesChangedText,
   relativeTime,
-  shortSha,
 } from '../../graph/format';
+import { useApp } from '../../state/store';
 import { Avatar } from '../log/parts';
 import type { BranchChanges, Uncounted } from './branchChanges';
 import {
@@ -44,12 +46,14 @@ import {
   edgeAfter,
   fitBranchColumns,
   headingMenuEntries,
+  isCommitColumn,
   setBranchColumns,
   setColumnWidth,
   shiftBranchColumn,
   widthWithin,
   type BranchColumn,
   type BranchColumns,
+  type BranchFit,
 } from './branchColumns';
 import {
   authorOf,
@@ -72,20 +76,31 @@ const HEAD_HEIGHT = 26;
 /** Rows drawn beyond those in sight, and how far the list scrolls before others are drawn. */
 const SPARE = 16;
 const STEP = 8;
-/** How far (px) a heading is dragged before it moves, and how much a key makes a column wider. */
+/** How far (px) a heading is dragged before it moves. */
 const DRAG_THRESHOLD = 4;
-const KEY_STEP = 16;
+/** Author and date use --lf-text-sm in the branch list. */
+const META_SIZE = 12;
 
 export const rowId = (id: string) => `branch-item-${id}`;
 
 /** Lines added or removed, over a bar that says how many at a glance; nothing for none. */
-function LineCount({ sign, count, className }: { sign: string; count: number; className?: string }) {
+function LineCount({
+  sign,
+  count,
+  label,
+  className,
+}: {
+  sign: string;
+  count: number;
+  label: string;
+  className?: string;
+}) {
   return (
     <span
       className={`${styles.count} ${className}`}
       style={{ '--lf-bar': `${linesBarWidth(count)}px` } as CSSProperties}
     >
-      {count > 0 ? `${sign}${compactCount(count)}` : null}
+      {count > 0 ? `${sign}${label}` : null}
     </span>
   );
 }
@@ -102,6 +117,9 @@ const BranchRow = memo(function BranchRow({
   isTheBase,
   prefix,
   columns,
+  labels,
+  widths,
+  dates,
   said,
   changes,
   uncounted,
@@ -125,6 +143,9 @@ const BranchRow = memo(function BranchRow({
   prefix: string | undefined;
   /** The columns on screen, and those switched on: a narrow list still says what it leaves out. */
   columns: readonly BranchColumn[];
+  labels: ColumnText;
+  widths: BranchFit['widths'];
+  dates: DateFormat;
   said: readonly BranchColumn[];
   /** What it changes since it left the base, as far as it was counted; 'none': nothing to count. */
   changes: CommitStats | undefined;
@@ -160,6 +181,8 @@ const BranchRow = memo(function BranchRow({
         ? 'Git could not count them'
         : undefined;
   const counted = changes?.lines;
+  const person = author && shows('author') ? labels.person(author.name, widths.author!, META_SIZE) : '';
+  const lineCount = (count: number) => labels.count('lines', count, widths.lines!);
   const files = changes && changes.added + changes.modified + changes.removed;
   const pushAndPull = (
     <>
@@ -240,14 +263,19 @@ const BranchRow = memo(function BranchRow({
         {author ? (
           <>
             <Avatar name={author.name} email={author.email} size={18} />
-            <span className={styles.authorName}>{author.name}</span>
+            <span className={styles.authorName}>
+              {person}
+              {author.email && labels.fitsEmail(author.name, author.email, widths.author!, META_SIZE) ? (
+                <span className={styles.email}>{author.email}</span>
+              ) : null}
+            </span>
           </>
         ) : null}
       </span>
     ),
     date: () => (
       <span key="date" className={styles.date} title={item.date ? absoluteTime(item.date) : undefined}>
-        {item.date ? relativeTime(item.date) : null}
+        {item.date ? labels.date(item.date, widths.date!, META_SIZE, dates) : null}
       </span>
     ),
     files: () => (
@@ -258,7 +286,9 @@ const BranchRow = memo(function BranchRow({
         data-loading={(!changes && !uncounted) || undefined}
       >
         {files === undefined ? null : (
-          <span className={files === 0 ? styles.countNone : undefined}>{compactCount(files)}</span>
+          <span className={files === 0 ? styles.countNone : undefined}>
+            {labels.count('files', files, widths.files!)}
+          </span>
         )}
       </span>
     ),
@@ -274,10 +304,20 @@ const BranchRow = memo(function BranchRow({
             {counted.binary > 0 ? 'binary' : '0'}
           </span>
         ) : (
-          <LineCount sign="+" count={counted.added} className={styles.countAdded} />
+          <LineCount
+            sign="+"
+            count={counted.added}
+            label={lineCount(counted.added)}
+            className={styles.countAdded}
+          />
         )}
         {counted ? (
-          <LineCount sign={'\u2212'} count={counted.removed} className={styles.countRemoved} />
+          <LineCount
+            sign={'\u2212'}
+            count={counted.removed}
+            label={lineCount(counted.removed)}
+            className={styles.countRemoved}
+          />
         ) : null}
       </span>
     ),
@@ -306,7 +346,7 @@ const BranchRow = memo(function BranchRow({
     // (Not in the row's name: a hash read out for every branch says nothing.)
     sha: () => (
       <span key="sha" className={styles.sha} title={item.tip || undefined}>
-        {shortSha(item.tip)}
+        {labels.hash(item.tip, widths.sha!)}
       </span>
     ),
   };
@@ -320,7 +360,11 @@ const BranchRow = memo(function BranchRow({
         whereabouts(item),
         says('subject') && subject,
         says('author') && author?.name,
-        says('date') && item.date ? relativeTime(item.date) : '',
+        says('date') && item.date
+          ? dates === 'absolute'
+            ? absoluteTime(item.date)
+            : relativeTime(item.date)
+          : '',
         !says('standing')
           ? ''
           : isTheBase || standing?.own === undefined
@@ -354,6 +398,9 @@ const BranchRow = memo(function BranchRow({
 
 /** What a heading says and does: sorting, for a column that can be sorted by. */
 function Heading({
+  labels,
+  width,
+  resizable,
   label,
   name,
   column,
@@ -368,6 +415,9 @@ function Heading({
   onKeyDown,
   onPointerDown,
 }: {
+  labels: ColumnText;
+  width: number;
+  resizable: boolean;
   label: string;
   /** A branch's name after it, in its own spelling. */
   name?: string;
@@ -389,11 +439,15 @@ function Heading({
 }) {
   const on = column !== undefined && (sort?.key === column || (!sort && !!auto));
   const reverse = on && sort?.reverse;
+  const icon = column && labels.headingIcon(column, label, width, on);
   const shared = {
     type: 'button',
     className: styles.heading,
     tabIndex: tabbable ? 0 : -1,
-    'aria-keyshortcuts': 'Alt+ArrowLeft Alt+ArrowRight Shift+ArrowLeft Shift+ArrowRight',
+    'aria-keyshortcuts': resizable
+      ? 'Alt+ArrowLeft Alt+ArrowRight Shift+ArrowLeft Shift+ArrowRight'
+      : 'Alt+ArrowLeft Alt+ArrowRight',
+    'aria-description': resizable ? `${width} pixels. Shift+Left or Shift+Right to resize.` : undefined,
     onFocus,
     onKeyDown,
     onPointerDown,
@@ -405,13 +459,15 @@ function Heading({
       <AsWritten text={named(label)} name={name} />
     </span>
   );
+  const about = title ?? (column ? `Sort by ${spoken}` : named(label));
+  const help = headingTitle(about, resizable);
   if (!column)
     return (
       <button
         {...shared}
         aria-label={named(label)}
         aria-haspopup="menu"
-        title={title ?? 'Drag to move'}
+        title={help}
         // From the keyboard: there is nothing to sort by.
         onClick={(event) => event.detail === 0 && onOpen()}
       >
@@ -422,11 +478,12 @@ function Heading({
     <button
       {...shared}
       aria-pressed={on}
+      data-icon={icon || undefined}
       aria-label={`Sort by ${spoken}${on ? (reverse ? ' (now the other way round)' : ' (now)') : ''}`}
-      title={title ?? `Sort by ${spoken}. Drag to move`}
+      title={help}
       onClick={(event) => onSort(column, event)}
     >
-      {text}
+      {icon ? <Icon name={icon} className={styles.headingIcon} /> : text}
       {on ? <Icon name={reverse ? 'chevron-up' : 'chevron-down'} /> : null}
       {note ? <span className={styles.headingNote}>{note}</span> : null}
     </button>
@@ -512,6 +569,7 @@ function UnfetchedLine({
 }
 
 export interface BranchListHandle {
+  readonly fit: BranchFit;
   /** Takes keyboard focus. */
   focus(): void;
   /** Goes back to the top (another search). */
@@ -612,14 +670,8 @@ export function BranchList({
   const [first, setFirst] = useState(0);
   const [height, setHeight] = useState(0);
   const [width, setWidth] = useState(0);
-  useImperativeHandle(
-    ref,
-    () => ({
-      focus: () => list.current?.focus({ preventScroll: true }),
-      toTop: () => scroller.current?.scrollTo({ top: 0 }),
-    }),
-    [],
-  );
+  const [labels] = useState(() => new ColumnText(document.body));
+  const dates = useApp((state) => state.settings.dateFormat);
   // (Before it is drawn first: the columns depend on the room there is.)
   useLayoutEffect(() => {
     const element = scroller.current;
@@ -670,10 +722,25 @@ export function BranchList({
           ? { ...chosenColumns, widths: { ...chosenColumns.widths, [pull.column]: pull.width } }
           : chosenColumns,
         width,
+        dates,
       ),
-    [chosenColumns, pull, width],
+    [chosenColumns, pull, width, dates],
   );
-  // The rows are drawn again when other columns show, not when one gets wider.
+  useImperativeHandle(
+    ref,
+    () => ({
+      fit,
+      focus: () => list.current?.focus({ preventScroll: true }),
+      toTop: () => scroller.current?.scrollTo({ top: 0 }),
+    }),
+    [fit],
+  );
+  // The flexible tracks can resize without drawing the rows again. Only these change their text.
+  const { author, date, sha, files, lines: lineWidth } = fit.widths;
+  const widths = useMemo(
+    () => ({ author, date, sha, files, lines: lineWidth }),
+    [author, date, sha, files, lineWidth],
+  );
   const columns = useSame(fit.shown);
   const said = useSame(chosenColumns.order.filter((column) => !chosenColumns.hidden.includes(column)));
   const starts = columnStarts(fit);
@@ -694,7 +761,9 @@ export function BranchList({
     setPull({ after, column, width: from });
     stopDrag.current = followPointer(event, {
       onMove: (dx) => {
-        to = widthWithin(fit, column, from + sign * dx);
+        const next = widthWithin(fit, column, from + sign * dx);
+        if (next === to) return;
+        to = next;
         setPull({ after, column, width: to });
       },
       onEnd: (done) => {
@@ -706,15 +775,35 @@ export function BranchList({
   const fitToText = (column: BranchColumn) => {
     const element = scroller.current;
     if (!element || !canResize(fit, column)) return;
-    // As wide as it would be by itself: measured, and put back before anything is drawn.
-    const { avatars } = element.dataset;
+    // Measure the full values, even when the cells currently hold icons or abbreviations.
+    if (isCommitColumn(column)) {
+      let widest = column === 'author' ? NAME_WIDTH : COLUMN_WIDTHS[column];
+      const start = Math.floor(element.scrollTop / ROW_HEIGHT);
+      const end = Math.ceil((element.scrollTop + element.clientHeight - HEAD_HEIGHT) / ROW_HEIGHT);
+      for (const line of lines.slice(start, end)) {
+        if (!('item' in line)) continue;
+        const { item } = line;
+        if (column === 'author') {
+          const person = authorOf(item, tips);
+          if (person) widest = Math.max(widest, labels.personWidth(person.name, META_SIZE));
+        } else if (column === 'date') {
+          if (item.date) widest = Math.max(widest, labels.dateWidth(item.date, META_SIZE));
+        } else if (column === 'sha') {
+          widest = Math.max(widest, labels.hashWidth(item.tip));
+        } else {
+          const stats = changes?.of(item.tip);
+          if (stats) widest = Math.max(widest, labels.countWidth(column, stats));
+        }
+      }
+      setColumnWidth(column, widthWithin(fit, column, Math.ceil(widest)));
+      return;
+    }
+    // The branch-specific cells keep their full contents. Measure their natural grid tracks.
     const grid = element.style.getPropertyValue('--lf-columns');
-    delete element.dataset.avatars;
     element.style.setProperty('--lf-columns', branchGrid(fit, column));
     const cells = element.querySelectorAll(`[data-columns] > :nth-child(${fit.shown.indexOf(column) + 1})`);
     const widest = Math.max(...[...cells].map((cell) => cell.getBoundingClientRect().width));
     element.style.setProperty('--lf-columns', grid);
-    if (avatars !== undefined) element.dataset.avatars = avatars;
     setColumnWidth(column, widthWithin(fit, column, Math.ceil(widest)));
   };
 
@@ -788,7 +877,7 @@ export function BranchList({
       if (shiftBranchColumn(column, way, columns)) refocus.current = column;
     } else if (way && event.shiftKey) {
       if (canResize(fit, column))
-        setColumnWidth(column, widthWithin(fit, column, fit.widths[column]! + way * KEY_STEP));
+        setColumnWidth(column, widthWithin(fit, column, steppedWidth(column, fit.widths[column]!, way)));
     } else if (way) focusAt(index + way);
     else if (event.key === 'Home') focusAt(0);
     else if (event.key === 'End') focusAt(columns.length - 1);
@@ -899,6 +988,9 @@ export function BranchList({
             >
               <Heading
                 {...rest}
+                labels={labels}
+                width={fit.widths[column]!}
+                resizable={canResize(fit, column)}
                 label={label}
                 column={key}
                 sort={sort}
@@ -937,7 +1029,13 @@ export function BranchList({
                   title="Drag to resize, double-click to fit the text"
                   onPointerDown={(event) => resize(column, event)}
                   onDoubleClick={() => fitToText(edge.column)}
-                />
+                >
+                  {pull?.after === column ? (
+                    <span className={columnStyles.widthHint} aria-hidden="true">
+                      {pull.width} px
+                    </span>
+                  ) : null}
+                </span>
               ) : null}
             </div>
           );
@@ -992,6 +1090,9 @@ export function BranchList({
                 isTheBase={isBase(item, base)}
                 prefix={showRemotes && !item.local ? item.remote : undefined}
                 columns={columns}
+                labels={labels}
+                widths={widths}
+                dates={dates}
                 said={said}
                 changes={want === 'none' ? undefined : changes?.of(item.tip)}
                 uncounted={uncountedOf(item)}

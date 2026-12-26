@@ -310,6 +310,12 @@ Everything Lanefold does, by area, followed by its keyboard shortcuts and settin
   - Its details pane says more of the branch or branches selected. The button at the right hides it.
   - Drag a column heading to move the column, and the edge between two headings to resize it.
     Double-click the edge to fit the text. The latest commit has the room the other columns leave.
+  - Right-click **Author** or open **Author width** under **View options** and **Columns** to choose
+    **Avatar only**, **Compact names** or **Standard width**. Hover over the avatar for the full name
+    and email. **Reset widths** keeps the columns you chose and their order. The Branches view and
+    the graph remember their layouts separately.
+  - Widen the date, commit hash or counts to see more detail. The date format in **View options**
+    applies to the graph and the Branches view.
   - Three columns are off until you switch them on: where a branch is on a remote with what is left to
     push and pull, and the files and the lines it changes since it left the branch compared with. Files
     and lines are read only while their column shows, and only for the branches in view.
@@ -501,7 +507,7 @@ cancels it.
 | `lanefold.graph.density`          | `comfortable` | Row height: `compact`, `comfortable` or `spacious`.                                         |
 | `lanefold.graph.colors`           | none          | Your own lane colors (CSS colors) instead of the theme's palette.                           |
 | `lanefold.log.order`              | `topo`        | Commit order of new views: `topo` keeps each branch together, `date` sorts by date.         |
-| `lanefold.dateFormat`             | `relative`    | Dates in the graph: `relative` (“2h ago”) or `absolute`, the day and the time.              |
+| `lanefold.dateFormat`             | `relative`    | Graph and Branches dates use `relative` (“2h ago”) or `absolute` (day and time).            |
 | `lanefold.views.defaultTabs`      | All, HEAD     | The tabs a repository opens with the first time (HEAD shows the current branch).            |
 | `lanefold.animations`             | `full`        | `full`, `reduced` or `off`. The system's reduced motion setting always applies.             |
 | `lanefold.popupTint`              | `50`          | Popup tint (0 to 100 percent). Set `0` to turn it off. Hover cards never add tint.          |

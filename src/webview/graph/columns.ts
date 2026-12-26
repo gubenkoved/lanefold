@@ -129,6 +129,18 @@ export function resizable(id: ColumnId): id is ResizableColumn {
   return id !== 'message' && id !== 'signature';
 }
 
+/** Shared instructions for graph and branch headings. */
+export function headingTitle(label: string, resize: boolean): string {
+  const move = `${label}. Drag or press Alt+Left or Alt+Right to move. Right-click to choose columns.`;
+  return resize ? `${move} Shift+Left or Shift+Right to resize.` : move;
+}
+
+/** A single key press unfolds an avatar far enough to show a name. */
+export function steppedWidth(column: string, width: number, direction: -1 | 1): number {
+  const next = width + direction * 16;
+  return direction > 0 && (column === 'author' || column === 'committer') ? Math.max(NAME_WIDTH, next) : next;
+}
+
 export function clampWidth(id: ResizableColumn, requested: number): number {
   const [min, max] = limits[id];
   const width = Math.max(min, Math.min(max, Math.round(requested)));

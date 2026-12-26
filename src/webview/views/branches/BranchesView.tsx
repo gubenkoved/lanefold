@@ -39,7 +39,7 @@ import { ActionButton, ErrorLine, LoadingLine } from '../log/parts';
 import { favoriteEntry } from '../log/refDisplay';
 import { deleteRefsEntries, fetchEntries, refsEntries, type RefsContext } from '../log/refsMenu';
 import { customRevision, refPickerItems } from '../refItems';
-import { placementMenu } from '../viewOptions';
+import { allSettingsEntry, lookEntries, placementMenu } from '../viewOptions';
 import { agesOf, isOfAge, USUAL_AGES, type Age } from './ages';
 import {
   OneBranch,
@@ -83,7 +83,7 @@ import {
   type Where,
 } from './branchItems';
 import { BranchChanges } from './branchChanges';
-import { branchColumnsMenu, fitBranchColumns, useBranchColumns, type BranchColumn } from './branchColumns';
+import { branchColumnsMenu, useBranchColumns } from './branchColumns';
 import { BranchList, rowId, type BranchListHandle } from './BranchList';
 import { authorsText, branches, MERGED_TEXT, sourceName, whereText } from './branchText';
 import { unfetchedEntries, type FetchActions } from './unfetchedMenu';
@@ -563,12 +563,6 @@ export function BranchesView({ tab, repoId, active }: BranchesViewProps) {
   const pane = stacked
     ? fitPane(height, MIN_HEIGHT, 900, body.height, LIST_HEIGHT)
     : fitPane(width, MIN_WIDTH, 640, body.width, LIST_WIDTH);
-  const listWidth = detailsOpen && !stacked ? body.width - pane.size : body.width;
-  // The columns there is room for, for a menu that stays open as they change.
-  const shownColumns = useRef<readonly BranchColumn[]>([]);
-  useLayoutEffect(() => {
-    shownColumns.current = fitBranchColumns(columns, listWidth).shown;
-  }, [columns, listWidth]);
   useFocusWhenShown('branches', active && !!snapshot, () => {
     if (!search.current) return false;
     search.current.focus();
@@ -787,8 +781,12 @@ export function BranchesView({ tab, repoId, active }: BranchesViewProps) {
       { kind: 'header', label: 'Ahead and behind' },
       compareEntry(anchor, base === undefined ? undefined : `Now with ${baseLabel}`),
       { kind: 'separator' },
-      branchColumnsMenu(shownColumns.current),
+      branchColumnsMenu(list.current?.fit),
       placementMenu('list'),
+      { kind: 'separator' },
+      ...lookEntries('dateFormat'),
+      { kind: 'separator' },
+      allSettingsEntry(),
     ]);
 
   const chooseRemote = (anchor: MenuAnchor) => {

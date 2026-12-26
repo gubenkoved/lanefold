@@ -292,7 +292,7 @@ beforeAll(async () => {
 
   // What View options fold: of a graph, and of the list of branches.
   count('view options', 'of a graph', () => everyViewEntries(undefined));
-  count('view options of the branches', 'any', () => [branchColumnsMenu([]), placementMenu('list')]);
+  count('view options of the branches', 'any', () => [branchColumnsMenu(), placementMenu('list')]);
 
   // Several stashes on one commit.
   const stash = (index: number): StashEntry => ({
