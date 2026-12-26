@@ -50,9 +50,8 @@ test('in a short panel all of View options is in sight, and ticks leave it open'
   await choice(page, 'Commit date').click();
   await choice(page, 'Lines changed').click();
   await expect(entry(page, /^Columns/)).toHaveAccessibleName('Columns 5 on');
-  const headings = page.getByRole('columnheader');
-  await expect(headings.filter({ hasText: 'Lines' })).toBeVisible();
-  await expect(headings.filter({ hasText: 'Commit date' })).toBeVisible();
+  await expect(page.getByRole('columnheader', { name: 'Lines', exact: true })).toBeVisible();
+  await expect(page.getByRole('columnheader', { name: 'Commit date', exact: true })).toBeVisible();
 
   await entry(page, /^Details pane/).click();
   await expect(submenu(page, 'Columns')).toHaveCount(0);

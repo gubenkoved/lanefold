@@ -37,11 +37,13 @@ test('creates a branch from a commit through the review sheet, then undoes it', 
   await sheet.getByRole('button', { name: 'Create branch' }).click();
   await expect(sheet).toBeHidden();
 
-  await expect(graphRow(page, 'Polish dashboard layout')).toContainText('release/1.0');
+  // The tag beside it can leave room for only part of the branch name.
+  const branch = graphRow(page, 'Polish dashboard layout').locator('[data-lf-key="refs/heads/release/1.0"]');
+  await expect(branch).toBeVisible();
   expect(git(repo, 'branch', '--show-current')).toBe('release/1.0');
 
   await page.getByRole('status').getByRole('button', { name: 'Undo' }).click();
-  await expect(graphRow(page, 'Polish dashboard layout')).not.toContainText('release/1.0');
+  await expect(branch).toHaveCount(0);
   expect(git(repo, 'branch', '--show-current')).toBe('main');
   expect(git(repo, 'branch', '--list', 'release/1.0')).toBe('');
 });

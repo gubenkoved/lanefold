@@ -494,7 +494,10 @@ test('search highlights matches and can filter the graph down to them', async ({
 
   await page.getByRole('radio', { name: /Filter/ }).click();
   await expect(graphRows(page)).toHaveCount(3);
-  await expect(graphRows(page).and(page.locator('[data-row="0"]'))).toContainText('Show recent searches');
+  // The graph can shorten the words before the match to keep it in sight.
+  const first = graphRows(page).and(page.locator('[data-row="0"]'));
+  await expect(first.locator('[data-lf-key="refs/heads/feature/search"]')).toBeVisible();
+  await expect(first.locator('[class*="subject"] mark')).toHaveText('search');
 
   // Author shorthand.
   await search.fill('@dubois');

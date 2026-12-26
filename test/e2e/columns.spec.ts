@@ -35,10 +35,21 @@ async function headings(page: Page): Promise<string[]> {
  */
 async function inScreenOrder(cells: Locator): Promise<string[]> {
   // The test project has no DOM types: what is used of them, typed as far as needed.
-  type Cell = { getBoundingClientRect(): { left: number; width: number; height: number }; innerText: string };
+  type Cell = {
+    getBoundingClientRect(): { left: number; width: number; height: number };
+    getAttribute(name: string): string | null;
+    innerText: string;
+  };
   const read = await cells.evaluateAll((elements) =>
     (elements as unknown as Cell[])
-      .map((cell) => ({ box: cell.getBoundingClientRect(), text: cell.innerText }))
+      .map((cell) => ({
+        box: cell.getBoundingClientRect(),
+        // A heading can be an icon at the same width in a wider font.
+        text:
+          cell.getAttribute('data-icon') !== null
+            ? cell.getAttribute('aria-label')!.toUpperCase()
+            : cell.innerText,
+      }))
       // A cell left out takes no room.
       .filter(({ box }) => box.width > 0 && box.height > 0)
       .map(({ box, text }) => ({ left: box.left, text })),
@@ -249,7 +260,8 @@ test('dates follow the setting as it changes, and their columns fit them', async
   const old = graphRow(page, 'Update dependencies');
   const dateOf = (row: Locator) => row.locator('[data-time]').first();
   await expect(dateOf(today)).toHaveText(/^(just now|\d+m ago)$/);
-  await expect(dateOf(old)).toHaveText(/^\w{3} \d+, 2024$/);
+  // The day can give way to the year in a wider system font.
+  await expect(dateOf(old)).toHaveText(/^May (?:\d+, )?2024$/);
   const width = async (row: Locator) => (await dateOf(row).boundingBox())!.width;
   const usual = await width(today);
 
@@ -274,7 +286,7 @@ test('dates follow the setting as it changes, and their columns fit them', async
   // In a narrow graph, the day alone.
   await page.setViewportSize({ width: 760, height: 520 });
   await expect(dateOf(today)).toHaveText(day);
-  await expect(dateOf(old)).toHaveText(/^\w{3} 2024$/);
+  await expect(dateOf(old)).toHaveText(/^(?:May )?2024$/);
 
   await setSettings(page, { dateFormat: 'relative' });
   await expect(dateOf(today)).toHaveText(/^(now|\d+m)$/);
