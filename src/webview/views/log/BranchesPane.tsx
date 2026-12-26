@@ -72,6 +72,7 @@ import { deleteRefsEntries, newBranchInEntry, showRefsMenu } from './refsMenu';
 import { TagCard, useTagHover } from './TagCard';
 import { remoteOfName } from './upstreams';
 import { refsShown, shownByScope, shownIn, withRefs } from './viewRefs';
+import { treeIndent } from './treeIndent';
 import styles from './BranchesPane.module.css';
 
 const COLLAPSED_KEY = 'lanefold.branches.collapsed';
@@ -139,7 +140,7 @@ function StashRow({
       className={styles.row}
       data-focused={focused}
       data-at-selection={atSelection || undefined}
-      style={{ paddingLeft: 6 + row.depth * 12 }}
+      style={{ paddingLeft: treeIndent(row.depth * 12, 6) }}
       title={stashSummary(stash)}
       onClick={onClick}
       onDoubleClick={onOpen}
@@ -931,7 +932,7 @@ export function BranchesPane({
                   aria-level={row.depth + 1}
                   className={styles.showAll}
                   data-focused={index === focusIndex && focus !== undefined}
-                  style={{ paddingLeft: 6 + row.depth * 12 }}
+                  style={{ paddingLeft: treeIndent(row.depth * 12, 6) }}
                   onClick={() => showAll(row)}
                 >
                   <button
@@ -946,7 +947,11 @@ export function BranchesPane({
                 </div>
               );
             return (
-              <div key={row.id} className={styles.more} style={{ paddingLeft: 6 + row.depth * 12 }}>
+              <div
+                key={row.id}
+                className={styles.more}
+                style={{ paddingLeft: treeIndent(row.depth * 12, 6) }}
+              >
                 {row.count.toLocaleString()} more — {filter.trim() ? 'type more of the name' : 'filter'} to
                 find them
               </div>
@@ -961,7 +966,7 @@ export function BranchesPane({
                 aria-level={row.depth + 1}
                 className={styles.unfetched}
                 data-focused={index === focusIndex && focus !== undefined}
-                style={{ paddingLeft: 6 + row.depth * 12 }}
+                style={{ paddingLeft: treeIndent(row.depth * 12, 6) }}
                 onClick={() => setFocus(row.id)}
               >
                 {fetching && isFetched(row.remote) ? (

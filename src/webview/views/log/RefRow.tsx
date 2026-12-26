@@ -12,6 +12,7 @@ import type { Row } from './branchRows';
 import { useCommitColor } from './parts';
 import { refTitle } from './upstreams';
 import type { RefShown } from './viewRefs';
+import { treeIndent } from './treeIndent';
 import styles from './BranchesPane.module.css';
 
 /*
@@ -178,7 +179,7 @@ export function RefRow({
       data-shown={eye.shown}
       data-current={current}
       data-at-selection={atSelection || undefined}
-      style={{ paddingLeft: 23 + row.depth * 12 }}
+      style={{ paddingLeft: treeIndent(row.depth * 12, 23) }}
       // A tag's card says more than a tooltip would.
       title={
         onRest
@@ -275,7 +276,7 @@ export function FolderRow({
       className={styles.folder}
       data-focused={focused}
       data-shown={eye.showing > 0}
-      style={{ paddingLeft: 6 + row.depth * 12 }}
+      style={{ paddingLeft: treeIndent(row.depth * 12, 6) }}
       title={row.remote ? `${row.remote}/${row.path}` : row.path}
       onClick={onClick}
       onContextMenu={(event) => {

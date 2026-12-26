@@ -287,8 +287,7 @@ export function Section({
             ) : null}
           </span>
         ) : null}
-        <span className={styles.flex} />
-        {actions}
+        {actions ? <div className={styles.sectionActions}>{actions}</div> : null}
       </header>
       {children}
     </section>

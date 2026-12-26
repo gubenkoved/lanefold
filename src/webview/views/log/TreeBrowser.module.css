@@ -43,6 +43,9 @@
   color: var(--lf-fg-muted);
   font-size: var(--lf-text-sm);
   white-space: nowrap;
+}
+
+.note > span {
   overflow: hidden;
   text-overflow: ellipsis;
 }

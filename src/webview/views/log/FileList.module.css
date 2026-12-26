@@ -74,9 +74,9 @@
   color: var(--lf-conflict-text);
 }
 
-/* The name gives way last: a long folder path shrinks first. */
+/* Give the folder the space left after the name. Even the name must yield to the counts. */
 .name {
-  flex: 0 0 auto;
+  flex: 0 1 auto;
   min-width: 0;
   max-width: 75%;
   overflow: hidden;
@@ -100,7 +100,7 @@
 }
 
 .dir {
-  flex: 1 1 auto;
+  flex: 1 1 0;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;

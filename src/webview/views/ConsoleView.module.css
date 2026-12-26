@@ -7,12 +7,22 @@
 
 .toolbar {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: var(--lf-2);
-  height: 34px;
-  padding: 0 var(--lf-3);
+  gap: var(--lf-1) var(--lf-2);
+  min-height: 34px;
+  padding: 3px var(--lf-3);
   border-bottom: 1px solid var(--lf-hairline);
   flex: 0 0 auto;
+}
+
+/* When the counts leave too little room to type, the filter and Clear move down together. */
+.tools {
+  display: flex;
+  flex: 1 1 160px;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--lf-2);
 }
 
 .count {
@@ -51,10 +61,6 @@
   background: transparent;
   color: var(--lf-input-fg);
   font-size: var(--lf-text-sm);
-}
-
-.spacer {
-  flex: 1;
 }
 
 .list {

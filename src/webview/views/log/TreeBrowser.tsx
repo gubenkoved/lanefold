@@ -31,6 +31,7 @@ import { copyWithToast } from './parts';
 import { scrollParent, useViewWindow } from './viewWindow';
 import fileStyles from './FileList.module.css';
 import { inlinePath, pathLabel } from '../../components/PathText';
+import { treeIndent } from './treeIndent';
 import styles from './TreeBrowser.module.css';
 
 /** Which files a commit's details list: those it changed, or all it has. */
@@ -638,12 +639,12 @@ export function TreeBrowser({ repoId, sha, base, changed, query, model, scope }:
       style: index > after ? { marginTop: (index - after) * ROW_HEIGHT } : undefined,
     } as const;
     after = index + 1;
-    const indent = 8 + row.depth * 14;
+    const indent = row.depth * 14;
     if (row.kind === 'note') {
       items.push(
         <div key={row.key} className={fileStyles.item} {...item}>
-          <div className={styles.note} style={{ paddingLeft: indent + 20 }}>
-            <span>{row.text}</span>
+          <div className={styles.note} style={{ paddingLeft: treeIndent(indent, 28) }}>
+            <span title={row.text}>{row.text}</span>
             {row.failed ? (
               <button type="button" className={styles.retry} onClick={() => loader.retry(row.failed!)}>
                 Try again
@@ -659,7 +660,7 @@ export function TreeBrowser({ repoId, sha, base, changed, query, model, scope }:
             type="button"
             data-main
             className={[fileStyles.row, fileStyles.folder].join(' ')}
-            style={{ paddingLeft: indent }}
+            style={{ paddingLeft: treeIndent(indent, 8) }}
             aria-expanded={row.open}
             title={pathLabel(row.changed ? `${row.path} · this commit changed files in it` : row.path)}
             onClick={() => toggle(row.path)}
@@ -698,7 +699,7 @@ export function TreeBrowser({ repoId, sha, base, changed, query, model, scope }:
             data-main
             className={fileStyles.row}
             // In the tree, under its folder's name: past the chevron.
-            style={{ paddingLeft: indent + (found ? 0 : 20) }}
+            style={{ paddingLeft: treeIndent(indent, found ? 8 : 28) }}
             title={[pathLabel(row.path), what, status?.title].filter(Boolean).join(' · ')}
             onClick={() => open(row)}
             onContextMenu={(event) => {

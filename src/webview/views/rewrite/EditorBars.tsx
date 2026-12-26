@@ -338,11 +338,14 @@ export function ActionBar({ session }: { session: RewriteSession }) {
       <span className={styles.divider} />
       <button
         type="button"
-        className={styles.textButton}
+        className={`${styles.textButton} ${styles.startOver}`}
+        aria-label="Start over"
+        title="Start over"
         onClick={resetArrangement}
         disabled={session.past.length === 0}
       >
-        Start over
+        <Icon name="debug-restart" />
+        <span>Start over</span>
       </button>
       {folds ? (
         <button
@@ -352,7 +355,7 @@ export function ActionBar({ session }: { session: RewriteSession }) {
           title="Fold “fixup!”, “squash!” and “amend!” commits into the commits they name (like git rebase --autosquash)"
           onClick={() => arrange((entries, current) => autosquash(entries, current.range.commits))}
         >
-          <Icon name="wand" /> <span>Autosquash</span>
+          <Icon name="wand" /> <span className={styles.autosquashLabel}>Autosquash</span>
         </button>
       ) : null}
       <span className={styles.spacer} />
