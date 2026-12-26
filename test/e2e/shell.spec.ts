@@ -28,6 +28,30 @@ for (const theme of ['dark-modern', 'light-modern', 'dark-hc']) {
   });
 }
 
+for (const theme of ['dark-modern', 'light-modern']) {
+  test(`repository and branch stay centered when scrolling Statistics (${theme})`, async ({ page }) => {
+    await page.goto(harnessUrl({ theme }));
+    const checkInsets = async () => {
+      const bar = (await page.getByRole('banner').boundingBox())!;
+      expect(bar.y).toBe(0);
+      for (const button of [repoButton(page), branchButton(page)]) {
+        const box = (await button.boundingBox())!;
+        // The bottom hairline is outside the space shared by the controls.
+        expect(box.y).toBe(bar.height - 1 - box.y - box.height);
+        expect(box.y).toBeGreaterThanOrEqual(5);
+      }
+    };
+    await expect(branchButton(page)).toBeVisible();
+    await checkInsets();
+    await page.getByRole('button', { name: 'New view' }).click();
+    await page.getByRole('menuitem', { name: /Statistics/ }).click();
+    const files = page.getByRole('listbox', { name: 'Files changed most often' });
+    await files.press('End');
+    await expect(files.getByRole('option').last()).toBeInViewport();
+    await checkInsets();
+  });
+}
+
 test('views can be added, reordered by keyboard and closed', async ({ page }) => {
   await page.goto(harnessUrl());
   await page.getByRole('button', { name: 'New view' }).click();

@@ -634,3 +634,104 @@ test('compact review offers fixes for a blocked plan and cannot apply on a doubl
   await expect(editor.getByRole('tab', { name: 'Compare' })).toHaveAttribute('aria-selected', 'true');
   await expect(editor.getByRole('button', { name: 'Apply' })).toBeEnabled();
 });
+
+test('plan columns resize, fold to icons and move independently of the rebase and graph', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1550, height: 650 });
+  await openEditor(page);
+  const editor = historyEditor(page);
+  const head = editor.getByRole('toolbar', { name: 'Columns' });
+  const author = head.getByRole('button', { name: 'Author', exact: true });
+  const edge = head.getByRole('separator', { name: 'Width of Author', exact: true });
+  const cell = head.locator('[data-column="author"]');
+  const width = async () => Math.round((await cell.boundingBox())!.width);
+  const before = await arrangement(page);
+  const selected = planRow(page, 'Polish dashboard layout');
+  const identity = selected.locator('> span[title*="@"]');
+  const name = await identity.getAttribute('title');
+  const box = (await edge.boundingBox())!;
+  await page.mouse.move(box.x + 4, box.y + 10);
+  await page.mouse.down();
+  await page.mouse.move(box.x + 120, box.y + 10, { steps: 6 });
+  const badge = head.getByText('34 px');
+  await expect(badge).toBeVisible();
+  // Both the guide and the badge ignore pointer events. Hit-test their paint order at the overlap.
+  const hitTest = await page.addStyleTag({
+    content: '[data-dragging="edge"] [role="toolbar"] span { pointer-events: auto !important }',
+  });
+  expect(
+    await badge.evaluate((label) => {
+      const { x, y, width, height } = label.getBoundingClientRect();
+      return label.ownerDocument.elementFromPoint(x + width / 2, y + height / 2) === label;
+    }),
+  ).toBe(true);
+  await hitTest.evaluate((style) => style.remove());
+  await page.keyboard.press('Escape');
+  await page.mouse.up();
+  await expect.poll(width).toBe(168);
+  await author.click({ button: 'right' });
+  await page.getByRole('menuitem', { name: /^Avatar only/ }).click();
+  await expect(author.locator('.codicon-person')).toBeVisible();
+  await expect.poll(width).toBe(34);
+  await expect(identity).toHaveAttribute('title', name!);
+  await expect(identity).toHaveText(/^[A-Z]{1,2}$/);
+  await author.press('Shift+ArrowRight');
+  await expect.poll(width).toBe(70);
+  await edge.dblclick();
+  await expect(identity).toContainText(name!.split(' <')[0]!);
+  await author.click();
+  await page.getByRole('menuitem', { name: /^Compact names/ }).click();
+  await expect.poll(width).toBe(108);
+  await author.press('Alt+ArrowLeft');
+  await expect(author).toBeFocused();
+  await expect(head.locator('[data-column]').first()).toHaveAttribute('data-column', 'author');
+  expect((await identity.boundingBox())!.x).toBeCloseTo((await cell.boundingBox())!.x, 0);
+  await author.press('ArrowDown');
+  await expect(editor.getByRole('listbox')).toBeFocused();
+  await head.getByRole('button', { name: 'Choose columns' }).click();
+  await page.getByRole('menuitemcheckbox', { name: 'Commit hash' }).click();
+  await page.keyboard.press('Escape');
+  await expect(head.locator('[data-column="sha"]')).toHaveCount(0);
+  await expect(selected).toHaveAttribute('aria-selected', 'true');
+  expect(await arrangement(page)).toEqual(before);
+  await editor.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await expect(editor).toHaveCount(0);
+  await expect(page.getByRole('columnheader', { name: 'Commit', exact: true }).first()).toBeVisible();
+  await editFrom(page, 'Polish dashboard layout');
+  await expect.poll(width).toBe(108);
+  await expect(head.locator('[data-column]').first()).toHaveAttribute('data-column', 'author');
+  await page.setViewportSize({ width: 400, height: 740 });
+  await expect(author).toBeHidden();
+  await page.setViewportSize({ width: 1550, height: 650 });
+  await expect.poll(width).toBe(108);
+  await author.press('Shift+F10');
+  await page.getByRole('menuitem', { name: 'Reset columns' }).click();
+  await expect.poll(width).toBe(168);
+  await expect(head.locator('[data-column="sha"]')).toBeVisible();
+});
+
+test('the Changes title stays level below the tabs as the result pane narrows', async ({ page }) => {
+  await openEditor(page);
+  const editor = historyEditor(page);
+  const divider = editor.getByRole('separator', { name: 'Resize result' });
+  await editor.getByRole('tab', { name: 'Changes' }).click();
+  const pane = editor.getByRole('complementary', { name: 'Changes' });
+  const title = pane.locator('header').getByText('Polish dashboard layout', { exact: true });
+  await expect(pane.locator('header [data-lf-count]')).toBeVisible();
+  const tabs = pane.getByRole('tablist');
+  const gap = async () => {
+    const b = (await tabs.boundingBox())!;
+    return (await title.boundingBox())!.y - b.y - b.height;
+  };
+  await divider.press('Home');
+  const start = await gap();
+  for (const press of ['End', 'Shift+ArrowLeft', 'Shift+ArrowLeft', 'Home']) {
+    await divider.press(press);
+    await expect.poll(gap).toBeCloseTo(start, 0);
+    expect(
+      await tabs.evaluate((t) => t.scrollWidth <= t.clientWidth && t.scrollHeight <= t.clientHeight + 1),
+    ).toBe(true);
+    expect(await title.evaluate((t) => t.clientHeight)).toBeGreaterThanOrEqual(22);
+  }
+});

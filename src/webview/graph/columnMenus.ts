@@ -21,7 +21,6 @@ import {
   resizeColumn,
   type ResizableColumn,
   DEFAULT_COLUMNS,
-  isDefaultColumns,
   parseColumns,
   sameColumns,
   shiftColumn,
@@ -31,43 +30,46 @@ import {
   type GraphColumns,
 } from './columns';
 
-const STORAGE_KEY = 'lanefold.graph.columns';
-
-function loadColumns(): GraphColumns {
-  try {
-    const stored = localStorage.getItem(STORAGE_KEY);
-    return stored === null ? DEFAULT_COLUMNS : parseColumns(JSON.parse(stored));
-  } catch {
-    return DEFAULT_COLUMNS;
+/** Each kind of commit list remembers its layout independently. */
+export function columnStore(key: string, defaults: GraphColumns, parse: (value: unknown) => GraphColumns) {
+  function loadColumns(): GraphColumns {
+    try {
+      const stored = localStorage.getItem(key);
+      return stored === null ? defaults : parse(JSON.parse(stored));
+    } catch {
+      return defaults;
+    }
   }
-}
 
-/** The columns every graph shows. */
-export const useGraphColumns = create<{ readonly columns: GraphColumns }>(() => ({
-  columns: loadColumns(),
-}));
+  const useColumns = create<{ readonly columns: GraphColumns }>(() => ({
+    columns: loadColumns(),
+  }));
 
-/** Shows these columns in every graph from now on, and remembers them. */
-export function setGraphColumns(columns: GraphColumns): void {
-  if (sameColumns(columns, useGraphColumns.getState().columns)) return;
-  useGraphColumns.setState({ columns });
-  try {
-    // The usual columns are not stored: a later version's usual columns then apply.
-    if (isDefaultColumns(columns)) localStorage.removeItem(STORAGE_KEY);
-    else localStorage.setItem(STORAGE_KEY, JSON.stringify(columns));
-  } catch {
-    // Not persisted; fine.
+  function set(columns: GraphColumns): void {
+    if (sameColumns(columns, useColumns.getState().columns)) return;
+    useColumns.setState({ columns });
+    try {
+      // The usual columns are not stored: a later version's usual columns then apply.
+      if (sameColumns(columns, defaults)) localStorage.removeItem(key);
+      else localStorage.setItem(key, JSON.stringify(columns));
+    } catch {
+      // Not persisted; fine.
+    }
   }
-}
 
-// Another view of the same webview origin (the panel and an editor tab) changed them.
-if (typeof window !== 'undefined') {
-  window.addEventListener('storage', (event) => {
-    if (event.key !== STORAGE_KEY && event.key !== null) return;
-    const columns = loadColumns();
-    if (!sameColumns(columns, useGraphColumns.getState().columns)) useGraphColumns.setState({ columns });
-  });
+  // Another view of the same webview origin (the panel and an editor tab) changed them.
+  if (typeof window !== 'undefined') {
+    window.addEventListener('storage', (event) => {
+      if (event.key !== key && event.key !== null) return;
+      const columns = loadColumns();
+      if (!sameColumns(columns, useColumns.getState().columns)) useColumns.setState({ columns });
+    });
+  }
+
+  return { useColumns, set, defaults };
 }
+const graph = columnStore('lanefold.graph.columns', DEFAULT_COLUMNS, parseColumns);
+export const { useColumns: useGraphColumns, set: setGraphColumns } = graph;
 
 // ---- menus -----------------------------------------------------------------------------------
 
@@ -106,6 +108,7 @@ export function columnToggleEntries(
     readonly compact?: ReadonlySet<ColumnId>;
     readonly hint?: string;
   } = {},
+  store = graph,
 ): MenuEntry[] {
   return columns.order
     .filter((id) => options.message || id !== 'message')
@@ -114,10 +117,14 @@ export function columnToggleEntries(
         id,
         COLUMN_NAMES[id],
         !columns.hidden.includes(id),
-        () => setGraphColumns(toggleColumn(useGraphColumns.getState().columns, id)),
+        () => store.set(toggleColumn(store.useColumns.getState().columns, id)),
         {
           fixed: id === 'message' ? 'The commit message always shows' : undefined,
-          dropped: options.dropped?.has(id) ? 'Shown when the graph is wider' : undefined,
+          dropped: options.dropped?.has(id)
+            ? store === graph
+              ? 'Shown when the graph is wider'
+              : 'Shown when the list is wider'
+            : undefined,
           avatars: (id === 'author' || id === 'committer') && columns.widths?.[id] === AVATAR_WIDTH,
           compact: options.compact?.has(id),
           hint: COLUMN_HINTS[id] ?? options.hint,
@@ -126,8 +133,8 @@ export function columnToggleEntries(
     );
 }
 
-function setWidth(column: 'author' | 'committer') {
-  return (width: number) => setGraphColumns(resizeColumn(useGraphColumns.getState().columns, column, width));
+function setWidth(column: 'author' | 'committer', store = graph) {
+  return (width: number) => store.set(resizeColumn(store.useColumns.getState().columns, column, width));
 }
 
 function resetGraphWidths(): void {
@@ -155,6 +162,7 @@ export function columnMenuEntries(
     readonly dropped: ReadonlySet<ColumnId>;
     readonly compact?: ReadonlySet<ColumnId>;
   },
+  store = graph,
 ): MenuEntry[] {
   const { column, visible, dropped, compact } = options;
   const entries: MenuEntry[] = [
@@ -162,10 +170,12 @@ export function columnMenuEntries(
       ? widthEntries(
           COLUMN_NAMES[column],
           () => options.fit(column),
-          column === 'author' || column === 'committer' ? { column, setWidth: setWidth(column) } : undefined,
+          column === 'author' || column === 'committer'
+            ? { column, setWidth: setWidth(column, store) }
+            : undefined,
         )
       : []),
-    ...(column === 'message'
+    ...(column === 'message' && store === graph
       ? [
           { kind: 'header', label: COLUMN_NAMES.message } as const,
           descriptionEntry(columns),
@@ -173,20 +183,26 @@ export function columnMenuEntries(
         ]
       : []),
     { kind: 'header', label: 'Columns' },
-    ...columnToggleEntries(columns, { message: true, dropped, compact }),
+    ...(!column && store !== graph
+      ? [
+          authorWidthEntry(columns.hidden.includes('author'), setWidth('author', store)),
+          { kind: 'separator' as const },
+        ]
+      : []),
+    ...columnToggleEntries(columns, { message: true, dropped, compact }, store),
   ];
   if (column) {
     entries.push(
       ...moveEntries(COLUMN_NAMES[column], visible.indexOf(column), visible.length, (direction) => {
-        const next = shiftColumn(useGraphColumns.getState().columns, column, direction, visible);
-        if (next) setGraphColumns(next);
+        const next = shiftColumn(store.useColumns.getState().columns, column, direction, visible);
+        if (next) store.set(next);
       }),
     );
   }
   return [
     ...entries,
     { kind: 'separator' },
-    resetWidthsEntry(!!columns.widths, resetGraphWidths),
-    resetColumnsEntry(isDefaultColumns(columns), () => setGraphColumns(DEFAULT_COLUMNS)),
+    resetWidthsEntry(!!columns.widths, () => store.set(resetWidths(store.useColumns.getState().columns))),
+    resetColumnsEntry(sameColumns(columns, store.defaults), () => store.set(store.defaults)),
   ];
 }

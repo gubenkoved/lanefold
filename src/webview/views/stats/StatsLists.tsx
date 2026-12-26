@@ -6,6 +6,8 @@ import {
   type HotspotGroup,
   type LineCoverage,
 } from '../../../shared/stats';
+import { useColumnSplit } from '../../components/useColumnSplit';
+import shared from '../../graph/Column.module.css';
 import { Icon } from '../../components/Icon';
 import { absoluteTime, relativeLong } from '../../graph/format';
 import { Avatar } from '../log/parts';
@@ -128,12 +130,18 @@ export function ContributorList({
 }) {
   const id = useId();
   const { cursor, setCursor, onKeyDown } = useCursor(id, rows.length, (index) => onPick(rows[index]!));
+  const split = useColumnSplit('contributors', 'Author', 58, 1);
   const leader = Math.max(...rows.map((row) => row.share), 0);
   return (
     <>
-      <div className={styles.table} data-kind="contributors">
-        <div className={styles.listHead} aria-hidden="true">
-          <span className={styles.headAuthor}>Author</span>
+      <div
+        data-split-grid
+        style={split.style}
+        className={`${styles.table} ${shared.surface}`}
+        data-kind="contributors"
+      >
+        <div className={`${styles.listHead} ${shared.head}`}>
+          <span className={styles.headAuthor}>Author{split.edge}</span>
           <span className={styles.headBar}>Commits</span>
           <span className={`${styles.headLines} ${styles.wideOnly}`}>Lines</span>
           <span className={styles.wideOnly}>First – last commit</span>
@@ -166,7 +174,7 @@ export function ContributorList({
                 }}
               >
                 <Avatar name={row.name} email={row.email} size={22} />
-                <span className={styles.who} title={row.emails.join('\n')}>
+                <span className={styles.who} title={[row.name, ...row.emails].join('\n')}>
                   <span className={styles.name}>{row.name}</span>
                   <span className={styles.email}>{row.email}</span>
                 </span>
@@ -237,13 +245,22 @@ export function HotspotList({
     if (group === 'files' || row.path) onOpen(row);
   };
   const { cursor, setCursor, onKeyDown } = useCursor(id, rows.length, open);
+  const split = useColumnSplit('hotspots', group === 'files' ? 'File' : 'Folder', 69, 0);
   const most = Math.max(1, ...rows.map((row) => row.commits));
   const label = group === 'files' ? 'Files changed most often' : 'Folders changed most often';
   return (
     <>
-      <div className={styles.table} data-kind="hotspots">
-        <div className={styles.listHead} aria-hidden="true">
-          <span>{group === 'files' ? 'File' : 'Folder'}</span>
+      <div
+        data-split-grid
+        style={split.style}
+        className={`${styles.table} ${shared.surface}`}
+        data-kind="hotspots"
+      >
+        <div className={`${styles.listHead} ${shared.head}`}>
+          <span className={styles.headPath}>
+            {group === 'files' ? 'File' : 'Folder'}
+            {split.edge}
+          </span>
           <span className={styles.headBar}>Commits</span>
           <span className={`${styles.headLines} ${styles.wideOnly}`}>Lines</span>
           <span className={`${styles.headNumber} ${styles.wideOnly}`}>Authors</span>

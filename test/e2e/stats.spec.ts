@@ -300,3 +300,26 @@ test('the Show Statistics command opens the view, or brings it back', async ({ p
   await expect(tab).toHaveAttribute('aria-selected', 'true');
   await expect(tab).toHaveCount(1);
 });
+
+test('Statistics lets a name or path borrow room from the bar and restores the split', async ({ page }) => {
+  await page.setViewportSize({ width: 1450, height: 860 });
+  const panel = await openStats(page);
+  await expect(tile(page, 'Lines added')).toContainText('+55');
+  for (const name of ['Author', 'File']) {
+    const edge = panel.getByRole('separator', { name: 'Width of ' + name, exact: true });
+    const x = async () => (await edge.boundingBox())!.x;
+    const start = await x();
+    await edge.press('ArrowRight');
+    await expect.poll(x).toBeGreaterThan(start);
+    await edge.dblclick();
+    await expect.poll(x).toBeCloseTo(start, 0);
+    const b = (await edge.boundingBox())!;
+    await page.mouse.move(b.x + 4, b.y + 6);
+    await page.mouse.down();
+    await page.mouse.move(b.x - 40, b.y + 6, { steps: 5 });
+    await page.mouse.up();
+    await expect.poll(x).toBeLessThan(start - 35);
+    await edge.press('Enter');
+    await expect.poll(x).toBeCloseTo(start, 0);
+  }
+});

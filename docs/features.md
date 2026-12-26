@@ -186,6 +186,10 @@ Everything Lanefold does, by area, followed by its keyboard shortcuts and settin
 
 - An interactive rebase editor in the graph: reorder, squash, fix up, reword, drop, stop to edit
   and split commits, with the keyboard or by drag and drop.
+- Drag a heading to move a column or drag its edge to resize it. Double-click an edge to fit the
+  text. The Author menu offers avatars, compact names or standard width. **Choose columns** also
+  lets you hide fields and reset the layout. The editor remembers its own layout. The action,
+  commit lane and conflict indicators stay in place, and moving columns leaves the plan untouched.
 - Beside the list, Changes shows the files of the selected commit as you walk through the list, or of
   each selected commit. A file opens to a short preview, or in the diff editor. Result shows the
   commits the edit gives, and comes by itself while you write a message, in a box that grows with
@@ -235,7 +239,8 @@ Everything Lanefold does, by area, followed by its keyboard shortcuts and settin
   side's own commits are compared: after a rebase onto a newer target, the target's commits are
   not listed as added. It opens from Compare with before in the operation's toast, from a reflog
   entry, from a branch that is ahead of and behind its upstream, and from As a rewrite in any
-  Compare tab. In a short, narrow panel, select a row and choose **View details** or press
+  Compare tab. Drag the divider between **Before** and **After** to give one side more room.
+  Double-click it to restore equal widths. In a short, narrow panel, select a row and choose **View details** or press
   Enter. Step through commits with **Previous commit** and **Next commit**. **Back to commits**
   or Escape returns to the selected row. **Summary** shows the totals, comparison basis and notes.
 - Split a commit by committing its changes in parts.
@@ -428,7 +433,8 @@ Everything Lanefold does, by area, followed by its keyboard shortcuts and settin
 
 - Statistics for a branch or the whole repository: activity over time, a weekday by hour punch
   card, contributors, the most changed files and folders, languages and line counts (for the
-  latest 20,000 commits, or for every commit).
+  latest 20,000 commits, or for every commit). Drag the edge beside **Author**, **File** or
+  **Folder** to share space with the commit bars. Double-click to restore the usual widths.
 - Worktrees, submodules, visual bisect, patches, clone and init.
 - A bisect can be decided by a command (`git bisect run`), typed when it starts or from its
   banner: it is run on each commit git checks out, and how it exits marks the commit good (0),
@@ -478,7 +484,7 @@ the one used last, brought forward. The panel opens only when there is neither.
 | Branches       | <kbd>Shift</kbd>+<kbd>↑</kbd> <kbd>↓</kbd> select several, <kbd>Ctrl</kbd>+<kbd>A</kbd> select all listed, <kbd>Esc</kbd> select none, <kbd>Shift</kbd>+<kbd>F10</kbd> menu                                                                                     |
 | Branches view  | <kbd>Enter</kbd> show in the graph (not fetched: fetch those selected), <kbd>Shift</kbd>+<kbd>↑</kbd> <kbd>↓</kbd> select several, <kbd>Ctrl</kbd>+<kbd>A</kbd> select all of a kind, <kbd>Shift</kbd>+<kbd>F10</kbd> menu                                      |
 | Column heading | <kbd>←</kbd> <kbd>→</kbd> the next heading, <kbd>Alt</kbd>+<kbd>←</kbd> <kbd>→</kbd> move the column, <kbd>Shift</kbd>+<kbd>F10</kbd> menu, <kbd>↓</kbd> back to the commits                                                                                    |
-| Column heading | <kbd>Shift</kbd>+<kbd>←</kbd> <kbd>→</kbd> resize the column in the graph or the Branches view                                                                                                                                                                  |
+| Column heading | <kbd>Shift</kbd>+<kbd>←</kbd> <kbd>→</kbd> resize the column in the graph, Branches or history editor                                                                                                                                                           |
 | Stashes        | <kbd>Enter</kbd> open the changes, <kbd>Delete</kbd> drop, <kbd>Shift</kbd>+<kbd>F10</kbd> menu                                                                                                                                                                 |
 | Reflog         | <kbd>Enter</kbd> open the changes, <kbd>Shift</kbd>+<kbd>F10</kbd> menu (in Lost commits too)                                                                                                                                                                   |
 | Changed files  | <kbd>↑</kbd> <kbd>↓</kbd> move, <kbd>→</kbd> <kbd>←</kbd> show or hide a file's changes, <kbd>Shift</kbd>+<kbd>F10</kbd> menu                                                                                                                                   |

@@ -14,7 +14,7 @@ import { pointOf } from '../../components/Menu';
 import { relativeTime, shortSha } from '../../graph/format';
 import type { LogModel } from '../../graph/logModel';
 import { editMessage, select, shownSha, type PlanRow, type RewriteSession } from '../../state/rewrite';
-import { Avatar } from '../log/parts';
+import { PlanCells } from './PlanColumns';
 import { ACTIONS, openActionMenu } from './actions';
 import { olderBase } from './entryPoints';
 import { besidePointer } from './placement';
@@ -168,50 +168,46 @@ export const PlanRowItem = memo(function PlanRowItem({
       </span>
       <GraphCell row={row} color={color} first={index === 0} />
       <ActionChip entry={entry} />
-      <span className={styles.message}>
-        <span className={styles.subject} title={reworded ? `Was: ${commit.subject}` : commit.message}>
-          {reworded ? <Icon name="edit" className={styles.reworded} /> : null}
-          {subject}
+      <PlanCells commit={commit}>
+        <span key="message" className={styles.message}>
+          <span className={styles.subject} title={reworded ? `Was: ${commit.subject}` : commit.message}>
+            {reworded ? <Icon name="edit" className={styles.reworded} /> : null}
+            {subject}
+          </span>
+          {row.into ? (
+            <span className={styles.foldTarget} title={`Folds into “${intoSubject}”`}>
+              Merges below
+            </span>
+          ) : null}
+          {alreadyIn !== undefined ? (
+            <span
+              className={styles.there}
+              title={`${alreadyIn} has these changes already, as another commit. Git’s own rebase leaves such a commit out; picked, it is replayed as an empty commit.`}
+            >
+              <Icon name="pass" />
+              already in {alreadyIn}
+            </span>
+          ) : null}
+          {own ? (
+            <span
+              className={styles.ownChange}
+              title={`${own.files.join('\n')}${own.fileCount > own.files.length ? `\nand ${own.fileCount - own.files.length} more` : ''}\n\nThe merge ${shortSha(own.merge)} changed ${own.fileCount === 1 ? 'this file' : 'these files'} itself. No other commit has that: dropped, the change is lost.`}
+            >
+              <Icon name="git-merge" />
+              <span>{mergeFiles(own)}</span>
+            </span>
+          ) : commit.side ? (
+            <span
+              className={styles.there}
+              title="It came in through a merge. A rebase leaves the merge out and replays this commit in a straight line with the others."
+            >
+              <Icon name="git-merge" />
+              merged in
+            </span>
+          ) : null}
+          {refs.length > 0 ? <Pills refs={refs} color={color} /> : null}
         </span>
-        {row.into ? (
-          <span className={styles.foldTarget} title={`Folds into “${intoSubject}”`}>
-            Merges below
-          </span>
-        ) : null}
-        {alreadyIn !== undefined ? (
-          <span
-            className={styles.there}
-            title={`${alreadyIn} has these changes already, as another commit. Git’s own rebase leaves such a commit out; picked, it is replayed as an empty commit.`}
-          >
-            <Icon name="pass" />
-            already in {alreadyIn}
-          </span>
-        ) : null}
-        {own ? (
-          <span
-            className={styles.ownChange}
-            title={`${own.files.join('\n')}${own.fileCount > own.files.length ? `\nand ${own.fileCount - own.files.length} more` : ''}\n\nThe merge ${shortSha(own.merge)} changed ${own.fileCount === 1 ? 'this file' : 'these files'} itself. No other commit has that: dropped, the change is lost.`}
-          >
-            <Icon name="git-merge" />
-            <span>{mergeFiles(own)}</span>
-          </span>
-        ) : commit.side ? (
-          <span
-            className={styles.there}
-            title="It came in through a merge. A rebase leaves the merge out and replays this commit in a straight line with the others."
-          >
-            <Icon name="git-merge" />
-            merged in
-          </span>
-        ) : null}
-        {refs.length > 0 ? <Pills refs={refs} color={color} /> : null}
-      </span>
-      <span className={styles.author} title={`${commit.authorName} <${commit.authorEmail}>`}>
-        <Avatar name={commit.authorName} email={commit.authorEmail} size={16} />
-        <span className={styles.authorName}>{commit.authorName}</span>
-      </span>
-      <span className={styles.date}>{relativeTime(commit.authorTime)}</span>
-      <span className={styles.sha}>{shortSha(sha)}</span>
+      </PlanCells>
       <StepIcon step={step} problem={problem} dropped={entry.action === 'drop'} />
     </motion.div>
   );

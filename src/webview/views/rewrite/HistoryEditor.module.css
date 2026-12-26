@@ -1,8 +1,5 @@
 /* The history editor covers its log tab (the graph stays mounted underneath). */
 .root {
-  --col-author: 132px;
-  --col-date: 104px;
-  --col-sha: 76px;
   position: absolute;
   inset: 0;
   z-index: 6;
@@ -519,20 +516,21 @@ button.predict:focus-visible {
   flex: 1 1 auto;
   min-width: 0;
   min-height: 0;
-  container: plan / inline-size;
+  --lf-col-graph: 18px 40px 86px;
+  overflow: clip;
 }
 
 .columns,
 .row {
   display: grid;
-  grid-template-columns:
-    18px 40px 86px minmax(0, 1fr) var(--col-author) var(--col-date) var(--col-sha)
-    24px;
+  grid-template-columns: var(--lf-columns) 24px;
   align-items: center;
 }
 
 .columns {
-  height: 24px;
+  position: relative;
+  z-index: 1;
+  height: 28px;
   flex: 0 0 auto;
   border-bottom: 1px solid var(--lf-hairline);
   color: var(--lf-fg-muted);
@@ -543,7 +541,25 @@ button.predict:focus-visible {
   user-select: none;
 }
 
-.columns > span {
+.configure {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  color: var(--lf-fg-muted);
+  background: transparent;
+  border: 0;
+  border-radius: var(--lf-radius-sm);
+}
+.configure:hover {
+  background: var(--lf-hover);
+  color: var(--lf-fg);
+}
+.configure :global(.codicon) {
+  font-size: 14px;
+}
+.actionHeading {
   padding: 0 var(--lf-2);
   overflow: hidden;
   white-space: nowrap;
@@ -959,6 +975,17 @@ button.predict:focus-visible {
   background: var(--lf-plate, transparent);
 }
 
+.email {
+  margin-left: 8px;
+  color: var(--lf-fg-muted);
+}
+.row[data-selected] .email {
+  color: inherit;
+}
+.author,
+.date {
+  font-size: var(--lf-text-sm);
+}
 .author {
   display: flex;
   align-items: center;
@@ -1088,6 +1115,7 @@ button.predict:focus-visible {
 }
 
 .paneTabs {
+  container: review-tabs / inline-size;
   display: flex;
   align-items: stretch;
   gap: 2px;
@@ -1098,6 +1126,7 @@ button.predict:focus-visible {
 }
 
 .paneTab {
+  white-space: nowrap;
   position: relative;
   display: inline-flex;
   align-items: center;
@@ -1114,6 +1143,37 @@ button.predict:focus-visible {
   cursor: pointer;
 }
 
+/* Keep all tabs on one line. The compact review includes an extra Compare tab. */
+.shortCommand {
+  display: none;
+  align-items: center;
+  gap: 4px;
+}
+.shortCommand :global(.codicon) {
+  font-size: 14px;
+}
+@container review-tabs (max-width: 290px) {
+  .paneTab {
+    --tab-inset: 6px;
+    gap: 3px;
+    padding-inline: var(--tab-inset);
+  }
+  .commandLabel {
+    display: none;
+  }
+  .shortCommand {
+    display: inline-flex;
+  }
+}
+@container review-tabs (max-width: 365px) {
+  .root[data-compact] .commandLabel {
+    display: none;
+  }
+  .root[data-compact] .shortCommand {
+    display: inline-flex;
+  }
+}
+
 .paneTab:hover {
   color: var(--lf-fg);
 }
@@ -1125,8 +1185,7 @@ button.predict:focus-visible {
 .paneTab[aria-selected='true']::after {
   content: '';
   position: absolute;
-  left: var(--lf-2);
-  right: var(--lf-2);
+  inset-inline: var(--tab-inset, var(--lf-2));
   bottom: -1px;
   height: 2px;
   border-radius: 1px;
@@ -1614,39 +1673,6 @@ button.predict:focus-visible {
 
 /* ---- narrow panels ------------------------------------------------------------------------ */
 
-@container plan (max-width: 760px) {
-  .columns,
-  .row {
-    --col-sha: 0px;
-  }
-  .columns .colSha,
-  .row .sha {
-    visibility: hidden;
-  }
-}
-
-@container plan (max-width: 620px) {
-  .columns,
-  .row {
-    --col-author: 0px;
-  }
-  .columns .colAuthor,
-  .row .author {
-    visibility: hidden;
-  }
-}
-
-@container plan (max-width: 430px) {
-  .columns,
-  .row {
-    --col-date: 0px;
-  }
-  .columns .colDate,
-  .row .date {
-    visibility: hidden;
-  }
-}
-
 /* The actions show their icon and key alone where their names would push others out of the bar:
    Autosquash, when there is something to fold, and Start over. */
 @container (max-width: 900px) {
@@ -1779,13 +1805,6 @@ button.predict:focus-visible {
 
 .root[data-compact] .actionBar {
   min-height: 30px;
-}
-
-.root[data-compact] .row {
-  --col-date: 0px;
-}
-.root[data-compact] .row .date {
-  visibility: hidden;
 }
 
 .root[data-compact] .foldTarget {

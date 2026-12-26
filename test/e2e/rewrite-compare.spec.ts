@@ -45,6 +45,12 @@ test('after a history edit, the toast compares the branch with what it was befor
   expect(await pairs(page)).toEqual([
     `Message only: ${before.slice(0, 8)} Add dark mode toggle, now ${after.slice(0, 8)} Dark mode, at last`,
   ]);
+  const edge = panel.getByRole('separator', { name: 'Width of Before' });
+  const first = (await edge.boundingBox())!.x;
+  await edge.press('ArrowRight');
+  await expect.poll(async () => (await edge.boundingBox())!.x).toBeGreaterThan(first);
+  await edge.dblclick();
+  await expect.poll(async () => (await edge.boundingBox())!.x).toBeCloseTo(first, 0);
   // The pair something happened to is selected: what differs shows beside it.
   const differs = panel.getByRole('complementary', { name: 'What differs' });
   await expect(differs).toContainText('Only its message changed: the changes are the same.');

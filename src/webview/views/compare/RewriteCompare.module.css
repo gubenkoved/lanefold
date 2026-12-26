@@ -80,7 +80,7 @@
 .columns,
 .row {
   display: grid;
-  grid-template-columns: 124px minmax(0, 1fr) minmax(0, 1fr);
+  grid-template-columns: 124px minmax(120px, var(--lf-start)) minmax(120px, var(--lf-end));
   column-gap: 12px;
   align-items: center;
 }
@@ -100,7 +100,13 @@
   text-transform: uppercase;
 }
 
+.before {
+  position: relative;
+  min-width: 0;
+}
+.before > span:first-child,
 .columns > span {
+  display: block;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

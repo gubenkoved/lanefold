@@ -106,11 +106,17 @@ export const ResultPane = memo(function ResultPane({
         <button
           type="button"
           role="tab"
+          aria-label={PANES.git}
+          title={PANES.git}
           aria-selected={pane === 'git'}
           className={styles.paneTab}
           onClick={() => onPane('git')}
         >
-          Git commands
+          <span className={styles.commandLabel}>Git commands</span>
+          <span className={styles.shortCommand} aria-hidden="true">
+            <Icon name="terminal" />
+            {compact ? null : 'Git'}
+          </span>
         </button>
       </div>
       {pane === 'compare' ? (

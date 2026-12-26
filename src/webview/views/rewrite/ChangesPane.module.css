@@ -6,8 +6,11 @@
   background: var(--lf-bg);
 }
 
-/* The commit's own words, not a heading of the pane: as in its row, not in capitals. */
+/* The subject occupies the same first line while counts and actions move below it.
+   Its line box matches the buttons, including while the file counts are loading. */
 .title {
+  line-height: 23px;
+  flex: 1 1 100%;
   min-width: 0;
   overflow: hidden;
   color: var(--lf-fg-strong);
@@ -15,6 +18,12 @@
   font-weight: 600;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+@container section-header (min-width: 500px) {
+  .title {
+    flex-basis: 210px;
+  }
 }
 
 .note {

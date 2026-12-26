@@ -21,6 +21,8 @@ import { EmptyState } from '../../components/EmptyState';
 import { FoldedMessage } from '../../components/FoldedMessage';
 import { Icon } from '../../components/Icon';
 import { IconButton } from '../../components/IconButton';
+import { useColumnSplit } from '../../components/useColumnSplit';
+import shared from '../../graph/Column.module.css';
 import { usePanelSize } from '../../components/usePanelSize';
 import { openMenu, pointOf, type MenuEntry } from '../../components/Menu';
 import { NAMES } from '../../components/names';
@@ -452,6 +454,7 @@ export function RewriteCompare({
     pairs[0];
   const position = selected ? pairs.indexOf(selected) : -1;
   // Several comparisons can be open at once, each in its tab: their rows' ids are their own.
+  const split = useColumnSplit('rewriteCompare', 'Before', 50, 1);
   const listId = useId();
   const rowId = (index: number) => `${listId}pair-${index}`;
   const selectedId = rowId(position);
@@ -640,13 +643,16 @@ export function RewriteCompare({
         {!compact && overview}
         <div ref={splitRef} className={styles.split} data-stacked={stacked}>
           {!inspecting && (
-            <div className={styles.list}>
-              <div className={styles.columns} aria-hidden="true">
+            <div className={`${styles.list} ${shared.surface}`} style={split.style}>
+              <div data-split-grid className={`${styles.columns} ${shared.head}`}>
                 <span>What became of it</span>
-                <span>
-                  Before · <bdi>{revLabel(a)}</bdi>
-                </span>
-                <span>
+                <div className={styles.before}>
+                  <span title={revLabel(a)}>
+                    Before · <bdi>{revLabel(a)}</bdi>
+                  </span>
+                  {split.edge}
+                </div>
+                <span title={revLabel(b)}>
                   After · <bdi>{revLabel(b)}</bdi>
                 </span>
               </div>

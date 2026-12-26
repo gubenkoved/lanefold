@@ -17,13 +17,11 @@ import {
 import type { BranchAuthor, BranchTips } from '../../../shared/branches';
 import type { CommitStats, DateFormat } from '../../../shared/models';
 import { AsWritten } from '../../components/AsWritten';
-import { followPointer } from '../../components/followPointer';
+import { useColumnControls, type ColumnPull } from '../../components/useColumnControls';
 import { Icon } from '../../components/Icon';
 import { Marked, MarkedLine } from '../../components/Marked';
-import { openMenu, pointOf, type MenuAnchor, type MenuEntry } from '../../components/Menu';
 import { SyncCount } from '../../components/SyncCount';
-import { moveInOrder } from '../../graph/columnOrder';
-import { COLUMN_WIDTHS, NAME_WIDTH, headingTitle, steppedWidth } from '../../graph/columns';
+import { COLUMN_WIDTHS, NAME_WIDTH, headingTitle } from '../../graph/columns';
 import { ColumnText } from '../../graph/columnText';
 import columnStyles from '../../graph/Column.module.css';
 import type { StatsWant } from '../../graph/commitStats';
@@ -49,7 +47,6 @@ import {
   isCommitColumn,
   setBranchColumns,
   setColumnWidth,
-  shiftBranchColumn,
   widthWithin,
   type BranchColumn,
   type BranchColumns,
@@ -76,8 +73,6 @@ const HEAD_HEIGHT = 26;
 /** Rows drawn beyond those in sight, and how far the list scrolls before others are drawn. */
 const SPARE = 16;
 const STEP = 8;
-/** How far (px) a heading is dragged before it moves. */
-const DRAG_THRESHOLD = 4;
 /** Author and date use --lf-text-sm in the branch list. */
 const META_SIZE = 12;
 
@@ -408,9 +403,9 @@ function Heading({
   auto,
   note,
   title,
-  tabbable,
+  tabIndex,
   onSort,
-  onOpen,
+  onClick,
   onFocus,
   onKeyDown,
   onPointerDown,
@@ -429,10 +424,10 @@ function Heading({
   note?: string;
   title?: string;
   /** The one heading the Tab key stops at: arrows go to the others. */
-  tabbable: boolean;
+  tabIndex: number;
   onSort: (key: SortKey, event: MouseEvent) => void;
   /** Opens the column's menu. */
-  onOpen: () => void;
+  onClick: (event: MouseEvent) => void;
   onFocus: () => void;
   onKeyDown: (event: KeyboardEvent<HTMLElement>) => void;
   onPointerDown: (event: PointerEvent<HTMLElement>) => void;
@@ -442,8 +437,8 @@ function Heading({
   const icon = column && labels.headingIcon(column, label, width, on);
   const shared = {
     type: 'button',
-    className: styles.heading,
-    tabIndex: tabbable ? 0 : -1,
+    className: columnStyles.heading,
+    tabIndex,
     'aria-keyshortcuts': resizable
       ? 'Alt+ArrowLeft Alt+ArrowRight Shift+ArrowLeft Shift+ArrowRight'
       : 'Alt+ArrowLeft Alt+ArrowRight',
@@ -455,7 +450,7 @@ function Heading({
   const named = (words: string) => (name === undefined ? words : `${words} ${name}`);
   const spoken = named(label.toLowerCase());
   const text = (
-    <span className={styles.headingText}>
+    <span className={columnStyles.headingText}>
       <AsWritten text={named(label)} name={name} />
     </span>
   );
@@ -469,7 +464,7 @@ function Heading({
         aria-haspopup="menu"
         title={help}
         // From the keyboard: there is nothing to sort by.
-        onClick={(event) => event.detail === 0 && onOpen()}
+        onClick={(event) => event.detail === 0 && onClick(event)}
       >
         {text}
       </button>
@@ -483,7 +478,7 @@ function Heading({
       title={help}
       onClick={(event) => onSort(column, event)}
     >
-      {icon ? <Icon name={icon} className={styles.headingIcon} /> : text}
+      {icon ? <Icon name={icon} className={columnStyles.headingIcon} /> : text}
       {on ? <Icon name={reverse ? 'chevron-up' : 'chevron-down'} /> : null}
       {note ? <span className={styles.headingNote}>{note}</span> : null}
     </button>
@@ -620,12 +615,6 @@ export interface BranchListProps {
   readonly ref: Ref<BranchListHandle>;
 }
 
-/** Where a dragged heading would go: the order it makes, and the line between two columns. */
-interface Drop {
-  readonly order: readonly BranchColumn[];
-  readonly x: number;
-}
-
 /** The same list as long as it holds the same: what is given it is not drawn again. */
 function useSame(columns: readonly BranchColumn[]): readonly BranchColumn[] {
   const [kept, setKept] = useState(columns);
@@ -711,10 +700,7 @@ export function BranchList({
 
   // ---- columns ------------------------------------------------------------------------------
 
-  /** The edge being dragged: the column it is after, the one it resizes, and how wide that is now. */
-  const [pull, setPull] = useState<{ after: BranchColumn; column: BranchColumn; width: number }>();
-  /** The heading being dragged, how far, and where it would go. */
-  const [held, setHeld] = useState<{ column: BranchColumn; dx: number; drop?: Drop }>();
+  const [pull, setPull] = useState<ColumnPull<BranchColumn>>();
   const fit = useMemo(
     () =>
       fitBranchColumns(
@@ -744,34 +730,6 @@ export function BranchList({
   const columns = useSame(fit.shown);
   const said = useSame(chosenColumns.order.filter((column) => !chosenColumns.hidden.includes(column)));
   const starts = columnStarts(fit);
-  const head = useRef<HTMLDivElement>(null);
-  const stopDrag = useRef<() => void>(undefined);
-  useEffect(() => () => stopDrag.current?.(), []);
-  /** A heading was dragged: the click that ends it does not sort. */
-  const dragged = useRef(false);
-
-  const resize = (after: BranchColumn, event: PointerEvent) => {
-    const edge = edgeAfter(fit, after);
-    if (event.button !== 0 || !edge) return;
-    event.preventDefault();
-    stopDrag.current?.();
-    const { column, sign } = edge;
-    const from = fit.widths[column]!;
-    let to = from;
-    setPull({ after, column, width: from });
-    stopDrag.current = followPointer(event, {
-      onMove: (dx) => {
-        const next = widthWithin(fit, column, from + sign * dx);
-        if (next === to) return;
-        to = next;
-        setPull({ after, column, width: to });
-      },
-      onEnd: (done) => {
-        setPull(undefined);
-        if (done && to !== from) setColumnWidth(column, to);
-      },
-    });
-  };
   const fitToText = (column: BranchColumn) => {
     const element = scroller.current;
     if (!element || !canResize(fit, column)) return;
@@ -807,89 +765,25 @@ export function BranchList({
     setColumnWidth(column, widthWithin(fit, column, Math.ceil(widest)));
   };
 
-  /** Where a heading dropped at `x` (px from the list's left) takes its column; undefined: nowhere new. */
-  const dropAt = (column: BranchColumn, x: number): Drop | undefined => {
-    const others = fit.shown.filter((other) => other !== column);
-    const last = others.at(-1);
-    if (!last) return undefined;
-    const before = others.find((other) => x < starts[other]! + fit.widths[other]! / 2);
-    const order = moveInOrder(chosenColumns.order, column, before);
-    if (order.filter((other) => fit.shown.includes(other)).join() === fit.shown.join()) return undefined;
-    return { order, x: before ? starts[before]! : starts[last]! + fit.widths[last]! };
-  };
-  const drag = (column: BranchColumn, event: PointerEvent) => {
-    if (event.button !== 0) return;
-    stopDrag.current?.();
-    dragged.current = false;
-    const left = head.current!.getBoundingClientRect().left;
-    const start = starts[column]!;
-    let drop: Drop | undefined;
-    stopDrag.current = followPointer(event, {
-      onMove: (dx, clientX) => {
-        if (!dragged.current && Math.abs(dx) < DRAG_THRESHOLD) return;
-        dragged.current = true;
-        drop = dropAt(column, clientX - left);
-        // It follows the pointer as far as the headings go.
-        const inside = Math.max(-start, Math.min(width - start - fit.widths[column]!, dx));
-        setHeld({ column, dx: inside, drop });
-      },
-      onEnd: (done) => {
-        setHeld(undefined);
-        if (done && drop) setBranchColumns({ ...chosenColumns, order: drop.order });
-      },
-    });
-  };
-
-  const [tabStop, setTabStop] = useState<BranchColumn>();
-  const stop = tabStop && columns.includes(tabStop) ? tabStop : columns[0];
-  const headingOf = (column: BranchColumn) =>
-    head.current?.querySelector<HTMLElement>(`[data-column='${column}'] > button`);
-  /** Moved with the keyboard, a heading keeps the focus: its element was taken out and put back. */
-  const refocus = useRef<BranchColumn>(undefined);
-  useLayoutEffect(() => {
-    if (refocus.current) headingOf(refocus.current)?.focus();
-    refocus.current = undefined;
-  }, [columns]);
-  // The menu stays open from tick to tick: each time it says how the columns fit the list then.
-  const columnMenu = useRef<(column: BranchColumn | undefined) => MenuEntry[]>(() => []);
-  useLayoutEffect(() => {
-    columnMenu.current = (column) => headingMenuEntries(fit, column, fitToText);
+  const controls = useColumnControls<BranchColumn>({
+    columns,
+    order: chosenColumns.order,
+    widths: fit.widths,
+    starts,
+    width,
+    height,
+    list,
+    pull,
+    setPull,
+    setWidth: setColumnWidth,
+    setOrder: (order) => setBranchColumns({ ...chosenColumns, order }),
+    widthWithin: (column, to) => widthWithin(fit, column, to),
+    edgeAfter: (column) => edgeAfter(fit, column),
+    canResize: (column) => canResize(fit, column),
+    fitToText,
+    menu: (column) => headingMenuEntries(fit, column, fitToText),
+    names: BRANCH_COLUMN_NAMES,
   });
-  const openColumnMenu = (column: BranchColumn | undefined, at: MenuAnchor) =>
-    openMenu(
-      at,
-      () => columnMenu.current(column),
-      () => {
-        // Its own column taken out of the list, a heading cannot have the focus back.
-        if (at instanceof Element && !at.isConnected)
-          head.current?.querySelector<HTMLElement>('[data-column] > button')?.focus();
-      },
-    );
-  const onHeadingKey = (column: BranchColumn, event: KeyboardEvent<HTMLElement>) => {
-    const index = columns.indexOf(column);
-    const focusAt = (at: number) => {
-      const next = columns[Math.max(0, Math.min(columns.length - 1, at))]!;
-      setTabStop(next);
-      headingOf(next)?.focus();
-    };
-    const way = event.key === 'ArrowLeft' ? -1 : event.key === 'ArrowRight' ? 1 : undefined;
-    if (way && event.altKey) {
-      if (shiftBranchColumn(column, way, columns)) refocus.current = column;
-    } else if (way && event.shiftKey) {
-      if (canResize(fit, column))
-        setColumnWidth(column, widthWithin(fit, column, steppedWidth(column, fit.widths[column]!, way)));
-    } else if (way) focusAt(index + way);
-    else if (event.key === 'Home') focusAt(0);
-    else if (event.key === 'End') focusAt(columns.length - 1);
-    // Down to the rows.
-    else if (event.key === 'ArrowDown') list.current?.focus({ preventScroll: true });
-    else if (event.key === 'ContextMenu' || (event.key === 'F10' && event.shiftKey))
-      openColumnMenu(column, event.currentTarget);
-    else return;
-    event.preventDefault();
-    event.stopPropagation();
-  };
-
   // ---- what branches change -----------------------------------------------------------------
 
   const want: StatsWant = columns.includes('lines') ? 'lines' : columns.includes('files') ? 'files' : 'none';
@@ -947,45 +841,24 @@ export function BranchList({
     },
     sha: { label: 'Commit', title: 'The latest commit’s hash' },
   };
-  const line = held?.drop?.x ?? (pull && starts[pull.after]! + fit.widths[pull.after]!);
-
   return (
     <div
       ref={scroller}
-      className={styles.scroller}
+      className={`${styles.scroller} ${columnStyles.surface}`}
       data-avatars={fit.avatars || undefined}
-      data-dragging={held ? 'heading' : pull ? 'edge' : undefined}
+      data-dragging={controls.dragging}
       style={{ '--lf-columns': branchGrid(fit) } as CSSProperties}
       onScroll={(event) => {
         const row = Math.floor(event.currentTarget.scrollTop / ROW_HEIGHT);
         setFirst(row - (row % STEP));
       }}
     >
-      <div
-        ref={head}
-        className={styles.head}
-        data-columns
-        role="toolbar"
-        aria-label="Columns"
-        onContextMenu={(event) => {
-          event.preventDefault();
-          const cell = (event.target as Element).closest<HTMLElement>('[data-column]');
-          const column = columns.find((one) => one === cell?.dataset.column);
-          const at = pointOf(event);
-          openColumnMenu(column, { ...at, about: cell ?? at.about });
-        }}
-      >
+      <div {...controls.toolbar} className={`${styles.head} ${columnStyles.head}`} data-columns>
         {columns.map((column) => {
           const { label, sort: key, ...rest } = headings[column];
-          const edge = edgeAfter(fit, column);
+          const heading = controls.heading(column);
           return (
-            <div
-              key={column}
-              className={styles.headCell}
-              data-column={column}
-              data-held={held?.column === column || undefined}
-              style={held?.column === column ? { transform: `translateX(${held.dx}px)` } : undefined}
-            >
+            <div key={column} {...controls.cell(column)}>
               <Heading
                 {...rest}
                 labels={labels}
@@ -994,15 +867,10 @@ export function BranchList({
                 label={label}
                 column={key}
                 sort={sort}
-                tabbable={column === stop}
-                // (From the keyboard, no drag ends with it.)
+                {...heading}
                 onSort={(by, { detail }) => {
-                  if (detail === 0 || !dragged.current) onSort(by);
+                  if (detail === 0 || !controls.dragged.current) onSort(by);
                 }}
-                onOpen={() => openColumnMenu(column, headingOf(column)!)}
-                onFocus={() => setTabStop(column)}
-                onKeyDown={(event) => onHeadingKey(column, event)}
-                onPointerDown={(event) => drag(column, event)}
               />
               {column === 'standing' ? (
                 <button
@@ -1020,29 +888,11 @@ export function BranchList({
                   <Icon name={comparing ? 'loading' : 'git-compare'} spin={comparing} />
                 </button>
               ) : null}
-              {edge ? (
-                <span
-                  className={styles.edge}
-                  role="separator"
-                  aria-orientation="vertical"
-                  aria-label={`Width of ${BRANCH_COLUMN_NAMES[edge.column]}`}
-                  title="Drag to resize, double-click to fit the text"
-                  onPointerDown={(event) => resize(column, event)}
-                  onDoubleClick={() => fitToText(edge.column)}
-                >
-                  {pull?.after === column ? (
-                    <span className={columnStyles.widthHint} aria-hidden="true">
-                      {pull.width} px
-                    </span>
-                  ) : null}
-                </span>
-              ) : null}
+              {controls.edge(column)}
             </div>
           );
         })}
-        {line === undefined ? null : (
-          <span className={styles.line} style={{ left: Math.round(line) - 1, height }} />
-        )}
+        {controls.guide}
       </div>
       {lines.length === 0 ? (
         empty

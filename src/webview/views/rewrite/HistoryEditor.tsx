@@ -46,6 +46,7 @@ import { ACTIONS, ACTION_ORDER, openActionMenu, openChanges } from './actions';
 import { shownCommits } from './changes';
 import { ActionBar, Footer, Summary, ToolButton, type Problem } from './EditorBars';
 import { olderBase } from './entryPoints';
+import { PlanTable } from './PlanColumns';
 import { ANIMATED_ROWS, BaseRow, DragHint, DragLabel, PlanRowItem, ROW_H } from './PlanList';
 import { ResultPane, type ReviewPane } from './ResultPane';
 import { moveInOrder, useRowDrag } from './useRowDrag';
@@ -512,17 +513,7 @@ export function HistoryEditor({ session, model, color }: HistoryEditorProps) {
             paneHeight > 0 ? `clamp(${MIN_HEIGHT}px, ${paneHeight}px, 75%)` : undefined,
         }}
       >
-        <div className={styles.planPane}>
-          <div className={styles.columns} aria-hidden="true">
-            <span />
-            <span />
-            <span>Action</span>
-            <span>Commit message (newest first)</span>
-            <span className={styles.colAuthor}>Author</span>
-            <span className={styles.colDate}>Date</span>
-            <span className={styles.colSha}>Commit</span>
-            <span />
-          </div>
+        <PlanTable rows={rows} scroll={scrollRef} list={listRef} compact={compact}>
           <div
             ref={scrollRef}
             className={styles.list}
@@ -595,7 +586,7 @@ export function HistoryEditor({ session, model, color }: HistoryEditorProps) {
             <DragHint />
           </div>
           {drag ? <DragLabel drag={drag} session={session} /> : null}
-        </div>
+        </PlanTable>
         {!compact ? (
           <Splitter
             orientation={stacked ? 'horizontal' : 'vertical'}

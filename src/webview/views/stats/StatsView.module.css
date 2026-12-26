@@ -469,12 +469,12 @@
 
 /* Avatar, author, bar, commits, share, lines added, lines removed, first – last commit, active days. */
 .table[data-kind='contributors'] {
-  grid-template-columns: 22px minmax(90px, 1.4fr) minmax(40px, 1fr) repeat(6, auto);
+  grid-template-columns: 22px minmax(90px, var(--lf-start)) minmax(40px, var(--lf-end)) repeat(6, auto);
 }
 
 /* File, bar, commits, lines added, lines removed, authors. */
 .table[data-kind='hotspots'] {
-  grid-template-columns: minmax(0, 1fr) minmax(40px, 0.45fr) repeat(4, auto);
+  grid-template-columns: minmax(60px, var(--lf-start)) minmax(40px, var(--lf-end)) repeat(4, auto);
 }
 
 .listHead,
@@ -495,7 +495,11 @@
   white-space: nowrap;
 }
 
-/* The avatar column has no heading: the author's starts above it. */
+.headAuthor,
+.headPath {
+  position: relative;
+}
+/* The Author heading starts over the avatar. */
 .headAuthor {
   grid-column: span 2;
 }
@@ -568,13 +572,22 @@
 }
 
 .who {
+  container: contributor / inline-size;
   display: flex;
   align-items: baseline;
   gap: 8px;
   min-width: 0;
 }
 
+@container contributor (max-width: 230px) {
+  .email {
+    display: none;
+  }
+}
+
 .name {
+  flex: 0 0 auto;
+  max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
