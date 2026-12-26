@@ -88,6 +88,39 @@ test('a low panel shows five of ten files, and every action of a list on its hea
   await expect(list('untracked').getByText('Clean…')).toBeVisible();
 });
 
+test('the narrowest pane keeps the list actions, both commit actions and Stash in view', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 780 });
+  const { details, heading } = await openChanges(page, changedRepo());
+  const divider = page.getByRole('separator', { name: 'Resize details' });
+  const stage = heading('changes').getByRole('button', { name: 'Stage all' });
+  const commit = details.getByRole('button', { name: 'Commit 3 files' });
+  await expect(stage.getByText('Stage all')).toBeVisible();
+  await divider.press('End');
+  await expect(divider).toHaveAttribute('aria-valuenow', '260');
+  await expect(stage.getByText('Stage all')).toBeHidden();
+  await expect(stage).toHaveAttribute('title', 'Stage all');
+  for (const group of ['staged', 'changes', 'untracked']) {
+    for (const action of await heading(group).getByRole('button').all())
+      await expect(action).toBeInViewport({ ratio: 1 });
+  }
+  const stash = details.getByRole('button', { name: 'Stash…' });
+  await expect(commit).toHaveText('Commit', { useInnerText: true });
+  await expect(commit).toBeInViewport({ ratio: 1 });
+  await expect(details.getByRole('button', { name: 'Commit & Push' })).toBeInViewport({ ratio: 1 });
+  await expect(stash).toBeInViewport({ ratio: 1 });
+  await details.getByRole('checkbox', { name: 'Amend', exact: true }).check();
+  await expect(details.getByRole('button', { name: 'Amend last commit' })).toHaveText('Amend', {
+    useInnerText: true,
+  });
+  await expect(details.getByRole('button', { name: 'Amend & Push' })).toBeInViewport({ ratio: 1 });
+  await expect(stash).toBeInViewport({ ratio: 1 });
+  await divider.dblclick();
+  await expect(stage.getByText('Stage all')).toBeVisible();
+  await expect(details.getByRole('button', { name: 'Amend last commit' })).toHaveText('Amend last commit', {
+    useInnerText: true,
+  });
+});
+
 test('a heading has the menu of its files, for all of them at once', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 700 });
   const repo = changedRepo();

@@ -30,6 +30,60 @@ function wideRepo(): string {
 /** The path of the file whose row has focus. */
 const focusedPath = (page: Page) => page.locator(':focus').getAttribute('title');
 
+test('the narrowest details pane keeps file actions and line counts beside a long name', async ({ page }) => {
+  const repo = fixtureDir('filelist');
+  const name = 'a-file-with-a-name-longer-than-the-details-pane.txt';
+  mkdirSync(repo, { recursive: true });
+  git(repo, 'init', '-q', '--initial-branch=main');
+  for (const word of ['before', 'after']) {
+    writeFileSync(join(repo, name), `${word}\n`.repeat(1000));
+    git(repo, 'add', name);
+    git(repo, 'commit', '-qm', word);
+  }
+  await page.goto(harnessUrl({ repo }));
+  await graphRow(page, 'after').click();
+  await page.getByRole('separator', { name: 'Resize details' }).press('End');
+  const details = page.getByRole('complementary', { name: 'Commit details' });
+  const row = fileButton(details, name);
+  await expect(row).toHaveAttribute('title', name);
+  await expect(row.getByTitle('1000 additions, 1000 deletions')).toBeInViewport({ ratio: 1 });
+  await expect(details.getByRole('button', { name: 'View as tree' })).toBeInViewport({ ratio: 1 });
+  await expect(details.getByRole('button', { name: 'Open all' })).toBeInViewport({ ratio: 1 });
+  await details.getByRole('radio', { name: 'All files' }).click();
+  await expect(details.getByRole('textbox', { name: 'Find a file by name' })).toBeInViewport({ ratio: 1 });
+});
+
+test('deep trees leave room for file and branch actions in narrow panes', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 700 });
+  const repo = fixtureDir('filelist');
+  mkdirSync(repo, { recursive: true });
+  git(repo, 'init', '-q', '--initial-branch=main');
+  // Siblings at each level prevent the tree from joining these folders.
+  let folder = '';
+  for (let n = 1; n <= 18; n++) {
+    folder += `level${n}/`;
+    mkdirSync(join(repo, folder));
+    writeFileSync(join(repo, folder, `file${n}.txt`), 'one\n');
+  }
+  git(repo, 'add', '-A');
+  git(repo, 'commit', '-qm', 'Add nested files');
+  for (let n = 1; n <= 9; n++) git(repo, 'branch', `${'folder/'.repeat(n)}edit${n}`);
+  await page.goto(harnessUrl({ repo }));
+  await graphRow(page, 'Add nested files').getByText('Add nested files', { exact: true }).click();
+  await page.getByRole('separator', { name: 'Resize branches' }).press('End');
+  await page.getByRole('separator', { name: 'Resize details' }).press('End');
+  const branch = page
+    .getByRole('complementary', { name: 'Branches' })
+    .getByRole('treeitem', { name: /edit9/ });
+  await branch.hover();
+  await expect(branch.getByRole('button', { name: 'Hide in this view' })).toBeInViewport({ ratio: 1 });
+  const details = page.getByRole('complementary', { name: 'Commit details' });
+  await details.getByRole('button', { name: 'View as tree' }).click();
+  const expand = details.getByRole('button', { name: 'Show changes in file18.txt' });
+  await expand.scrollIntoViewIfNeeded();
+  await expect(expand).toBeInViewport({ ratio: 1 });
+});
+
 test('a long file list renders the rows near the view; the keyboard reaches every row', async ({ page }) => {
   const repo = wideRepo();
   await page.goto(harnessUrl({ repo }));

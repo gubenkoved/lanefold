@@ -17,6 +17,7 @@ import { Icon } from '../../components/Icon';
 import { Marked, MarkedLine } from '../../components/Marked';
 import { pointOf, type MenuPoint } from '../../components/Menu';
 import { shortSha } from '../../graph/format';
+import { treeIndent } from './treeIndent';
 import styles from './FileList.module.css';
 import { inlinePath, pathLabel } from '../../components/PathText';
 import { scrollParent, useViewWindow } from './viewWindow';
@@ -370,7 +371,7 @@ const FileRow = memo(function FileRow({
       data-main
       className={styles.row}
       data-emphasized={props.emphasize?.(file) || undefined}
-      style={{ paddingLeft: indent + (props.expansion ? ROW_HEIGHT + 2 * CHEVRON_INSET : 8) }}
+      style={{ paddingLeft: treeIndent(indent, props.expansion ? ROW_HEIGHT + 2 * CHEVRON_INSET : 8) }}
       onClick={() => props.onOpen(file)}
       onContextMenu={(event) => {
         if (!props.onContextMenu) return;
@@ -436,7 +437,7 @@ const FileRow = memo(function FileRow({
             <button
               type="button"
               className={styles.chevron}
-              style={{ left: indent + CHEVRON_INSET }}
+              style={{ left: treeIndent(indent, CHEVRON_INSET) }}
               aria-expanded={expanded}
               aria-label={`${expanded ? 'Hide' : 'Show'} changes in ${pathLabel(name)}`}
               title={expanded ? 'Hide the changes' : 'Show the changes here'}
@@ -454,7 +455,7 @@ const FileRow = memo(function FileRow({
           className={styles.found}
           data-add={found.added}
           title={found.line.text}
-          style={{ marginLeft: indent + 30 }}
+          style={{ marginLeft: treeIndent(indent, 30) }}
         >
           <span className="visually-hidden">{found.added ? 'Added line: ' : 'Removed line: '}</span>
           <Marked {...around(found.line, LINE_LEAD, found.line.text.length)} />
@@ -489,7 +490,7 @@ const FolderRow = memo(function FolderRow({
         type="button"
         data-main
         className={[styles.row, styles.folder].join(' ')}
-        style={{ paddingLeft: 8 + depth * 14 }}
+        style={{ paddingLeft: treeIndent(depth * 14, 8) }}
         aria-expanded={open}
         title={pathLabel(node.path)}
         onClick={() => onToggle(node.path)}

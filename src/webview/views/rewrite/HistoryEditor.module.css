@@ -431,6 +431,10 @@ button.predict:focus-visible {
   cursor: default;
 }
 
+.startOver :global(.codicon) {
+  display: none;
+}
+
 /* The first to give way: the rows show what is selected. */
 .selectionCount {
   flex: 0 1 auto;
@@ -1702,12 +1706,6 @@ button.predict:focus-visible {
   }
 }
 
-@container (max-width: 440px) {
-  .actionBar[data-folds] .textButton :global(.codicon) + span {
-    display: none;
-  }
-}
-
 @container (max-width: 480px) {
   /* The state as an icon (its words in the tooltip, and for screen readers). */
   .predict {
@@ -1725,6 +1723,9 @@ button.predict:focus-visible {
   .apply {
     padding: 0 9px;
   }
+}
+
+@container (max-width: 550px) {
   /* Icon-only actions (named for screen readers), no selection count. */
   .actionButton kbd,
   .selectionCount,
@@ -1733,6 +1734,24 @@ button.predict:focus-visible {
   }
   .actionButton {
     padding: 0 5px;
+  }
+}
+
+@container (max-width: 460px) {
+  .autosquashLabel {
+    display: none;
+  }
+}
+
+@container (max-width: 380px) {
+  .actionBar .textButton {
+    padding-inline: 4px;
+  }
+  .startOver :global(.codicon) {
+    display: inline-block;
+  }
+  .startOver span:last-child {
+    display: none;
   }
 }
 

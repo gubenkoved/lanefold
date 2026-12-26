@@ -190,7 +190,7 @@ test('every action of the toolbar is in view in an editor of any width', async (
   const bar = page.getByRole('toolbar', { name: 'Actions for the selected commits' });
   const autosquash = bar.getByRole('button', { name: 'Autosquash' });
   await expect(autosquash).toBeVisible();
-  for (const width of [1280, 960, 860, 790, 701, 640, 560, 480, 420, 380]) {
+  for (const width of [1280, 960, 860, 790, 701, 640, 560, 490, 480, 420, 380, 361, 320]) {
     await page.setViewportSize({ width, height: 700 });
     // The bar scrolls sideways when it holds more than fits: then something is out of view.
     await expect.poll(() => bar.evaluate((it) => it.scrollWidth - it.clientWidth), `${width} px`).toBe(0);
@@ -199,7 +199,9 @@ test('every action of the toolbar is in view in an editor of any width', async (
     await expect(squash.locator('.codicon')).toBeVisible();
     await expect(autosquash.locator('.codicon')).toBeVisible();
     await expect(autosquash).toBeInViewport({ ratio: 1 });
+    await expect(bar.getByRole('button', { name: 'Start over' })).toBeInViewport({ ratio: 1 });
   }
+  await expect(bar.getByRole('button', { name: 'Start over' }).locator('.codicon')).toBeVisible();
 });
 
 test('amending a commit keeps a later fixup separate from its target', async ({ page }) => {

@@ -44,6 +44,14 @@ async function openConsole(page: Page, repo: string, session?: string): Promise<
   await expect(input(page)).toBeVisible();
 }
 
+test('a narrow console keeps its filters and Clear in view', async ({ page }) => {
+  await openConsole(page, copyDemo());
+  await page.setViewportSize({ width: 320, height: 300 });
+  await expect(page.getByRole('button', { name: /All commands/ })).toBeInViewport({ ratio: 1 });
+  await expect(page.getByPlaceholder('Filter commands')).toBeInViewport({ ratio: 1 });
+  await expect(page.getByRole('button', { name: 'Clear console' })).toBeInViewport({ ratio: 1 });
+});
+
 test('a typed command runs, shows its output, and Undo and Redo take it back and forth', async ({ page }) => {
   const repo = copyDemo({ stash: true });
   const [top, second, third] = subjects(repo, 3);

@@ -194,8 +194,27 @@
   color: var(--lf-deleted-text);
 }
 
-.flex {
-  flex: 1 1 auto;
+/* File counts and line totals can push even the icons out of a narrow pane.
+   Keep the actions together on a second line when that happens. */
+.sectionHeader:has([data-lf-count]) {
+  flex-wrap: wrap;
+  row-gap: 2px;
+}
+
+.sectionActions {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  margin-left: auto;
+}
+
+/* Size the worktree actions against the space left after the counts. Reserve
+   enough for three 24px icons and the two gaps between them. */
+.section[data-group] .sectionActions {
+  container: group-actions / inline-size;
+  flex: 1 0 84px;
 }
 
 .action {
@@ -253,6 +272,27 @@
   }
 
   .narrow > span:last-child {
+    display: none;
+  }
+}
+
+/* Keep Stage all and Unstage all in words longer than the secondary actions. */
+@container group-actions (max-width: 320px) {
+  .quiet {
+    padding: 0 4px;
+  }
+
+  .quiet > span:last-child {
+    display: none;
+  }
+}
+
+@container group-actions (max-width: 160px) {
+  .action {
+    padding: 0 4px;
+  }
+
+  .action > span:last-child {
     display: none;
   }
 }

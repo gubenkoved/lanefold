@@ -250,6 +250,7 @@
 
 .buttons {
   display: flex;
+  flex-wrap: wrap;
   gap: 6px;
 }
 
@@ -416,6 +417,10 @@
 }
 
 @container worktree (max-width: 340px) {
+  /* Leave room for both Push and Stash. The full action remains its accessible name. */
+  .commitDetail {
+    display: none;
+  }
   .row {
     gap: 4px;
   }

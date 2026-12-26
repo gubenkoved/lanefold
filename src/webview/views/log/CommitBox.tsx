@@ -411,6 +411,9 @@ function NewCommitBox({
     );
   }
 
+  const verb = draft.amend ? 'Amend' : 'Commit';
+  const detail = draft.amend ? ' last commit' : staged > 0 ? ` ${staged} file${staged === 1 ? '' : 's'}` : '';
+  const label = verb + detail;
   return (
     <form
       ref={formRef}
@@ -578,13 +581,18 @@ function NewCommitBox({
         </div>
       ) : null}
       <div className={styles.buttons}>
-        <button type="submit" className={styles.primary} disabled={!canCommit} title={reason ?? 'Ctrl+Enter'}>
+        <button
+          type="submit"
+          className={styles.primary}
+          disabled={!canCommit}
+          aria-label={label}
+          title={reason ?? `${label} (Ctrl+Enter)`}
+        >
           <Icon name="check" />
-          {draft.amend
-            ? 'Amend last commit'
-            : staged > 0
-              ? `Commit ${staged} file${staged === 1 ? '' : 's'}`
-              : 'Commit'}
+          <span>
+            {verb}
+            <span className={styles.commitDetail}>{detail}</span>
+          </span>
         </button>
         {split ? null : (
           <button

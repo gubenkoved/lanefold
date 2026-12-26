@@ -300,7 +300,12 @@ test('a conflicted submodule offers each side’s commit, never a text merge', a
   const banner = page.getByRole('region', { name: 'Operation in progress' });
   const item = conflictRow(page, 'libs/lib');
   await expect(item).toContainText(`${short(ours)} and ${short(theirs)}`);
-  await item.getByRole('button', { name: 'Resolve', exact: true }).click();
+  // Both commits and the whole action still fit at the pane's minimum width.
+  await page.getByRole('separator', { name: 'Resize details' }).press('End');
+  const resolve = item.getByRole('button', { name: 'Resolve', exact: true });
+  await expect(resolve).toBeInViewport({ ratio: 1 });
+  expect(await item.evaluate((row) => row.scrollWidth - row.clientWidth)).toBe(0);
+  await resolve.click();
   await expect(page.getByRole('menuitem')).toHaveText([
     'Compare the two commits',
     'Keep main’s commit',

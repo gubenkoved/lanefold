@@ -280,22 +280,23 @@ export function ConsoleView() {
             All commands <span className={styles.count}>{entries.length}</span>
           </button>
         </div>
-        <label className={styles.search}>
-          <Icon name="search" />
-          <input
-            value={query}
-            placeholder="Filter commands"
-            onChange={(event) => setQuery(event.target.value)}
-            spellCheck={false}
+        <div className={styles.tools}>
+          <label className={styles.search}>
+            <Icon name="search" />
+            <input
+              value={query}
+              placeholder="Filter commands"
+              onChange={(event) => setQuery(event.target.value)}
+              spellCheck={false}
+            />
+          </label>
+          <IconButton
+            icon="clear-all"
+            label="Clear console"
+            onClick={clearConsole}
+            disabled={entries.length === 0}
           />
-        </label>
-        <div className={styles.spacer} />
-        <IconButton
-          icon="clear-all"
-          label="Clear console"
-          onClick={clearConsole}
-          disabled={entries.length === 0}
-        />
+        </div>
       </div>
       <div className={styles.listWrap}>
         <div ref={listRef} className={styles.list} role="log" aria-live="polite">
