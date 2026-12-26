@@ -15,6 +15,8 @@ test.use({ reducedMotion: 'reduce' });
 
 /** Opens the history editor from a commit of the graph to the newest one. */
 async function edit(page: Page, from: string): Promise<void> {
+  // The current branch shows first: the other branches move its rows a moment later.
+  await expect(graphRow(page, 'Show recent searches')).toBeVisible();
   await graphRow(page, from).click({ button: 'right' });
   await page.getByRole('menuitem', { name: 'Edit history' }).hover();
   await page.getByRole('menuitem', { name: /Edit main from here/ }).click();
