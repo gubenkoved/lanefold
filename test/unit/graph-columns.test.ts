@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
   DEFAULT_COLUMNS,
+  COLUMN_WIDTHS,
+  resizeColumn,
+  resetWidths,
+  usualWidths,
   fitColumns,
   gridTemplate,
   isDefaultColumns,
@@ -198,34 +202,24 @@ const fit = (of: GraphColumns, width: number) => {
 };
 
 describe('a narrow graph', () => {
-  it('leaves out the hash, then shortens the author and the date, then leaves out the author', () => {
-    const none = { dropped: [], compact: [] };
-    // The message keeps 300px beside 168 + 104 + 84 px of columns.
-    expect(fit(DEFAULT_COLUMNS, 1200)).toEqual(none);
-    expect(fit(DEFAULT_COLUMNS, 656)).toEqual(none);
-    expect(fit(DEFAULT_COLUMNS, 655)).toEqual({ dropped: ['sha'], compact: [] });
-    expect(fit(DEFAULT_COLUMNS, 572)).toEqual({ dropped: ['sha'], compact: [] });
-    // The author as its avatar alone (34px).
-    expect(fit(DEFAULT_COLUMNS, 571)).toEqual({ dropped: ['sha'], compact: ['author'] });
-    expect(fit(DEFAULT_COLUMNS, 438)).toEqual({ dropped: ['sha'], compact: ['author'] });
-    // The date in its short form (80px).
-    expect(fit(DEFAULT_COLUMNS, 437)).toEqual({ dropped: ['sha'], compact: ['author', 'date'] });
-    expect(fit(DEFAULT_COLUMNS, 414)).toEqual({ dropped: ['sha'], compact: ['author', 'date'] });
-    expect(fit(DEFAULT_COLUMNS, 413)).toEqual({ dropped: ['sha', 'author'], compact: ['date'] });
-    // The date stays, however narrow.
+  it('uses the space left for names, then the avatar, before losing the hash', () => {
+    const layout = (width: number) => fitColumns(DEFAULT_COLUMNS, width);
+    expect(layout(656).widths).toEqual(COLUMN_WIDTHS);
+    expect(layout(655).widths.author).toBe(167);
+    expect(layout(558).widths.author).toBe(70);
+    expect(layout(557).widths.author).toBe(34);
+    expect(fit(DEFAULT_COLUMNS, 522)).toEqual({ dropped: [], compact: ['author'] });
+    expect(layout(500).widths.date).toBe(82);
+    expect(fit(DEFAULT_COLUMNS, 480)).toEqual({ dropped: [], compact: ['author', 'date'] });
+    expect(fit(DEFAULT_COLUMNS, 440)).toEqual({ dropped: ['sha'], compact: ['author'] });
+    expect(fit(DEFAULT_COLUMNS, 300)).toEqual({ dropped: ['sha'], compact: ['author', 'date'] });
     expect(fit(DEFAULT_COLUMNS, 0)).toEqual({ dropped: ['sha', 'author'], compact: ['date'] });
   });
 
-  it('has room for more when columns are switched off', () => {
-    // Without the author, the hash fits where it otherwise would not.
-    expect(fit(toggleColumn(DEFAULT_COLUMNS, 'author'), 488)).toEqual({ dropped: [], compact: [] });
-    expect(fit(toggleColumn(DEFAULT_COLUMNS, 'author'), 487)).toEqual({ dropped: ['sha'], compact: [] });
-    expect(fit(toggleColumn(DEFAULT_COLUMNS, 'author'), 403)).toEqual({
-      dropped: ['sha'],
-      compact: ['date'],
-    });
-    expect(fit(toggleColumn(DEFAULT_COLUMNS, 'sha'), 572)).toEqual({ dropped: [], compact: [] });
-    expect(fit(toggleColumn(DEFAULT_COLUMNS, 'sha'), 571)).toEqual({ dropped: [], compact: ['author'] });
+  it('gives space to the remaining columns when others are switched off', () => {
+    expect(fit(toggleColumn(DEFAULT_COLUMNS, 'author'), 487)).toEqual({ dropped: [], compact: ['date'] });
+    expect(fit(toggleColumn(DEFAULT_COLUMNS, 'sha'), 571)).toEqual({ dropped: [], compact: [] });
+    expect(fitColumns(toggleColumn(DEFAULT_COLUMNS, 'date'), 500).widths.author).toBe(116);
   });
 
   it('leaves out the counts of lines and files before anything else', () => {
@@ -234,7 +228,7 @@ describe('a narrow graph', () => {
     expect(fit(counts, 804).dropped).toEqual([]);
     expect(fit(counts, 803).dropped).toEqual(['lines']);
     expect(fit(counts, 707).dropped).toEqual(['lines', 'files']);
-    expect(fit(counts, 655).dropped).toEqual(['lines', 'files', 'sha']);
+    expect(fit(counts, 655).dropped).toEqual(['lines', 'files']);
     expect(fit(counts, 0)).toEqual({ dropped: ['lines', 'files', 'sha', 'author'], compact: ['date'] });
     // With the lines only, they go first all the same.
     expect(fit(toggleColumn(DEFAULT_COLUMNS, 'lines'), 751).dropped).toEqual(['lines']);
@@ -248,29 +242,26 @@ describe('a narrow graph', () => {
     expect(fit(on, 941).dropped).toEqual(['committer']);
     expect(fit(on, 793).dropped).toEqual(['committer', 'committed']);
     expect(fit(on, 689).dropped).toEqual(['committer', 'committed', 'signature']);
-    expect(fit(on, 655).dropped).toEqual(['committer', 'committed', 'signature', 'sha']);
+    expect(fit(on, 450).dropped).toEqual(['committer', 'committed', 'signature', 'sha']);
   });
 
   it('keeps the commit date where it is the only date, in its short form', () => {
     const on = toggleColumn(toggleColumn(DEFAULT_COLUMNS, 'committed'), 'date');
-    expect(fit(on, 655)).toEqual({ dropped: ['sha'], compact: [] });
+    expect(fit(on, 500)).toEqual({ dropped: [], compact: ['author', 'committed'] });
     expect(fit(on, 0)).toEqual({ dropped: ['sha', 'author'], compact: ['committed'] });
   });
 
-  it('has less room for the others where dates say the time', () => {
-    // 168 + 138 + 84 px of columns, 34 px more than with relative dates.
-    expect([...fitColumns(DEFAULT_COLUMNS, 690, 'absolute').dropped]).toEqual([]);
-    expect([...fitColumns(DEFAULT_COLUMNS, 689, 'absolute').dropped]).toEqual(['sha']);
-    // In its short form a date is as wide as ever.
-    expect([...fitColumns(DEFAULT_COLUMNS, 414, 'absolute').compact]).toEqual(['author', 'date']);
-    expect([...fitColumns(DEFAULT_COLUMNS, 414, 'absolute').dropped]).toEqual(['sha']);
+  it('makes room for the time in absolute dates', () => {
+    expect(fitColumns(DEFAULT_COLUMNS, 690, 'absolute').widths.author).toBe(168);
+    expect(fitColumns(DEFAULT_COLUMNS, 689, 'absolute').widths.author).toBe(167);
+    expect([...fitColumns(DEFAULT_COLUMNS, 500, 'absolute').compact]).toEqual(['author', 'date']);
   });
 
   it('shows the columns switched on that it has room for, in their order', () => {
     const arranged = columns(['sha', 'message', 'date', 'author'], ['date']);
     expect(visibleColumns(arranged, new Set())).toEqual(['sha', 'message', 'author']);
-    expect(visibleColumns(arranged, fitColumns(arranged, 500).dropped)).toEqual(['message', 'author']);
-    expect(visibleColumns(arranged, fitColumns(arranged, 300).dropped)).toEqual(['message']);
+    expect(visibleColumns(arranged, fitColumns(arranged, 500).dropped)).toEqual(['sha', 'message', 'author']);
+    expect(visibleColumns(arranged, fitColumns(arranged, 180).dropped)).toEqual(['message']);
   });
 });
 
@@ -300,30 +291,75 @@ describe('the description after the subject', () => {
   });
 });
 
+describe('resizing', () => {
+  it('stores only known, usable widths, with the same limits and snapping as a drag', () => {
+    const parsed = parseColumns({
+      ...DEFAULT_COLUMNS,
+      widths: {
+        author: 69,
+        committer: 96.6,
+        date: -5,
+        committed: '150',
+        sha: Infinity,
+        files: 900,
+        lines: 5,
+        message: 100,
+        signature: 55,
+        other: 15,
+      },
+    });
+    expect(parsed.widths).toEqual({ author: 34, committer: 97, files: 120, lines: 96 });
+    expect(isDefaultColumns(parsed)).toBe(false);
+    expect(resetWidths(parsed)).toEqual(DEFAULT_COLUMNS);
+  });
+
+  it('remembers choices across reordering, hiding, reload and a temporary shortage of space', () => {
+    const wide = resizeColumn(DEFAULT_COLUMNS, 'author', 285);
+    const chosen = resizeColumn(moveColumn(wide, 'sha', 'message'), 'date', 75);
+    const stored = JSON.parse(JSON.stringify(toggleColumn(chosen, 'author')));
+    const restored = toggleColumn(parseColumns(stored), 'author');
+    expect(restored).toEqual(chosen);
+    expect(fitColumns(restored, 360).widths.author).toBeLessThan(285);
+    expect(fitColumns(restored, 1000).widths.author).toBe(285);
+    expect(fitColumns(restored, 1000).widths.date).toBe(75);
+    expect(resetWidths(restored)).toEqual(moveColumn(DEFAULT_COLUMNS, 'sha', 'message'));
+  });
+
+  it('a chosen avatar stays folded even in a wide graph and can make room for more columns', () => {
+    const folded = resizeColumn(toggleColumn(DEFAULT_COLUMNS, 'lines'), 'author', 50);
+    expect(fit(folded, 1200)).toEqual({ dropped: [], compact: ['author'] });
+    expect(fit(folded, 620).dropped).toEqual([]);
+    expect(fitColumns(folded, 620).widths.author).toBe(34);
+  });
+
+  it('keeps room for the message with large preferences, in any order', () => {
+    const all: GraphColumns = {
+      order: [...DEFAULT_COLUMNS.order].reverse(),
+      hidden: [],
+      widths: { author: 600, committer: 600, date: 200, committed: 200, sha: 480, files: 120, lines: 220 },
+    };
+    for (let width = 240; width <= 2000; width += 7) {
+      const { dropped, widths } = fitColumns(all, width);
+      const used = visibleColumns(all, dropped).reduce(
+        (sum, id) => (id === 'message' ? sum : sum + widths[id]),
+        0,
+      );
+      expect(width - used).toBeGreaterThanOrEqual(160);
+      expect(dropped.has('date')).toBe(false);
+    }
+  });
+});
+
 describe('grid tracks', () => {
-  it('are the lanes, then each column on screen', () => {
-    expect(gridTemplate(['message', 'author', 'date', 'sha'])).toBe(
+  it('uses the fitted widths with a flexible message wherever it was moved', () => {
+    expect(gridTemplate(['message', 'author', 'date', 'sha'], COLUMN_WIDTHS)).toBe(
       'var(--lf-col-graph) minmax(0, 1fr) 168px 104px 84px',
     );
-    expect(gridTemplate(['date', 'message'])).toBe('var(--lf-col-graph) 104px minmax(0, 1fr)');
-    expect(gridTemplate(['message', 'files', 'lines'])).toBe('var(--lf-col-graph) minmax(0, 1fr) 52px 96px');
-  });
-
-  it('are wider for dates with their time, but not in short', () => {
-    expect(gridTemplate(['message', 'date', 'committed'], undefined, 'absolute')).toBe(
-      'var(--lf-col-graph) minmax(0, 1fr) 138px 138px',
+    expect(gridTemplate(['date', 'message'], usualWidths('absolute'))).toBe(
+      'var(--lf-col-graph) 138px minmax(0, 1fr)',
     );
-    expect(gridTemplate(['message', 'date'], new Set(['date'] as const), 'absolute')).toBe(
-      'var(--lf-col-graph) minmax(0, 1fr) 80px',
-    );
-  });
-
-  it('are narrower for the columns in their short form', () => {
-    expect(gridTemplate(['message', 'author', 'date'], new Set(['author', 'date'] as const))).toBe(
-      'var(--lf-col-graph) minmax(0, 1fr) 34px 80px',
-    );
-    expect(gridTemplate(['message', 'author', 'date'], new Set(['date'] as const))).toBe(
-      'var(--lf-col-graph) minmax(0, 1fr) 168px 80px',
+    expect(gridTemplate(['author', 'message', 'date'], fitColumns(DEFAULT_COLUMNS, 500).widths)).toBe(
+      'var(--lf-col-graph) 34px minmax(0, 1fr) 82px',
     );
   });
 });

@@ -48,7 +48,14 @@ export const OPTIONAL_COLUMNS: readonly ColumnId[] = [
   'lines',
 ];
 
+export type MetadataColumn = Exclude<ColumnId, 'message'>;
+export type ResizableColumn = Exclude<MetadataColumn, 'signature'>;
+type Preferences = Partial<Record<ResizableColumn, number>>;
+export type ColumnWidths = Readonly<Record<MetadataColumn, number>>;
+
 export interface GraphColumns {
+  /** Preferred pixels, shared across graphs. Fitting one panel never changes these. */
+  readonly widths?: Readonly<Preferences>;
   /** Every column, in the order shown (a column switched off keeps its place for when it is back). */
   readonly order: readonly ColumnId[];
   /** Columns switched off (never the message), in {@link COLUMN_IDS} order. */
@@ -91,7 +98,7 @@ export function columnHeading(id: ColumnId, visible: readonly ColumnId[]): strin
 }
 
 /** Widths (px) of the columns after the lanes; the message takes the room that is left. */
-export const COLUMN_WIDTHS: Readonly<Record<Exclude<ColumnId, 'message'>, number>> = {
+export const COLUMN_WIDTHS: ColumnWidths = {
   signature: 34,
   author: 168,
   committer: 148,
@@ -103,58 +110,53 @@ export const COLUMN_WIDTHS: Readonly<Record<Exclude<ColumnId, 'message'>, number
   lines: 96,
 };
 
-/** The columns that have a short form, and its width (px): the author's avatar alone, a short date. */
-export const COMPACT_WIDTHS = { author: 34, date: 80, committed: 80 } as const;
+export const AVATAR_WIDTH = 34;
+export const NAME_WIDTH = 70;
+export const DAY_AND_TIME_WIDTH = 138;
 
-/** Width (px) of a date with its time, also in the languages that write it longest (Korean, Chinese). */
-const DAY_AND_TIME_WIDTH = 138;
+/** A name snaps to the avatar, never a few pixels of a letter. */
+const limits: Record<ResizableColumn, readonly [number, number]> = {
+  author: [AVATAR_WIDTH, 600],
+  committer: [AVATAR_WIDTH, 600],
+  date: [58, 200],
+  committed: [58, 200],
+  sha: [80, 480],
+  files: [52, 120],
+  lines: [96, 220],
+};
 
-/** A column that can be shown in a short form. */
-export type CompactColumn = keyof typeof COMPACT_WIDTHS;
-
-export const COMPACT_COLUMNS = Object.keys(COMPACT_WIDTHS) as readonly CompactColumn[];
-
-function isCompactColumn(id: ColumnId): id is CompactColumn {
-  return (COMPACT_COLUMNS as readonly ColumnId[]).includes(id);
+export function resizable(id: ColumnId): id is ResizableColumn {
+  return id !== 'message' && id !== 'signature';
 }
 
-/** Room (px) the message keeps beside the lanes: columns give way in a graph with less. */
-const MESSAGE_ROOM = 300;
+export function clampWidth(id: ResizableColumn, requested: number): number {
+  const [min, max] = limits[id];
+  const width = Math.max(min, Math.min(max, Math.round(requested)));
+  return (id === 'author' || id === 'committer') && width < NAME_WIDTH ? AVATAR_WIDTH : width;
+}
 
-/**
- * How a narrow graph makes room for the message, step by step: the counts of lines and files go
- * first, then the committer, the commit date, the signature and the hash; then the author shows as
- * its avatar alone and the date in its short form; then the author goes. One date stays, however
- * narrow: the commit's own when the author's is off.
- */
-const STEPS: readonly (readonly ['drop' | 'compact', ColumnId])[] = [
-  ['drop', 'lines'],
-  ['drop', 'files'],
-  ['drop', 'committer'],
-  ['drop', 'committed'],
-  ['drop', 'signature'],
-  ['drop', 'sha'],
-  ['compact', 'author'],
-  ['compact', 'date'],
-  ['compact', 'committed'],
-  ['drop', 'author'],
-];
+export function resizeColumn(columns: GraphColumns, id: ResizableColumn, width: number): GraphColumns {
+  return { ...columns, widths: { ...columns.widths, [id]: clampWidth(id, width) } };
+}
 
-/** How the columns fit a graph: those left out for want of room, and those in their short form. */
+export function resetWidths({ widths: _widths, ...rest }: GraphColumns): GraphColumns {
+  return rest;
+}
+
+export const COMPACT_COLUMNS = ['author', 'committer', 'date', 'committed'] as const;
+export type CompactColumn = (typeof COMPACT_COLUMNS)[number];
+
 export interface ColumnFit {
   readonly dropped: ReadonlySet<ColumnId>;
   readonly compact: ReadonlySet<CompactColumn>;
+  readonly widths: ColumnWidths;
 }
 
-/** Width (px) of a column after the lanes, in its short form or not, with dates written as `dates`. */
-export function columnWidth(
-  id: Exclude<ColumnId, 'message'>,
-  compact?: ReadonlySet<CompactColumn>,
-  dates: DateFormat = 'relative',
-): number {
-  if (isCompactColumn(id) && compact?.has(id)) return COMPACT_WIDTHS[id];
-  if (dates === 'absolute' && (id === 'date' || id === 'committed')) return DAY_AND_TIME_WIDTH;
-  return COLUMN_WIDTHS[id];
+/** The usual widths, before a user's choices and before fitting to one panel. */
+export function usualWidths(dates: DateFormat = 'relative'): ColumnWidths {
+  return dates === 'absolute'
+    ? { ...COLUMN_WIDTHS, date: DAY_AND_TIME_WIDTH, committed: DAY_AND_TIME_WIDTH }
+    : COLUMN_WIDTHS;
 }
 
 export function isColumnId(value: unknown): value is ColumnId {
@@ -168,8 +170,15 @@ export function isColumnId(value: unknown): value is ColumnId {
  */
 export function parseColumns(value: unknown): GraphColumns {
   if (!value || typeof value !== 'object') return DEFAULT_COLUMNS;
-  const { order, hidden, description } = value as Partial<Record<keyof GraphColumns, unknown>>;
+  const { order, hidden, description, widths } = value as Partial<Record<keyof GraphColumns, unknown>>;
   if (!Array.isArray(order)) return DEFAULT_COLUMNS;
+  const saved: Preferences = {};
+  if (widths && typeof widths === 'object') {
+    for (const [id, width] of Object.entries(widths)) {
+      if (isColumnId(id) && resizable(id) && typeof width === 'number' && Number.isFinite(width) && width > 0)
+        saved[id] = clampWidth(id, width);
+    }
+  }
   const named = order.filter((id, index): id is ColumnId => isColumnId(id) && order.indexOf(id) === index);
   return {
     order: completeOrder(named, COLUMN_IDS),
@@ -180,6 +189,7 @@ export function parseColumns(value: unknown): GraphColumns {
           ? Array.isArray(hidden) && (hidden as unknown[]).includes(id)
           : OPTIONAL_COLUMNS.includes(id)),
     ),
+    ...(Object.keys(saved).length ? { widths: saved } : {}),
     ...(description === true ? { description } : {}),
   };
 }
@@ -190,6 +200,7 @@ export function sameColumns(a: GraphColumns, b: GraphColumns): boolean {
     a.order.every((id, index) => id === b.order[index]) &&
     a.hidden.length === b.hidden.length &&
     a.hidden.every((id, index) => id === b.hidden[index]) &&
+    COLUMN_IDS.every((id) => !resizable(id) || a.widths?.[id] === b.widths?.[id]) &&
     !!a.description === !!b.description
   );
 }
@@ -236,46 +247,87 @@ export function shiftColumn(
 }
 
 /**
- * How the columns fit beside the lanes in `width` px (the graph's width less its lanes'), so that
- * the message keeps about 300px: see {@link STEPS}.
+ * Fit the columns beside the lanes. Aim for 300px of message, less in very small panes.
+ * Optional columns give way first. Keep the hash while a shorter name or date will do.
+ * Fit from scratch on each resize, so temporary concessions never become preferences.
  */
 export function fitColumns(columns: GraphColumns, width: number, dates?: DateFormat): ColumnFit {
+  const usual = usualWidths(dates);
+  const widths = { ...usual };
   const dropped = new Set<ColumnId>();
-  const compact = new Set<CompactColumn>();
-  const taken = () =>
-    COLUMN_IDS.reduce(
-      (sum, id) =>
-        id === 'message' || columns.hidden.includes(id) || dropped.has(id)
-          ? sum
-          : sum + columnWidth(id, compact, dates),
-      0,
-    );
-  for (const [step, id] of STEPS) {
-    if (width >= taken() + MESSAGE_ROOM) break;
-    if (columns.hidden.includes(id) || dropped.has(id)) continue;
-    // The only date on screen stays.
-    if (step === 'drop' && id === 'committed' && columns.hidden.includes('date')) continue;
-    if (step === 'drop') {
-      dropped.add(id);
-      if (isCompactColumn(id)) compact.delete(id);
-    } else if (isCompactColumn(id)) compact.add(id);
+  const shown = (id: ColumnId) => !columns.hidden.includes(id) && !dropped.has(id);
+  let room = Math.floor(width);
+  for (const id of COLUMN_IDS) {
+    if (id === 'message' || !shown(id)) continue;
+    // Extra width a user asked for is allocated below, after the columns fit.
+    if (resizable(id)) widths[id] = Math.min(usual[id], columns.widths?.[id] ?? usual[id]);
+    room -= widths[id];
   }
-  return { dropped, compact };
+  const target = Math.min(300, Math.max(160, Math.round(width * 0.63)));
+  const drop = (id: MetadataColumn) => {
+    if (!shown(id)) return;
+    dropped.add(id);
+    room += widths[id];
+  };
+  const give = (id: ResizableColumn, requested: number) => {
+    const next = clampWidth(id, requested);
+    room += widths[id] - next;
+    widths[id] = next;
+  };
+  const date = columns.hidden.includes('date') ? 'committed' : 'date';
+  for (const id of ['lines', 'files', 'committer', 'committed', 'signature'] as const) {
+    if (room >= target) break;
+    if (id !== date) drop(id);
+  }
+  for (const id of ['author', date, 'sha'] as const) {
+    if (room < target && shown(id)) give(id, widths[id] + room - target);
+  }
+  if (room < target) drop('sha');
+  if (room < target) drop('author');
+
+  // Use spare room after a snap or a drop. A deliberate resize may borrow more of
+  // the message, but never push another column off screen.
+  for (const id of [date, 'author'] as const) {
+    if (shown(id) && room > target)
+      give(id, Math.min(usual[id], columns.widths?.[id] ?? usual[id], widths[id] + room - target));
+  }
+  for (const id of columns.order) {
+    if (!resizable(id) || !shown(id)) continue;
+    const preferred = columns.widths?.[id];
+    if (preferred !== undefined && preferred > widths[id] && room > MIN_MESSAGE)
+      give(id, Math.min(preferred, widths[id] + room - MIN_MESSAGE));
+  }
+  return columnFit(columns, dropped, widths, dates);
 }
+
+/** Also used during a drag, when only the active column and the message can change. */
+export function columnFit(
+  columns: GraphColumns,
+  dropped: ReadonlySet<ColumnId>,
+  widths: ColumnWidths,
+  dates?: DateFormat,
+): ColumnFit {
+  const usual = usualWidths(dates);
+  const compact = new Set<CompactColumn>();
+  for (const id of COMPACT_COLUMNS) {
+    const named = id === 'author' || id === 'committer';
+    if (!columns.hidden.includes(id) && !dropped.has(id) && widths[id] < (named ? NAME_WIDTH : usual[id]))
+      compact.add(id);
+  }
+  return { dropped, compact, widths };
+}
+
+export const MIN_MESSAGE = 180;
 
 /** The columns on screen, in order: those switched on that the graph has room for. */
 export function visibleColumns(columns: GraphColumns, dropped: ReadonlySet<ColumnId>): ColumnId[] {
   return columns.order.filter((id) => !columns.hidden.includes(id) && !dropped.has(id));
 }
 
-/** The CSS grid tracks of the lanes and the columns on screen (`compact`: those in their short form). */
-export function gridTemplate(
-  visible: readonly ColumnId[],
-  compact?: ReadonlySet<CompactColumn>,
-  dates?: DateFormat,
-): string {
+/** The message takes the room the other tracks leave it, wherever it was moved. */
+export function gridTemplate(visible: readonly ColumnId[], widths: ColumnWidths): string {
   return [
     'var(--lf-col-graph)',
-    ...visible.map((id) => (id === 'message' ? 'minmax(0, 1fr)' : `${columnWidth(id, compact, dates)}px`)),
+    ...visible.map((id) => (id === 'message' ? 'minmax(0, 1fr)' : `${widths[id]}px`)),
   ].join(' ');
 }

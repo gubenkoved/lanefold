@@ -6,7 +6,13 @@
 import { create } from 'zustand';
 import type { MenuEntry } from '../components/Menu';
 import {
+  AVATAR_WIDTH,
   COLUMN_NAMES,
+  COLUMN_WIDTHS,
+  resizable,
+  resetWidths,
+  resizeColumn,
+  type ResizableColumn,
   DEFAULT_COLUMNS,
   isDefaultColumns,
   parseColumns,
@@ -109,12 +115,51 @@ export function columnToggleEntries(
         hint:
           shown && options.dropped?.has(id)
             ? 'Shown when the graph is wider'
-            : shown && options.compact?.has(id)
-              ? 'Shortened while the graph is narrow'
-              : (COLUMN_HINTS[id] ?? options.hint),
+            : shown && (id === 'author' || id === 'committer') && columns.widths?.[id] === AVATAR_WIDTH
+              ? 'Avatar only. Drag the edge of the heading to show names'
+              : shown && options.compact?.has(id)
+                ? 'Shortened to fit the column'
+                : (COLUMN_HINTS[id] ?? options.hint),
         onSelect: () => setGraphColumns(toggleColumn(useGraphColumns.getState().columns, id)),
       };
     });
+}
+
+function nameWidths(column: 'author' | 'committer', stays = false): MenuEntry[] {
+  return [
+    { label: 'Avatar only', width: AVATAR_WIDTH },
+    { label: 'Compact names', width: 108 },
+    { label: 'Standard width', width: COLUMN_WIDTHS[column] },
+  ].map(({ label, width }) => ({
+    id: `width-${column}-${width}`,
+    stays,
+    label,
+    value: `${width} px`,
+    onSelect: () => setGraphColumns(resizeColumn(useGraphColumns.getState().columns, column, width)),
+  }));
+}
+
+export function resetWidthsEntry(columns: GraphColumns, stays = false): MenuEntry {
+  return {
+    id: 'column-reset-widths',
+    stays,
+    label: 'Reset widths',
+    disabled: !columns.widths,
+    reason: 'No widths have been set',
+    hint: 'Keep the columns you chose and their order',
+    onSelect: () => setGraphColumns(resetWidths(useGraphColumns.getState().columns)),
+  };
+}
+
+export function authorWidthEntry(columns: GraphColumns): MenuEntry {
+  return {
+    kind: 'submenu',
+    id: 'author-width',
+    label: 'Author width',
+    disabled: columns.hidden.includes('author'),
+    reason: 'Switch on Author first',
+    entries: nameWidths('author', true),
+  };
 }
 
 /**
@@ -126,6 +171,7 @@ export function columnMenuEntries(
   columns: GraphColumns,
   options: {
     readonly column?: ColumnId;
+    readonly fit: (id: ResizableColumn) => void;
     readonly visible: readonly ColumnId[];
     readonly dropped: ReadonlySet<ColumnId>;
     readonly compact?: ReadonlySet<ColumnId>;
@@ -133,7 +179,19 @@ export function columnMenuEntries(
 ): MenuEntry[] {
   const { column, visible, dropped, compact } = options;
   const entries: MenuEntry[] = [
-    // First what the heading's own column can show.
+    ...(column && resizable(column)
+      ? [
+          { kind: 'header', label: COLUMN_NAMES[column] } as const,
+          ...(column === 'author' || column === 'committer' ? nameWidths(column) : []),
+          {
+            id: 'column-fit',
+            label: 'Fit to text',
+            hint: 'Double-click the edge of the column',
+            onSelect: () => options.fit(column),
+          },
+          { kind: 'separator' } as const,
+        ]
+      : []),
     ...(column === 'message'
       ? [
           { kind: 'header', label: COLUMN_NAMES.message } as const,
@@ -172,16 +230,13 @@ export function columnMenuEntries(
       },
     );
   }
-  entries.push(
-    { kind: 'separator' },
-    {
-      id: 'column-reset',
-      label: 'Reset columns',
-      disabled: isDefaultColumns(columns),
-      reason: 'The columns are as they come',
-      hint: 'The usual columns, in the usual order',
-      onSelect: () => setGraphColumns(DEFAULT_COLUMNS),
-    },
-  );
+  entries.push({ kind: 'separator' }, resetWidthsEntry(columns), {
+    id: 'column-reset',
+    label: 'Reset columns',
+    disabled: isDefaultColumns(columns),
+    reason: 'The columns are as they come',
+    hint: 'The usual columns, in the usual order',
+    onSelect: () => setGraphColumns(DEFAULT_COLUMNS),
+  });
   return entries;
 }

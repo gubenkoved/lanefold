@@ -16,8 +16,15 @@ Everything Lanefold does, by area, followed by its keyboard shortcuts and settin
     more lines, the longer, so that a large commit stands out.
 
   Signatures and counts are read only while their column shows, and only for the commits in view.
-  In a narrow panel the graph makes room for the messages: its lanes close up, the columns that
-  come switched off and the hash go first, then the author shows as an avatar and the date in short.
+
+- Drag the edge between headings to resize a column. The commit message takes the room the other
+  columns leave. Double-click the edge to fit the text in view. Press **Escape** to cancel a drag.
+  Right-click a heading and choose **Reset widths** to keep your choice and order of columns.
+- **Author** and **Committer** show a shorter name where the full name would be cut, then just the
+  avatar. You can also choose **Avatar only** on the heading. Rest the pointer on an avatar to read
+  the full name and email address. Widen a date to see the time, or the hash to see more of it.
+- A narrow graph makes room for messages by leaving out optional columns and shortening names and
+  dates before it leaves out the hash. Your widths return when there is room again.
   View options and the headings' menu say **No room** beside a column that is on but left out.
 
 - Rest the pointer on a commit's message, or on the graph beside it, to see its message, author, date,
@@ -465,7 +472,7 @@ the one used last, brought forward. The panel opens only when there is neither.
 | Branches       | <kbd>Shift</kbd>+<kbd>↑</kbd> <kbd>↓</kbd> select several, <kbd>Ctrl</kbd>+<kbd>A</kbd> select all listed, <kbd>Esc</kbd> select none, <kbd>Shift</kbd>+<kbd>F10</kbd> menu                                                                                     |
 | Branches view  | <kbd>Enter</kbd> show in the graph (not fetched: fetch those selected), <kbd>Shift</kbd>+<kbd>↑</kbd> <kbd>↓</kbd> select several, <kbd>Ctrl</kbd>+<kbd>A</kbd> select all of a kind, <kbd>Shift</kbd>+<kbd>F10</kbd> menu                                      |
 | Column heading | <kbd>←</kbd> <kbd>→</kbd> the next heading, <kbd>Alt</kbd>+<kbd>←</kbd> <kbd>→</kbd> move the column, <kbd>Shift</kbd>+<kbd>F10</kbd> menu, <kbd>↓</kbd> back to the commits                                                                                    |
-| Column heading | In the Branches view: <kbd>Shift</kbd>+<kbd>←</kbd> <kbd>→</kbd> resize the column                                                                                                                                                                              |
+| Column heading | <kbd>Shift</kbd>+<kbd>←</kbd> <kbd>→</kbd> resize the column in the graph or the Branches view                                                                                                                                                                  |
 | Stashes        | <kbd>Enter</kbd> open the changes, <kbd>Delete</kbd> drop, <kbd>Shift</kbd>+<kbd>F10</kbd> menu                                                                                                                                                                 |
 | Reflog         | <kbd>Enter</kbd> open the changes, <kbd>Shift</kbd>+<kbd>F10</kbd> menu (in Lost commits too)                                                                                                                                                                   |
 | Changed files  | <kbd>↑</kbd> <kbd>↓</kbd> move, <kbd>→</kbd> <kbd>←</kbd> show or hide a file's changes, <kbd>Shift</kbd>+<kbd>F10</kbd> menu                                                                                                                                   |

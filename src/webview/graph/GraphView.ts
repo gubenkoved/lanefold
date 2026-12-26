@@ -6,7 +6,17 @@ import {
   COLUMN_HEADINGS,
   COLUMN_IDS,
   columnHeading,
-  columnWidth,
+  COLUMN_NAMES,
+  COLUMN_WIDTHS,
+  DAY_AND_TIME_WIDTH,
+  MIN_MESSAGE,
+  NAME_WIDTH,
+  clampWidth,
+  columnFit,
+  resizable,
+  resizeColumn,
+  type ColumnWidths,
+  type ResizableColumn,
   COMPACT_COLUMNS,
   fitColumns,
   gridTemplate,
@@ -27,16 +37,19 @@ import {
   cutEnd,
   cutName,
   dayAndTime,
+  detailedDate,
   filesChangedText,
   initials,
   linesBarWidth,
   linesChangedText,
+  minimalDate,
   relativeTime,
   shortDate,
   shortSha,
   shortTime,
   stringHash,
 } from './format';
+import { followPointer } from '../components/followPointer';
 import type { MenuAnchor, MenuPoint } from '../components/Menu';
 import type { StatsWant } from './commitStats';
 import type { LogModel, RowSource } from './logModel';
@@ -189,6 +202,8 @@ const LANE_WIDTH: Record<Density, number> = { compact: 12, comfortable: 14, spac
 /** Lanes close up to this spacing at most when the graph has too little room for them. */
 const MIN_LANE_WIDTH = 7;
 const GRAPH_PADDING = 10;
+/** Two 8px insets, an 18px avatar and the space to its name. */
+const PERSON_CHROME = 40;
 const TRANSITION_MS = 280;
 
 let graphCounter = 0;
@@ -363,6 +378,8 @@ export class GraphView {
   private compact: ReadonlySet<CompactColumn> = new Set();
   /** How the columns on screen write dates: they are as wide as that takes. */
   private dates: DateFormat = 'relative';
+  private widths: ColumnWidths = COLUMN_WIDTHS;
+  private tracks = '';
   /** The counts the columns on screen show of each commit (none unless switched on). */
   private statsWanted: StatsWant = 'none';
   /** The Signature column is on screen: the commits' signatures are checked. */
@@ -396,13 +413,20 @@ export class GraphView {
       cell.setAttribute('role', 'columnheader');
       cell.dataset.column = column;
       if (column === 'graph') return cell;
-      cell.title = 'Drag or press Alt+Left or Alt+Right to move. Right-click to choose columns.';
-      if (column === 'signature') {
-        // Its column is as narrow as its icons.
-        cell.append(icon(SIGNATURE_ICONS.unknown));
-        cell.setAttribute('aria-label', COLUMN_HEADINGS.signature);
-        cell.title = `${COLUMN_HEADINGS.signature}. ${cell.title}`;
-      } else cell.textContent = COLUMN_HEADINGS[column];
+      const label = el('span', styles.headingLabel!);
+      if (column === 'signature') label.append(icon(SIGNATURE_ICONS.unknown));
+      else label.textContent = COLUMN_HEADINGS[column];
+      cell.append(label);
+      if (resizable(column)) {
+        const edge = el('span', styles.edge!);
+        edge.setAttribute('role', 'separator');
+        edge.setAttribute('aria-orientation', 'vertical');
+        edge.setAttribute('aria-label', `Width of ${COLUMN_NAMES[column]}`);
+        edge.title = 'Drag to resize, double-click to fit the text';
+        edge.addEventListener('pointerdown', (event) => this.resizeFromEdge(column, edge, event));
+        edge.addEventListener('dblclick', () => this.fitToText(column));
+        cell.append(edge);
+      }
       cell.tabIndex = -1;
       return cell;
     };
@@ -728,7 +752,7 @@ export class GraphView {
    * (`compact`).
    */
   get columnFit(): ColumnFit & { readonly visible: readonly ColumnId[] } {
-    return { visible: this.visible, dropped: this.dropped, compact: this.compact };
+    return { visible: this.visible, dropped: this.dropped, compact: this.compact, widths: this.widths };
   }
 
   /** Focuses the headings, on the one Tab reaches. */
@@ -874,26 +898,26 @@ export class GraphView {
    * tracks, the cells that take no place, and the cells' order in the DOM (headings and rows),
    * which follows the screen's for screen readers.
    */
-  private applyColumns(): void {
+  private applyColumns(preview?: ColumnFit): void {
     const { columns, dateFormat: dates } = this.options;
     // The room beside the lanes, as wide as they have been here (see columnsGraphWidth).
-    const fit = fitColumns(columns, this.viewportWidth - (this.columnsGraphWidth || this.graphWidth), dates);
+    const fit =
+      preview ?? fitColumns(columns, this.viewportWidth - (this.columnsGraphWidth || this.graphWidth), dates);
     this.dropped = fit.dropped;
     const visible = visibleColumns(columns, this.dropped);
-    if (
-      visible.join() !== this.visible.join() ||
-      [...fit.compact].join() !== [...this.compact].join() ||
-      dates !== this.dates
-    ) {
+    const tracks = gridTemplate(visible, fit.widths);
+    if (tracks !== this.tracks || visible.join() !== this.visible.join() || dates !== this.dates) {
       this.visible = visible;
       this.compact = fit.compact;
       this.dates = dates;
+      this.widths = fit.widths;
+      this.tracks = tracks;
       this.statsWanted = visible.includes('lines') ? 'lines' : visible.includes('files') ? 'files' : 'none';
       this.signaturesWanted = visible.includes('signature');
       for (const id of COLUMN_IDS) this.root.toggleAttribute(`data-no-${id}`, !visible.includes(id));
       for (const id of COMPACT_COLUMNS) this.root.toggleAttribute(`data-short-${id}`, fit.compact.has(id));
-      this.headerCells.date.textContent = columnHeading('date', visible);
-      this.root.style.setProperty('--lf-cols', gridTemplate(visible, fit.compact, dates));
+      this.updateHeadings();
+      this.root.style.setProperty('--lf-cols', tracks);
       // Tab reaches a heading on screen.
       if (!visible.includes(this.headerFocus)) this.setHeaderFocus(visible[0] ?? 'message');
       // Ref pills are fitted to the message column's room, dates written in the column's form.
@@ -910,6 +934,127 @@ export class GraphView {
     // A heading moved from the keyboard lost focus as it moved: it keeps it.
     if (focused instanceof HTMLElement && focused !== document.activeElement && this.header.contains(focused))
       focused.focus({ preventScroll: true });
+  }
+
+  /** The edge facing the flexible message moves, even after reordering the columns. */
+  private beforeMessage(column: ColumnId): boolean {
+    return this.visible.indexOf(column) < this.visible.indexOf('message');
+  }
+
+  private updateHeadings(): void {
+    for (const id of this.visible) {
+      const cell = this.headerCells[id];
+      const name = columnHeading(id, this.visible);
+      const label = cell.firstElementChild!;
+      cell.setAttribute('aria-label', name);
+      cell.title = `${name}. Drag or press Alt+Left or Alt+Right to move. Right-click to choose columns.`;
+      if (!resizable(id)) continue;
+      cell.title += ' Shift+Left or Shift+Right to resize.';
+      const edge = cell.lastElementChild!;
+      edge.toggleAttribute('data-right', this.beforeMessage(id));
+      cell.setAttribute(
+        'aria-description',
+        `${this.widths[id]} pixels. Shift+Left or Shift+Right to resize.`,
+      );
+      const person = id === 'author' || id === 'committer';
+      const date = id === 'date' || id === 'committed';
+      const small = (person || date) && this.widths[id] < this.textWidth(name.toUpperCase(), 600) + 22;
+      cell.toggleAttribute('data-icon', small);
+      if (small) label.replaceChildren(icon(person ? 'person' : 'calendar'));
+      else label.textContent = name;
+    }
+  }
+
+  private maximumWidth(id: ResizableColumn): number {
+    return this.widths[id] + Math.max(0, Math.floor(this.messageRoom() + MESSAGE_PADDING - MIN_MESSAGE));
+  }
+
+  private setWidth(id: ResizableColumn, width: number): void {
+    this.callbacks.onColumnsChange?.(
+      resizeColumn(this.options.columns, id, Math.min(this.maximumWidth(id), width)),
+    );
+  }
+
+  /** Measure only the rendered rows. Fitting a count must never ask git for more data. */
+  fitToText(id: ResizableColumn): void {
+    const person = id === 'author' || id === 'committer';
+    let width = person ? NAME_WIDTH : COLUMN_WIDTHS[id];
+    for (const slot of this.slots) {
+      if (slot.el.hidden || slot.y + this.rowHeight <= 0 || slot.y >= this.viewportHeight) continue;
+      const meta = this.model?.metaOf(slot.shownSha);
+      if (!meta) continue;
+      if (person) {
+        if (id === 'committer' && !committedByOther(meta)) continue;
+        width = Math.max(width, this.textWidth(meta[id], 400, this.subjectSize || 13) + PERSON_CHROME);
+      } else if (id === 'sha') {
+        width = Math.max(width, this.textWidth(meta.sha, 400, 11, true) + 17);
+      } else if (id === 'date' || id === 'committed') {
+        const time = id === 'date' ? meta.authorTime : meta.committerTime;
+        width = Math.max(
+          width,
+          DAY_AND_TIME_WIDTH + 1,
+          this.textWidth(detailedDate(time), 400, this.subjectSize || 13) + 17,
+        );
+      } else {
+        const stats = this.model?.statsOf(slot.shownSha);
+        if (!stats) continue;
+        const measure = (n: number) => this.textWidth(n.toLocaleString(), 400, 12);
+        if (id === 'files')
+          width = Math.max(width, measure(stats.added + stats.modified + stats.removed) + 16);
+        else if (stats.lines)
+          width = Math.max(
+            width,
+            40 + 2 * Math.max(measure(stats.lines.added), measure(stats.lines.removed)),
+          );
+      }
+    }
+    width = Math.ceil(width);
+    this.setWidth(id, width);
+  }
+
+  private resizeFromEdge(id: ResizableColumn, edge: HTMLElement, event: PointerEvent): void {
+    if (event.button !== 0 || !this.callbacks.onColumnsChange) return;
+    event.preventDefault();
+    event.stopPropagation();
+    this.columnDrag?.stop();
+    this.forgetHover();
+    const from = this.widths[id];
+    const max = this.maximumWidth(id);
+    const sign = this.beforeMessage(id) ? 1 : -1;
+    let width = from;
+    const size = el('span', styles.widthHint!);
+    size.setAttribute('aria-hidden', 'true');
+    size.textContent = `${from} px`;
+    edge.append(size);
+    this.root.classList.add(styles.resizing!);
+    edge.toggleAttribute('data-held', true);
+    const finish = (done: boolean) => {
+      size.remove();
+      this.root.classList.remove(styles.resizing!);
+      edge.removeAttribute('data-held');
+      this.columnDrag = undefined;
+      if (done && width !== from)
+        this.callbacks.onColumnsChange?.(resizeColumn(this.options.columns, id, width));
+      if (!this.disposed) this.applyColumns();
+    };
+    const stop = followPointer(event, {
+      onMove: (dx) => {
+        const next = clampWidth(id, Math.min(max, from + sign * dx));
+        if (next === width) return;
+        width = next;
+        size.textContent = `${width} px`;
+        this.applyColumns(
+          columnFit(this.options.columns, this.dropped, { ...this.widths, [id]: width }, this.dates),
+        );
+      },
+      onEnd: finish,
+    });
+    this.columnDrag = {
+      stop: () => {
+        stop();
+        finish(false);
+      },
+    };
   }
 
   /** Makes a column's heading the one Tab reaches. */
@@ -1378,10 +1523,11 @@ export class GraphView {
     // What a search matched is marked in the row's words; other commits that stand out are bold.
     const bold = !!this.highlight?.shas.has(sha) && this.highlight.shas !== this.search?.shas;
     slot.el.classList.toggle(styles.match!, bold);
+    const person = meta && this.personLabel('author', meta.author);
     const quotes =
       found && meta
         ? rowQuotes(found, meta, {
-            author: this.visible.includes('author') && !this.compact.has('author'),
+            author: this.visible.includes('author') && person === meta.author,
             sha: this.visible.includes('sha'),
           })
         : [];
@@ -1396,17 +1542,43 @@ export class GraphView {
     );
     this.fillWords(slot, meta?.subject ?? '', found, quotes, this.messageRoom() - pills);
     if (this.options.columns.description) slot.description.textContent = meta?.excerpt ?? '';
-    fillMarked(slot.sha, shortSha(sha), found?.matcher.hash(sha));
+    const hashLength =
+      this.widths.sha <= COLUMN_WIDTHS.sha
+        ? 8
+        : Math.max(8, Math.floor((this.widths.sha - 16) / this.textWidth('0', 400, 11, true)));
+    fillMarked(slot.sha, shortSha(sha, hashLength), found?.matcher.hash(sha));
+    slot.sha.title = sha;
     if (this.statsWanted !== 'none') this.fillStats(slot, model.statsOf(sha));
     if (this.signaturesWanted) this.fillSignature(slot, !!meta?.signed, model.signatureOf(sha));
-    this.fillPerson(slot.avatar, slot.authorName, meta?.author, meta?.authorEmail);
-    if (found && meta)
+    this.fillPerson(slot.avatar, slot.authorName, meta?.author, meta?.authorEmail, person);
+    if (found && meta && person === meta.author)
       fillMarked(slot.authorName, meta.author, found.matcher.author(meta.author, meta.authorEmail).name);
+    if (
+      meta &&
+      person === meta.author &&
+      this.widths.author > COLUMN_WIDTHS.author &&
+      meta.authorEmail &&
+      this.textWidth(person, 400, this.subjectSize || 13) +
+        this.textWidth(meta.authorEmail, 400, 12) +
+        PERSON_CHROME +
+        8 <=
+        this.widths.author
+    ) {
+      const email = el('span', styles.email!);
+      email.textContent = meta.authorEmail;
+      slot.authorName.append(email);
+    }
     this.fillDate(slot, 'date', meta?.authorTime);
     if (this.visible.includes('committer')) {
       // Blank where the author made the commit too: the others stand out.
       const other = meta && committedByOther(meta) ? meta : undefined;
-      this.fillPerson(slot.committerAvatar, slot.committerName, other?.committer, other?.committerEmail);
+      this.fillPerson(
+        slot.committerAvatar,
+        slot.committerName,
+        other?.committer,
+        other?.committerEmail,
+        other && this.personLabel('committer', other.committer),
+      );
     }
     if (this.visible.includes('committed')) this.fillDate(slot, 'committed', meta?.committerTime);
     slot.el.title = '';
@@ -1491,9 +1663,34 @@ export class GraphView {
     return element;
   }
 
-  /** A person's avatar and name, or nothing (no such person, or the commit's text is on its way). */
-  private fillPerson(avatar: HTMLElement, label: HTMLElement, name?: string, email = ''): void {
-    label.textContent = name ?? '';
+  /** Keep a whole name whenever possible. A short label never changes the underlying identity. */
+  private personLabel(id: 'author' | 'committer', name: string): string {
+    if (!this.visible.includes(id) || this.compact.has(id)) return '';
+    const room = this.widths[id] - PERSON_CHROME;
+    const fits = (value: string) => this.textWidth(value, 400, this.subjectSize || 13) <= room;
+    if (fits(name)) return name;
+    const words = name.trim().split(/\s+/);
+    if (words.length > 1) {
+      const first = words[0]!;
+      const short = `${first} ${Array.from(words[1]!)[0]}.`;
+      if (fits(short)) return short;
+      if (fits(first)) return first;
+    }
+    // A long single name has no natural break. CSS ellipsizes it beside the avatar.
+    return name;
+  }
+
+  private fillPerson(avatar: HTMLElement, label: HTMLElement, name?: string, email = '', text = ''): void {
+    const cell = label.parentElement!;
+    label.textContent = text;
+    if (name) {
+      const identity = email ? `${name} <${email}>` : name;
+      cell.setAttribute('aria-label', identity);
+      cell.title = identity;
+    } else {
+      cell.removeAttribute('aria-label');
+      cell.removeAttribute('title');
+    }
     avatar.textContent = name === undefined ? '' : initials(name);
     avatar.style.background =
       name === undefined
@@ -1509,9 +1706,15 @@ export class GraphView {
       delete cell.dataset.time;
       return;
     }
-    const short = this.compact.has(column);
-    if (this.dates === 'absolute') cell.textContent = short ? shortDate(time) : dayAndTime(time);
-    else cell.textContent = short ? shortTime(time) : relativeTime(time);
+    const width = this.widths[column];
+    const room = width - 16;
+    const fits = (label: string) => this.textWidth(label, 400, this.subjectSize || 13) <= room;
+    const absolute = this.dates === 'absolute';
+    let text = width > DAY_AND_TIME_WIDTH ? detailedDate(time) : '';
+    if (!text || !fits(text))
+      text = absolute || width >= DAY_AND_TIME_WIDTH ? dayAndTime(time) : relativeTime(time);
+    if (this.compact.has(column) || !fits(text)) text = absolute ? shortDate(time) : shortTime(time);
+    cell.textContent = fits(text) ? text : minimalDate(time);
     // The full date is formatted on hover (Intl formatting is too slow for every scrolled row).
     cell.dataset.time = String(time);
   }
@@ -1552,7 +1755,7 @@ export class GraphView {
     lines.removeAttribute('title');
     const total = known && known.added + known.modified + known.removed;
     files.classList.toggle(styles.statsLoading!, stats === undefined);
-    slot.fileCount.textContent = total === undefined ? '' : compactCount(total);
+    slot.fileCount.textContent = total === undefined ? '' : this.countLabel(total, this.widths.files - 16);
     slot.fileCount.classList.toggle(styles.countNone!, total === 0);
 
     const [added, removed] = slot.lineCounts;
@@ -1565,9 +1768,15 @@ export class GraphView {
     added.classList.toggle(styles.countNone!, noLines);
   }
 
+  private countLabel(count: number, room: number): string {
+    if (count < 1000) return String(count);
+    const exact = count.toLocaleString();
+    return this.textWidth(exact, 400, 12) <= room ? exact : compactCount(count);
+  }
+
   /** A count of lines over its bar; nothing for none. */
   private fillLines(cell: HTMLElement, sign: string, count: number): void {
-    cell.textContent = count > 0 ? `${sign}${compactCount(count)}` : '';
+    cell.textContent = count > 0 ? `${sign}${this.countLabel(count, (this.widths.lines - 20) / 2 - 10)}` : '';
     cell.style.setProperty('--lf-bar', `${linesBarWidth(count)}px`);
   }
 
@@ -1622,6 +1831,7 @@ export class GraphView {
       delete cell.dataset.time;
     }
     slot.sha.textContent = '';
+    slot.sha.removeAttribute('title');
     this.fillStats(slot, 'none');
   }
 
@@ -1873,7 +2083,7 @@ export class GraphView {
   /** Pixels the message column has for a commit's pills and words. */
   private messageRoom(): number {
     let columns = this.graphWidth;
-    for (const id of this.visible) if (id !== 'message') columns += columnWidth(id, this.compact, this.dates);
+    for (const id of this.visible) if (id !== 'message') columns += this.widths[id];
     return this.viewportWidth - columns - MESSAGE_PADDING;
   }
 
@@ -2189,19 +2399,12 @@ export class GraphView {
    */
   private titleCell(event: Event): void {
     const cell = (event.target as HTMLElement).closest<HTMLElement>(
-      `.${styles.date}, .${styles.committed}, .${styles.stats}, .${styles.author}, .${styles.signature}`,
+      `.${styles.date}, .${styles.committed}, .${styles.stats}, .${styles.signature}`,
     );
     const row = Number(cell?.closest<HTMLElement>('[data-row]')?.dataset.row ?? -1);
     if (!cell || !this.model || row < 0 || row >= this.model.rowCount) return;
     if (this.cards && !this.selected.has(this.model.sha(row))) {
       cell.removeAttribute('title');
-      return;
-    }
-    // The author in its short form (the avatar alone) is named on hover.
-    if (cell.classList.contains(styles.author!)) {
-      const name = cell.querySelector(`.${styles.authorName}`)?.textContent ?? '';
-      if (this.compact.has('author') && name) cell.title = name;
-      else cell.removeAttribute('title');
       return;
     }
     if (cell.title) return;
@@ -2247,6 +2450,14 @@ export class GraphView {
     if (horizontal && event.altKey) {
       const next = shiftColumn(this.options.columns, column, event.key === 'ArrowLeft' ? -1 : 1, visible);
       if (next) this.callbacks.onColumnsChange?.(next);
+    } else if (horizontal && event.shiftKey && resizable(column)) {
+      const current = this.widths[column];
+      const grow = event.key === 'ArrowRight';
+      const next =
+        grow && (column === 'author' || column === 'committer')
+          ? Math.max(NAME_WIDTH, current + 16)
+          : current + (grow ? 16 : -16);
+      this.setWidth(column, next);
     } else if (horizontal) focusAt(index + (event.key === 'ArrowLeft' ? -1 : 1));
     else if (event.key === 'Home') focusAt(0);
     else if (event.key === 'End') focusAt(visible.length - 1);

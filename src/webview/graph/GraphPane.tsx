@@ -109,7 +109,12 @@ export function GraphPane({
         onColumnsMenu: (column, anchor) =>
           openMenu(
             anchor,
-            () => columnMenuEntries(useGraphColumns.getState().columns, { column, ...view.columnFit }),
+            () =>
+              columnMenuEntries(useGraphColumns.getState().columns, {
+                column,
+                ...view.columnFit,
+                fit: (id) => view.fitToText(id),
+              }),
             () => {
               // Its own column taken out of the graph, a heading cannot have the focus back.
               if (anchor instanceof Element && anchor.getClientRects().length === 0) view.focusHeadings();
