@@ -1,5 +1,18 @@
 # Changelog
 
+## 2.1.1
+
+- Drag the edge of a column heading in the commit graph to resize it. Double-click to fit the
+  visible rows, or use **Shift+Left** and **Shift+Right** on a heading. The message takes the
+  remaining space. Your widths return when you widen the graph again.
+- **Author** and **Committer** shorten names as space runs out, down to just the avatar. Hover
+  for the full name and email address. Right-click a heading to choose **Avatar only** or reset
+  widths without changing the order of your columns.
+- Widen a date to see the time, a commit hash to see more digits, or the file and line counts
+  to see exact numbers.
+- **Stage all** and **Stash** stay in reach at the narrowest panel width. Actions also fit in
+  deep file and branch trees, the Console, the history editor and the list of conflicts.
+
 ## 2.1.0
 
 Conflicts, shown anew: one button for each file, and nothing pushes the history down.
