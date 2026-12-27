@@ -98,6 +98,14 @@ Everything Lanefold does, by area, followed by its keyboard shortcuts and settin
   them. That choice and the buttons to step through the matches show while you search, and the
   choice holds across ordinary views. Tabs opened from Statistics or branch counts start in
   **Filter** and keep their own choice. Clearing the search keeps the selected commit in place.
+- Combine searches with uppercase `AND`, `OR` and `NOT`. For example,
+  `(message:retry OR message:timeout) AND NOT is:merge` finds either term outside
+  merges. `NOT` applies first, then `AND`, then `OR`. Use parentheses to change
+  that order. A group next to another filter implies `AND`.
+- Use double quotes to search for the words themselves, as in `"OR"` or
+  `message:"rock AND roll"`. Lowercase words remain ordinary text. Adjacent words
+  still form a phrase. To match both words anywhere, write `retry AND budget`.
+  Grouped searches support up to 64 clauses and 32 levels of nesting.
 - Choose **Search help** in **Search options** or press <kbd>Ctrl</kbd>+<kbd>Space</kbd> in the box to insert a filter.
   Arrow keys move through suggestions, Enter accepts one and Escape dismisses them. Under
   **View options**, choose **Search help** to show suggestions automatically, on demand, or

@@ -1,6 +1,7 @@
 import { useLayoutEffect, useMemo, useRef, useState, type RefObject, type ReactNode } from 'react';
 import { create } from 'zustand';
 import { searchTerms } from '../../../shared/searchTerms';
+import { expressionTokens } from '../../../shared/searchExpression';
 import type { MenuEntry } from '../../components/Menu';
 import styles from './LogToolbar.module.css';
 
@@ -67,10 +68,21 @@ function valueType(key: string) {
 
 /** Whitespace, delimiters, escape sequences and letter case are the user's own.
  * Do not describe a value as valid just because the field is understood. */
-function decorate(text: string) {
+function decorate(text: string, regex: boolean) {
   const parts: ReactNode[] = [];
   let end = 0;
-  for (const { start, raw, key, prefix, open } of searchTerms(text)) {
+  for (const { start, raw, kind } of expressionTokens(text, regex)) {
+    if (kind !== 'term') {
+      if (start > end) parts.push(text.slice(end, start));
+      parts.push(
+        <span key={start} data-part="operator">
+          {raw}
+        </span>,
+      );
+      end = start + raw.length;
+      continue;
+    }
+    const { key, prefix, open } = searchTerms(raw).next().value!;
     if (!key) continue;
     if (start > end) parts.push(text.slice(end, start));
     parts.push(
@@ -107,7 +119,7 @@ function decorate(text: string) {
 /** The actual input owns editing, selection and the clipboard. The layer beneath it
  * only paints glyphs. Switch back to native painting for IME, bidirectional runs,
  * forced colours and very large pasted queries. Never write the caret or input scroll. */
-export function useQuerySyntax(input: RefObject<HTMLInputElement | null>, text: string) {
+export function useQuerySyntax(input: RefObject<HTMLInputElement | null>, text: string, regex: boolean) {
   const style = useStyle((s) => s.style);
   const layer = useRef<HTMLSpanElement>(null);
   const [composing, setComposing] = useState(false);
@@ -116,7 +128,7 @@ export function useQuerySyntax(input: RefObject<HTMLInputElement | null>, text: 
     !composing &&
     text.length <= 4096 &&
     !/[\u0590-\u08ff\u200f\u202a-\u202e\u2066-\u2069\ufb1d-\ufdff\ufe70-\ufeff]/u.test(text);
-  const parts = useMemo(() => (enabled ? decorate(text) : null), [enabled, text]);
+  const parts = useMemo(() => (enabled ? decorate(text, regex) : null), [enabled, text, regex]);
   const sync = () => {
     if (layer.current && input.current) layer.current.scrollLeft = input.current.scrollLeft;
   };

@@ -1,5 +1,5 @@
 import { useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type RefObject } from 'react';
-import { searchTerms } from '../../../shared/searchTerms';
+import { expressionTokens } from '../../../shared/searchExpression';
 import { Icon } from '../../components/Icon';
 import type { LogModel } from '../../graph/logModel';
 import { useHelpMode } from './searchMode';
@@ -20,6 +20,10 @@ const operators = [
   ['exclude:', 'Omit a branch’s history'],
   ['is:', 'Merge or nonmerge'],
   ['fetched:last', 'What the last fetch brought'],
+  ['AND', 'Match both searches'],
+  ['OR', 'Match either search'],
+  ['NOT', 'Exclude matching commits'],
+  ['()', 'Group searches'],
   ['after:', 'Git commit date, since'],
   ['before:', 'Git commit date, until'],
   ['hotspot:', 'File including earlier names'],
@@ -28,8 +32,9 @@ const operators = [
 ].map(([token, label]) => ({ token: token!, label: label! }));
 
 /** Locate the token at the caret, including a partially quoted argument. */
-export function termAt(text: string, caret: number) {
-  for (const { start, raw } of searchTerms(text)) {
+export function termAt(text: string, caret: number, regex = false) {
+  for (const { start, raw, kind } of expressionTokens(text, regex)) {
+    if (kind !== 'term') continue;
     const end = start + raw.length;
     if (start >= caret || end < caret) continue;
     const token = text.slice(start, caret);
@@ -46,6 +51,7 @@ export function useSearchHelp(
   model: LogModel | undefined,
   text: string,
   onText: (value: string) => void,
+  regex: boolean,
 ) {
   const mode = useHelpMode((s) => s.mode);
   const id = useId();
@@ -54,7 +60,7 @@ export function useSearchHelp(
   const [state, setState] = useState<'closed' | 'auto' | 'requested' | 'dismissed'>('closed');
   const [more, setMore] = useState(false);
   const [dates, setDates] = useState(false);
-  const term = useMemo(() => termAt(text, caret), [text, caret]);
+  const term = useMemo(() => termAt(text, caret, regex), [text, caret, regex]);
   const pending = useRef<number | null>(null);
   useLayoutEffect(() => {
     const position = pending.current;
@@ -111,16 +117,22 @@ export function useSearchHelp(
     const end = reference ? (input.current?.selectionEnd ?? start) : term.end;
     const before = text.slice(0, start);
     const after = text.slice(end);
-    const left = before + (before && !/\s$/.test(before) ? ' ' : '') + token;
-    const next = left + (after && !/^\s/.test(after) ? ' ' : '') + after;
+    const group = token === '()';
+    const logical = token === 'AND' || token === 'OR' || token === 'NOT';
+    const selection = group ? text.slice(start, end) : '';
+    const left =
+      before + (before && !/[\s(]$/.test(before) ? ' ' : '') + (group ? '(' + selection + ')' : token);
+    const space = (logical || after) && !/^[\s)]/.test(after) ? ' ' : '';
+    const next = left + space + after;
+    const position = group && !selection ? left.length - 1 : left.length + (logical ? space.length : 0);
     setEdited(next);
     onText(next);
     focus();
-    setCaret(left.length);
+    setCaret(position);
     setDates(false);
     const argument = token.endsWith(':') || token === '@';
     setState(argument && mode !== 'off' ? (state === 'requested' ? 'requested' : 'auto') : 'dismissed');
-    pending.current = left.length;
+    pending.current = position;
   };
   const keyDown = (event: KeyboardEvent<HTMLInputElement>) => {
     if (event.ctrlKey && event.code === 'Space') {
@@ -184,7 +196,8 @@ export function useSearchHelp(
                 key={op.token + i}
                 className={styles.hint}
                 data-break={
-                  (full && ['authored:', 'branch:', 'after:', 'hotspot:'].includes(op.token)) || undefined
+                  (full && ['authored:', 'branch:', 'AND', 'after:', 'hotspot:'].includes(op.token)) ||
+                  undefined
                 }
                 data-value={(!full && !!key) || undefined}
                 onMouseDown={(e) => e.preventDefault()}

@@ -99,7 +99,7 @@
 .syntax[data-syntax='typed'] > [data-part='date'] {
   color: color-mix(in srgb, var(--lf-syn-path) 80%, var(--lf-input-fg));
 }
-.syntax[data-syntax='values'] > [data-part]:not([data-part='field']),
+.syntax[data-syntax='values'] > [data-part]:not([data-part='field'], [data-part='operator']),
 .syntax[data-syntax='typed'] > [data-part='ref'] {
   color: color-mix(in srgb, var(--lf-syn-revision) 80%, var(--lf-input-fg));
 }

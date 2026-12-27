@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { FETCHED_LAST, hasHistoryFilter, parseSearch, type ViewConfig } from '../../../shared/models';
 import { completedSearch } from '../../../shared/searchTerms';
+import { parseExpression, type SearchExpression, type SearchLeaf } from '../../../shared/searchExpression';
 import { LogModel } from '../../graph/logModel';
 import { SearchMarks, type FoundCommits } from '../../graph/searchMarks';
 import { useHost } from '../../hostContext';
@@ -19,6 +20,35 @@ const FETCHED_LIMIT = 20_000;
 const DEBOUNCE_MS = 220;
 /** A search for what commits changed reads every commit: it waits for a longer pause in the typing. */
 const CONTENT_DEBOUNCE_MS = 500;
+
+/** Negated clauses affect membership but should never paint positive matches. */
+function searchPlan(
+  text: string,
+  regex: boolean,
+): {
+  query: SearchLeaf;
+  expression?: string;
+  fetched?: boolean;
+  error?: string;
+} {
+  try {
+    const tree = parseExpression(text, regex);
+    if (tree.kind === 'term') return { query: tree.query, fetched: tree.query.fetched };
+    const highlights: SearchLeaf[] = [];
+    let fetched = false;
+    function visit(node: SearchExpression, positive: boolean) {
+      if (node.kind === 'term') {
+        if (node.query.fetched) fetched = true;
+        if (positive) highlights.push(node.query);
+      } else if (node.kind === 'not') visit(node.child, !positive);
+      else for (const child of node.children) visit(child, positive);
+    }
+    visit(tree, true);
+    return { query: { highlights }, expression: text, fetched };
+  } catch (error) {
+    return { query: {}, error: (error as Error).message };
+  }
+}
 
 /**
  * The log's search box: parses operators, asks git for message/author/path/date matches and for
@@ -44,7 +74,7 @@ export function useLogSearch(
   const phase = useModelPhase(source);
 
   useEffect(() => {
-    const wait = !trimmed ? 0 : parseSearch(trimmed).changed ? CONTENT_DEBOUNCE_MS : DEBOUNCE_MS;
+    const wait = !trimmed ? 0 : /(?:^|[\s(])changed:/i.test(trimmed) ? CONTENT_DEBOUNCE_MS : DEBOUNCE_MS;
     const timer = setTimeout(() => setDebounced(trimmed), wait);
     return () => clearTimeout(timer);
   }, [trimmed]);
@@ -53,17 +83,18 @@ export function useLogSearch(
   // Another fetch brought something: what the last one brought is another search then.
   const fetches = useRepoVersion(host.rpc, repoIds, ['lastFetch']);
   // The same words are another search as regular expressions.
-  const parsed = useMemo(() => parseSearch(debounced, regex), [debounced, regex]);
-  const asked = `${regex ? 'regex' : 'words'}\0${debounced}${parsed.fetched ? `\0${fetches}` : ''}`;
-  const key = debounced && ready ? `${source.id}\0${asked}` : undefined;
+  const plan = useMemo(() => searchPlan(debounced, regex), [debounced, regex]);
+  const parsed = plan.query;
+  const asked = `${regex ? 'regex' : 'words'}\0${debounced}${plan.fetched ? `\0${fetches}` : ''}`;
+  const key = debounced && ready && !plan.error ? `${source.id}\0${asked}` : undefined;
   const result = useQuery<SearchMatches>(key, async (signal) => {
-    const { hash, ...filters } = parsed;
+    const { hash, highlights: _highlights, ...filters } = parsed;
     const query = {
       ...filters,
       regex: regex || undefined,
       timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
     };
-    const structured = hasHistoryFilter(query);
+    const structured = !!plan.expression || hasHistoryFilter(query);
     let shas: Set<string> | undefined;
     let truncated = false;
     const needsGit = !!(
@@ -80,7 +111,13 @@ export function useLogSearch(
     const limit = query.fetched ? FETCHED_LIMIT : SEARCH_LIMIT;
     if (needsGit) {
       const settled = await Promise.allSettled(
-        repoIds.map((id) => host.rpc.call('log.search', { repoId: id, view, query, limit }, { signal })),
+        repoIds.map((id) =>
+          host.rpc.call(
+            'log.search',
+            { repoId: id, view, query, expression: plan.expression, limit },
+            { signal },
+          ),
+        ),
       );
       // A repository that cannot be searched does not hide the others' matches.
       const found = settled.flatMap((result) => (result.status === 'fulfilled' ? [result.value] : []));
@@ -168,7 +205,7 @@ export function useLogSearch(
     matches,
     /** The commits it found and where it matched them, for the rows and the details to mark. */
     found,
-    error: active ? result.error : undefined,
+    error: active ? (plan.error ?? result.error) : undefined,
   };
 }
 

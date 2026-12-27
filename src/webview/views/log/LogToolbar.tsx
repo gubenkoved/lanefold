@@ -100,8 +100,8 @@ export function SearchBox({
 }: SearchBoxProps & { readonly model: LogModel | undefined }) {
   useModelVersion(model);
   // Focus anywhere in the box or its tips: Tab moves from the input to the tips, which stay.
-  const help = useSearchHelp(inputRef, model, text, onText);
-  const syntax = useQuerySyntax(inputRef, text);
+  const help = useSearchHelp(inputRef, model, text, onText, regex);
+  const syntax = useQuerySyntax(inputRef, text, regex);
   const rail = useRef<HTMLDivElement>(null);
   const measure = useRef<HTMLSpanElement>(null);
   // Measure the glyphs independently of the input's current width and scroll

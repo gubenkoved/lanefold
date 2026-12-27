@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Combine log searches with uppercase `AND`, `OR`, `NOT` and parentheses. Double
+  quotes keep operator words literal. Search help and query colors recognize the groups.
 - Group Statistics by author date or commit date in **View options**. Selecting a period
   opens its commits using the same dates, contributors and calendar. Open the history
   behind a line count, hotspot or branch comparison to inspect the changes.
