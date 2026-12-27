@@ -703,6 +703,8 @@ export function authorNames(filter?: AuthorFilter): readonly string[] {
 
 /** Parsed search box query. Plain text matches messages and authors; operators narrow it. */
 export interface SearchQuery {
+  /** Positive leaves to mark in a Boolean search. Only used when locating matches. */
+  readonly highlights?: readonly (SearchQuery & { readonly hash?: string })[];
   /** Calendar periods in the viewer's time zone. Multiple constraints intersect. */
   readonly authored?: readonly string[];
   readonly committed?: readonly string[];

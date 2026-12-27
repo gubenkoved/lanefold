@@ -42,6 +42,11 @@ export interface ChangedLine {
 export interface SearchMatcher {
   /** The search looks for words in messages. */
   readonly inMessages: boolean;
+  /** A message term may match the description even when another matches the subject. */
+  needsDescription(subject: string): boolean;
+  /** What git should read once for a batch of commits, across all positive terms. */
+  readonly paths: readonly string[];
+  readonly changes: readonly string[];
   /** In a message, or a part of one with whole lines. */
   message(text: string): readonly Span[];
   /** In an author, whom git matches as “Name <email>”. */
@@ -75,19 +80,27 @@ interface Pattern {
 
 /** The matcher of a search as `parseSearch` reads it, with the search box's switch. */
 export function searchMatcher(query: SearchQuery & { readonly hash?: string }): SearchMatcher {
-  const pattern = (words: string | undefined) => (words ? patternOf(words, query.regex === true) : undefined);
-  const list = (...patterns: (Pattern | undefined)[]) => patterns.filter((found) => found !== undefined);
-  const text = pattern(query.text);
-  const messages = list(pattern(query.message), text);
-  // Plain text names an author too, unless the search has one already (see searchArgs).
-  const authors = query.author ? list(...authorNames(query.author).map(pattern)) : list(text);
-  const lines = list(pattern(query.changed));
-  const paths = (query.paths ?? []).map(pathMatcher);
-  const named = query.text?.trim();
-  const prefix =
-    query.hash ?? (query.text && /^[0-9a-f]{7,64}$/i.test(query.text) ? query.text.toLowerCase() : undefined);
+  // Compile each field together. A subject, identity or line is scanned as one text,
+  // so marks from different positive branches coalesce even where they overlap.
+  const leaves = query.highlights ?? [query];
+  const patterns = (words: readonly (string | undefined)[]) =>
+    [...new Set(words)].flatMap((word) => (word && patternOf(word, query.regex === true)) || []);
+  const messages = patterns(leaves.flatMap((leaf) => [leaf.message, leaf.text]));
+  // Plain text names an author too, unless that leaf has one already (see searchArgs).
+  const authors = patterns(leaves.flatMap((leaf) => authorNames(leaf.author ?? leaf.text)));
+  const changes = [...new Set(leaves.flatMap((leaf) => leaf.changed || []))];
+  const lines = patterns(changes);
+  const paths = [...new Set(leaves.flatMap((leaf) => leaf.paths ?? []))];
+  const pathMatchers = paths.map(pathMatcher);
+  const names = leaves.flatMap((leaf) => leaf.text?.trim() || []);
+  const prefixes = leaves
+    .flatMap(({ hash, text }) => hash || (text && /^[0-9a-f]{7,64}$/i.test(text) ? text.toLowerCase() : []))
+    .sort((a, b) => b.length - a.length);
   return {
-    inMessages: !!(query.message || query.text),
+    paths,
+    changes,
+    inMessages: messages.length > 0,
+    needsDescription: (subject) => messages.some((pattern) => find(subject, [pattern]).length === 0),
     message: (value) => (messages.length > 0 ? inLines(value, messages) : NONE),
     author: (name, email) => {
       if (authors.length === 0) return { name: NONE, email: NONE };
@@ -98,9 +111,12 @@ export function searchMatcher(query: SearchQuery & { readonly hash?: string }): 
       };
     },
     changed: (line) => (lines.length > 0 ? find(line, lines) : NONE),
-    path: (path) => merge(paths.flatMap((matcher) => matcher(path))),
-    hash: (sha) => (prefix && sha.startsWith(prefix) ? [[0, prefix.length]] : NONE),
-    ref: (short) => !!named && (short === named || short.endsWith(`/${named}`)),
+    path: (path) => merge(pathMatchers.flatMap((matcher) => matcher(path))),
+    hash: (sha) => {
+      const prefix = prefixes.find((value) => sha.startsWith(value));
+      return prefix ? [[0, prefix.length]] : NONE;
+    },
+    ref: (short) => names.some((name) => short === name || short.endsWith(`/${name}`)),
   };
 }
 

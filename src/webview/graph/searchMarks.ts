@@ -47,7 +47,7 @@ export class SearchMarks {
     this.loader = new CommitLoader(
       (sha) => this.known.has(sha),
       (shas, signal) => this.read(shas, signal),
-      { batch: query.changed ? CHANGED_BATCH : BATCH, settleMs: SETTLE_MS },
+      { batch: this.matcher.changes.length ? CHANGED_BATCH : BATCH, settleMs: SETTLE_MS },
     );
   }
 
@@ -58,8 +58,8 @@ export class SearchMarks {
 
   /** Whether a row has to ask git where its commit matches: what it shows does not tell it all. */
   asks(meta: CommitMeta): boolean {
-    if (this.query.changed || this.query.paths) return true;
-    return this.matcher.inMessages && this.matcher.message(meta.subject).length === 0;
+    if (this.matcher.changes.length || this.matcher.paths.length) return true;
+    return this.matcher.needsDescription(meta.subject);
   }
 
   /** Has it read for the rows on screen, nearest first, each from its repository. */
@@ -71,7 +71,7 @@ export class SearchMarks {
 
   /** The same for the commit the details show (undefined: none), where they need git for it. */
   wantDetail(commit: { readonly repoId: string; readonly sha: string } | undefined): void {
-    this.detail = this.query.changed ? commit : undefined;
+    this.detail = this.matcher.changes.length ? commit : undefined;
     this.ask();
   }
 
@@ -166,7 +166,7 @@ export function rowQuotes(marks: SearchMarks, meta: CommitMeta, shows: RowShows)
       ...quote('file', files.count === 1 ? 'File' : 'Files', files.first, matcher.path(files.first)),
       rest: files.count > 1 ? `and ${(files.count - 1).toLocaleString()} more` : undefined,
     });
-  if (match?.description && matcher.message(meta.subject).length === 0)
+  if (match?.description && matcher.needsDescription(meta.subject))
     quotes.push({ ...match.description, icon: 'note', place: 'Description' });
   const author = matcher.author(meta.author, meta.authorEmail);
   if (author.name.length > 0) {

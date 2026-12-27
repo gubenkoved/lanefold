@@ -53,6 +53,22 @@ describe('reading where a search matched', () => {
     expect(setup({ text: 'parser', changed: 'x' }).marks.asks(commit(1))).toBe(true);
   });
 
+  it('batches Boolean file and line marks and requests missing description terms', async () => {
+    expect(setup({ highlights: [{ author: 'Alice' }, { message: 'Fix' }] }).marks.asks(commit(1))).toBe(
+      false,
+    );
+    expect(setup({ highlights: [{ message: 'Fix' }, { message: 'lexer' }] }).marks.asks(commit(1))).toBe(
+      true,
+    );
+    expect(setup({ highlights: [{ paths: ['src'] }] }).marks.asks(commit(1))).toBe(true);
+    const { marks, calls, settle } = setup({ highlights: [{ changed: 'log' }, { changed: 'graph' }] });
+    expect(marks.asks(commit(1))).toBe(true);
+    marks.wantDetail({ repoId: 'one', sha: sha(2) });
+    marks.want([sha(1)], () => 'one');
+    await settle();
+    expect(calls).toEqual([{ repoId: 'one', shas: [sha(2), sha(1)] }]);
+  });
+
   it('reads the rows once they settle, each from its repository, and remembers them', async () => {
     const { marks, calls, changes, settle } = setup({ text: 'lexer' }, [
       { sha: sha(1), description: { text: 'the lexer', marks: [[4, 9]] } },
@@ -130,6 +146,12 @@ describe('what a row quotes', () => {
     expect(await quotes({ text: 'lexer' }, { description })).toEqual([
       'note Description: the lexer and the parser [lexer]',
     ]);
+  });
+
+  it('quotes a second message term in the body when the first is visible in the subject', async () => {
+    expect(await quotes({ highlights: [{ message: 'Fix' }, { message: 'lexer' }] }, { description })).toEqual(
+      ['note Description: the lexer and the parser [lexer]'],
+    );
   });
 
   it('an address, and a name or a hash whose column is hidden', async () => {

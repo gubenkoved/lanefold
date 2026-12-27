@@ -41,8 +41,8 @@ export async function readSearchMatches(
   if (commits.length === 0) return [];
   const matcher = searchMatcher(query);
   const [files, changed] = await Promise.all([
-    query.paths ? readFiles(repo, commits, query.paths, signal) : undefined,
-    query.changed ? readChangedLines(repo, commits, query, matcher, signal) : undefined,
+    matcher.paths.length ? readFiles(repo, commits, matcher.paths, signal) : undefined,
+    matcher.changes.length ? readChangedLines(repo, commits, query, matcher, signal) : undefined,
   ]);
   return commits.map(({ sha, message }) => ({
     sha,
@@ -100,8 +100,9 @@ export function parseFiles(output: string): Map<string, { first: string; count: 
 }
 
 /**
- * The first line that matches of each file the commits changed. git leaves out the files that do
- * not match, by the same rule as the search itself (see searchArgs).
+ * The first line that matches of each file the commits changed. One pickaxe term can be
+ * passed to git directly. With several, scan one bounded patch stream for all the terms.
+ * A file term from a different Boolean branch must not restrict the changed lines.
  */
 async function readChangedLines(
   repo: Repository,
@@ -111,6 +112,10 @@ async function readChangedLines(
   signal: AbortSignal | undefined,
 ): Promise<ReadonlyMap<string, readonly ChangedLine[]>> {
   const parser = new ChangedLinesParser(matcher);
+  const leaves = (query.highlights ?? [query]).filter((leaf) => leaf.changed);
+  const paths = leaves.every((leaf) => leaf.paths?.length)
+    ? [...new Set(leaves.flatMap((leaf) => leaf.paths!))]
+    : [];
   const enough = new AbortController();
   let left = READ_LIMIT;
   try {
@@ -129,8 +134,8 @@ async function readChangedLines(
         '--no-ext-diff',
         '--no-textconv',
         '--regexp-ignore-case',
-        `${query.regex ? '-G' : '-S'}${query.changed}`,
-        ...pathspecs(...(query.paths ?? [])),
+        ...(matcher.changes.length === 1 ? [`${query.regex ? '-G' : '-S'}${matcher.changes[0]}`] : []),
+        ...pathspecs(...paths),
       ],
       (chunk) => {
         if (left <= 0) return;

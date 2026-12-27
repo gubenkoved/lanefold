@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { readSearchMatches } from '../../src/core/log/searchMatches';
+import type { Repository } from '../../src/core/repo/repository';
 import { parseSearch } from '../../src/shared/models';
 import {
   around,
@@ -24,6 +26,73 @@ const inMessage = (search: string, text: string, regex = false) =>
   shown(text, typed(search, regex).message(text));
 
 describe('where a search matched', () => {
+  it('reads one set of files and one patch for all positive leaves in a batch', async () => {
+    const sha = 'a'.repeat(40);
+    const calls: string[][] = [];
+    const repo = {
+      async git(args: string[]) {
+        calls.push(args);
+        return { stdout: `${sha}\0:100644 100644 a b M\0src/file.ts\0` };
+      },
+      async gitStream(args: string[], push: (chunk: Buffer) => void) {
+        calls.push(args);
+        push(
+          Buffer.from(`${sha}\ndiff --git a/test b/test\n--- a/test\n+++ b/test\n@@ -0,0 +1 @@\n+one two\n`),
+        );
+      },
+    } as unknown as Repository;
+    const [match] = await readSearchMatches(repo, [{ sha, message: 'one', parents: [] }], {
+      highlights: [{ paths: ['src'] }, { paths: ['docs'] }, { changed: 'one' }, { changed: 'two' }],
+    });
+    expect(calls).toHaveLength(2);
+    expect(calls[0]?.slice(-3)).toEqual(['--', 'src', 'docs']);
+    expect(calls[1]).not.toContain('--');
+    expect(match?.files).toEqual({ first: 'src/file.ts', count: 1 });
+    expect(match?.changed?.[0]?.line).toEqual({
+      text: 'one two',
+      marks: [
+        [0, 3],
+        [4, 7],
+      ],
+    });
+    // Only the path inside the same term limits that term's pickaxe.
+    await readSearchMatches(repo, [{ sha, message: 'one', parents: [] }], {
+      highlights: [{ changed: 'one', paths: ['src'] }, { paths: ['docs'] }],
+    });
+    expect(calls[3]?.slice(-3)).toEqual(['-Sone', '--', 'src']);
+  });
+
+  it('merges positive Boolean leaves within each field, even when their spans overlap', () => {
+    const matcher = searchMatcher({
+      highlights: [
+        { message: 'gra', author: 'ali', paths: ['src'], hash: 'abcd', changed: 'retry' },
+        { message: 'aph', author: ['lice', 'test'], paths: ['*.ts'], hash: 'abcdef', changed: 'tryCount' },
+        { text: 'main' },
+      ],
+    });
+    expect(matcher.message('Graph by Alice')).toEqual([[0, 5]]);
+    expect(matcher.author('Alice', 'bob@test')).toEqual({ name: [[0, 5]], email: [[4, 8]] });
+    expect(shown('src/a.ts', matcher.path('src/a.ts'))).toBe('[src]/a[.ts]');
+    expect(matcher.changed('retryCount')).toEqual([[0, 10]]);
+    expect(matcher.hash('abcdef12')).toEqual([[0, 6]]);
+    expect(matcher.ref('origin/main')).toBe(true);
+    expect(matcher.ref('origin/aph')).toBe(false);
+    expect(matcher.needsDescription('Graph')).toBe(true);
+    expect(matcher.needsDescription('Main graph')).toBe(false);
+  });
+
+  it('applies the regex switch to each positive expression and skips an empty set of leaves', () => {
+    const matcher = searchMatcher({
+      highlights: [{ message: '^log' }, { message: '[[:digit:]]+$' }],
+      regex: true,
+    });
+    expect(shown('Log item 12', matcher.message('Log item 12'))).toBe('[Log] item [12]');
+    const none = searchMatcher({ highlights: [] });
+    expect(none.inMessages).toBe(false);
+    expect(none.needsDescription('any')).toBe(false);
+    expect(none.message('any')).toEqual([]);
+  });
+
   it('marks the words of a message as git finds them: letter case aside, nothing else', () => {
     expect(inMessage('message:history', 'Keep History, and the history of it')).toBe(
       'Keep [History], and the [history] of it',
