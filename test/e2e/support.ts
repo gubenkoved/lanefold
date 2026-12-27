@@ -86,6 +86,32 @@ export function branchButton(page: Page): Locator {
   return page.getByRole('banner').getByRole('button', { name: /: switch branch$/ });
 }
 
+/** Only the visible tab's match count, separate from the query itself. */
+export function searchStatus(page: Page): Locator {
+  return page.getByRole('tabpanel').locator('[data-search-status]');
+}
+
+export function searchOptions(page: Page): Locator {
+  return page.getByRole('button', { name: 'Search options', exact: true });
+}
+
+export async function toggleSearchRegex(page: Page): Promise<void> {
+  await searchOptions(page).click();
+  await page.getByRole('menuitemcheckbox', { name: 'Use regular expressions' }).click();
+}
+
+type SearchMode = 'Highlight' | 'Filter';
+
+export function searchMode(page: Page, mode?: SearchMode): Locator {
+  return page.getByRole('button', { name: mode ? `Search results: ${mode}` : /^Search results: / });
+}
+
+export async function chooseSearchMode(page: Page, mode: SearchMode): Promise<void> {
+  await searchMode(page).click();
+  await page.getByRole('menuitemcheckbox', { name: mode, exact: true }).click();
+  await expect(searchMode(page, mode)).toBeVisible();
+}
+
 /** The graph's rows in the visible tab (kept-alive tabs are hidden; ghosts and spare rows excluded). */
 export function graphRows(page: Page): Locator {
   return page.getByRole('tabpanel').locator('[role="grid"] [role="rowgroup"] > [role="row"]:not([hidden])');

@@ -4,7 +4,17 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 import { copyDemoWithRemote } from './syncFixtures';
-import { copyDemo, debugUrl, drag, fileButton, git, graphRow, openedDiffs, pauseRpc } from './support';
+import {
+  chooseSearchMode,
+  copyDemo,
+  debugUrl,
+  drag,
+  fileButton,
+  git,
+  graphRow,
+  openedDiffs,
+  pauseRpc,
+} from './support';
 
 test.use({ viewport: { width: 1440, height: 560 } });
 
@@ -354,7 +364,7 @@ test('each repository’s main line takes its color, kept when filtering', async
 
   // Filtering repaints nothing.
   await page.getByRole('textbox', { name: /Search commits/ }).fill('README');
-  await page.getByRole('radio', { name: 'Filter' }).click();
+  await chooseSearchMode(page, 'Filter');
   await expect(graphRow(page, 'Add dark mode toggle')).toHaveCount(0);
   await expect.poll(() => laneColor('Improve README', 'main')).toBe(colors.aurora);
 });
@@ -437,6 +447,11 @@ test('the cherry-pick suggestion expires when leaving its repository', async ({ 
   expect(git(nimbus, 'rev-parse', 'HEAD')).toBe(head);
 });
 
+// A repository switch may also show a live loading status in the history grid.
+function auroraNotice(page: Page) {
+  return page.getByRole('status').filter({ hasText: 'aurora ·' });
+}
+
 for (const timing of ['before clicking', 'while staging'] as const) {
   test(`Stage all and amend expires on a repository switch ${timing}`, async ({ page }) => {
     // Both repositories have the target commit. A review in the wrong one could really run.
@@ -457,7 +472,7 @@ for (const timing of ['before clicking', 'while staging'] as const) {
     if (switchPending) {
       await action.click();
       await switchPending();
-      await expect(page.getByRole('status')).toContainText('aurora · Amend stopped');
+      await expect(auroraNotice(page)).toContainText('aurora · Amend stopped');
       expect(git(aurora, 'diff', '--cached', '--name-only')).toBe('NOTES.md\nsrc/dashboard.css');
     } else {
       await switchToNimbus(page);
@@ -490,7 +505,7 @@ for (const trigger of ['button', 'shortcut'] as const) {
     else await box.press('Control+Shift+Enter');
     await box.fill('Next draft for Aurora');
     await switchRepo();
-    await expect(page.getByRole('status')).toContainText('aurora · Pushed main to origin');
+    await expect(auroraNotice(page)).toContainText('aurora · Pushed main to origin');
     expect(git(aurora, 'log', '-1', '--format=%s')).toBe('Notes for Aurora');
     expect(git(remote, 'rev-parse', 'main')).toBe(git(aurora, 'rev-parse', 'HEAD'));
     expect(git(other, 'rev-parse', 'main')).toBe(before);
@@ -517,7 +532,7 @@ test('a repository switch before Git starts leaves the commit draft and both ind
   await box.fill('Keep this draft');
   await box.press('Control+Enter');
   await switchRepo();
-  await expect(page.getByRole('status')).toContainText('aurora · Commit stopped');
+  await expect(auroraNotice(page)).toContainText('aurora · Commit stopped');
   expect(snapshot()).toEqual(before);
   await page.getByRole('button', { name: 'Open aurora' }).click();
   // Both repositories have an Uncommitted changes row. Wait for Aurora's graph.
@@ -546,7 +561,7 @@ test('switching repositories while staging cannot commit the other repository’
   await css.getByRole('button', { name: 'Stage src/dashboard.css' }).click();
   await box.press('Control+Enter');
   await switchRepo();
-  await expect(page.getByRole('status')).toContainText('aurora · Commit stopped');
+  await expect(auroraNotice(page)).toContainText('aurora · Commit stopped');
   expect(git(nimbus, 'rev-parse', 'HEAD')).toBe(before);
   expect(git(nimbus, 'diff', '--cached', '--name-only')).toBe('private.md');
   expect(git(aurora, 'diff', '--cached', '--name-only')).toBe('src/dashboard.css');
@@ -565,7 +580,7 @@ test('a background push needing review leaves the current repository in view', a
   await expect.poll(() => git(aurora, 'log', '-1', '--format=%s')).toBe('Request review');
   git(aurora, 'config', 'branch.main.merge', 'refs/heads/other');
   await switchRepo();
-  await expect(page.getByRole('status')).toContainText('aurora · Push needs review');
+  await expect(auroraNotice(page)).toContainText('aurora · Push needs review');
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect(graphRow(page, 'Log slow requests')).toBeVisible();
   expect(git(remote, 'rev-parse', 'main')).toBe(before);

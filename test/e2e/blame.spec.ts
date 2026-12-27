@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { harnessUrl } from './paths';
-import { copyDemo, debugUrl, git, graphRow, graphRows } from './support';
+import { chooseSearchMode, copyDemo, debugUrl, git, graphRow, graphRows } from './support';
 
 async function command(page: Page, command: string, args: Record<string, string>) {
   const url = debugUrl(page, 'command', { command, args: JSON.stringify(args) });
@@ -41,7 +41,7 @@ test('blame leaves a filtered All tab intact and the return action is dismissibl
   await page.goto(harnessUrl({ repo: repoId }));
   const search = page.getByRole('textbox', { name: /Search commits/ });
   await search.fill('message:"Improve README"');
-  await page.getByRole('radio', { name: 'Filter' }).click();
+  await chooseSearchMode(page, 'Filter');
   await expect(graphRows(page)).toHaveCount(1);
   await command(page, 'revealCommit', { repoId, sha: git(repoId, 'rev-parse', 'HEAD') });
   await expect(graphRow(page, 'Add dark mode toggle')).toHaveAttribute('aria-selected', 'true');
@@ -72,7 +72,7 @@ test('blame skips an All tab with its own live filter and keeps Back tied to the
   await page.goto(harnessUrl({ repo: repoId }));
   const search = page.getByRole('textbox', { name: /Search commits/ });
   await search.fill('message:"Add dark mode toggle"');
-  await page.getByRole('radio', { name: 'Filter' }).click();
+  await chooseSearchMode(page, 'Filter');
   await expect(graphRows(page)).toHaveCount(1);
   await command(page, 'openFileHistory', { repoId, path: 'README.md' });
   await expect(graphRow(page, 'Improve README')).toBeVisible();

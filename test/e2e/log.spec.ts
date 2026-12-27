@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 import { DEMO_REPO, fixtureDir, harnessUrl } from './paths';
 import {
+  chooseSearchMode,
   copyDemo,
   debugUrl,
   fileButton,
@@ -12,6 +13,7 @@ import {
   historyEditor,
   openedDiffs,
   pauseRpc,
+  toggleSearchRegex,
 } from './support';
 
 async function open(page: Page): Promise<void> {
@@ -402,9 +404,9 @@ test('working tree stays on the right and a longer chain includes its edits', as
 
 test('a filter cannot silently include a hidden commit in Combined', async ({ page }) => {
   await open(page);
-  await page.getByRole('button', { name: 'Use regular expressions' }).click();
+  await toggleSearchRegex(page);
   await page.getByRole('textbox', { name: /Search commits/ }).fill('city|recent');
-  await page.getByRole('radio', { name: /Filter/ }).click();
+  await chooseSearchMode(page, 'Filter');
   await expect(graphRows(page)).toHaveCount(2);
   await graphRow(page, 'Add city search box').click();
   await graphRow(page, 'Show recent searches').click({ modifiers: ['Shift'] });
@@ -492,7 +494,7 @@ test('search highlights matches and can filter the graph down to them', async ({
   await search.fill('search');
   await expect(page.getByText(/^3$/)).toBeVisible();
 
-  await page.getByRole('radio', { name: /Filter/ }).click();
+  await chooseSearchMode(page, 'Filter');
   await expect(graphRows(page)).toHaveCount(3);
   // The graph can shorten the words before the match to keep it in sight.
   const first = graphRows(page).and(page.locator('[data-row="0"]'));

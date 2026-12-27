@@ -4,11 +4,21 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 import { harnessUrl } from './paths';
-import { copyDemo, git, graphRow, graphRows, pauseRpc } from './support';
+import {
+  chooseSearchMode,
+  copyDemo,
+  git,
+  graphRow,
+  graphRows,
+  pauseRpc,
+  searchMode,
+  searchOptions,
+  searchStatus,
+  toggleSearchRegex,
+} from './support';
 
 const searchBox = (page: Page) => page.getByRole('textbox', { name: /Search commits/ });
-const regexSwitch = (page: Page) => page.getByRole('button', { name: 'Use regular expressions' });
-/** The search box as a whole: the input, its switch, its status and its buttons. */
+/** The search box as a whole: the input, its options, its status and its buttons. */
 const box = (page: Page) => page.locator('label').filter({ has: searchBox(page) });
 
 /**
@@ -48,16 +58,16 @@ test('changed: finds the commits that added or removed a text, highlighted or fi
 
   // Highlight: the two commits that added and removed the word; the one that raised it kept it.
   await page.keyboard.type('retryBudget');
-  await expect(box(page)).toContainText('2');
+  await expect(searchStatus(page)).toContainText('2');
   await page.getByRole('button', { name: 'Next match' }).click();
-  await expect(box(page)).toContainText('1 of 2');
+  await expect(searchStatus(page)).toContainText('1 of 2');
   const details = page.getByRole('complementary', { name: 'Commit details' });
   await expect(details.getByRole('heading', { name: 'Drop the retry budget' })).toBeVisible();
   await page.getByRole('button', { name: 'Next match' }).click();
   await expect(details.getByRole('heading', { name: 'Add a retry budget' })).toBeVisible();
 
   // Filter: only they are left.
-  await page.getByRole('radio', { name: 'Filter' }).click();
+  await chooseSearchMode(page, 'Filter');
   await expect(graphRows(page)).toHaveCount(2);
   await expect(graphRow(page, 'Raise the retry budget')).toBeHidden();
 
@@ -78,16 +88,23 @@ test('the regular expression switch: patterns in the text and in changed:, from 
   await open(page, retryBudget());
   // As words, a pattern matches nothing.
   await searchBox(page).fill('changed:"retryBudget = [0-9];$"');
-  await page.getByRole('radio', { name: 'Filter' }).click();
+  await chooseSearchMode(page, 'Filter');
   await expect(page.getByRole('tabpanel').getByRole('grid')).toContainText('No commits match');
-  await expect(regexSwitch(page)).toHaveAttribute('aria-pressed', 'false');
+  await expect(searchOptions(page)).toHaveAttribute('aria-pressed', 'false');
 
-  // The switch is the stop after the box: Space presses it, and the cursor's place is its own.
+  // The options menu is the stop after the box. Select a mode without losing the cursor.
   await searchBox(page).focus();
   await page.keyboard.press('Tab');
-  await expect(regexSwitch(page)).toBeFocused();
-  await page.keyboard.press('Space');
-  await expect(regexSwitch(page)).toHaveAttribute('aria-pressed', 'true');
+  await expect(searchOptions(page)).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('menuitemcheckbox', { name: 'Use regular expressions' })).toHaveAttribute(
+    'aria-checked',
+    'false',
+  );
+  await page.keyboard.press('Home');
+  await page.keyboard.press('Enter');
+  await expect(searchBox(page)).toBeFocused();
+  await expect(searchOptions(page)).toHaveAttribute('aria-pressed', 'true');
 
   // As a pattern, changed: matches lines: the commit that only raised the number too.
   for (const subject of ['Drop the retry budget', 'Raise the retry budget', 'Add a retry budget'])
@@ -104,51 +121,109 @@ test('the regular expression switch: patterns in the text and in changed:, from 
   // The tab keeps the switch.
   await page.reload();
   await expect(graphRow(page, 'Drop the retry budget')).toBeVisible();
-  await expect(regexSwitch(page)).toHaveAttribute('aria-pressed', 'true');
+  await expect(searchOptions(page)).toHaveAttribute('aria-pressed', 'true');
   await searchBox(page).fill('^(raise|drop) the');
   await expect(graphRows(page)).toHaveCount(2);
 
   // Clicked, it leaves the cursor in the box; off again, the words are words.
   await searchBox(page).focus();
-  await regexSwitch(page).click();
+  await toggleSearchRegex(page);
   await expect(searchBox(page)).toBeFocused();
-  await expect(regexSwitch(page)).toHaveAttribute('aria-pressed', 'false');
+  await expect(searchOptions(page)).toHaveAttribute('aria-pressed', 'false');
   await expect(page.getByRole('tabpanel').getByRole('grid')).toContainText('No commits match');
 });
 
-test('an expression git cannot read is told in the search box, not in a toast', async ({ page }) => {
+test('search errors open on hover or focus without interrupting editing', async ({ page }) => {
   await open(page, retryBudget());
-  await regexSwitch(page).click();
+  await toggleSearchRegex(page);
   await searchBox(page).fill('changed:retry(Budget');
-  const reason = page.getByRole('alert');
+  const reason = page.getByRole('note');
+  const cue = page.getByRole('button', { name: 'Search error details' });
+  await expect(cue).toHaveAttribute('aria-expanded', 'false');
+  await expect(cue).toHaveCSS('border-radius', '0px');
+  await expect(searchBox(page)).toBeFocused();
+  await expect(reason).toBeHidden();
+  await expect(box(page)).toHaveAttribute('data-error', 'true');
+  await expect(box(page)).not.toHaveAttribute('title', /Unmatched/);
+  await expect(searchStatus(page)).toContainText('Error');
+  await expect(searchBox(page)).toHaveAttribute('aria-invalid', 'true');
+  await expect(searchBox(page)).toHaveAccessibleDescription(/Unmatched \( or/);
+  await expect(page.getByRole('alert')).toHaveCount(0);
+  await cue.hover();
+  await expect(reason).toBeHidden();
+  const checkErrorButton = async () => {
+    await expect(cue).toHaveCSS('border-radius', '0px');
+    await expect(cue).toHaveCSS('text-decoration-line', 'none');
+    await expect(cue.locator('.codicon')).toHaveCSS('text-decoration-line', 'none');
+  };
+  await checkErrorButton();
+  await expect(reason).toBeVisible();
+  await expect(searchBox(page)).toBeFocused();
+  await expect(reason).toHaveCSS('border-radius', '6px');
+  await expect(reason).toHaveCSS('border-width', '1px');
+  await expect(reason).toHaveCSS(
+    'border-color',
+    await reason.evaluate((el) => el.ownerDocument.defaultView!.getComputedStyle(el).borderTopColor),
+  );
+  await reason.hover();
+  await page.waitForTimeout(400);
+  await expect(reason).toBeVisible();
+  await page.mouse.move(0, 0);
+  await expect(reason).toBeHidden();
+  await cue.click();
+  await page.mouse.move(0, 0);
+  await expect(cue).toHaveAttribute('aria-expanded', 'true');
+  await checkErrorButton();
   await expect(reason).toHaveText(
     '‘retry(Budget’ is not a regular expression git can read: Unmatched ( or \\(',
   );
-  await expect(box(page)).toHaveAttribute('data-error', 'true');
-  await expect(box(page)).toContainText('Error');
-  await expect(searchBox(page)).toHaveAttribute('aria-invalid', 'true');
-  await expect(searchBox(page)).toHaveAccessibleDescription(/Unmatched \( or/);
-  await expect(page.getByRole('alert')).toHaveCount(1);
-  await expect(page.getByRole('status').getByRole('alert')).toHaveCount(0);
+  await expect(searchBox(page)).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(reason).toBeHidden();
+  await expect(searchBox(page)).toHaveValue('changed:retry(Budget');
+  await searchBox(page).press('Tab');
+  await expect(cue).toBeFocused();
+  await expect(reason).toBeVisible();
+  await cue.press('Escape');
+  await expect(reason).toBeHidden();
+  await expect(cue).toBeFocused();
+  await cue.press('Enter');
+  await expect(reason).toBeVisible();
+  await expect(searchBox(page)).toBeFocused();
   // The graph stays as it was.
   await expect(graphRow(page, 'Add dark mode toggle')).toBeVisible();
 
   // In the message and the author too.
   await searchBox(page).fill('message:[');
+  await cue.hover();
+  await searchBox(page).fill('message:(');
+  // The new error appears under a stationary pointer. It must not open another popup.
+  await expect(cue).toBeVisible();
+  await page.waitForTimeout(650);
+  await expect(reason).toBeHidden();
+  await searchBox(page).fill('message:[');
+  await expect(reason).toBeHidden();
+  await expect(searchBox(page)).toHaveAccessibleDescription(/‘\[’ is not a regular expression/);
+  await expect(cue).toHaveAttribute('aria-expanded', 'false');
+  await cue.click();
   await expect(reason).toContainText('‘[’ is not a regular expression git can read');
   await searchBox(page).fill('@*bob');
+  await cue.click();
   await expect(reason).toContainText('‘*bob’ is not a regular expression git can read');
+  await cue.click();
+  await expect(reason).toBeHidden();
 
   // Mended, or taken as words, the search runs and the error is gone.
   await searchBox(page).fill('changed:retry(Budget)');
   await expect(reason).toBeHidden();
   await expect(box(page)).toHaveAttribute('data-error', 'false');
-  await expect(box(page)).toContainText('3');
+  await expect(searchStatus(page)).toContainText('3');
   await searchBox(page).fill('changed:retry(Budget');
+  await cue.click();
   await expect(reason).toBeVisible();
-  await regexSwitch(page).click();
+  await toggleSearchRegex(page);
   await expect(reason).toBeHidden();
-  await expect(box(page)).toContainText('No results');
+  await expect(searchStatus(page)).toContainText('No results');
 });
 
 test('all repositories: changed: and the switch search every repository', async ({ page }) => {
@@ -169,31 +244,32 @@ test('all repositories: changed: and the switch search every repository', async 
   await expect(graphRow(page, 'Double the retry budget')).toBeVisible();
 
   // The commits of both repositories that added or removed the word.
-  await expect(page.getByRole('radio', { name: 'Filter' })).toHaveCount(0);
+  await expect(searchMode(page)).toHaveCount(0);
   await searchBox(page).fill('changed:retryBudget');
-  await page.getByRole('radio', { name: 'Filter' }).click();
+  await chooseSearchMode(page, 'Filter');
   await expect(graphRows(page)).toHaveCount(3);
   for (const subject of ['Give requests a retry budget', 'Drop the retry budget', 'Add a retry budget'])
     await expect(graphRow(page, subject)).toBeVisible();
 
   // As a pattern: those that changed its line as well; highlighted, the others stay in view.
-  await regexSwitch(page).click();
+  await toggleSearchRegex(page);
   await expect(graphRows(page)).toHaveCount(5);
   await searchBox(page).fill('changed:"retryBudget = [45]"');
   await expect(graphRows(page)).toHaveCount(3);
-  await page.getByRole('radio', { name: 'Highlight' }).click();
-  await expect(box(page)).toContainText('3');
+  await chooseSearchMode(page, 'Highlight');
+  await expect(searchStatus(page)).toContainText('3');
   await expect(graphRow(page, 'Add dark mode toggle')).toBeVisible();
 
   // A bad pattern is told here too.
   await searchBox(page).fill('changed:retry(');
-  await expect(page.getByRole('alert')).toContainText('‘retry(’ is not a regular expression git can read');
+  await searchStatus(page).click();
+  await expect(page.getByRole('note')).toContainText('‘retry(’ is not a regular expression git can read');
 });
 
 /** What only a search needs: in the box, and the choice beside it. */
 const ofASearch = (page: Page) => [
   ...['Previous match', 'Next match', 'Clear search'].map((name) => page.getByRole('button', { name })),
-  ...['Highlight', 'Filter'].map((name) => page.getByRole('radio', { name })),
+  searchMode(page),
 ];
 
 /** What `read` finds once two looks at it agree: the panes follow a new width a moment later. */
@@ -207,21 +283,66 @@ async function settled<T>(read: () => Promise<T>): Promise<T> {
   return last;
 }
 
-test('the regex button stays under the pointer from the first letter on', async ({ page }) => {
+test('only an idle empty search is capped on a wide toolbar', async ({ page }) => {
+  await page.setViewportSize({ width: 1920, height: 520 });
   await page.goto(harnessUrl());
   await expect(graphRow(page, 'Add dark mode toggle')).toBeVisible();
-  const regex = regexSwitch(page);
-  // With room to spare, where the box is narrower than it could be, and on a line of its own.
+  const input = searchBox(page);
+  const options = page.getByRole('button', { name: 'View options' });
+  const width = () => box(page).evaluate((el) => el.getBoundingClientRect().width);
+  await expect.poll(width).toBe(500);
+  const position = await options.boundingBox();
+  await input.click();
+  const active = await settled(width);
+  expect(active).toBeGreaterThan(1200);
+  expect(await options.boundingBox()).toEqual(position);
+  await input.fill('search');
+  await input.blur();
+  expect(await width()).toBe(active);
+  await input.fill('');
+  expect(await width()).toBe(active);
+  await input.blur();
+  await expect.poll(width).toBe(500);
+  expect(await options.boundingBox()).toEqual(position);
+});
+
+test('a long Statistics query grows into spare toolbar space without moving when switching mode', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1050, height: 420 });
+  await page.goto(harnessUrl());
+  await expect(graphRow(page, 'Add dark mode toggle')).toBeVisible();
+  const input = searchBox(page);
+  await input.fill('contributor:"Alice Archer" contributor:"Bob Builder" authored:2024-01-01..2024-12-31');
+  await expect(searchStatus(page)).toBeVisible();
+  const width = () => input.evaluate((field) => field.clientWidth);
+  const before = await settled(width);
+  await page.setViewportSize({ width: 1550, height: 420 });
+  const wide = await settled(width);
+  expect(wide - before).toBeGreaterThan(400);
+  expect(await input.evaluate((field) => field.scrollWidth)).toBe(wide);
+  await chooseSearchMode(page, 'Filter');
+  await expect(searchStatus(page)).toBeVisible();
+  expect(await width()).toBe(wide);
+});
+
+test('the search options button stays under the pointer from the first letter on', async ({ page }) => {
+  await page.goto(harnessUrl());
+  await expect(graphRow(page, 'Add dark mode toggle')).toBeVisible();
+  const options = searchOptions(page);
+  // A wide panel, a compact toolbar, and a box on a line of its own.
   for (const width of [960, 620, 400]) {
     await page.setViewportSize({ width, height: 420 });
-    const target = (await settled(() => regex.boundingBox()))!;
+    await searchBox(page).focus();
+    const target = (await settled(() => options.boundingBox()))!;
     await searchBox(page).fill('search');
-    await expect(box(page)).toContainText('3');
+    await expect(searchStatus(page)).toContainText('3');
     await page.mouse.click(target.x + target.width / 2, target.y + target.height / 2);
     await expect(searchBox(page)).toHaveValue('search');
-    await expect(regex).toHaveAttribute('aria-pressed', 'true');
+    await page.getByRole('menuitemcheckbox', { name: 'Use regular expressions' }).click();
+    await expect(options).toHaveAttribute('aria-pressed', 'true');
     await expect(searchBox(page)).toBeFocused();
-    await regex.click();
+    await toggleSearchRegex(page);
     await searchBox(page).fill('');
   }
 });
@@ -236,7 +357,7 @@ test('the buttons of a search are there while something is typed, and nothing el
   await expect(graphRow(page, 'Add dark mode toggle')).toBeVisible();
   // The search box and every button of the toolbar: the box's own, and those on its far side (the
   // tips under the empty box are not of it).
-  const toolbar = page.locator('div:has(> [aria-label="Search results"])');
+  const toolbar = page.locator('div:has(> [aria-label^="Search results: "])');
   const controls = toolbar.locator('label, button:visible');
   const places = () =>
     controls.evaluateAll((all) =>
@@ -259,6 +380,7 @@ test('the buttons of a search are there while something is typed, and nothing el
 
   for (const width of [1200, 800, 620, 400]) {
     await page.setViewportSize({ width, height: 420 });
+    await searchBox(page).focus();
     const rest = await settled(places);
     // The first letter brings them, before anything is found.
     await searchBox(page).fill('s');
@@ -271,25 +393,26 @@ test('the buttons of a search are there while something is typed, and nothing el
 
   await page.setViewportSize({ width: 800, height: 420 });
   await searchBox(page).fill('s');
-  await page.getByRole('radio', { name: 'Filter' }).click();
+  await chooseSearchMode(page, 'Filter');
   const start = await settled(places);
   await searchBox(page).fill('search');
   await duringSearch(async () => {
-    await expect(box(page)).toContainText('Searching');
+    await expect(searchStatus(page)).toContainText('Searching');
     expect(await places()).toEqual(start);
   });
   await expect(box(page).getByTitle('3 of 20 commits match')).toBeVisible();
   expect(await places()).toEqual(start);
   await box(page).getByRole('button', { name: 'Next match' }).click();
-  await expect(box(page)).toContainText('1 of 3');
+  await expect(searchStatus(page)).toContainText('1 of 3');
   expect(await places()).toEqual(start);
   await searchBox(page).fill('nomatch');
-  await expect(box(page)).toContainText('No results');
+  await expect(searchStatus(page)).toContainText('No results');
   expect(await places()).toEqual(start);
-  await regexSwitch(page).click();
+  await toggleSearchRegex(page);
   await searchBox(page).fill('message:[');
-  await expect(box(page)).toContainText('Error');
-  expect(await places()).toEqual(start);
+  await expect(searchStatus(page)).toContainText('Error');
+  // The error button replaces the count without moving any of the other controls.
+  expect(await places()).toMatchObject(start);
 });
 
 test('focus is never lost as the buttons of a search go', async ({ page }) => {
@@ -312,11 +435,11 @@ test('focus is never lost as the buttons of a search go', async ({ page }) => {
   await page.keyboard.press('Delete');
   await expect(searchBox(page)).toBeFocused();
   await page.keyboard.type('search');
-  await expect(box(page)).toContainText('3');
+  await expect(searchStatus(page)).toContainText('3');
   await page.keyboard.press('Enter');
-  await expect(box(page)).toContainText('1 of 3');
+  await expect(searchStatus(page)).toContainText('1 of 3');
   await page.keyboard.press('Shift+Enter');
-  await expect(box(page)).toContainText('3 of 3');
+  await expect(searchStatus(page)).toContainText('3 of 3');
 });
 
 test('Highlight or Filter is one choice for every view, open ones and later ones', async ({ page }) => {
@@ -327,19 +450,19 @@ test('Highlight or Filter is one choice for every view, open ones and later ones
   await expect(graphRow(page, 'Add dark mode toggle')).toBeVisible();
   await tab('main').click();
   await search.fill('README');
-  await expect(front.getByRole('radio', { name: 'Highlight' })).toHaveAttribute('aria-checked', 'true');
+  await expect(searchMode(page, 'Highlight')).toBeVisible();
   await tab('All').click();
   await search.fill('README');
-  await front.getByRole('radio', { name: 'Filter' }).click();
+  await chooseSearchMode(page, 'Filter');
   await expect(graphRows(page)).toHaveCount(1);
 
   await tab('main').click();
-  await expect(front.getByRole('radio', { name: 'Filter' })).toHaveAttribute('aria-checked', 'true');
+  await expect(searchMode(page, 'Filter')).toBeVisible();
   await expect(graphRows(page)).toHaveCount(1);
   await page.reload();
   await expect(graphRow(page, 'Add dark mode toggle')).toBeVisible();
   await search.fill('README');
-  await expect(front.getByRole('radio', { name: 'Filter' })).toHaveAttribute('aria-checked', 'true');
+  await expect(searchMode(page, 'Filter')).toBeVisible();
   await expect(graphRows(page)).toHaveCount(1);
 });
 
@@ -348,18 +471,22 @@ test('a narrow search leaves room for typing and keeps Clear away from Highlight
   await page.goto(harnessUrl());
   await expect(graphRow(page, 'Add dark mode toggle')).toBeVisible();
   await searchBox(page).fill('nomatch');
-  await expect(box(page)).toContainText('No results');
+  await expect(searchStatus(page)).toContainText('No results');
   expect((await searchBox(page).boundingBox())!.width).toBeGreaterThan(50);
-  await page.getByRole('radio', { name: 'Filter' }).click();
-  await page.getByRole('radio', { name: 'Highlight' }).click();
+  await chooseSearchMode(page, 'Filter');
+  await chooseSearchMode(page, 'Highlight');
   await box(page).getByRole('button', { name: 'Clear search' }).click();
   await expect(searchBox(page)).toHaveValue('');
   await searchBox(page).fill('search');
 
   // In a short panel, give the graph its row back as soon as the controls fit together.
   await page.setViewportSize({ width: 520, height: 300 });
-  const highlight = page.getByRole('radio', { name: 'Highlight' });
+  const highlight = searchMode(page, 'Highlight');
   await expect
-    .poll(async () => (await highlight.boundingBox())!.y)
-    .toBe((await regexSwitch(page).boundingBox())!.y);
+    .poll(async () => {
+      const mode = (await highlight.boundingBox())!;
+      const options = (await searchOptions(page).boundingBox())!;
+      return Math.abs(mode.y + mode.height / 2 - (options.y + options.height / 2));
+    })
+    .toBeLessThan(1);
 });

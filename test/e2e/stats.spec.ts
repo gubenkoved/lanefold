@@ -2,7 +2,7 @@ import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 import { DEMO_REPO, harnessUrl } from './paths';
-import { copyDemo, debugUrl, git, graphRow } from './support';
+import { copyDemo, debugUrl, git, graphRow, searchMode, searchStatus } from './support';
 
 async function openStats(page: Page, repo = DEMO_REPO) {
   await page.goto(harnessUrl({ repo }));
@@ -22,10 +22,6 @@ const tile = (page: Page, label: string) =>
   page.locator('dl > div').filter({ has: page.locator('dt', { hasText: new RegExp(`^${label}$`) }) });
 
 const contributors = (page: Page) => page.getByRole('listbox', { name: 'Contributors' });
-
-/** The log search's box: its text is the match count. */
-const searchStatus = (page: Page) =>
-  page.getByRole('textbox', { name: /Search commits/ }).locator('xpath=..');
 
 test('Statistics opens from "New view" and sums up the history', async ({ page }) => {
   const view = await openStats(page);
@@ -576,7 +572,7 @@ test('switches clocks, restores the choice and opens only the contributing commi
   const box = page.getByRole('textbox', { name: /Search commits/ });
   await expect(box).toHaveValue('committed:2024-01-01..2024-01-07');
   await expect(searchStatus(page)).toHaveText('2');
-  await expect(page.getByRole('radio', { name: 'Filter' })).toHaveAttribute('aria-checked', 'true');
+  await expect(searchMode(page, 'Filter')).toBeVisible();
   await page.getByRole('tab', { name: /Statistics/ }).click();
   await choose(page, 'View options', 'Author date');
   await expect(commits).toHaveText('3');

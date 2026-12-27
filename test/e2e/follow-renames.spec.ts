@@ -2,7 +2,16 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 import { harnessUrl } from './paths';
-import { copyDemo, debugUrl, fileButton, git, graphRow, graphRows, openedDiffs } from './support';
+import {
+  chooseSearchMode,
+  copyDemo,
+  debugUrl,
+  fileButton,
+  git,
+  graphRow,
+  graphRows,
+  openedDiffs,
+} from './support';
 
 /**
  * A copy of the demo whose src/forecast.ts was renamed twice, with an edit after each rename:
@@ -98,7 +107,7 @@ test('a file’s history goes on under the names the file had before', async ({ 
 
   // A search of the history finds commits from before the renames.
   await page.getByRole('textbox', { name: /Search commits/ }).fill('message:"Cache forecast"');
-  await page.getByRole('radio', { name: 'Filter' }).click();
+  await chooseSearchMode(page, 'Filter');
   await expect(graphRows(page)).toHaveCount(1);
   await expect(graphRow(page, 'Cache forecast responses')).toBeVisible();
 });

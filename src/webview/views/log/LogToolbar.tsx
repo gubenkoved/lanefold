@@ -1,14 +1,15 @@
-import { useEffect, useId, useState, type RefObject } from 'react';
-import { FETCHED_LAST, followedPath, type RefScope, type ViewConfig } from '../../../shared/models';
+import { useEffect, useId, useRef, useState, type RefObject } from 'react';
+import { followedPath, type RefScope, type ViewConfig } from '../../../shared/models';
+import { useSearchHelp } from './SearchHelp';
 import { Icon } from '../../components/Icon';
 import { IconButton } from '../../components/IconButton';
 import { openMenu, pointOf, type MenuEntry } from '../../components/Menu';
 import { NAMES } from '../../components/names';
 import { openPicker } from '../../components/Picker';
-import { segmentedClass } from '../../components/Segmented';
 import { SCOPE_ICONS } from '../../components/TabStrip';
 import type { ColumnFit } from '../../graph/columns';
 import type { LogModel } from '../../graph/logModel';
+import { CARD_GRACE_MS, CARD_REST_MS } from '../../hoverTiming';
 import { placementEntries } from '../../state/detailsPlacement';
 import { useApp } from '../../state/store';
 import { scopeTitle, type TabModel } from '../../state/tabs';
@@ -34,17 +35,6 @@ export function updateView(tab: TabModel, view: ViewConfig): void {
   const automatic = !tab.view || tab.title === scopeTitle(tab.view.scope);
   useApp.getState().updateTab(tab.id, { view, ...(automatic ? { title: scopeTitle(view.scope) } : {}) });
 }
-
-const OPERATORS: readonly { token: string; label: string }[] = [
-  { token: '@', label: 'author' },
-  { token: '#', label: 'hash' },
-  { token: 'message:', label: 'message only' },
-  { token: 'file:', label: 'touches path' },
-  { token: 'changed:', label: 'adds or removes text' },
-  { token: 'after:', label: 'date' },
-  { token: 'before:', label: 'date' },
-  { token: FETCHED_LAST, label: 'what the last fetch brought' },
-];
 
 /** A search or a load that takes longer than this says that it is still running. */
 const LASTING_MS = 600;
@@ -109,12 +99,41 @@ export function SearchBox({
 }: SearchBoxProps & { readonly model: LogModel | undefined }) {
   useModelVersion(model);
   // Focus anywhere in the box or its tips: Tab moves from the input to the tips, which stay.
-  const [focused, setFocused] = useState(false);
+  const help = useSearchHelp(inputRef, model, text, onText);
   const errorId = useId();
+  const [explaining, setExplaining] = useState<'hover' | 'focus' | 'pressed'>();
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const cancel = () => {
+    clearTimeout(timer.current);
+    timer.current = undefined;
+  };
+  const dismiss = () => {
+    cancel();
+    setExplaining(undefined);
+  };
+  useEffect(() => cancel, [text, error, pending]);
   const hasQuery = isSearch(text);
   // What git answers in a moment only spins the icon; a search of what commits changed takes longer.
   const lasting = useLasting(searching && hasQuery, LASTING_MS);
   const failed = hasQuery && !pending && !!error;
+  const expanded = !!explaining && failed && !help.panel;
+  if (explaining && !expanded) setExplaining(undefined);
+  const leave = () => {
+    cancel();
+    if (explaining === 'hover') timer.current = setTimeout(dismiss, CARD_GRACE_MS);
+  };
+  useEffect(() => {
+    if (!expanded) return;
+    // The pointer can be over Error while focus is elsewhere in the view.
+    const escape = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' || event.isComposing || event.keyCode === 229) return;
+      event.preventDefault();
+      event.stopPropagation();
+      dismiss();
+    };
+    window.addEventListener('keydown', escape, true);
+    return () => window.removeEventListener('keydown', escape, true);
+  }, [expanded]);
   const count = commitCount(model);
   const commits = `${count.toLocaleString()} commit${count === 1 ? '' : 's'}`;
   const loading = model?.phase === 'opening' || model?.phase === 'streaming';
@@ -122,8 +141,7 @@ export function SearchBox({
   let status: string | undefined;
   let statusTitle: string | undefined;
   if (hasQuery && !pending) {
-    if (error) status = 'Error';
-    else if (matches) {
+    if (matches) {
       const found = `${matchCount.toLocaleString()}${matches.truncated ? '+' : ''}`;
       status = matchCount === 0 ? 'No results' : `${matchIndex >= 0 ? `${matchIndex + 1} of ` : ''}${found}`;
       if (matchCount > 0) statusTitle = `${found} of ${commits} match`;
@@ -132,19 +150,22 @@ export function SearchBox({
   return (
     <div
       className={styles.searchWrap}
-      onFocus={() => setFocused(true)}
+      data-empty={!hasQuery}
+      onFocus={help.focus}
       onBlur={(event) => {
-        if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setFocused(false);
+        if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
+          dismiss();
+          help.blur();
+        }
       }}
     >
       <label
         className={styles.search}
-        data-error={!!error}
+        data-error={failed}
         title={
-          error ??
-          (model?.phase === 'ready' && count > 0
+          !failed && model?.phase === 'ready' && count > 0
             ? `${commits} in this view, loaded in ${Math.round(model.loadMs)} ms`
-            : undefined)
+            : undefined
         }
       >
         <Icon name={pending && hasQuery ? 'loading' : 'search'} spin={pending && hasQuery} />
@@ -152,14 +173,26 @@ export function SearchBox({
           ref={inputRef}
           value={text}
           placeholder={count > 0 ? `Search ${commits}${loading ? '…' : ''}` : 'Search commits'}
-          aria-label="Search commits: text, @author, #hash, file:path, changed:text, after:date"
+          aria-label="Search commits: text, @author, #hash, file:path, changed:text, authored:date, committed:date"
+          aria-controls={help.controls}
+          aria-keyshortcuts="Control+Space"
           aria-invalid={failed || undefined}
           aria-describedby={failed ? errorId : undefined}
           spellCheck={false}
-          onChange={(event) => onText(event.target.value)}
+          onSelect={(event) => help.move(event.currentTarget.selectionStart ?? text.length)}
+          onChange={(event) => {
+            dismiss();
+            help.type(event.target.selectionStart ?? event.target.value.length, event.target.value);
+            onText(event.target.value);
+          }}
           onKeyDown={(event) => {
             // Keys that drive an input method's composition are not commands.
             if (event.nativeEvent.isComposing || event.keyCode === 229) return;
+            if (help.keyDown(event)) {
+              event.preventDefault();
+              event.stopPropagation();
+              return;
+            }
             if (event.key === 'Enter' || event.key === 'F3') onStep(event.shiftKey ? -1 : 1);
             else if (event.key === 'Escape') onEscape();
             else if (event.key === 'ArrowDown') onStep(1);
@@ -168,10 +201,48 @@ export function SearchBox({
             event.preventDefault();
           }}
         />
-        {status ? (
+        {failed ? (
+          <button
+            type="button"
+            className={styles.errorButton}
+            aria-label="Search error details"
+            aria-expanded={expanded}
+            aria-controls={errorId}
+            aria-describedby={errorId}
+            data-search-status=""
+            // Validation can put the button under a parked pointer. Wait for actual movement.
+            onPointerMove={(event) => {
+              if (expanded || timer.current !== undefined || event.pointerType === 'touch' || event.buttons)
+                return;
+              timer.current = setTimeout(() => {
+                help.close();
+                setExplaining('hover');
+              }, CARD_REST_MS);
+            }}
+            onPointerEnter={cancel}
+            onPointerLeave={leave}
+            onFocus={() => {
+              cancel();
+              help.close();
+              setExplaining('focus');
+            }}
+            onBlur={dismiss}
+            onMouseDown={(event) => event.preventDefault()}
+            onClick={() => {
+              cancel();
+              help.close();
+              inputRef.current?.focus({ preventScroll: true });
+              setExplaining(explaining === 'pressed' ? undefined : 'pressed');
+            }}
+          >
+            <Icon name="error" />
+            Error
+          </button>
+        ) : status ? (
           <span
             className={styles.status}
             title={statusTitle ?? status}
+            data-search-status=""
             data-empty={!pending && matchCount === 0}
           >
             {status}
@@ -182,14 +253,36 @@ export function SearchBox({
         <button
           type="button"
           className={`${styles.miniButton} ${styles.toggle}`}
+          aria-label="Search options"
+          aria-haspopup="menu"
           aria-pressed={regex}
-          aria-label="Use regular expressions"
-          title="Use regular expressions: the text, message:, author: and changed: are then patterns"
-          // Clicked, it leaves the cursor in the box (from the keyboard it is a stop of its own).
-          onMouseDown={(event) => event.preventDefault()}
-          onClick={() => onRegex(!regex)}
+          title={regex ? 'Search options (regular expressions on)' : 'Search options and operator help'}
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={(event) => {
+            help.close();
+            openMenu(event.currentTarget, [
+              {
+                id: 'regex',
+                label: 'Use regular expressions',
+                checked: regex,
+                icon: 'regex',
+                hint: 'Use patterns for text, messages, authors, committers and changed text',
+                onSelect: () => {
+                  onRegex(!regex);
+                  inputRef.current?.focus();
+                },
+              },
+              {
+                id: 'operators',
+                label: 'Search help',
+                icon: 'question',
+                shortcut: 'Ctrl+Space',
+                onSelect: help.show,
+              },
+            ]);
+          }}
         >
-          <Icon name="regex" />
+          <Icon name={regex ? 'regex' : 'ellipsis'} />
         </button>
         {hasQuery ? (
           <span className={styles.searchActions}>
@@ -226,48 +319,23 @@ export function SearchBox({
         ) : null}
       </label>
       {failed ? (
-        <div id={errorId} className={styles.searchError} role="alert">
+        <div
+          id={errorId}
+          className={styles.searchError}
+          role="note"
+          hidden={!expanded}
+          onPointerEnter={cancel}
+          onPointerLeave={leave}
+        >
           {error}
         </div>
       ) : null}
-      {focused && !hasQuery ? (
-        <div
-          className={styles.hints}
-          role="group"
-          aria-label="Search operators"
-          onKeyDown={(event) => {
-            if (event.key !== 'Escape') return;
-            event.preventDefault();
-            inputRef.current?.focus();
-          }}
-        >
-          <span className={styles.hintsTitle}>Search messages and authors, or narrow with</span>
-          {OPERATORS.map((op) => (
-            <button
-              key={op.token}
-              type="button"
-              className={styles.hint}
-              // Keep focus in the input while inserting the operator (clicked or from the keyboard).
-              onMouseDown={(event) => event.preventDefault()}
-              onClick={() => {
-                onText(op.token);
-                inputRef.current?.focus();
-              }}
-            >
-              <code>{op.token}</code> {op.label}
-            </button>
-          ))}
-        </div>
-      ) : null}
+      {help.panel}
     </div>
   );
 }
 
-/**
- * What a search does with the other commits: dims them, or leaves them out. It shows while there is
- * something in the search box, and keeps its place in the toolbar's empty middle for then: a
- * box that got narrower at the first letter would take its switch from under the pointer.
- */
+/** Reserve the same space in both modes, even before typing, so the controls stay put. */
 export function SearchModes({
   text,
   filterMode,
@@ -279,32 +347,37 @@ export function SearchModes({
   readonly onFilterMode: (filter: boolean) => void;
 }) {
   return (
-    <div
-      className={segmentedClass('small', isSearch(text) ? undefined : styles.asleep)}
-      role="radiogroup"
-      aria-label="Search results"
+    <button
+      type="button"
+      className={styles.mode + (isSearch(text) ? '' : ' ' + styles.asleep)}
+      aria-label={'Search results: ' + (filterMode ? 'Filter' : 'Highlight')}
+      aria-haspopup="menu"
+      title={filterMode ? 'Filter to matching commits' : 'Highlight matching commits'}
+      onClick={(event) =>
+        openMenu(event.currentTarget, [
+          {
+            id: 'highlight',
+            icon: 'eye',
+            label: 'Highlight',
+            hint: 'Dim commits that don’t match',
+            checked: !filterMode,
+            onSelect: () => onFilterMode(false),
+          },
+          {
+            id: 'filter',
+            icon: 'filter',
+            label: 'Filter',
+            hint: 'Show only matching commits and keep the graph connected',
+            checked: filterMode,
+            onSelect: () => onFilterMode(true),
+          },
+        ])
+      }
     >
-      <button
-        type="button"
-        role="radio"
-        aria-checked={!filterMode}
-        aria-label="Highlight"
-        title="Dim commits that don’t match"
-        onClick={() => onFilterMode(false)}
-      >
-        <Icon name="eye" /> <span className={styles.segmentLabel}>Highlight</span>
-      </button>
-      <button
-        type="button"
-        role="radio"
-        aria-checked={filterMode}
-        aria-label="Filter"
-        title="Show only matching commits (the graph stays connected)"
-        onClick={() => onFilterMode(true)}
-      >
-        <Icon name="filter" /> <span className={styles.segmentLabel}>Filter</span>
-      </button>
-    </div>
+      <Icon name={filterMode ? 'filter' : 'eye'} />
+      <span className={styles.chipLabel}>{filterMode ? 'Filter' : 'Highlight'}</span>
+      <Icon name="chevron-down" className={styles.chevron} />
+    </button>
   );
 }
 

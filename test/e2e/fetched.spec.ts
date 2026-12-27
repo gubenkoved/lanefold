@@ -3,7 +3,7 @@ import { cpSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { DEMO_REMOTE, harnessUrl } from './paths';
-import { copyDemo, git, graphRow } from './support';
+import { chooseSearchMode, copyDemo, git, graphRow, searchStatus } from './support';
 
 /*
  * What a fetch brought: at hand from its message and, later, from Fetch's menu, as a search.
@@ -33,7 +33,6 @@ function setup(): { repo: string; push: (subject: string) => void } {
 }
 
 const search = (page: Page) => page.getByRole('textbox', { name: /^Search commits/ });
-const searchBox = (page: Page) => page.locator('label').filter({ has: search(page) });
 const fetchButton = (page: Page) =>
   page.getByRole('group', { name: 'Sync' }).getByRole('button', { name: 'Fetch' });
 
@@ -49,7 +48,7 @@ async function fetch(page: Page): Promise<Locator> {
 async function expectShown(page: Page, subjects = NEW): Promise<void> {
   await expect(search(page)).toHaveValue('fetched:last');
   await expect(search(page)).toBeFocused();
-  await expect(searchBox(page)).toContainText(new RegExp(`\\b${subjects.length}$`));
+  await expect(searchStatus(page)).toContainText(new RegExp(`\\b${subjects.length}$`));
   for (const subject of subjects) await expect(graphRow(page, subject)).not.toHaveClass(/dim/);
   await expect(graphRow(page, 'Improve README')).toHaveClass(/dim/);
 }
@@ -60,20 +59,20 @@ test('Show in the message finds what came, and Escape brings back the search typ
   const { repo } = setup();
   await page.goto(harnessUrl({ repo }));
   await search(page).fill('dark');
-  await expect(searchBox(page)).toContainText(/\d$/);
+  await expect(searchStatus(page)).toContainText(/\d$/);
   const message = await fetch(page);
   await expect(message.locator('[data-time-left]')).toHaveCSS('animation-duration', /\b6s/);
   await message.getByRole('button', { name: 'Show' }).click();
   await expectShown(page);
   // It is a search like any other: its arrows, and Filter.
   await page.keyboard.press('ArrowDown');
-  await expect(searchBox(page)).toContainText('1 of 2');
+  await expect(searchStatus(page)).toContainText('1 of 2');
   await page.keyboard.press('ArrowDown');
-  await expect(searchBox(page)).toContainText('2 of 2');
-  await page.getByRole('radio', { name: 'Filter' }).click();
+  await expect(searchStatus(page)).toContainText('2 of 2');
+  await chooseSearchMode(page, 'Filter');
   await expect(graphRow(page, 'Add dark mode toggle')).toHaveCount(0);
   await expect(graphRow(page, NEW[0]!)).toBeVisible();
-  await page.getByRole('radio', { name: 'Highlight' }).click();
+  await chooseSearchMode(page, 'Highlight');
 
   await search(page).press('Escape');
   await expect(search(page)).toHaveValue('dark');
@@ -87,19 +86,19 @@ test('the arrows keep their place in a search when a fetch brings another match'
   const { repo, push } = setup();
   await page.goto(harnessUrl({ repo }));
   await search(page).fill('add');
-  await expect(searchBox(page)).toContainText(/\d$/);
-  const found = Number(/\d+$/.exec((await searchBox(page).innerText()).trim())![0]);
+  await expect(searchStatus(page)).toContainText(/\d$/);
+  const found = Number(/\d+$/.exec((await searchStatus(page).innerText()).trim())![0]);
   await search(page).press('ArrowDown');
   await search(page).press('ArrowDown');
-  await expect(searchBox(page)).toContainText(`2 of ${found}`);
+  await expect(searchStatus(page)).toContainText(`2 of ${found}`);
   const at = await page.locator('[role="row"][aria-selected="true"]').getAttribute('aria-label');
   // It is newer than the others, so that the commit the arrows are at is the third of them.
   push('Add a chart of the week');
   await fetchButton(page).click();
-  await expect(searchBox(page)).toContainText(`3 of ${found + 1}`);
+  await expect(searchStatus(page)).toContainText(`3 of ${found + 1}`);
   await search(page).press('ArrowUp');
   await search(page).press('ArrowDown');
-  await expect(searchBox(page)).toContainText(`3 of ${found + 1}`);
+  await expect(searchStatus(page)).toContainText(`3 of ${found + 1}`);
   expect(await page.locator('[role="row"][aria-selected="true"]').getAttribute('aria-label')).toBe(at);
 });
 
@@ -142,7 +141,7 @@ test('Fetch’s menu shows them later on: after a reload, a fetch that brings no
   // On screen still when another fetch brings something: it is that now.
   push('Say what is next');
   await fetchButton(page).click();
-  await expect(searchBox(page)).toContainText(/\b1$/);
+  await expect(searchStatus(page)).toContainText(/\b1$/);
   await expect(graphRow(page, 'Say what is next')).not.toHaveClass(/dim/);
   await expect(graphRow(page, NEW[0]!)).toHaveClass(/dim/);
 });

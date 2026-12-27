@@ -4,7 +4,7 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 import { lowContrast } from './contrast';
 import { setTheme } from './themes';
 import { DEMO_REMOTE, harnessUrl } from './paths';
-import { copyDemo, git, graphRow, tickOption } from './support';
+import { copyDemo, git, graphRow, searchMode, searchStatus, tickOption } from './support';
 
 /* The Branches view: finding branches, acting on them, and choosing which a remote's fetches bring. */
 
@@ -704,14 +704,14 @@ test('opens the exact ahead and behind commits with editable branch filters', as
   const back = page.getByRole('tab', { name: 'Branches', exact: true });
   await branch.getByTitle('Show 3 commits ahead of main').click();
   await expect(query).toHaveValue('branch:refs/heads/feature/search exclude:refs/remotes/origin/main');
-  await expect(page.getByRole('radio', { name: 'Filter' })).toHaveAttribute('aria-checked', 'true');
-  await expect(query.locator('xpath=..')).toHaveText('3');
+  await expect(searchMode(page, 'Filter')).toBeVisible();
+  await expect(searchStatus(page)).toHaveText('3');
   await expect(graphRow(page, 'Show recent searches')).toBeVisible();
   await expect(graphRow(page, 'Improve README')).toHaveCount(0);
   await back.click();
   await branch.getByTitle('Show 2 commits behind main').click();
   await expect(query).toHaveValue('branch:refs/remotes/origin/main exclude:refs/heads/feature/search');
-  await expect(query.locator('xpath=..')).toHaveText('2');
+  await expect(searchStatus(page)).toHaveText('2');
   await expect(graphRow(page, 'Improve README')).toBeVisible();
   await expect(graphRow(page, 'Add dark mode toggle')).toHaveCount(0);
   await back.click();

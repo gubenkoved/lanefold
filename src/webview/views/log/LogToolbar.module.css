@@ -11,14 +11,15 @@
 
 .searchWrap {
   position: relative;
-  /* Fit the query, a four-digit match position and the four fixed buttons. */
+  /* Grow into the free space after the scope, path and repository controls. */
   flex: 1 0 288px;
   min-width: 0;
-  max-width: 380px;
 }
 
 .search {
-  display: flex;
+  display: grid;
+  grid-auto-flow: column;
+  grid-template-columns: auto minmax(64px, 1fr);
   align-items: center;
   gap: 6px;
   height: 24px;
@@ -27,6 +28,11 @@
   border-radius: var(--lf-radius-sm);
   background: var(--lf-input-bg);
   color: var(--lf-fg-muted);
+}
+
+/* Keep the rail allocated so focusing the field never moves the scope or view controls. */
+.searchWrap[data-empty='true']:not(:focus-within) .search {
+  max-width: 500px;
 }
 
 .search:focus-within {
@@ -38,8 +44,15 @@
 }
 
 .search input {
-  flex: 1;
-  min-width: 64px;
+  grid-area: 1 / 2;
+  min-width: 0;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  line-height: 1.4;
+  font-kerning: none;
+  font-variant-ligatures: none;
+  text-rendering: auto;
   border: none;
   background: transparent;
   color: var(--lf-input-fg);
@@ -125,42 +138,59 @@
   box-shadow: inset 0 0 0 1px var(--vscode-inputOption-activeBorder, var(--lf-focus));
 }
 
-/* Why the search could not run (an expression git cannot read): under the box, as VS Code does. */
-.searchError {
-  position: absolute;
-  top: calc(100% + 3px);
-  left: 0;
-  z-index: 50;
-  box-sizing: border-box;
-  width: max(100%, 300px);
-  padding: 4px 8px;
-  border: 1px solid var(--vscode-inputValidation-errorBorder, var(--lf-error));
-  border-radius: var(--lf-radius-sm);
-  background: var(--vscode-inputValidation-errorBackground, var(--lf-bg-overlay));
-  color: var(--vscode-inputValidation-errorForeground, var(--lf-fg));
-  font-size: var(--lf-text-sm);
-  line-height: 1.4;
-  overflow-wrap: anywhere;
-  box-shadow: 0 4px 12px -4px var(--lf-shadow-color);
+.errorButton {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 20px;
+  padding: 0 5px;
+  border: none;
+  border-radius: 0;
+  color: color-mix(in srgb, var(--lf-error) 55%, var(--lf-input-fg));
+  background: color-mix(in srgb, var(--lf-error) 9%, transparent);
+  font-size: var(--lf-text-xs);
 }
 
+.errorButton:is(:hover, [aria-expanded='true']) {
+  background: var(--lf-hover);
+}
+
+.errorButton :global(.codicon) {
+  font-size: 13px;
+}
+
+.searchError,
 .hints {
   position: absolute;
   top: calc(100% + 4px);
-  left: 0;
   z-index: 50;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px;
-  width: max(100%, 340px);
-  padding: 8px;
+  overflow: auto;
+  box-sizing: border-box;
+  border: 1px solid var(--lf-hairline);
   border-radius: var(--lf-radius);
   background: var(--lf-bg-overlay);
   box-shadow: var(--lf-shadow-3);
   animation: hints-in var(--lf-dur-2) var(--lf-ease-out);
-  /* Never blocks the graph: only the operator chips take clicks. */
-  pointer-events: none;
+}
+
+.searchError {
+  right: 0;
+  width: max-content;
+  max-width: min(100%, 480px);
+  max-height: min(160px, 40vh);
+  padding: 6px 9px;
+  color: var(--lf-fg);
+  font-size: var(--lf-text-sm);
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+
+.hints {
+  left: 0;
+  width: min(100%, 380px);
+  max-height: min(480px, calc(100vh - 116px));
+  padding: 4px;
 }
 
 @keyframes hints-in {
@@ -171,34 +201,86 @@
 }
 
 .hintsTitle {
+  border-bottom: 1px solid var(--lf-hairline);
+  margin: 0 0 3px;
+  padding: 6px 9px 9px;
+  font-size: var(--lf-text-sm);
+  color: var(--lf-fg-muted);
+}
+
+.hint,
+.pickDates {
+  display: grid;
   width: 100%;
-  margin-bottom: 2px;
-  font-size: var(--lf-text-xs);
-  color: var(--lf-fg-muted);
-}
-
-.hint {
-  pointer-events: auto;
-  display: inline-flex;
+  min-height: 25px;
+  grid-template-columns: minmax(98px, 37%) minmax(0, 1fr);
   align-items: center;
-  gap: 4px;
-  height: 22px;
-  padding: 0 8px;
-  border: 1px solid var(--lf-hairline);
-  border-radius: var(--lf-radius-pill);
-  background: var(--lf-bg-subtle);
-  color: var(--lf-fg-muted);
-  font-size: var(--lf-text-xs);
-}
-
-.hint:hover {
-  background: var(--lf-hover);
+  text-align: left;
+  gap: 6px;
+  padding: 4px 9px;
+  border: none;
+  border-radius: var(--lf-radius-sm);
+  background: transparent;
   color: var(--lf-fg);
+  font-size: var(--lf-text-sm);
+  overflow-wrap: anywhere;
 }
-
-.hint code {
+.hint[data-value] {
+  grid-template-columns: minmax(0, 1fr) minmax(70px, 33%);
+}
+.hint[data-value] span:last-child {
+  text-align: right;
+  color: var(--lf-fg-muted);
+}
+.hint[data-break] {
+  margin-top: 7px;
+  position: relative;
+}
+.hint[data-break]::before {
+  content: '';
+  position: absolute;
+  inset: -4px 9px auto;
+  border-top: 1px solid var(--lf-hairline);
+}
+.hint:hover,
+.hint:focus-visible,
+.pickDates:hover,
+.pickDates:focus-visible {
+  background: var(--lf-hover);
+}
+.token {
   font-family: var(--lf-mono);
-  color: var(--lf-syn-option);
+  color: color-mix(in srgb, var(--lf-syn-option) 78%, var(--lf-fg));
+}
+.pickDates {
+  display: flex;
+  color: var(--lf-link);
+}
+.dateFields {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: flex-end;
+  padding: 6px 8px;
+  font-size: var(--lf-text-sm);
+}
+.dateFields label {
+  display: grid;
+  gap: 4px;
+  flex: 1;
+}
+.dateFields input,
+.dateFields button {
+  border: 1px solid var(--lf-input-border);
+  color: var(--lf-input-fg);
+  background: var(--lf-input-bg);
+  border-radius: var(--lf-radius-sm);
+  padding: 4px;
+}
+.dateFields button {
+  color: var(--vscode-button-foreground);
+  background: var(--vscode-button-background);
+  padding-inline: 10px;
 }
 
 .pinned {
@@ -219,6 +301,7 @@
   margin-left: auto;
 }
 
+.mode,
 .chip {
   display: inline-flex;
   flex: 0 1 auto;
@@ -235,6 +318,12 @@
   font-size: var(--lf-text-sm);
 }
 
+.mode {
+  flex: 0 0 calc(5.5em + 54px);
+  justify-content: space-between;
+}
+
+.mode:hover,
 .chip:hover {
   background: var(--lf-hover);
 }
@@ -294,7 +383,13 @@
 
 /* Use icons before the scope crowds out search. */
 @container (max-width: 820px) {
-  .segmentLabel {
+  .mode {
+    flex-basis: 44px;
+    min-width: 44px;
+    gap: 2px;
+    padding-inline: 5px;
+  }
+  .mode .chipLabel {
     display: none;
   }
 }
@@ -308,18 +403,9 @@
     padding-block: 4px;
   }
 
-  .searchWrap {
-    max-width: none;
-  }
-
   /* Without a repository legend, path or highlight, one row still fits down to 504px. */
   .toolbar:not([data-simple='true']) .searchWrap {
     flex-basis: 100%;
-  }
-
-  .searchError,
-  .hints {
-    width: 100%;
   }
 }
 

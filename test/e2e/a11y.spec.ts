@@ -17,8 +17,10 @@ import {
   git,
   graphRow,
   repoButton,
+  searchStatus,
   setSettings,
   tickOption,
+  toggleSearchRegex,
 } from './support';
 import { setTheme } from './themes';
 
@@ -270,13 +272,16 @@ test.describe('accessibility', () => {
     await search.focus();
     await expect(page.getByRole('group', { name: 'Search operators' })).toContainText('changed:');
     await audit(page, 'search tips');
-    await page.getByRole('button', { name: 'Use regular expressions' }).click();
+    await toggleSearchRegex(page);
     await search.fill('changed:"cache\\.(get|set)"');
-    await expect(page.locator('label').filter({ has: search })).toContainText('1');
+    await expect(searchStatus(page)).toContainText('1');
     await audit(page, 'a search with regular expressions on');
     await search.fill('changed:cache.(get');
-    await expect(page.getByRole('alert')).toContainText('is not a regular expression git can read');
+    await expect(searchStatus(page)).toHaveAttribute('aria-expanded', 'false');
     await audit(page, 'a search git cannot read');
+    await searchStatus(page).click();
+    await expect(page.getByRole('note')).toContainText('is not a regular expression git can read');
+    await audit(page, 'a search error opened on request');
   });
 
   test('menus, the review sheet and the history editor', async ({ page }) => {

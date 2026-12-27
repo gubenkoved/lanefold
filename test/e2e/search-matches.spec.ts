@@ -5,7 +5,7 @@ import { dirname, join } from 'node:path';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { lowContrast } from './contrast';
 import { harnessUrl } from './paths';
-import { copyDemo, fileButton, git, graphRow, graphRows, hoverCommit } from './support';
+import { chooseSearchMode, copyDemo, fileButton, git, graphRow, graphRows, hoverCommit } from './support';
 
 /*
  * Where a search matched: marked in what the rows and the details show, and quoted after the
@@ -71,7 +71,7 @@ async function search(page: Page, text: string, mode: 'Highlight' | 'Filter', re
   await page.goto(harnessUrl({ repo }));
   await expect(graphRow(page, 'Explain at length')).toBeVisible();
   await searchBox(page).fill(text);
-  await page.getByRole('radio', { name: mode }).click();
+  await chooseSearchMode(page, mode);
 }
 
 test('a match in the subject is marked there, one in the description is quoted after it', async ({
@@ -228,7 +228,7 @@ for (const theme of ['dark-modern', 'light-modern', 'dark-hc', 'light-hc'])
   test(`matches are readable in ${theme}`, async ({ page }) => {
     await page.goto(harnessUrl({ repo: telemetry(), theme }));
     await searchBox(page).fill('telemetry');
-    await page.getByRole('radio', { name: 'Filter' }).click();
+    await chooseSearchMode(page, 'Filter');
     const quoted = graphRow(page, 'Batch the uploads');
     await expect(marks(quoted)).toHaveText(['telemetry']);
     await quoted.click();
@@ -258,7 +258,7 @@ test('a search over all repositories shows where it matched in each', async ({ p
   await page.getByRole('menuitem', { name: /All repositories/ }).click();
   await expect(graphRow(page, 'Log slow requests')).toBeVisible();
   await searchBox(page).fill('message:telemetry');
-  await page.getByRole('radio', { name: 'Filter' }).click();
+  await chooseSearchMode(page, 'Filter');
   await expect(graphRow(page, 'Log slow requests')).toContainText('Description: So that telemetry has them.');
   await expect(graphRow(page, 'Batch the uploads')).toContainText('Description: The telemetry queue');
   await graphRow(page, 'Log slow requests').click();

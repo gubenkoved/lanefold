@@ -16,6 +16,7 @@ import {
 } from '../graph/columnMenus';
 import type { ColumnFit } from '../graph/columns';
 import { detailsPlacement, PLACEMENT_NAMES, placementEntries } from '../state/detailsPlacement';
+import { useHelpMode, setHelpMode } from './log/searchMode';
 import { hostRpc, useApp } from '../state/store';
 
 /** What the look's settings and their values are called here. */
@@ -117,6 +118,24 @@ export function everyViewEntries(fit: ColumnFit | undefined): MenuEntry[] {
       ],
     },
     placementMenu(),
+    {
+      kind: 'submenu',
+      id: 'search-help',
+      label: 'Search help',
+      entries: (
+        [
+          ['automatic', 'Automatic', 'Show filters on focus and suggestions while typing'],
+          ['manual', 'On demand', 'Show suggestions from Search options or with Ctrl+Space'],
+          ['off', 'Off', 'Only show the operator reference when requested'],
+        ] as const
+      ).map(([id, label, hint]) => ({
+        id,
+        label,
+        hint,
+        checked: useHelpMode.getState().mode === id,
+        onSelect: () => setHelpMode(id),
+      })),
+    },
     {
       kind: 'submenu',
       id: 'look',

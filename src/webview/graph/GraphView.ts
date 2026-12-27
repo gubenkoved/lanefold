@@ -2,6 +2,7 @@ import type { AnimationLevel, CommitStats, DateFormat, Density, RefInfo } from '
 import { around, pieces, type Span } from '../../shared/searchMatch';
 import { describeSignature, type SignatureStatus, type SignatureTone } from '../../shared/signature';
 import { tagMark } from '../../shared/tagMarks';
+import { CARD_GRACE_MS, CARD_REST_MS } from '../hoverTiming';
 import {
   COLUMN_HEADINGS,
   COLUMN_IDS,
@@ -172,10 +173,7 @@ const SIGNATURE_ICONS: Readonly<Record<SignatureTone, string>> = {
 /** What a signed commit's signature says until it is checked. */
 const SIGNATURE_UNCHECKED = 'Signed, not checked yet';
 
-/** How long a card stays once the pointer has left what it is about (it may be on its way to the card). */
-const CARD_GRACE_MS = 300;
-/** How long the pointer has to be still on something for its card, and how far a still one strays (px). */
-const REST_MS = 500;
+/** How far a resting pointer may stray (px). */
 const REST_PX = 3;
 /** How far beside a commit's words the pointer is still on them (px). */
 const WORDS_MARGIN = 4;
@@ -2861,7 +2859,7 @@ export class GraphView {
       return;
     }
     this.closeLater();
-    this.hoverTimer = setTimeout(() => this.showHover(), REST_MS);
+    this.hoverTimer = setTimeout(() => this.showHover(), CARD_REST_MS);
   }
 
   /** The pointer is on nothing that has a card. */

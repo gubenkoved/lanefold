@@ -5,7 +5,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { lowContrast } from './contrast';
 import { harnessUrl } from './paths';
 import { rewriteSearchBranch } from './rewriteFixture';
-import { copyDemo, git, graphRow, historyEditor, openedDiffs, planRow } from './support';
+import { chooseSearchMode, copyDemo, git, graphRow, historyEditor, openedDiffs, planRow } from './support';
 
 /** The pairs of a rewrite comparison, as a screen reader hears them, newest first. */
 const pairs = (page: Page) =>
@@ -168,7 +168,7 @@ test('a commit made while a filtered graph was out of sight is shown there from 
   await page.goto(harnessUrl({ repo }));
   await expect(graphRow(page, 'Improve README')).toBeVisible();
   await page.getByRole('textbox', { name: /Search/ }).fill('dark');
-  await page.getByRole('radio', { name: 'Filter' }).click();
+  await chooseSearchMode(page, 'Filter');
   await expect(graphRow(page, 'Improve README')).toHaveCount(0);
   await page.getByRole('button', { name: 'New view' }).click();
   await page.getByRole('menuitem', { name: /Reflog/ }).click();

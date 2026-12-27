@@ -29,3 +29,24 @@ function setFilter(filter: boolean): void {
 export function useSearchFilter(): readonly [boolean, (filter: boolean) => void] {
   return [useStore((state) => state.filter), setFilter];
 }
+
+const HELP_KEY = 'lanefold.searchHelp';
+type SearchHelp = 'automatic' | 'manual' | 'off';
+function storedHelp(): SearchHelp {
+  try {
+    const saved = localStorage.getItem(HELP_KEY);
+    if (saved === 'manual' || saved === 'off') return saved;
+  } catch {
+    /* storage unavailable */
+  }
+  return 'automatic';
+}
+export const useHelpMode = create<{ mode: SearchHelp }>(() => ({ mode: storedHelp() }));
+export function setHelpMode(mode: SearchHelp) {
+  useHelpMode.setState({ mode });
+  try {
+    localStorage.setItem(HELP_KEY, mode);
+  } catch {
+    /* current session only */
+  }
+}

@@ -6,6 +6,7 @@ import type { HostRpc } from '../../bridge/host';
 import { Icon } from '../../components/Icon';
 import { absoluteTime, relativeLong, shortSha } from '../../graph/format';
 import { useHost } from '../../hostContext';
+import { CARD_REST_MS } from '../../hoverTiming';
 import { useQuery, type QueryState } from '../../state/queries';
 import type { CardHold } from './graphHover';
 import { Avatar } from './parts';
@@ -245,9 +246,6 @@ export function TagCard({
   );
 }
 
-/** How long the pointer or the keyboard rests on a tag before its card shows. */
-const REST_MS = 500;
-
 /**
  * A card for the tag the pointer or the keyboard rests on, in a list of refs: `rest` when it
  * arrives at one (an element to place the card by; `pointer`: it is the pointer that did),
@@ -279,7 +277,7 @@ export function useTagHover(): {
       // The list may have scrolled meanwhile: the pointer must still be on the tag it came to.
       if (!element.isConnected || (pointer && !element.matches(':hover'))) return;
       setTarget({ tag, anchor: element });
-    }, REST_MS);
+    }, CARD_REST_MS);
   }, []);
   return { target, id, rest, leave, hide };
 }

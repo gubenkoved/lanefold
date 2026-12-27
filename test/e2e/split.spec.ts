@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { expect as baseExpect, test, type Page } from '@playwright/test';
 import { lowContrast } from './contrast';
 import { fixtureDir, harnessUrl } from './paths';
-import { copyDemo, git, graphRow, historyEditor, subjects } from './support';
+import { chooseSearchMode, copyDemo, git, graphRow, historyEditor, subjects } from './support';
 
 // Each step of a split (apply, commit a part, continue) runs a few dozen git commands, and a test
 // takes several: on a busy machine a step alone can take 8 seconds.
@@ -329,7 +329,7 @@ test('a search that filters the uncommitted changes out says so, with the way to
   await open(page, repo);
   await splitUpdateDependencies(page);
   await page.getByRole('textbox', { name: /Search commits/ }).fill('forecast API client');
-  await page.getByRole('radio', { name: 'Filter' }).click();
+  await chooseSearchMode(page, 'Filter');
   await expect(graphRow(page, 'Add forecast API client')).toBeVisible();
   await expect(graphRow(page, 'Uncommitted changes')).toBeHidden();
 

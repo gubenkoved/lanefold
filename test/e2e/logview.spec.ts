@@ -3,7 +3,18 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 import { fixtureDir, harnessUrl } from './paths';
-import { copyDemo, fileButton, git, graphRow, graphRows, openedDiffs } from './support';
+import {
+  chooseSearchMode,
+  copyDemo,
+  fileButton,
+  git,
+  graphRow,
+  graphRows,
+  openedDiffs,
+  searchMode,
+  searchOptions,
+  searchStatus,
+} from './support';
 
 async function open(page: Page, repo?: string): Promise<void> {
   await page.goto(harnessUrl(repo ? { repo } : {}));
@@ -63,12 +74,12 @@ test('the search box counts the commits to search, then every match', async ({ p
   await open(page);
   await expect(searchBox(page)).toHaveAttribute('placeholder', 'Search 20 commits');
   await searchBox(page).fill('search');
-  await page.getByRole('radio', { name: 'Filter' }).click();
+  await chooseSearchMode(page, 'Filter');
   await expect(graphRows(page)).toHaveCount(3);
-  const status = page.locator('label').filter({ has: searchBox(page) });
+  const status = searchStatus(page);
   await expect(status).toContainText('3');
   await expect(status).not.toContainText('No results');
-  await expect(status.getByTitle('3 of 20 commits match')).toHaveText('3');
+  await expect(status).toHaveAttribute('title', '3 of 20 commits match');
   await expect(page.getByRole('button', { name: 'Next match' })).toBeEnabled();
   // Stepping goes through every match.
   await page.getByRole('button', { name: 'Next match' }).click();
@@ -78,22 +89,22 @@ test('the search box counts the commits to search, then every match', async ({ p
   await expect(status).toContainText('2 of 3');
 
   // The count is the view's, not the filter's: the same again once the search is cleared.
-  await status.getByRole('button', { name: 'Clear search' }).click();
+  await page.getByRole('button', { name: 'Clear search' }).click();
   await expect(searchBox(page)).toHaveAttribute('placeholder', 'Search 20 commits');
 });
 
 test('a filter that matches nothing says so and offers the ways back', async ({ page }) => {
   await open(page);
   await searchBox(page).fill('zzzz-nothing');
-  await page.getByRole('radio', { name: 'Filter' }).click();
+  await chooseSearchMode(page, 'Filter');
   const graph = page.getByRole('tabpanel').getByRole('grid');
   await expect(graph).toContainText('No commits match ‘zzzz-nothing’');
   await expect(graph).not.toContainText('Nothing this view shows has commits');
   await graph.getByRole('button', { name: 'Switch to Highlight' }).click();
-  await expect(page.getByRole('radio', { name: 'Highlight' })).toHaveAttribute('aria-checked', 'true');
+  await expect(searchMode(page, 'Highlight')).toBeVisible();
   await expect(graphRow(page, 'Update dependencies')).toBeVisible();
 
-  await page.getByRole('radio', { name: 'Filter' }).click();
+  await chooseSearchMode(page, 'Filter');
   await graph.getByRole('button', { name: 'Clear search' }).click();
   await expect(searchBox(page)).toHaveValue('');
   await expect(graphRow(page, 'Add dark mode toggle')).toBeVisible();
@@ -103,13 +114,12 @@ test('the chosen commit stays where it is on screen when a filter goes or comes'
   // A panel that shows less than half of the history.
   await page.setViewportSize({ width: 1280, height: 330 });
   await open(page);
-  const filter = page.getByRole('radio', { name: 'Filter' });
   const clear = page.getByRole('button', { name: 'Clear search' });
   const top = async (subject: string) => (await graphRow(page, subject).boundingBox())?.y;
 
   // With nothing chosen, the graph is back at its top.
   await searchBox(page).fill('add');
-  await filter.click();
+  await chooseSearchMode(page, 'Filter');
   await expect(graphRows(page)).toHaveCount(5);
   await clear.click();
   await expect(graphRow(page, 'Add dark mode toggle')).toBeInViewport();
@@ -132,12 +142,12 @@ test('the chosen commit stays where it is on screen when a filter goes or comes'
   await searchBox(page).fill('add');
   await expect(graphRows(page)).toHaveCount(5);
   await found.click();
-  await page.getByRole('radio', { name: 'Highlight' }).click();
+  await chooseSearchMode(page, 'Highlight');
   await expect(graphRow(page, 'Validate credentials on submit')).toBeInViewport();
   await expect.poll(() => top('Add login form component')).toBe(before);
 
   // And back to the results, where it is in sight as well.
-  await filter.click();
+  await chooseSearchMode(page, 'Filter');
   await expect(graphRows(page)).toHaveCount(5);
   await expect(found).toBeInViewport();
   await expect(found).toHaveAttribute('aria-selected', 'true');
@@ -160,12 +170,12 @@ test('the search tips are reached with Tab and put their operator in the box', a
   await searchBox(page).focus();
   const tips = page.getByRole('group', { name: 'Search operators' });
   await expect(tips).toBeVisible();
-  // The box's own switch comes first; the tips stay while focus is on it.
+  // Options come first. The tips stay while focus is on the menu button.
   await page.keyboard.press('Tab');
-  await expect(page.getByRole('button', { name: 'Use regular expressions' })).toBeFocused();
+  await expect(searchOptions(page)).toBeFocused();
   await expect(tips).toBeVisible();
   await page.keyboard.press('Tab');
-  await expect(tips.getByRole('button', { name: /author/ })).toBeFocused();
+  await expect(tips.getByRole('button', { name: /^@/ })).toBeFocused();
   await page.keyboard.press('Tab');
   await expect(tips.getByRole('button', { name: /hash/ })).toBeFocused();
   await page.keyboard.press('Enter');
@@ -175,8 +185,9 @@ test('the search tips are reached with Tab and put their operator in the box', a
   // Past the last tip, Tab goes on to the toolbar (not to the page).
   await searchBox(page).fill('');
   await searchBox(page).focus();
-  // The switch, the eight tips, then the toolbar.
-  for (let i = 0; i < 10; i++) await page.keyboard.press('Tab');
+  // The options button, the operator list, then the toolbar.
+  const stops = (await tips.getByRole('button').count()) + 2;
+  for (let i = 0; i < stops; i++) await page.keyboard.press('Tab');
   await expect(page.getByRole('button', { name: 'All branches' })).toBeFocused();
   await expect(tips).toBeHidden();
 });
@@ -367,7 +378,7 @@ test('a filtered view keeps the colors of the whole history', async ({ page }) =
   const style = await pillStyle();
   expect(style).toContain('--c:');
   await searchBox(page).fill('README');
-  await page.getByRole('radio', { name: 'Filter' }).click();
+  await chooseSearchMode(page, 'Filter');
   await expect(graphRows(page)).toHaveCount(1);
   await expect.poll(pillStyle).toBe(style);
 });
@@ -397,4 +408,64 @@ test.describe('commit text rendering', () => {
     const after = await page.screenshot({ clip });
     expect(after.equals(before)).toBe(true);
   });
+});
+
+test('search help completes a branch and inserts a calendar range alongside existing terms', async ({
+  page,
+}) => {
+  await open(page);
+  const input = searchBox(page);
+  const tips = page.getByRole('group', { name: 'Search operators' });
+  await input.fill('branch:mai');
+  await tips.getByRole('button', { name: /branch:main/ }).click();
+  await expect(input).toHaveValue('branch:main');
+  await input.press('End');
+  await page.keyboard.type(' auth');
+  await tips.getByRole('button', { name: /^authored:/ }).click();
+  await expect(input).toHaveValue('branch:main authored:');
+  await tips.getByRole('button', { name: /Choose dates/ }).click();
+  await tips.getByLabel('From').fill('2024-01-01');
+  await tips.getByLabel('Through').fill('2024-01-07');
+  await tips.getByRole('button', { name: 'Apply' }).click();
+  await expect(input).toHaveValue('branch:main authored:2024-01-01..2024-01-07');
+  await expect(searchStatus(page)).toHaveText('2');
+  await input.press('End');
+  await input.press('Control+Space');
+  await tips.getByRole('button', { name: /^is:/ }).click();
+  await input.press('ArrowDown');
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  await expect(input).toHaveValue(/ is:nonmerge$/);
+  await input.fill('authored:2025-02-29');
+  await expect(searchStatus(page)).toHaveAttribute('aria-expanded', 'false');
+  await expect(page.getByRole('note')).toBeHidden();
+  await searchStatus(page).click();
+  await expect(page.getByRole('note')).toHaveText('February 2025 has 28 days.');
+  await input.press('Control+Space');
+  await expect(tips).toBeVisible();
+  await expect(page.getByRole('note')).toBeHidden();
+  await input.fill('branch:main authored:2024-1-1..2024-1-7');
+  await expect(searchStatus(page)).toHaveText('2');
+  await input.fill('authored:2024-2-9');
+  await expect(input).toHaveValue('authored:2024-2-9');
+  await expect(tips).toBeHidden();
+  await expect(input).not.toHaveAttribute('aria-invalid', 'true');
+});
+
+test('the operator reference stays available with automatic help turned off', async ({ page }) => {
+  await open(page);
+  const input = searchBox(page);
+  const tips = page.getByRole('group', { name: 'Search operators' });
+  await page.getByRole('button', { name: 'View options' }).click();
+  await page.getByRole('menuitem', { name: 'Search help' }).click();
+  await page.getByRole('menuitemcheckbox', { name: 'Off', exact: true }).click();
+  await page.reload();
+  await input.focus();
+  await expect(tips).toBeHidden();
+  await searchOptions(page).click();
+  await page.getByRole('menuitem', { name: 'Search help' }).click();
+  await expect(tips).toBeVisible();
+  await tips.getByRole('button', { name: /^committed:/ }).click();
+  await expect(input).toHaveValue('committed:');
+  await expect(tips).toBeHidden();
 });
