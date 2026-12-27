@@ -109,6 +109,45 @@ test('filters to an author and back; their commits open in the log', async ({ pa
   await expect(tile(page, 'Commits')).toContainText('15');
 });
 
+test('combines contributors from the picker and rows, including in the log', async ({ page }) => {
+  const view = await openStats(page);
+  await expect(tile(page, 'Lines changed')).toContainText('+55');
+  const control = view.getByRole('button', { name: /^Contributor:/ });
+  await control.click();
+  const picker = page.getByRole('dialog', { name: 'Contributors' });
+  const find = picker.getByRole('combobox');
+  await find.fill('alice@example.com');
+  await expect(picker.getByRole('option')).toHaveAccessibleName(/Alice Archer.*alice@example.com/);
+  await find.press('Enter');
+  await expect(tile(page, 'Commits')).toContainText('47% of commits');
+  await find.fill('carol');
+  await picker.getByRole('option', { name: /Carol Chen/ }).click();
+  await expect(tile(page, 'Commits')).toContainText('73% of commits');
+  await expect(control).toHaveAccessibleName('Contributor: 2 contributors');
+  await page.keyboard.press('Escape');
+  await expect(contributors(page).getByRole('option', { selected: true })).toHaveCount(2);
+  await page.reload();
+  await expect(tile(page, 'Commits')).toContainText('73% of commits');
+  await view.getByRole('button', { name: 'Show commits' }).click();
+  await expect(searchStatus(page)).toHaveText('11');
+  await page.getByRole('tab', { name: /Statistics/ }).click();
+  await choose(page, 'Activity interval', 'Monthly');
+  await view.getByRole('button', { name: /^February 2024: 4 commits/ }).click();
+  await expect(searchStatus(page)).toHaveText('4');
+  await page.getByRole('tab', { name: /Statistics/ }).click();
+  const rows = contributors(page).getByRole('option');
+  await rows.first().click();
+  await expect(control).toHaveAccessibleName('Contributor: Carol Chen');
+  await rows.first().click();
+  await expect(tile(page, 'Commits')).toContainText('73% of commits');
+  await choose(page, 'Time range', 'Last 30 days');
+  await expect(view.getByRole('heading', { name: /No commits by the selected contributors/ })).toBeVisible();
+  await control.click();
+  await expect(picker.getByRole('option', { selected: true })).toHaveCount(2);
+  await picker.getByRole('option', { name: 'All contributors' }).click();
+  await expect(control).toHaveAccessibleName('Contributor: All contributors');
+});
+
 test('ranges count recent commits only, and follow new ones', async ({ page }) => {
   const repo = copyDemo();
   const view = await openStats(page, repo);

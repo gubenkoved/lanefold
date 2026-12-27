@@ -1,15 +1,6 @@
+import { personKey } from '../../shared/stats';
 import { OidTable } from '../log/oidTable';
 import { parseRawDate, type NumstatFile } from './parse';
-
-/**
- * Who a commit's author is to the statistics: their name, whatever its case and spacing (one
- * person, several emails), or their email when the commit has no name. Mailmap entries are
- * applied before (git's %aN and %aE).
- */
-export function personKey(name: string, email: string): string {
-  const key = name.normalize('NFC').trim().replace(/\s+/g, ' ').toLowerCase();
-  return key || `<${email.trim().toLowerCase()}>`;
-}
 
 export interface Identity {
   readonly name: string;

@@ -156,9 +156,9 @@
   text-align: right;
 }
 
-/* Before a count, it belongs to the name. */
+/* Keep the description beside the name when the Only shortcut appears on hover. */
 .description:has(+ .count),
-.description:has(+ .only) {
+.item[aria-keyshortcuts] .description {
   text-align: left;
 }
 

@@ -12,9 +12,10 @@ import {
 import { languageOf, parseTree, summarizeLanguages } from '../../src/core/stats/languages';
 import { parseRawDate, StatsLogParser, type LogRecord } from '../../src/core/stats/parse';
 import { checkLineCounting, checkStatsQuery, checkStatsScope } from '../../src/core/stats/repoStats';
-import { CommitStore, LineStore, personKey } from '../../src/core/stats/store';
+import { CommitStore, LineStore } from '../../src/core/stats/store';
 import {
   authorSearch,
+  personKey,
   isStatsConfig,
   periodSearch,
   shortCount,
@@ -300,6 +301,16 @@ describe('languages', () => {
 
 describe('statistics requests', () => {
   const valid = { repoId: '/r', scope: 'head', range: 'all', sort: 'commits', hotspots: 'files' };
+
+  it('accepts multiple contributors in saved tabs and queries and checks every name', () => {
+    const authors = ['Carol Chen', '<bot@x.dev>'];
+    expect(isStatsConfig({ author: authors })).toBe(true);
+    expect(checkStatsQuery({ ...valid, author: authors }).author).toEqual(authors);
+    for (const author of [[], ['Carol', ''], ['Bob', 5], ['Bob', 'a\nb']]) {
+      expect(isStatsConfig({ author })).toBe(false);
+      expect(() => checkStatsQuery({ ...valid, author })).toThrow(/author/);
+    }
+  });
 
   it('accepts what the view sends, with limits kept sensible', () => {
     expect(

@@ -691,10 +691,17 @@ export function isHideableRef(name: string): boolean {
   return /^refs\/(?:heads|remotes|tags)\/[^*?[\\\s]+$/.test(name) && !name.includes('..');
 }
 
+/** A single author (including older saved filters), or any of several authors. */
+export type AuthorFilter = string | readonly string[];
+
+export function authorNames(filter?: AuthorFilter): readonly string[] {
+  return typeof filter === 'string' ? [filter] : (filter ?? []);
+}
+
 /** Parsed search box query. Plain text matches messages and authors; operators narrow it. */
 export interface SearchQuery {
   readonly text?: string;
-  readonly author?: string;
+  readonly author?: AuthorFilter;
   readonly message?: string;
   /**
    * Text the commits added or removed: git's pickaxe (`-S`), which reads what every commit
@@ -730,7 +737,7 @@ export interface SearchResult {
  */
 export function parseSearch(input: string): SearchQuery & { readonly hash?: string } {
   const words: string[] = [];
-  let author: string | undefined;
+  const authors: string[] = [];
   let message: string | undefined;
   let changed: string | undefined;
   let hash: string | undefined;
@@ -744,22 +751,23 @@ export function parseSearch(input: string): SearchQuery & { readonly hash?: stri
     // The key is its own group: a value keeps any colons of its own (file:a:b, after:…T10:00).
     const value = match[3] ?? match[2]!;
     const raw = match[0];
-    if (key === 'author' || key === 'a') author = value;
-    else if (key === 'message' || key === 'm' || key === 'msg') message = value;
+    if (key === 'author' || key === 'a') {
+      if (value) authors.push(value);
+    } else if (key === 'message' || key === 'm' || key === 'msg') message = value;
     else if (key === 'changed') changed = value || undefined;
     else if (key === 'file' || key === 'path' || key === 'f') paths.push(value);
     else if (key === 'after' || key === 'since') after = value;
     else if (key === 'before' || key === 'until') before = value;
     else if (raw.toLowerCase() === FETCHED_LAST) fetched = true;
     else if (key === 'commit' || key === 'sha' || key === 'hash') hash = value.toLowerCase();
-    else if (raw.startsWith('@') && raw.length > 1) author = raw.slice(1);
+    else if (raw.startsWith('@') && raw.length > 1) authors.push(raw.slice(1));
     else if (raw.startsWith('#') && /^#[0-9a-f]{4,64}$/i.test(raw)) hash = raw.slice(1).toLowerCase();
     else words.push(match[3] ?? raw);
   }
   const text = words.join(' ').trim();
   return {
     text: text || undefined,
-    author,
+    author: authors.length > 1 ? authors : authors[0],
     message,
     changed,
     hash,

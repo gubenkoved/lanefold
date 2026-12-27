@@ -1,4 +1,5 @@
 import {
+  authorNames,
   isHideableRef,
   isLineRange,
   type HeadInfo,
@@ -166,7 +167,7 @@ export function searchArgs(
   const tail = [...starts.args, ...paths];
   // git ANDs --author with --grep, ORs repeated --grep (unless --all-match) and ORs repeated --author.
   const filters: string[] = [];
-  if (query.author) filters.push(`--author=${query.author}`);
+  for (const name of authorNames(query.author)) filters.push(`--author=${name}`);
   if (query.message) filters.push(`--grep=${query.message}`);
   if (!query.text) return [[...base, ...filters, ...tail]];
   // Plain text matches the message or the author: two queries, merged by the caller.

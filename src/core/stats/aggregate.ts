@@ -1,4 +1,5 @@
-import { ACTIVITY_UNITS } from '../../shared/stats';
+import { authorNames, type AuthorFilter } from '../../shared/models';
+import { ACTIVITY_UNITS, personKey } from '../../shared/stats';
 import type {
   ActivityBucket,
   ActivityInterval,
@@ -21,7 +22,7 @@ import {
   periodOf,
   weekdayOf,
 } from './calendar';
-import { personKey, type CommitStore, type LineStore } from './store';
+import type { CommitStore, LineStore } from './store';
 
 /** What turns a time (seconds) into a calendar day (days since 1970-01-01): the viewer's zone. */
 export interface DayCalendar {
@@ -117,8 +118,8 @@ export interface AggregateInput {
 export interface AggregateQuery {
   readonly range: StatsRange;
   readonly interval?: ActivityInterval;
-  /** A contributor's name, or `<email>` (see `Contributor.author`). */
-  readonly author?: string;
+  /** Contributor names, or `<email>` (see `Contributor.author`). */
+  readonly author?: AuthorFilter;
   readonly sort: ContributorSort;
   readonly hotspots: HotspotGroup;
   /** How many contributors and hotspots to list. */
@@ -138,8 +139,8 @@ export interface CommitTotals {
   readonly startDay: number;
   readonly endDay: number;
   readonly historyStart: number;
-  /** The person filtered to (-1: nobody known by that name); undefined without a filter. */
-  readonly author: number | undefined;
+  /** Selected person IDs, or undefined for all contributors. */
+  readonly authors: ReadonlySet<number> | undefined;
   readonly unit: ActivityUnit;
   readonly finest: ActivityUnit;
   /** The first period of the chart, and how many there are. */
@@ -172,7 +173,7 @@ export interface CommitTotals {
 export function countCommits(
   input: Pick<AggregateInput, 'commits' | 'scope' | 'calendar'>,
   range: StatsRange,
-  authorName: string | undefined,
+  filter: AuthorFilter | undefined,
   now: number,
   interval: ActivityInterval = 'auto',
 ): CommitTotals {
@@ -189,7 +190,10 @@ export function countCommits(
       : typeof range === 'object' && range.kind === 'dates'
         ? Date.parse(range.end) / 86_400_000
         : today;
-  const author = authorName === undefined ? undefined : commits.personId(personKey(authorName, ''));
+  const authors =
+    filter === undefined
+      ? undefined
+      : new Set(authorNames(filter).map((name) => commits.personId(personKey(name))));
 
   // The first commit in the range (by day).
   let from = 0;
@@ -253,7 +257,7 @@ export function countCommits(
         personDays[person]! += 1;
       }
     }
-    if (author !== undefined && person !== author) continue;
+    if (authors && !authors.has(person)) continue;
 
     shownCommits++;
     if (merge) merges++;
@@ -284,7 +288,7 @@ export function countCommits(
     startDay,
     endDay,
     historyStart,
-    author,
+    authors,
     unit,
     finest,
     base,
@@ -351,7 +355,7 @@ export function aggregateStats(
 ): Aggregate {
   const { commits, lines, scope } = input;
   const { ids, days, linesEnd } = scope;
-  const { startDay, endDay, author, unit, base, periods } = totals;
+  const { startDay, endDay, authors, unit, base, periods } = totals;
   const n = ids.length;
   const people = commits.people.length;
   const personAdded = new Float64Array(people);
@@ -402,7 +406,7 @@ export function aggregateStats(
       personRemoved[person]! += commitLines.removed;
       personCounted[person]! += 1;
     }
-    const included = inRange && (author === undefined || person === author);
+    const included = inRange && (!authors || authors.has(person));
     if (included) {
       counted++;
       added += commitLines.added;
@@ -502,19 +506,27 @@ export function aggregateStats(
     const key = commits.people[person]!;
     return key.startsWith('<') ? key : commits.identities[personLatest[person]!]!.name || key;
   };
+  // Index emails once for the searchable picker, including people beyond the visible rows.
+  const emailsByPerson = new Map<number, Set<string>>();
+  for (const { person, email } of commits.identities) {
+    if (!email || !commitsOf(person)) continue;
+    let emails = emailsByPerson.get(person);
+    if (!emails) {
+      emails = new Set<string>();
+      const latest = commits.identities[personLatest[person]!]!.email;
+      if (latest) emails.add(latest);
+      emailsByPerson.set(person, emails);
+    }
+    emails.add(email);
+  }
+  const emailsOf = (person: number) => Array.from(emailsByPerson.get(person) ?? []);
   const contributorRow = (person: number): Contributor => {
     const latest = commits.identities[personLatest[person]!]!;
-    const emails = [latest.email];
-    for (const identity of commits.identities) {
-      if (emails.length >= 5) break;
-      if (identity.person === person && identity.email && !emails.includes(identity.email))
-        emails.push(identity.email);
-    }
     return {
       author: authorFilter(person),
       name: latest.name || latest.email,
       email: latest.email,
-      emails: emails.filter(Boolean),
+      emails: emailsOf(person).slice(0, 5),
       commits: commitsOf(person),
       share: rangeCommits > 0 ? commitsOf(person) / rangeCommits : 0,
       added: personAdded[person]!,
@@ -540,6 +552,7 @@ export function aggregateStats(
   });
 
   let profile: AuthorProfile | undefined;
+  const author = authors?.size === 1 ? authors.values().next().value : undefined;
   if (author !== undefined && author >= 0 && commitsOf(author) > 0) {
     const { punch } = totals;
     const weekdays = Array.from({ length: 7 }, (_, weekday) => {
@@ -576,7 +589,7 @@ export function aggregateStats(
     for (let position = 0; position < n; position++) {
       const id = ids[position]!;
       if (commits.isMerge(id) || days[position]! < startDay || days[position]! > endDay) continue;
-      if (author !== undefined && commits.personOf(id) !== author) continue;
+      if (authors && !authors.has(commits.personOf(id))) continue;
       if (position < linesEnd && lines.has(id)) continue;
       linesFrom = Math.min(periods - 1, Math.max(0, periodOf(unit, days[position]!) - base));
       break;
@@ -598,6 +611,7 @@ export function aggregateStats(
   return {
     scopeCommits: n,
     summary: {
+      share: authors && rangeCommits ? totals.commits / rangeCommits : undefined,
       commits: totals.commits,
       merges: totals.merges,
       contributors: totals.contributors,
@@ -620,7 +634,7 @@ export function aggregateStats(
     },
     contributors: {
       total: active.length,
-      authors: active.map(authorFilter),
+      authors: active.map((person) => ({ author: authorFilter(person), emails: emailsOf(person) })),
       rows: active.slice(0, Math.max(0, query.contributors)).map(contributorRow),
     },
     author: profile,

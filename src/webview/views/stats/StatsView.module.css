@@ -543,28 +543,30 @@
 }
 
 /*
- * The author the view shows. Its accent edge runs straight: the row's corners on that side are
+ * Each author the view shows. Its accent edge runs straight: the row's corners on that side are
  * square (round ones would bend the edge round them).
  */
-.contributor[data-filtered] {
+.contributor[aria-selected='true'] {
   border-radius: 0 var(--lf-radius-sm) var(--lf-radius-sm) 0;
   background: color-mix(in srgb, var(--lf-accent) 12%, transparent);
   box-shadow: inset 2px 0 0 var(--lf-accent);
 }
 
-.contributor[data-filtered] .name {
+.contributor[aria-selected='true'] .name {
   font-weight: 600;
 }
 
 /* The keyboard's row, while the list has focus (its ring replaces a filtered row's edge). */
-.list:focus-visible [aria-selected='true'] {
+.list:focus-visible :is([data-cursor], .hotspot[aria-selected='true']) {
   border-radius: var(--lf-radius-sm);
   background: var(--lf-selection);
   color: var(--lf-selection-fg);
   box-shadow: inset 0 0 0 1px var(--lf-focus);
 }
 
-.list:focus-visible [aria-selected='true'] :is(.email, .muted, .folder, .percent, .dates, .days, .noLines) {
+.list:focus-visible
+  :is([data-cursor], .hotspot[aria-selected='true'])
+  :is(.email, .muted, .folder, .percent, .dates, .days, .noLines) {
   color: var(--lf-selection-muted);
 }
 

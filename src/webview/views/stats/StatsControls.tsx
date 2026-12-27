@@ -8,7 +8,8 @@ import {
   STATS_RANGES,
   isOneOf,
   isStatsRange,
-  isAuthorFilter,
+  isAuthorName,
+  personKey,
   type DurationUnit,
   type StatsPreset,
   type StatsRange,
@@ -144,37 +145,49 @@ export function IntervalChoice({
 }
 
 export function AuthorChoice({
-  author,
+  authors,
   data,
   onChange,
   description,
 }: {
-  author?: string;
+  authors: readonly string[];
   data?: StatsResult;
-  onChange: (author?: string) => void;
+  onChange: (authors: readonly string[]) => void;
   description?: string;
 }) {
+  const multiple = authors.length > 1;
   return (
     <Dropdown
       label="Contributor"
-      icon="person"
+      icon={multiple ? 'organization' : 'person'}
       picker
-      value={author ?? 'All contributors'}
-      title={description}
-      onClick={(e) =>
-        openPicker(e.currentTarget, {
+      value={multiple ? plural(authors.length, 'contributor') : (authors[0] ?? 'All contributors')}
+      title={multiple ? authors.join('\n') : description}
+      onClick={(event) => {
+        // Keep checked people first and removable even after changing branch or date range.
+        const choices = new Map<string, { author: string; emails: readonly string[] }>();
+        for (const author of authors) choices.set(personKey(author), { author, emails: [] });
+        for (const item of data?.contributors.authors ?? []) {
+          if (isAuthorName(item.author)) choices.set(personKey(item.author), item);
+        }
+        openPicker(event.currentTarget, {
           title: 'Contributors',
-          placeholder: 'Find a contributor',
-          selected: [author ?? ''],
+          placeholder: 'Find by name or email',
+          multi: 'live',
+          selected: authors.map((name) => choices.get(personKey(name))!.author),
           items: [
             { label: 'All contributors', value: '', icon: 'organization', none: true },
-            ...(data?.contributors.authors ?? [])
-              .filter(isAuthorFilter)
-              .map((name) => ({ label: name, value: name, icon: 'person' })),
+            ...Array.from(choices.values(), ({ author, emails }) => ({
+              label: author,
+              value: author,
+              icon: 'person',
+              description: emails,
+              title: [author, ...emails].join('\n'),
+            })),
           ],
-          onPick: ([name]) => onChange(name || undefined),
-        })
-      }
+          onPick: onChange,
+        });
+      }}
     />
   );
 }

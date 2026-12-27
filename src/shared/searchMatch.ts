@@ -4,7 +4,7 @@
  * them, so that the log can mark them. The host and the webview share them.
  */
 
-import type { SearchQuery } from './models';
+import { authorNames, type SearchQuery } from './models';
 
 /** A part of a text: from `start` up to `end` (UTF-16 units, as strings are sliced). */
 export type Span = readonly [start: number, end: number];
@@ -79,7 +79,7 @@ export function searchMatcher(query: SearchQuery & { readonly hash?: string }): 
   const text = pattern(query.text);
   const messages = list(pattern(query.message), text);
   // Plain text names an author too, unless the search has one already (see searchArgs).
-  const authors = list(pattern(query.author), query.author ? undefined : text);
+  const authors = query.author ? list(...authorNames(query.author).map(pattern)) : list(text);
   const lines = list(pattern(query.changed));
   const paths = (query.paths ?? []).map(pathMatcher);
   const named = query.text?.trim();

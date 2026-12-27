@@ -2,7 +2,7 @@
  * Repository statistics: what the Statistics view asks the host for and what it gets back. The
  * host reads and counts the commits; the webview only ever receives aggregates.
  */
-import type { HeadInfo } from './models';
+import type { AuthorFilter, HeadInfo } from './models';
 
 /** The history counted: the current branch (HEAD), or every branch, remote branch and tag. */
 export type StatsScope = 'head' | 'all';
@@ -60,6 +60,16 @@ export const HOTSPOT_GROUPS: readonly HotspotGroup[] = ['files', 'folders'];
 export const ACTIVITY_MEASURES: readonly ActivityMeasure[] = ['commits', 'lines'];
 export const LINE_COUNTINGS: readonly LineCounting[] = ['latest', 'all'];
 
+/**
+ * Who a commit's author is to the statistics: their name, whatever its case and spacing (one
+ * person, several emails), or their email when the commit has no name. Mailmap entries are
+ * applied before (git's %aN and %aE).
+ */
+export function personKey(name: string, email = ''): string {
+  const key = name.normalize('NFC').trim().replace(/\s+/g, ' ').toLowerCase();
+  return key || `<${email.trim().toLowerCase()}>`;
+}
+
 /** The longest author filter accepted: a name, or an email in angle brackets. */
 export const MAX_AUTHOR_LENGTH = 256;
 
@@ -67,8 +77,8 @@ export const MAX_AUTHOR_LENGTH = 256;
 export interface StatsConfig {
   readonly scope: StatsScope;
   readonly range: StatsRange;
-  /** Only this contributor's commits: their name, or `<email>` for commits without a name. */
-  readonly author?: string;
+  /** Include the selected names, or `<email>` for commits without a name. */
+  readonly author?: AuthorFilter;
   readonly sort: ContributorSort;
   readonly hotspots: HotspotGroup;
   readonly activity: ActivityMeasure;
@@ -93,7 +103,7 @@ export function isOneOf<T extends string>(values: readonly T[], value: unknown):
 }
 
 /** An author filter as the view sends it: a non-empty name or `<email>`, without control characters. */
-export function isAuthorFilter(value: unknown): value is string {
+export function isAuthorName(value: unknown): value is string {
   return (
     typeof value === 'string' &&
     value.trim().length > 0 &&
@@ -101,6 +111,10 @@ export function isAuthorFilter(value: unknown): value is string {
     // eslint-disable-next-line no-control-regex
     !/[\u0000-\u001f]/.test(value)
   );
+}
+
+export function isAuthorFilter(value: unknown): value is AuthorFilter {
+  return isAuthorName(value) || (Array.isArray(value) && value.length > 0 && value.every(isAuthorName));
 }
 
 /**
@@ -139,7 +153,7 @@ export interface StatsQuery {
   readonly scope: StatsScope;
   readonly range: StatsRange;
   readonly interval?: ActivityInterval;
-  readonly author?: string;
+  readonly author?: AuthorFilter;
   readonly sort: ContributorSort;
   readonly hotspots: HotspotGroup;
   /** Lines come from the scope's newest commits (the default), or from all of them. */
@@ -159,6 +173,8 @@ export interface StatsQuery {
 }
 
 export interface StatsSummary {
+  /** Share of commits in the range when filtered by contributor. */
+  readonly share?: number;
   /** Commits, merges included. */
   readonly commits: number;
   readonly merges: number;
@@ -274,9 +290,9 @@ export interface StatsResult {
     readonly total: number;
     readonly rows: readonly Contributor[];
     /** Author filters for the picker, including those outside the visible rows. */
-    readonly authors: readonly string[];
+    readonly authors: readonly Pick<Contributor, 'author' | 'emails'>[];
   };
-  /** The author filtered to (undefined without a filter, or when they have no commits here). */
+  /** The single author filtered to, when they have commits here. */
   readonly author?: AuthorProfile;
   /** Commits per weekday (Monday first) and hour, in each commit's own time zone: 7 × 24 counts. */
   readonly punchCard: readonly number[];

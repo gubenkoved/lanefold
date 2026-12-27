@@ -13,7 +13,8 @@ export interface PickerItem {
   /** The value handed to `onPick` (a ref name, a commit hash…). */
   readonly value: string;
   readonly label: string;
-  readonly description?: string;
+  /** With alternatives (e.g. email addresses), show the first one matching the search. */
+  readonly description?: string | readonly string[];
   readonly icon?: string;
   readonly group?: string;
   /** Said when the pointer rests on the row. */
@@ -120,7 +121,8 @@ export function closePicker(): void {
 function score(item: PickerItem, words: readonly string[]): number {
   if (words.length === 0) return 1;
   const label = item.label.toLowerCase();
-  const haystack = `${label} ${item.description?.toLowerCase() ?? ''}`;
+  const detail = typeof item.description === 'string' ? item.description : item.description?.join(' ');
+  const haystack = `${label} ${detail?.toLowerCase() ?? ''}`;
   let total = 0;
   for (const word of words) {
     const index = haystack.indexOf(word);
@@ -410,6 +412,10 @@ function PickerPanel({ anchor, options }: { anchor: MenuAnchor; options: PickerO
       >
         {shown.map((item, index) => {
           const header = headers[index];
+          const description =
+            typeof item.description === 'string'
+              ? item.description
+              : (item.description?.find((text) => matched(text).length > 0) ?? item.description?.[0]);
           return (
             <div key={`${item.group ?? ''}:${item.value}`} role="presentation">
               {header ? <div className={styles.group}>{header}</div> : null}
@@ -445,12 +451,9 @@ function PickerPanel({ anchor, options }: { anchor: MenuAnchor; options: PickerO
                   <MarkedLine text={item.label} marks={listed.has(item) ? matched(item.label) : undefined} />
                 </span>
                 {item.after}
-                {item.description ? (
+                {description ? (
                   <span className={styles.description}>
-                    <Marked
-                      text={item.description}
-                      marks={listed.has(item) ? matched(item.description) : undefined}
-                    />
+                    <Marked text={description} marks={listed.has(item) ? matched(description) : undefined} />
                   </span>
                 ) : null}
                 {live && !item.none && index === active ? (

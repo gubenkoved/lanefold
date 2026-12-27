@@ -1,6 +1,7 @@
 import { useId, useState, type KeyboardEvent } from 'react';
 import {
   shortCount,
+  personKey,
   type Contributor,
   type Hotspot,
   type HotspotGroup,
@@ -109,20 +110,20 @@ function capitalized(text: string): string {
 
 /**
  * Who made the commits shown: a row per author with their share, lines and when they were
- * active. Choosing a row filters the view to that author (`author`: the one filtered to). The
+ * active. Choosing a row toggles that author in the filter. The
  * heading and rows share their columns (see `.table`), so the bars line up and compare.
  */
 export function ContributorList({
   rows,
   total,
-  author,
+  selected,
   lines,
   onPick,
   onMore,
 }: {
   rows: readonly Contributor[];
   total: number;
-  author?: string;
+  selected: ReadonlyMap<string, string>;
   /** Which commits' lines are counted (contributors' lines come from those). */
   lines: LineCoverage;
   onPick: (contributor: Contributor) => void;
@@ -151,23 +152,24 @@ export function ContributorList({
           className={styles.list}
           role="listbox"
           aria-label="Contributors"
+          aria-multiselectable="true"
           tabIndex={0}
           aria-activedescendant={rows.length > 0 ? `${id}-${cursor}` : undefined}
           onKeyDown={onKeyDown}
         >
           {rows.map((row, index) => {
-            const filtered = row.author === author;
+            const filtered = selected.has(personKey(row.author));
             const note = coverage(row, lines);
             return (
               <div
                 key={row.author}
                 id={`${id}-${index}`}
                 role="option"
-                aria-selected={index === cursor}
-                aria-current={filtered || undefined}
+                aria-selected={filtered}
+                data-cursor={index === cursor || undefined}
+                aria-current={(filtered && selected.size === 1) || undefined}
                 aria-label={`${row.name}: ${plural(row.commits, 'commit')} (${percent(row.share)}), ${linesLabel(row, note)}, ${dateRange(row.first, row.last)}, active on ${plural(row.activeDays, 'day')}${filtered ? ', shown' : ''}`}
                 className={styles.contributor}
-                data-filtered={filtered || undefined}
                 onClick={() => {
                   setCursor(index);
                   onPick(row);

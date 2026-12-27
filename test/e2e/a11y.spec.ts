@@ -967,7 +967,7 @@ test.describe('accessibility', () => {
     await audit(page, 'lost commits, a dropped stash selected');
   });
 
-  test('statistics, overall and for one author', async ({ page }) => {
+  test('statistics, overall and for selected authors', async ({ page }) => {
     await page.goto(harnessUrl({ repo: DEMO_REPO, theme }));
     await page.getByRole('button', { name: 'New view' }).click();
     await page.getByRole('menuitem', { name: /Statistics/ }).click();
@@ -987,6 +987,11 @@ test.describe('accessibility', () => {
     await authors.getByRole('option', { name: /^Carol Chen/ }).click();
     await expect(view.getByRole('button', { name: 'Contributor: Carol Chen' })).toBeVisible();
     await audit(page, 'statistics of one author');
+    await view.getByRole('button', { name: 'Contributor: Carol Chen' }).click();
+    const picker = page.getByRole('dialog', { name: 'Contributors' });
+    await picker.getByRole('option', { name: /Alice Archer/ }).click();
+    await expect(view.getByRole('button', { name: 'Contributor: 2 contributors' })).toBeVisible();
+    await audit(page, 'statistics, multiple authors checked');
   });
 
   test('all repositories in one graph', async ({ page }) => {

@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { authorNames } from '../../../shared/models';
 import {
   authorSearch,
+  personKey,
   periodSearch,
   shortCount,
   spanInWords,
@@ -186,7 +188,10 @@ function Summary({ result, compact }: { result: StatsResult; compact: boolean })
     ? `Counted ${lines.counted.toLocaleString()} of ${plural(lines.total, 'commit')}`
     : plural(lines.counted, 'commit');
   const merges = plural(summary.merges, 'merge');
-  const share = author ? percent(author.share) + ' of commits' : plural(summary.contributors, 'contributor');
+  const share =
+    summary.share !== undefined
+      ? percent(summary.share) + ' of commits'
+      : plural(summary.contributors, 'contributor');
   return (
     <dl className={styles.tiles}>
       <Tile
@@ -312,7 +317,7 @@ export interface StatsViewProps {
 }
 
 /**
- * Statistics of the repository's history: overall or one author's, for the current branch or
+ * Statistics of the repository's history: overall or for selected contributors, for the current branch or
  * every branch, all time or recent months. The host reads the commits (once, then only the new
  * ones) and counts lines for the newest commits in the background; this view shows aggregates.
  */
@@ -418,19 +423,19 @@ export function StatsView({ tab, repoId, active }: StatsViewProps) {
 
   const toolbarStatus = data ? status : undefined;
 
+  const authors = authorNames(config.author);
+  const selected = new Map(authors.map((name) => [personKey(name), name]));
+  const authorLabel = authors.length > 1 ? plural(authors.length, 'contributor') : authors[0];
   const showCommits = () => {
     if (!data || stale) return;
     const search = [
-      config.author ? authorSearch(config.author) : '',
+      authors.map(authorSearch).join(' '),
       config.range !== 'all' ? periodSearch(data.activity.start, data.activity.end) : '',
     ].join(' ');
-    openLogSearch(config.scope, data.author?.name ?? rangeLabel(config.range), search);
+    openLogSearch(config.scope, data.author?.name ?? authorLabel ?? rangeLabel(config.range), search);
   };
   const openPeriod = (bucket: ActivityBucket) => {
-    const search = [
-      config.author ? authorSearch(config.author) : '',
-      periodSearch(bucket.start, bucket.end),
-    ].join(' ');
+    const search = [authors.map(authorSearch).join(' '), periodSearch(bucket.start, bucket.end)].join(' ');
     const unit = data?.activity.unit ?? 'day';
     openLogSearch(config.scope, periodText(unit, bucket.start), search);
   };
@@ -439,6 +444,10 @@ export function StatsView({ tab, repoId, active }: StatsViewProps) {
     setPage(0);
     setContributors(FIRST_ROWS);
     update(patch);
+  };
+  const selectAuthors = (names: readonly string[]) => {
+    setPage(0);
+    update({ author: names.length > 1 ? names : names[0] });
   };
   const branch = data?.head.branch;
   const toolbar = (
@@ -458,14 +467,14 @@ export function StatsView({ tab, repoId, active }: StatsViewProps) {
       />
       <RangeChoice value={config.range} data={data} onChange={(range) => filter({ range })} />
       <AuthorChoice
-        author={config.author}
+        authors={authors}
         data={data}
         description={
           data?.author
             ? [data.author.name, ...data.author.emails, profileLine(data.author)].join('\n')
             : undefined
         }
-        onChange={(author) => filter({ author })}
+        onChange={selectAuthors}
       />
       {/*
        * Always in place, the size of its spinner: progress coming and going never moves the view
@@ -508,11 +517,13 @@ export function StatsView({ tab, repoId, active }: StatsViewProps) {
       <EmptyState
         icon={STATS_ICON}
         title={
-          config.author
-            ? when
-              ? `No commits by ${config.author} ${when}.`
-              : `${config.author} has no commits ${where}.`
-            : `No commits ${when || where}.`
+          authors.length > 1
+            ? `No commits by the selected contributors ${when || where}.`
+            : authorLabel
+              ? when
+                ? `No commits by ${authorLabel} ${when}.`
+                : `${authorLabel} has no commits ${where}.`
+              : `No commits ${when || where}.`
         }
         description={config.range !== 'all' ? 'Choose “All time” to see the full history.' : undefined}
         actions={
@@ -655,11 +666,14 @@ export function StatsView({ tab, repoId, active }: StatsViewProps) {
             <ContributorList
               rows={data.contributors.rows}
               total={data.contributors.total}
-              author={config.author}
+              selected={selected}
               lines={lines}
-              onPick={(contributor) =>
-                filter({ author: contributor.author === config.author ? undefined : contributor.author })
-              }
+              onPick={({ author }) => {
+                const key = personKey(author);
+                const next = new Map(selected);
+                if (!next.delete(key)) next.set(key, author);
+                selectAuthors([...next.values()]);
+              }}
               onMore={() => setContributors((n) => n + MORE_CONTRIBUTORS)}
             />
           </Section>

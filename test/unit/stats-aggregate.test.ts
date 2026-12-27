@@ -182,6 +182,42 @@ describe('statistics aggregation', () => {
     expect(nobody.contributors.total).toBe(4);
   });
 
+  it('combines people without double counting identities, days or shared paths', () => {
+    const history: Spec[] = [
+      { author: ALICE, at: '2024-06-10T07:00:00Z', files: [['src/theme.ts', 2, 1]] },
+      ...HISTORY,
+    ];
+    const author = ['Carol Chen', 'Alice Archer', 'ALICE  archer', 'Nobody'];
+    const result = stats(history, { author });
+    expect(result.summary).toMatchObject({
+      commits: 5,
+      share: 5 / 7,
+      merges: 1,
+      contributors: 2,
+      files: 3,
+      activeDays: 4,
+      added: 34,
+      removed: 2,
+      medianLines: 7,
+    });
+    expect(result.author).toBeUndefined();
+    expect(result.lines).toMatchObject({ counted: 4, total: 4 });
+    expect(result.punchCard.reduce((sum, n) => sum + n, 0)).toBe(5);
+    expect(result.activity.buckets.reduce((sum, b) => sum + b.commits, 0)).toBe(5);
+    expect(result.activity.buckets.reduce((sum, b) => sum + b.added, 0)).toBe(34);
+    expect(result.hotspots.rows).toContainEqual({
+      path: 'src/theme.ts',
+      commits: 2,
+      authors: 2,
+      added: 12,
+      removed: 1,
+    });
+    expect(result.contributors).toEqual(stats(history).contributors);
+    const partial = stats(history, { author, interval: 'month' }, { lineLimit: 2 });
+    expect(partial.lines).toMatchObject({ counted: 2, total: 4 });
+    expect(partial.activity.buckets[partial.activity.linesFrom!]?.start).toBe('2024-05-01');
+  });
+
   it('describes an author: busiest weekday and hours in their own time zone', () => {
     const result = stats(
       [
@@ -313,7 +349,9 @@ describe('statistics aggregation', () => {
     expect(second.hotspots.offset).toBe(2);
     expect(stats(HISTORY, { fileOffset: 100 }).hotspots).toEqual(all.hotspots);
     expect(second.hotspots.rows).toEqual(all.hotspots.rows.slice(2, 4));
-    expect(second.contributors.authors).toEqual(all.contributors.rows.map((r) => r.author));
+    expect(second.contributors.authors).toEqual(
+      all.contributors.rows.map(({ author, emails }) => ({ author, emails })),
+    );
     expect(second.contributors.rows).toHaveLength(1);
   });
 

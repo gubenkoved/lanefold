@@ -57,6 +57,8 @@ describe('where a search matched', () => {
       return [shown(name, found.name), shown(email, found.email)];
     };
     expect(at('@ali', 'Alice Doe', 'alice@example.com')).toEqual(['[Ali]ce Doe', '[ali]ce@example.com']);
+    expect(at('@alice author:"Bob Builder"', 'Alice', 'a@x')).toEqual(['[Alice]', 'a@x']);
+    expect(at('@alice author:"Bob Builder"', 'Bob Builder', 'b@x')).toEqual(['[Bob Builder]', 'b@x']);
     expect(at('author:example.com', 'Bob', 'bob@example.com')).toEqual(['Bob', 'bob@[example.com]']);
     // git matches “Name <email>” as one text.
     expect(at('author:"doe <al"', 'Alice Doe', 'alice@x.org')).toEqual(['Alice [Doe]', '[al]ice@x.org']);

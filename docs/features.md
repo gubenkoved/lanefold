@@ -434,7 +434,8 @@ Everything Lanefold does, by area, followed by its keyboard shortcuts and settin
 - Statistics for a branch or the whole repository: activity over time, a weekday by hour punch
   card, contributors, the most changed files and folders, languages and line counts (for the
   latest 20,000 commits, or for every commit). Choose a preset, a rolling duration or a start
-  and end date. **Show commits** opens the filtered history. Languages describe the current
+  and end date. Search contributors by name or email and select several to combine their
+  statistics. **Show commits** opens the filtered history. Languages describe the current
   checkout regardless of the history filters.
 - Select the interval beside **Activity** to group commits and lines by day, week, month,
   quarter or year. **Auto** chooses an interval for the time range, such as weeks for the last
