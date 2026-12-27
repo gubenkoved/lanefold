@@ -93,11 +93,37 @@ Everything Lanefold does, by area, followed by its keyboard shortcuts and settin
   a signed tag is checked the same way.
 - Search by text, author (`@name`), hash (`#1a2b3c`), path (`file:`), message (`message:`) and date
   (`after:`, `before:`), for the commits that added or removed a text (`changed:`), and for those
-  that the last fetch brought (`fetched:last`). A switch in the search box reads the search as
+  that the last fetch brought (`fetched:last`). Use **Search options** to read the search as
   regular expressions. **Highlight** makes the commits found stand out, and **Filter** leaves only
   them. That choice and the buttons to step through the matches show while you search, and the
-  choice holds for every view. Choose one of the commits found and clear the search: it stays where
-  it is on screen, among its neighbors again.
+  choice holds across ordinary views. Tabs opened from Statistics or branch counts start in
+  **Filter** and keep their own choice. Clearing the search keeps the selected commit in place.
+- Choose **Search help** in **Search options** or press <kbd>Ctrl</kbd>+<kbd>Space</kbd> in the box to insert a filter.
+  Arrow keys move through suggestions, Enter accepts one and Escape dismisses them. Under
+  **View options**, choose **Search help** to show suggestions automatically, on demand, or
+  turn them off and keep just the reference. **More filters** includes the older Git date
+  operators and the filters used for hotspot histories.
+- The search box expands when focused or showing a query. **Fields only** is the
+  default. In **Search options**, choose **Query colors** to color values too, distinguish
+  value types, or use plain text. An unfinished quoted value stays neutral, and the
+  preceding filters stay in effect while you finish it.
+- If the query fails, hover over **Error** or press <kbd>Tab</kbd> to focus it and
+  read the explanation. Move away, resume typing or press <kbd>Esc</kbd> to dismiss
+  it and keep your query.
+- Use `authored:2026-09-21..2026-09-27` for the whole week in your time zone, or
+  `committed:2026-10-03` for a commit date. Combine both to find work committed later.
+  Leading zeros are optional for months and days. A year, month, day, minute or second
+  includes the whole unit. Ranges include both ends.
+  For example, `authored:">=2026-09-01 09:00" authored:<2026-10` stops before October.
+  The original `after:` and `before:` still accept Git dates such as `after:"two weeks ago"`.
+- Search for the person who recorded a commit with `committer:`. Use `contributor:"Jane Doe"`
+  for the exact Statistics author, with mailmap aliases, spacing and case handled the same way.
+  Repeated contributors or branches include any of the names. Different filters work together.
+  Use `is:merge` or `is:nonmerge` to narrow by commit type.
+- Within the displayed history, `branch:feature/login exclude:main` finds commits reachable
+  from feature/login that main lacks. Click an ahead or behind count in **Branches** to
+  open the corresponding history. For a tag or other revision base the tab uses the compared
+  commit IDs.
 - A search shows what it matched: the words are marked in the subject, author, hash, branch or tag.
   What a row does not show is quoted after the subject, with an icon for where it is from: the
   description, a file, a changed line or the author's email. The commit's details and pop-up mark
@@ -441,9 +467,18 @@ Everything Lanefold does, by area, followed by its keyboard shortcuts and settin
   quarter or year. **Auto** chooses an interval for the time range, such as weeks for the last
   two years. On narrow screens, scroll the chart horizontally to see earlier periods. Shorten
   the range if an interval is unavailable.
-- In **Activity**, choose **Logarithmic** to keep small counts visible alongside spikes or
-  **Linear** to compare totals proportionally. Point at a bar for its counts or select it to
-  open that period's commits. Drag the bottom edge to adjust the chart height. Drag the edge
+- In **View options** beside Activity, choose **Author date** (the default) for when work
+  was written, or **Commit date** for when the commit was recorded. Both keep the same authors.
+  Calendar days use your time zone. The punch card uses the recorded offset for the selected date.
+  Choose **Logarithmic** to keep small counts visible alongside spikes or **Linear** to compare
+  totals proportionally. The same menu controls how many commits have their lines counted.
+- Select a bar to open that period's commits. Merge commits count toward activity but their
+  diffs are excluded from line totals. Right-click a bar or press Shift+Enter to see only
+  the commits counted for lines. Right-click a contributor or press Shift+Enter to open their
+  history. Choosing a hotspot keeps the date range and contributors and follows renames.
+  The resulting `hotspot:` or `folder:` query uses `counted:` to identify the window of
+  non-merge commits counted so far, newest first. A large window can take time to reopen.
+- Drag the bottom edge to adjust the chart height. Drag the edge
   beside **Author**, **File** or **Folder** to share space with the commit bars. Double-click
   a divider to restore its usual size.
 - Worktrees, submodules, visual bisect, patches, clone and init.
