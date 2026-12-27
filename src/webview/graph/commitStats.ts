@@ -22,14 +22,6 @@ export type FetchStats = (
 ) => Promise<readonly CommitStats[]>;
 
 const CACHE_LIMIT = 100_000;
-const caches = new Map<string, Map<string, CommitStats>>();
-
-/** Counts read so far, per cache key (a repository). */
-export function statsCache(key: string): Map<string, CommitStats> {
-  let cache = caches.get(key);
-  if (!cache) caches.set(key, (cache = new Map()));
-  return cache;
-}
 
 /** Keeps what was read with lines when the same commit arrives without them. */
 function remember(cache: Map<string, CommitStats>, stats: CommitStats): void {

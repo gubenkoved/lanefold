@@ -34,6 +34,8 @@ export class CommitStore {
   offset = new Int16Array(1024);
   /** The author's identity (index into {@link identities}) by commit. */
   identity = new Int32Array(1024);
+  commitTime = new Float64Array(1024);
+  commitOffset = new Int16Array(1024);
   private flags = new Uint8Array(1024);
   readonly identities: Identity[] = [];
   private readonly identityIds = new Map<string, number>();
@@ -44,6 +46,15 @@ export class CommitStore {
   constructor(readonly oidBytes = 20) {
     this.oids = new OidTable(oidBytes);
     this.scratch = new Uint8Array(oidBytes);
+  }
+
+  /** A new mailmap invalidates identities, including old aliases, but not commit numbers or diffs. */
+  forgetMetadata(): void {
+    this.identities.length = 0;
+    this.identityIds.clear();
+    this.people.length = 0;
+    this.personIds.clear();
+    this.flags.fill(0);
   }
 
   /** Commits known (some may only be IDs, read by `git log` later). */
@@ -73,11 +84,14 @@ export class CommitStore {
     return text;
   }
 
-  /** Records a commit as read by `git log --date=raw` (%H, %P, %aN, %aE, %ad); its number. */
-  add(sha: string, parents: string, name: string, email: string, date: string): number {
+  /** Records a commit as read by `git log --date=raw` (%H, %P, %aN, %aE, %ad, %cd); its number. */
+  add(sha: string, parents: string, name: string, email: string, date: string, committed = date): number {
     const id = this.id(sha);
     if (id < 0) return id;
     const { time, offset } = parseRawDate(date);
+    const other = parseRawDate(committed);
+    this.commitTime[id] = other.time;
+    this.commitOffset[id] = Math.max(-32_768, Math.min(32_767, other.offset));
     this.time[id] = time;
     this.offset[id] = Math.max(-32_768, Math.min(32_767, offset));
     this.identity[id] = this.identityOf(name, email);
@@ -135,6 +149,8 @@ export class CommitStore {
     };
     this.time = grow(this.time, (n) => new Float64Array(n));
     this.offset = grow(this.offset, (n) => new Int16Array(n));
+    this.commitTime = grow(this.commitTime, (n) => new Float64Array(n));
+    this.commitOffset = grow(this.commitOffset, (n) => new Int16Array(n));
     this.identity = grow(this.identity, (n) => new Int32Array(n));
     this.flags = grow(this.flags, (n) => new Uint8Array(n));
   }

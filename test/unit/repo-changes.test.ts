@@ -21,6 +21,9 @@ describe('classifyGitDirChange', () => {
     ['sequencer/todo', 'opState'],
     ['BISECT_LOG', 'opState'],
     ['config', 'config'],
+    ['config.worktree', 'config'],
+    ['shallow', 'history'],
+    ['refs/replace/abc', 'history'],
     ['refs\\heads\\win', 'refs'],
     // A submodule's own git dir: its commits and checkouts change this repository's status.
     ['modules/libs/lib/HEAD', 'worktree'],

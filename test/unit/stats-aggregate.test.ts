@@ -369,6 +369,8 @@ describe('statistics aggregation', () => {
       start: '2024-06-10',
       end: '2024-06-16',
       commits: 1,
+      merges: 0,
+      counted: 1,
       added: 10,
       removed: 0,
     });
@@ -502,7 +504,10 @@ describe('statistics aggregation', () => {
       pending: true,
     });
     expect(pending.contributors.rows[0]).toMatchObject({ name: 'Alice Archer', counted: 2, counting: 1 });
-    expect(pending.activity.buckets[pending.activity.linesFrom!]!.start).toBe('2024-06-10');
+    // The latest change is pending but the previous January bars are already known.
+    expect(pending.activity.buckets[pending.activity.linesFrom!]!.start).toBe('2024-01-01');
+    expect(pending.countedWindow).toBe('2..6');
+    expect(pending.activity.buckets.at(-1)).toMatchObject({ commits: 2, counted: 1 });
   });
 
   it('can reuse the commit totals while lines change', () => {

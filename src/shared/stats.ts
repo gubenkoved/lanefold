@@ -18,6 +18,8 @@ export const ACTIVITY_UNITS = ['day', 'week', 'month', 'quarter', 'year'] as con
 export type ActivityUnit = (typeof ACTIVITY_UNITS)[number];
 export const ACTIVITY_INTERVALS = ['auto', ...ACTIVITY_UNITS] as const;
 export type ActivityInterval = (typeof ACTIVITY_INTERVALS)[number];
+export const DATE_BASES = ['authored', 'committed'] as const;
+export type DateBasis = (typeof DATE_BASES)[number];
 export const ACTIVITY_SCALES = ['linear', 'log'] as const;
 export type ActivityScale = (typeof ACTIVITY_SCALES)[number];
 
@@ -84,6 +86,7 @@ export interface StatsConfig {
   readonly activity: ActivityMeasure;
   readonly interval: ActivityInterval;
   readonly scale: ActivityScale;
+  readonly basis: DateBasis;
   readonly lines: LineCounting;
 }
 
@@ -95,6 +98,7 @@ export const DEFAULT_STATS_CONFIG: StatsConfig = {
   activity: 'commits',
   interval: 'auto',
   scale: 'log',
+  basis: 'authored',
   lines: 'latest',
 };
 
@@ -123,7 +127,7 @@ export function isAuthorFilter(value: unknown): value is AuthorFilter {
  */
 export function isStatsConfig(value: unknown): value is Partial<StatsConfig> {
   if (!value || typeof value !== 'object') return false;
-  const { scope, range, author, sort, hotspots, activity, interval, scale, lines } = value as Record<
+  const { scope, range, author, sort, hotspots, activity, interval, scale, basis, lines } = value as Record<
     string,
     unknown
   >;
@@ -137,6 +141,7 @@ export function isStatsConfig(value: unknown): value is Partial<StatsConfig> {
     optional(ACTIVITY_MEASURES, activity) &&
     optional(ACTIVITY_INTERVALS, interval) &&
     optional(ACTIVITY_SCALES, scale) &&
+    optional(DATE_BASES, basis) &&
     optional(LINE_COUNTINGS, lines) &&
     (author === undefined || isAuthorFilter(author))
   );
@@ -153,6 +158,7 @@ export interface StatsQuery {
   readonly scope: StatsScope;
   readonly range: StatsRange;
   readonly interval?: ActivityInterval;
+  readonly basis?: DateBasis;
   readonly author?: AuthorFilter;
   readonly sort: ContributorSort;
   readonly hotspots: HotspotGroup;
@@ -186,7 +192,7 @@ export interface StatsSummary {
   readonly files: number;
   /** Calendar days with at least one commit. */
   readonly activeDays: number;
-  /** Author times (seconds since the epoch) of the first and the last commit. */
+  /** Times on the selected clock (seconds since the epoch) of the first and the last commit. */
   readonly first?: number;
   readonly last?: number;
   /** Lines changed by the typical (median) commit whose lines are counted. */
@@ -198,6 +204,9 @@ export interface ActivityBucket {
   readonly start: string;
   readonly end: string;
   readonly commits: number;
+  readonly merges: number;
+  /** Non-merges whose line counts are available. */
+  readonly counted: number;
   readonly added: number;
   readonly removed: number;
 }
@@ -238,7 +247,7 @@ export interface Contributor {
   readonly counted: number;
   /** Of those, the ones whose lines are still to come (the rest are older than those counted). */
   readonly counting: number;
-  /** Author times of their first and last commit. */
+  /** Times on the selected clock of their first and last commit. */
   readonly first: number;
   readonly last: number;
   readonly activeDays: number;
@@ -280,6 +289,8 @@ export interface LineCoverage {
 }
 
 export interface StatsResult {
+  /** Non-merge positions covered by line counts, even during a partial read. */
+  readonly countedWindow: string;
   readonly head: HeadInfo;
   /** Commits in the scope: all time, every author. */
   readonly scopeCommits: number;

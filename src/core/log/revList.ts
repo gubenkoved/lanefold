@@ -168,6 +168,9 @@ export function searchArgs(
   // git ANDs --author with --grep, ORs repeated --grep (unless --all-match) and ORs repeated --author.
   const filters: string[] = [];
   for (const name of authorNames(query.author)) filters.push(`--author=${name}`);
+  for (const name of query.committer ?? []) filters.push('--committer=' + name);
+  if (query.is?.includes('merge')) base.push('--merges');
+  if (query.is?.includes('nonmerge')) base.push('--no-merges');
   if (query.message) filters.push(`--grep=${query.message}`);
   if (!query.text) return [[...base, ...filters, ...tail]];
   // Plain text matches the message or the author: two queries, merged by the caller.

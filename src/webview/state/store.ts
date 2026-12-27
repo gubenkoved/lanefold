@@ -13,6 +13,7 @@ import {
 import { errorText } from '../bridge/errorText';
 import type { HostConnection } from '../bridge/host';
 import { isWorkingTreeSha } from '../graph/format';
+import { forgetHistory } from '../graph/historyCache';
 import { mark } from '../perf';
 import { requestReveal, type RevealShow } from './reveal';
 import { adoptSharedTab, noteSharedTab, SHARED_TAB_KEY, withSharedTab } from './sharedTab';
@@ -43,7 +44,8 @@ export function refreshView(): void {
       : activeRepoId
         ? [activeRepoId]
         : [];
-  hostRpc().emit('ui.refreshTags', { repoIds });
+  for (const id of repoIds) forgetHistory(id);
+  hostRpc().emit('ui.refresh', { repoIds });
   window.dispatchEvent(new CustomEvent(REFRESH_EVENT));
 }
 
@@ -357,6 +359,8 @@ export async function connectStore(connection: HostConnection): Promise<void> {
 
   rpc.on('repos.changed', ({ repos, activeRepoId }) => {
     const previous = useApp.getState().activeRepoId;
+    const open = new Set(repos.map((repo) => repo.id));
+    for (const repo of useApp.getState().repos) if (!open.has(repo.id)) forgetHistory(repo.id);
     useApp.setState({ repos, activeRepoId });
     if (activeRepoId && activeRepoId !== previous) {
       tabsReady = loadTabs(activeRepoId);
@@ -365,6 +369,8 @@ export async function connectStore(connection: HostConnection): Promise<void> {
   });
   rpc.on('repos.searching', ({ searching }) => useApp.setState({ searching }));
   rpc.on('repo.changed', ({ repoId, kinds }) => {
+    if (kinds.includes('history') || kinds.includes('config') || kinds.includes('mailmap'))
+      forgetHistory(repoId);
     if (kinds.includes('head') || kinds.includes('refs')) void refreshHead(repoId);
   });
   rpc.on('console.entry', upsertConsole);

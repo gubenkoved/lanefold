@@ -29,6 +29,8 @@ export interface HeadInfo {
  */
 export type RepoChangeKind =
   | 'head'
+  | 'history' // A changed shallow boundary or replacement can even change a commit's diff.
+  | 'mailmap' // Author identities changed without affecting diffs.
   | 'refs'
   | 'fetchHead'
   | 'index'

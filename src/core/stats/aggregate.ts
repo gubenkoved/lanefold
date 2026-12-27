@@ -7,6 +7,7 @@ import type {
   AuthorProfile,
   Contributor,
   ContributorSort,
+  DateBasis,
   Hotspot,
   HotspotGroup,
   StatsRange,
@@ -31,6 +32,7 @@ export interface DayCalendar {
 
 /** A scope's commits, ready to be counted in one calendar (kept until either changes). */
 export interface PreparedScope {
+  readonly basis: DateBasis;
   /** Commit numbers, newest first (git's order). */
   readonly ids: Int32Array;
   /** Each one's calendar day, by position. */
@@ -55,13 +57,15 @@ export function prepareScope(
   ids: Int32Array,
   calendar: DayCalendar,
   lineLimit: number,
+  basis: DateBasis = 'authored',
 ): PreparedScope {
+  const times = basis === 'authored' ? commits.time : commits.commitTime;
   const n = ids.length;
   const days = new Int32Array(n);
   let min = Infinity;
   let max = -Infinity;
   for (let i = 0; i < n; i++) {
-    const day = calendar.dayOf(commits.time[ids[i]!]!);
+    const day = calendar.dayOf(times[ids[i]!]!);
     days[i] = day;
     if (day < min) min = day;
     if (day > max) max = day;
@@ -83,7 +87,17 @@ export function prepareScope(
     // The window ends with the `lineLimit`th commit that is not a merge.
     if (++nonMerges === lineLimit) linesEnd = i + 1;
   }
-  return { ids, days, byDay, linesEnd, nonMerges };
+  return { basis, ids, days, byDay, linesEnd, nonMerges };
+}
+
+export function firstPosition({ days, byDay }: PreparedScope, startDay: number): number {
+  let from = 0;
+  for (let high = byDay.length; from < high;) {
+    const middle = (from + high) >> 1;
+    if (days[byDay[middle]!]! < startDay) from = middle + 1;
+    else high = middle;
+  }
+  return from;
 }
 
 /** First included day. Rolling periods include today and all time starts at -Infinity. */
@@ -147,6 +161,7 @@ export interface CommitTotals {
   readonly base: number;
   readonly periods: number;
   readonly periodCommits: Int32Array;
+  readonly periodMerges: Int32Array;
   /** Commits per weekday (Monday first) and hour, in each commit's own time zone. */
   readonly punch: Int32Array;
   /** Commits in the range, by everyone. */
@@ -196,12 +211,7 @@ export function countCommits(
       : new Set(authorNames(filter).map((name) => commits.personId(personKey(name))));
 
   // The first commit in the range (by day).
-  let from = 0;
-  for (let high = n; from < high;) {
-    const middle = (from + high) >> 1;
-    if (days[byDay[middle]!]! < startDay) from = middle + 1;
-    else high = middle;
-  }
+  const from = firstPosition(scope, startDay);
 
   const finest = finestActivityUnit(startDay, endDay);
   const unit =
@@ -213,6 +223,9 @@ export function countCommits(
   const base = periodOf(unit, startDay);
   const periods = periodOf(unit, endDay) - base + 1;
   const periodCommits = new Int32Array(periods);
+  const periodMerges = new Int32Array(periods);
+  const times = scope.basis === 'authored' ? commits.time : commits.commitTime;
+  const offsets = scope.basis === 'authored' ? commits.offset : commits.commitOffset;
 
   const people = commits.people.length;
   const personCommits = new Int32Array(people);
@@ -241,7 +254,7 @@ export function countCommits(
     const day = days[position]!;
     if (day > endDay) break;
     const person = commits.personOf(id);
-    const time = commits.time[id]!;
+    const time = times[id]!;
     rangeCommits++;
     const merge = commits.isMerge(id);
     if (person >= 0) {
@@ -277,8 +290,9 @@ export function countCommits(
       period = Math.min(periods - 1, Math.max(0, periodOf(unit, day) - base));
     }
     periodCommits[period]! += 1;
+    if (merge) periodMerges[period]! += 1;
     // The punch card reads each commit's clock where it was made.
-    const local = time + commits.offset[id]! * 60;
+    const local = time + offsets[id]! * 60;
     const localDay = Math.floor(local / 86_400);
     const hour = Math.min(23, Math.floor((local - localDay * 86_400) / 3600));
     punch[weekdayOf(localDay) * 24 + hour]! += 1;
@@ -294,6 +308,7 @@ export function countCommits(
     base,
     periods,
     periodCommits,
+    periodMerges,
     punch,
     rangeCommits,
     commits: shownCommits,
@@ -335,8 +350,34 @@ function median(values: number[]): number | undefined {
   return values.length % 2 === 1 ? values[middle]! : Math.round((values[middle - 1]! + values[middle]!) / 2);
 }
 
+/**
+ * Feed every counted commit in history order, including ones outside the selection:
+ * a later rename by a different author still determines a file's name. Reuse the
+ * scratch array and apply simultaneous renames only after resolving the whole commit.
+ */
+export class CanonicalNames {
+  private readonly alias: Int32Array;
+  private readonly names: number[] = [];
+  constructor(count: number) {
+    this.alias = new Int32Array(count).fill(-1);
+  }
+  resolve(entries: Int32Array): readonly number[] {
+    const { alias, names } = this;
+    names.length = 0;
+    for (let e = 0; e < entries.length; e += 4) {
+      const path = entries[e]!;
+      names.push(alias[path]! >= 0 ? alias[path]! : path);
+    }
+    for (let e = 0, i = 0; e < entries.length; e += 4, i++) {
+      const old = entries[e + 1]!;
+      if (old >= 0) alias[old] = names[i]!;
+    }
+    return names;
+  }
+}
+
 /** The top-level folder of a path ('' for a file at the top level). */
-function folderOf(path: string): string {
+export function folderOf(path: string): string {
   const slash = path.indexOf('/');
   return slash < 0 ? '' : path.slice(0, slash);
 }
@@ -362,6 +403,7 @@ export function aggregateStats(
   const personRemoved = new Float64Array(people);
   const personCounted = new Int32Array(people);
   const personCounting = new Int32Array(people);
+  const periodCounted = new Int32Array(periods);
   const periodAdded = new Float64Array(periods);
   const periodRemoved = new Float64Array(periods);
   const sizes: number[] = [];
@@ -372,7 +414,7 @@ export function aggregateStats(
 
   // ---- lines and files: the line window, newest first, so renames can be followed back -------
   const paths = lines.paths;
-  const alias = new Int32Array(paths.length).fill(-1);
+  const names = new CanonicalNames(paths.length);
   const stamp = new Int32Array(paths.length).fill(-1);
   const fileCommits = new Int32Array(paths.length);
   const fileAdded = new Float64Array(paths.length);
@@ -386,9 +428,16 @@ export function aggregateStats(
   const folderAdded: number[] = [];
   const folderRemoved: number[] = [];
   const touched = new Pairs();
-  const canonical: number[] = [];
+
   let files = 0;
   let missing = 0;
+  let nonMergePosition = 0;
+  const windows: string[] = [];
+  let run = 0;
+  const closeRun = () => {
+    if (run) windows.push(run + '..' + nonMergePosition);
+    run = 0;
+  };
   for (let position = 0; position < linesEnd; position++) {
     const id = ids[position]!;
     if (commits.isMerge(id)) continue;
@@ -397,10 +446,14 @@ export function aggregateStats(
     const inRange = day >= startDay && day <= endDay;
     const commitLines = lines.get(id);
     if (!commitLines) {
+      closeRun();
+      nonMergePosition++;
       missing++;
       if (inRange && person >= 0) personCounting[person]! += 1;
       continue;
     }
+    nonMergePosition++;
+    if (!run) run = nonMergePosition;
     if (inRange && person >= 0) {
       personAdded[person]! += commitLines.added;
       personRemoved[person]! += commitLines.removed;
@@ -412,18 +465,16 @@ export function aggregateStats(
       added += commitLines.added;
       removed += commitLines.removed;
       const period = Math.min(periods - 1, Math.max(0, periodOf(unit, day) - base));
+      periodCounted[period]! += 1;
       periodAdded[period]! += commitLines.added;
       periodRemoved[period]! += commitLines.removed;
       sizes.push(commitLines.added + commitLines.removed);
     }
     const entries = commitLines.files;
-    canonical.length = 0;
+    const canonical = names.resolve(entries);
+    if (!included) continue;
     for (let e = 0; e < entries.length; e += 4) {
-      const path = entries[e]!;
-      // What the file is called now (it may have been renamed since).
-      const name = alias[path]! >= 0 ? alias[path]! : path;
-      canonical.push(name);
-      if (!included) continue;
+      const name = canonical[e / 4]!;
       const fileAdds = Math.max(0, entries[e + 2]!);
       const fileRemoves = Math.max(0, entries[e + 3]!);
       if (stamp[name] !== position) {
@@ -459,13 +510,9 @@ export function aggregateStats(
         folderRemoved[folder]! += fileRemoves;
       }
     }
-    // Older commits name a renamed file by its old path: count them under the new one.
-    for (let e = 0, i = 0; e < entries.length; e += 4, i++) {
-      const old = entries[e + 1]!;
-      if (old >= 0) alias[old] = canonical[i]!;
-    }
   }
 
+  closeRun();
   // ---- hotspots -----------------------------------------------------------------------------
   const candidates: number[] = [];
   if (folders) {
@@ -592,6 +639,9 @@ export function aggregateStats(
       if (authors && !authors.has(commits.personOf(id))) continue;
       if (position < linesEnd && lines.has(id)) continue;
       linesFrom = Math.min(periods - 1, Math.max(0, periodOf(unit, days[position]!) - base));
+      // Author dates need not follow git's traversal order.
+      const firstKnown = periodCounted.findIndex((value) => value > 0);
+      if (firstKnown >= 0) linesFrom = Math.min(linesFrom, firstKnown);
       break;
     }
   }
@@ -603,12 +653,15 @@ export function aggregateStats(
       start: isoDate(query.range === 'all' ? start : Math.max(startDay, start)),
       end: isoDate(query.range === 'all' ? end : Math.min(endDay, end)),
       commits: totals.periodCommits[index]!,
+      merges: totals.periodMerges[index]!,
+      counted: periodCounted[index]!,
       added: periodAdded[index]!,
       removed: periodRemoved[index]!,
     };
   });
 
   return {
+    countedWindow: missing ? windows.join(',') : input.allLines ? 'all' : 'latest',
     scopeCommits: n,
     summary: {
       share: authors && rangeCommits ? totals.commits / rangeCommits : undefined,

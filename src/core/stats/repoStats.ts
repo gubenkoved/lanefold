@@ -1,8 +1,11 @@
+import type { selection } from './select';
 import type { HeadInfo } from '../../shared/models';
 import { isObjectId } from '../../shared/oid';
 import {
   ACTIVITY_INTERVALS,
   CONTRIBUTOR_SORTS,
+  DATE_BASES,
+  type DateBasis,
   HOTSPOT_GROUPS,
   isAuthorFilter,
   isOneOf,
@@ -19,6 +22,7 @@ import {
 } from '../../shared/stats';
 import { revisions } from '../git/args';
 import { GitError } from '../git/errors';
+import { historyOverrides } from '../repo/changes';
 import type { Repository } from '../repo/repository';
 import {
   aggregateStats,
@@ -38,9 +42,9 @@ import { CommitStore, LineStore } from './store';
  */
 export const LINE_LIMIT = 20_000;
 
-/** The metadata read: hash, parents, mailmapped author name and email, `--date=raw` author date. */
-const META_FORMAT = '--format=%x1e%H%x00%P%x00%aN%x00%aE%x00%ad';
-const META_FIELDS = 4;
+/** The metadata read: hash, parents, mailmapped author name and email, `--date=raw` author and commit dates. */
+const META_FORMAT = '--format=%x1e%H%x00%P%x00%aN%x00%aE%x00%ad%x00%cd';
+const META_FIELDS = 5;
 /** Progress is reported at most this often (ms). */
 const PROGRESS_EVERY = 250;
 
@@ -75,6 +79,10 @@ class SharedTask<T> {
   /** It was stopped: a new caller must start it again. */
   get stopped(): boolean {
     return this.controller.signal.aborted;
+  }
+
+  cancel(): void {
+    this.controller.abort();
   }
 
   join(signal?: AbortSignal): Promise<T> {
@@ -164,19 +172,22 @@ export type CheckedQuery = Omit<StatsQuery, 'repoId'>;
  */
 export class RepoStats {
   private readonly commits: CommitStore;
-  private readonly lines = new LineStore();
+  private lines = new LineStore();
+  private lineHistory?: Promise<string | undefined>;
   private readonly lineLimit: number;
   private readonly scopes = new Map<StatsScope, ScopeState>();
   private readonly updates = new Map<StatsScope, { tips: readonly string[]; task: SharedTask<ScopeState> }>();
   /** Line counting jobs, by scope and window (see {@link window}). */
-  private readonly counting = new Map<string, SharedTask<number>>();
+  private readonly counting = new Map<string, { task: SharedTask<number>; target: readonly number[] }>();
   private readonly prepared = new Map<
-    StatsScope,
+    string,
     { ids: Int32Array; zone: string; window: number; scope: PreparedScope }
   >();
   /** The line window last asked for, per scope: what keeping line counts keeps. */
   private readonly windows = new Map<StatsScope, number>();
   private readonly calendars = new Map<string, ZoneCalendar>();
+  private generation = 0;
+  private metadataGeneration = 0;
   private readonly tipsCache = new Map<StatsScope, { at: number; value: ScopeTips }>();
   /** The last commit totals counted (the slow part of a request), with what they are for. */
   private readonly totals: { scope: PreparedScope; key: string; value: CommitTotals }[] = [];
@@ -199,17 +210,41 @@ export class RepoStats {
 
   /** The repository changed: its refs are read again next time. */
   changed(): void {
+    this.generation++;
     this.tipsCache.clear();
+  }
+
+  /** Re-read author identities even if no ref moved. Keep the much more expensive diffs. */
+  refreshMetadata(manual = false): void {
+    this.changed();
+    if (manual && this.lineHistory) {
+      // A missed shallow or replacement event can invalidate even a known diff.
+      // Check only on manual refresh, never on a normal search or a mailmap edit.
+      this.lineHistory = Promise.all([this.lineHistory, historyOverrides(this.repo)]).then(([old, now]) => {
+        if (now === undefined || old !== now) {
+          this.lines = new LineStore();
+          this.counting.clear();
+        }
+        return now;
+      });
+    }
+    this.metadataGeneration++;
+    for (const { task } of this.updates.values()) task.cancel();
+    this.updates.clear();
+    this.scopes.clear();
+    this.prepared.clear();
+    this.totals.length = 0;
+    this.commits.forgetMetadata();
   }
 
   /** The statistics of a scope, from the commits read so far plus any new ones. */
   async get(query: CheckedQuery, signal?: AbortSignal): Promise<StatsResult> {
     this.lastUsed = Date.now();
-    if (query.refresh) this.tipsCache.delete(query.scope);
+    if (query.refresh) this.changed();
     const window = this.window(query.scope, query.lines);
     const { state, head } = await this.scope(query.scope, signal);
     const calendar = this.calendar(query.timeZone);
-    const scope = this.prepare(query.scope, state, calendar, window);
+    const scope = this.prepare(query.scope, state, calendar, window, query.basis);
     const now = this.options.now?.() ?? Date.now() / 1000;
     const input = {
       commits: this.commits,
@@ -247,8 +282,16 @@ export class RepoStats {
     lines?: LineCounting,
   ): Promise<LineCount> {
     this.lastUsed = Date.now();
-    if (refresh) this.tipsCache.delete(scope);
-    const window = this.window(scope, lines);
+    if (refresh) this.changed();
+    return (await this.count(scope, this.window(scope, lines), signal)).count;
+  }
+
+  /** Return the exact snapshot counted so a hotspot never selects from a later, uncounted tip. */
+  private async count(
+    scope: StatsScope,
+    window: number,
+    signal?: AbortSignal,
+  ): Promise<{ state: ScopeState; count: LineCount }> {
     // A job per window: going back to the newest commits leaves the job counting all of them,
     // which stops once nobody waits for it.
     const key = `${scope}:${window}`;
@@ -259,20 +302,70 @@ export class RepoStats {
       const target = this.target(state, window);
       const missing = target.filter((id) => !this.lines.has(id));
       if (missing.length === 0 || round >= 3) {
-        return { counted: target.length - missing.length, target: target.length, computed };
+        return { state, count: { counted: target.length - missing.length, target: target.length, computed } };
       }
-      let task = this.counting.get(key);
+      let task = this.counting.get(key)?.task;
       if (!task || task.stopped) {
         const job = new SharedTask((jobSignal) => this.readLines(scope, missing, target.length, jobSignal));
-        this.counting.set(key, job);
+        this.counting.set(key, { task: job, target });
         const forget = () => {
-          if (this.counting.get(key) === job) this.counting.delete(key);
+          if (this.counting.get(key)?.task === job) this.counting.delete(key);
         };
         job.promise.then(forget, forget);
         task = job;
       }
       computed += await task.join(signal);
     }
+  }
+
+  /** The same metadata, calendar, line window and rename rules used by Statistics.
+   * Only explicit line predicates can start a diff. The ordinary date path seeks by day. */
+  async matches(
+    source: StatsScope | 'refs',
+    filter: ReturnType<typeof selection>,
+    candidates?: ReadonlySet<string>,
+    signal?: AbortSignal,
+  ): Promise<string[]> {
+    this.lastUsed = Date.now();
+    const calendar = this.calendar(filter.timeZone);
+    // Explicit revisions can be outside every current branch and tag. Git has already
+    // resolved these to commit IDs. Do not walk their ancestors or sort them again.
+    if (source === 'refs' && candidates && filter.window === undefined) {
+      // Ref movement does not affect explicit hashes. A mailmap change invalidates even
+      // the candidates that were known before this read, so check the whole set again.
+      for (let attempt = 0; ; attempt++) {
+        if (signal?.aborted) throw cancelled();
+        if (attempt > 8) throw new Error('The history kept changing while it was read. Try again.');
+        const generation = this.metadataGeneration;
+        const missing: string[] = [];
+        for (const sha of candidates) {
+          const id = this.commits.id(sha);
+          if (id < 0) throw new Error('Invalid commit ID in search results.');
+          if (!this.commits.known(id)) missing.push(sha);
+        }
+        if (missing.length) await this.readCommits('refs', missing, [], signal);
+        if (generation !== this.metadataGeneration) continue;
+        const test = filter.predicate(calendar, this.commits);
+        return [...candidates].filter((sha) => test(this.commits.id(sha)));
+      }
+    }
+    // Line windows are relative to the Statistics scope, before other predicates.
+    const name = source === 'refs' ? 'all' : source;
+    const window =
+      filter.window === 'latest'
+        ? this.lineLimit
+        : (filter.window ?? this.windows.get(name) ?? this.lineLimit);
+    let state: ScopeState;
+    if (filter.needsLines) {
+      const result = await this.count(name, window, signal);
+      if (result.count.counted !== result.count.target)
+        throw new Error('The history kept changing while it was counted. Try again.');
+      state = result.state;
+    } else {
+      state = (await this.scope(name, signal)).state;
+    }
+    const scope = this.prepare(name, state, calendar, window, filter.basis);
+    return filter.select(scope, calendar, this.commits, this.lines, candidates);
   }
 
   /** What HEAD's files are written in (remembered per commit). */
@@ -331,12 +424,14 @@ export class RepoStats {
     state: ScopeState,
     calendar: ZoneCalendar,
     window: number,
+    basis: DateBasis = 'authored',
   ): PreparedScope {
-    const cached = this.prepared.get(name);
+    const key = name + ':' + basis;
+    const cached = this.prepared.get(key);
     if (cached?.ids === state.ids && cached.zone === calendar.timeZone && cached.window === window)
       return cached.scope;
-    const scope = prepareScope(this.commits, state.ids, calendar, window);
-    this.prepared.set(name, { ids: state.ids, zone: calendar.timeZone, window, scope });
+    const scope = prepareScope(this.commits, state.ids, calendar, window, basis);
+    this.prepared.set(key, { ids: state.ids, zone: calendar.timeZone, window, scope });
     return scope;
   }
 
@@ -345,6 +440,7 @@ export class RepoStats {
    * they are (an annotated tag's own object: git peels it), so no object needs reading.
    */
   private async tips(name: StatsScope): Promise<ScopeTips> {
+    const generation = this.generation;
     const maxAge = this.options.tipsMaxAge ?? 0;
     const cached = this.tipsCache.get(name);
     if (cached && Date.now() - cached.at < maxAge) return cached.value;
@@ -362,7 +458,7 @@ export class RepoStats {
     if (head.sha) tips.add(head.sha);
     for (const line of refs?.stdout.split('\n') ?? []) if (isObjectId(line)) tips.add(line);
     const value = { tips: [...tips].sort(), head };
-    if (maxAge > 0) this.tipsCache.set(name, { at: Date.now(), value });
+    if (generation === this.generation && maxAge > 0) this.tipsCache.set(name, { at: Date.now(), value });
     return value;
   }
 
@@ -371,11 +467,21 @@ export class RepoStats {
     name: StatsScope,
     signal?: AbortSignal,
   ): Promise<{ state: ScopeState; head: HeadInfo }> {
-    const { tips, head } = await this.tips(name);
+    let snapshot: ScopeTips | undefined;
+    let generation = -1;
     for (let attempt = 0; ; attempt++) {
+      if (attempt > 8) throw new Error('The history kept changing while it was read. Try again.');
+      if (signal?.aborted) throw cancelled();
+      if (!snapshot || generation !== this.generation) {
+        generation = this.generation;
+        snapshot = await this.tips(name);
+        if (this.lineHistory) await this.lineHistory;
+        if (generation !== this.generation) continue;
+      }
+      const { tips, head } = snapshot;
       const current = this.scopes.get(name);
       if (current && sameTips(current.tips, tips)) return { state: current, head };
-      if (attempt > 5) throw new Error('The history kept changing while it was read. Try again.');
+
       const running = this.updates.get(name);
       if (running && !running.task.stopped) {
         try {
@@ -393,7 +499,7 @@ export class RepoStats {
         if (this.updates.get(name) === entry) this.updates.delete(name);
       };
       task.promise.then((state) => {
-        this.scopes.set(name, state);
+        if (this.updates.get(name) === entry) this.scopes.set(name, state);
         forget();
       }, forget);
     }
@@ -407,30 +513,51 @@ export class RepoStats {
   ): Promise<ScopeState> {
     if (tips.length === 0) return { tips, ids: new Int32Array(0) };
     const old = previous?.tips ?? [];
-    // Parents of the new commits are still reached (a commit, a merge, a fast-forward).
-    const parents = previous ? new Set<string>() : undefined;
+    const single = old.length === 1 && tips.length === 1;
+    const parents = single ? new Set<string>() : undefined;
     const added = await this.readCommits(name, tips, old, signal, parents);
-    if (!previous) return { tips, ids: added };
-    let kept = previous.ids;
-    // Commits only the old tips reached are gone (a branch deleted, or reset back).
-    const current = new Set(tips);
-    const moved = old.filter((tip) => !current.has(tip) && !parents?.has(tip));
-    if (moved.length > 0) {
+    if (!previous?.ids.length) return { tips, ids: added };
+    // Extending a single tip along a chain leaves the entire old traversal intact.
+    if (parents?.has(old[0]!) && !added.some((id) => this.commits.isMerge(id))) {
+      const ids = new Int32Array(added.length + previous.ids.length);
+      ids.set(added);
+      ids.set(previous.ids, added.length);
+      return { tips, ids };
+    }
+    if (single && !added.length) {
+      // Likewise when resetting back along a chain, unless it crossed a merge.
       const { stdout } = await this.repo.git(['rev-list', '--stdin'], {
-        stdin: `${[...moved, ...tips.map((tip) => `^${tip}`)].join('\n')}\n`,
+        stdin: `${old[0]}\n^${tips[0]}\n`,
         readOnly: true,
         background: true,
         label: 'Statistics: commits gone',
         signal,
       });
-      const gone = new Set<number>();
-      for (const sha of stdout.split('\n')) if (sha) gone.add(this.commits.id(sha));
-      if (gone.size > 0) kept = kept.filter((id) => !gone.has(id));
+      const gone = stdout.split('\n').filter(Boolean);
+      if (!gone.some((sha) => this.commits.isMerge(this.commits.id(sha))))
+        return { tips, ids: previous.ids.slice(gone.length) };
     }
-    const ids = new Int32Array(added.length + kept.length);
-    ids.set(added);
-    ids.set(kept, added.length);
-    return { tips, ids };
+    // Independent tips and merges can interleave older additions with the previous
+    // history. Recover git's exact order for line windows and renames, reading only IDs.
+    const ids = new IdList();
+    let tail = '';
+    await this.repo.gitStream(
+      ['rev-list', '--stdin'],
+      (chunk) => {
+        const rows = (tail + chunk.toString('ascii')).split('\n');
+        tail = rows.pop()!;
+        for (const sha of rows) ids.push(this.commits.id(sha));
+      },
+      {
+        stdin: tips.join('\n') + '\n',
+        readOnly: true,
+        background: true,
+        label: 'Statistics: commit order',
+        signal,
+      },
+    );
+    if (tail) ids.push(this.commits.id(tail));
+    return { tips, ids: ids.take() };
   }
 
   /**
@@ -438,18 +565,21 @@ export class RepoStats {
    * parents go into `parents`, when given.
    */
   private async readCommits(
-    name: StatsScope,
+    name: StatsScope | 'refs',
     tips: readonly string[],
     exclude: readonly string[],
-    signal: AbortSignal,
+    signal?: AbortSignal,
     parents?: Set<string>,
   ): Promise<Int32Array> {
+    const generation = this.metadataGeneration;
+    const stale = () => signal?.aborted || generation !== this.metadataGeneration;
     const ids = new IdList();
     let reported = Date.now();
     const parser = new StatsLogParser(META_FIELDS, ({ sha, fields }) => {
-      const [parentList = '', authorName = '', email = '', date = ''] = fields;
-      const id = this.commits.add(sha, parentList, authorName, email, date);
-      if (id < 0) return;
+      if (stale()) return;
+      const [parentList = '', authorName = '', email = '', date = '', committed = ''] = fields;
+      const id = this.commits.add(sha, parentList, authorName, email, date, committed);
+      if (id < 0 || name === 'refs') return;
       if (parents) for (const parent of parentList.split(' ')) if (parent) parents.add(parent);
       ids.push(id);
       if (ids.length % 512 === 0 && Date.now() - reported >= PROGRESS_EVERY) {
@@ -459,7 +589,7 @@ export class RepoStats {
     });
     // Starting points come on stdin: thousands of tags fit there, not on a command line.
     await this.repo.gitStream(
-      ['log', '-z', '--date=raw', META_FORMAT, '--stdin'],
+      ['log', '-z', '--date=raw', META_FORMAT, ...(name === 'refs' ? ['--no-walk=unsorted'] : []), '--stdin'],
       (chunk) => parser.push(chunk),
       {
         stdin: `${[...tips, ...exclude.map((tip) => `^${tip}`)].join('\n')}\n`,
@@ -470,6 +600,7 @@ export class RepoStats {
       },
     );
     parser.end();
+    if (signal?.aborted) throw cancelled();
     return ids.take();
   }
 
@@ -480,6 +611,9 @@ export class RepoStats {
     target: number,
     signal: AbortSignal,
   ): Promise<number> {
+    this.lineHistory ??= historyOverrides(this.repo);
+    // An outgoing read can complete after refresh. Write only to its own store.
+    const lines = this.lines;
     let computed = 0;
     let reported = 0;
     const known = target - missing.length;
@@ -492,7 +626,7 @@ export class RepoStats {
     const parser = new StatsLogParser(0, ({ sha, files }) => {
       const id = this.commits.id(sha);
       if (id < 0) return;
-      this.lines.set(id, files);
+      lines.set(id, files);
       computed++;
       progress(false);
     });
@@ -521,15 +655,19 @@ export class RepoStats {
       },
     );
     parser.end();
+    if (lines !== this.lines) return 0;
     // A commit git said nothing about (it should not happen) is not asked for again.
     for (const id of missing) if (!this.lines.has(id)) this.lines.set(id, []);
     progress(true);
     // Remember a few scopes' worth (their windows), not every commit ever counted.
+    if (this.lines.size <= this.lineLimit * 3) return computed;
     const wanted = new Set<number>();
     for (const [scope, state] of this.scopes) {
       for (const id of this.target(state, this.windows.get(scope) ?? this.lineLimit)) wanted.add(id);
     }
-    for (const id of missing) wanted.add(id);
+    // Search may request a different window from Statistics. Preserve the whole window
+    // of every in-flight job, including the lines already known before that job began.
+    for (const job of this.counting.values()) for (const id of job.target) wanted.add(id);
     this.lines.trim(this.lineLimit * 3, (id) => wanted.has(id));
     return computed;
   }
@@ -546,6 +684,7 @@ export function checkStatsQuery(params: unknown): CheckedQuery {
   const {
     scope,
     range,
+    basis,
     interval,
     author,
     sort,
@@ -559,6 +698,7 @@ export function checkStatsQuery(params: unknown): CheckedQuery {
   } = (params ?? {}) as Record<string, unknown>;
   if (!isOneOf(STATS_SCOPES, scope)) throw new Error(`Unknown statistics scope: ${String(scope)}`);
   if (!isStatsRange(range)) throw new Error(`Unknown statistics range: ${String(range)}`);
+  if (basis !== undefined && !isOneOf(DATE_BASES, basis)) throw new Error('Invalid date attribution');
   if (interval !== undefined && !isOneOf(ACTIVITY_INTERVALS, interval))
     throw new Error(`Unknown activity interval: ${String(interval)}`);
   if (!isOneOf(CONTRIBUTOR_SORTS, sort)) throw new Error(`Unknown contributor order: ${String(sort)}`);
@@ -571,6 +711,7 @@ export function checkStatsQuery(params: unknown): CheckedQuery {
   return {
     scope,
     range,
+    basis,
     interval,
     author,
     sort,
@@ -625,7 +766,7 @@ export class StatsService {
     if (stats?.repo !== repo) {
       stats = new RepoStats(repo, {
         // Change events (see `changed`) and refreshes say when the refs must be read again.
-        tipsMaxAge: Infinity,
+        tipsMaxAge: 30_000,
         onProgress: (progress) => this.options.onProgress?.({ repoId: repo.id, ...progress }),
       });
     }
@@ -642,8 +783,14 @@ export class StatsService {
   }
 
   /** A repository changed (its refs may have moved). */
-  changed(repoId: string): void {
-    this.repos.get(repoId)?.changed();
+  changed(repoId: string, history = false): void {
+    if (history) this.repos.delete(repoId);
+    else this.repos.get(repoId)?.changed();
+  }
+
+  /** A mailmap change or manual refresh also invalidates identities at unchanged tips. */
+  refreshMetadata(repoId: string, manual = false): void {
+    this.repos.get(repoId)?.refreshMetadata(manual);
   }
 
   /** Drops the statistics of repositories that are closed. */

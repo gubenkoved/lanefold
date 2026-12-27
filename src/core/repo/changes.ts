@@ -1,4 +1,24 @@
+import { join } from 'node:path';
 import type { RepoChangeKind } from '../../shared/models';
+import { readText } from '../util/files';
+import type { Repository } from './repository';
+
+/** Replacements and shallow boundaries can change a diff without changing the commit ID. */
+export async function historyOverrides(repo: Repository): Promise<string | undefined> {
+  try {
+    const [refs, shallow] = await Promise.all([
+      repo.git(['for-each-ref', '--format=%(refname) %(objectname)', 'refs/replace'], {
+        readOnly: true,
+        background: true,
+        label: 'Check replacement refs',
+      }),
+      readText(join(repo.commonDir, 'shallow')),
+    ]);
+    return refs.stdout + '\0' + (shallow ?? '');
+  } catch {
+    return undefined;
+  }
+}
 
 /**
  * Classifies a changed path inside a git directory (relative, forward slashes) into the kind of
@@ -14,7 +34,10 @@ export function classifyGitDirChange(relativePath: string): RepoChangeKind | und
       return 'head';
     case 'index':
       return 'index';
+    case 'shallow':
+      return 'history';
     case 'refs':
+      if (path.startsWith('refs/replace/')) return 'history';
       return path === 'refs/stash' ? 'stash' : 'refs';
     case 'packed-refs':
     case 'reftable':
@@ -35,6 +58,7 @@ export function classifyGitDirChange(relativePath: string): RepoChangeKind | und
     case 'BISECT_START':
     case 'BISECT_TERMS':
       return 'opState';
+    case 'config.worktree':
     case 'config':
       return 'config';
     case 'logs':

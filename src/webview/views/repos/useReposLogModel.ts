@@ -54,7 +54,15 @@ export function useReposLogModel(
       // instead of applying a single repository's snapshot to the whole log.
       if (
         watched.has(repoId) &&
-        kinds.some((kind) => kind === 'head' || kind === 'refs' || kind === 'remoteTags')
+        kinds.some(
+          (kind) =>
+            kind === 'head' ||
+            kind === 'refs' ||
+            kind === 'remoteTags' ||
+            kind === 'history' ||
+            kind === 'config' ||
+            kind === 'mailmap',
+        )
       )
         loader.onRepoChanged(['refs']);
     });

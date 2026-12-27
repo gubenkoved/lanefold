@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { RefsSnapshot } from '../../src/shared/models';
 import type { HostRpc } from '../../src/webview/bridge/host';
+import { forgetHistory, historyCache, MERGED_HISTORY } from '../../src/webview/graph/historyCache';
+import { fetchCommitDetails, knowsCommitDetails } from '../../src/webview/state/queries';
 import type { LogModel } from '../../src/webview/graph/logModel';
 import { LogLoader } from '../../src/webview/views/log/useLogModel';
 
@@ -180,9 +182,32 @@ describe('a reload of a log view', () => {
     expect(models[0]!.outdated).toBe(false);
   });
 
+  it.each(['config', 'mailmap', 'history'] as const)('reloads metadata on %s changes', async (kind) => {
+    const { loader, models } = setUp();
+    loader.onRepoChanged([kind]);
+    expect(models[0]!.outdated).toBe(true);
+    await vi.advanceTimersByTimeAsync(200);
+    expect(models).toHaveLength(2);
+  });
+
+  it('replaces graph and detail caches for the changed repository and merged rows only', async () => {
+    const rpc = { call: vi.fn().mockResolvedValue({}) } as unknown as HostRpc;
+    const old = historyCache('aurora');
+    const other = historyCache('borealis');
+    const merged = historyCache(MERGED_HISTORY);
+    await fetchCommitDetails(rpc, 'aurora', 'sha');
+    expect(knowsCommitDetails('aurora', 'sha')).toBe(true);
+    forgetHistory('aurora');
+    expect(historyCache('aurora').meta).not.toBe(old.meta);
+    expect(historyCache('aurora').stats).not.toBe(old.stats);
+    expect(knowsCommitDetails('aurora', 'sha')).toBe(false);
+    expect(historyCache('borealis')).toBe(other);
+    expect(historyCache(MERGED_HISTORY)).not.toBe(merged);
+  });
+
   it('is not outdated by changes the history on screen takes in', () => {
     const { loader, models } = setUp();
-    loader.onRepoChanged(['config', 'remoteTags', 'index', 'worktree']);
+    loader.onRepoChanged(['remoteTags', 'index', 'worktree']);
     expect(models[0]!.outdated).toBe(false);
   });
 

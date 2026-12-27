@@ -93,11 +93,11 @@ const REF_OBJECTS_READ_MAX = 300;
 /** Read-side queries for one repository (refs, status, commit metadata, diffs). */
 export class RepoData {
   private reader: CatFileReader | undefined;
-  private readonly metaCache = new Map<string, CommitMeta>();
+  private metaCache = new Map<string, CommitMeta>();
   /** What commits changed, as far as it was read (with or without lines): commits are immutable. */
-  private readonly statsCache = new Map<string, CommitStats>();
+  private statsCache = new Map<string, CommitStats>();
   /** Type, peeled object and date of the objects refs point to (immutable per object ID). */
-  private readonly refObjects = new Map<string, RefObject>();
+  private refObjects = new Map<string, RefObject>();
   /** A full read of every ref's object in progress: reads starting meanwhile wait, then go fast. */
   private fullRefRead: Promise<unknown> | undefined;
   /** Bumped when the repository is reported changed: reads started before are not fresh. */
@@ -220,10 +220,11 @@ export class RepoData {
    * without opening objects and read only the few new ones.
    */
   private async readRefRecords(): Promise<string[][]> {
+    const refObjects = this.refObjects;
     const options = { readOnly: true, background: true, label: 'Read refs' } as const;
     // Views load together: the first read opens every object, the others wait and reuse them.
-    if (this.refObjects.size === 0 && this.fullRefRead) await this.fullRefRead.catch(() => undefined);
-    if (this.refObjects.size > 0) {
+    if (refObjects.size === 0 && this.fullRefRead) await this.fullRefRead.catch(() => undefined);
+    if (refObjects.size > 0) {
       const { stdout } = await this.repo.git(
         ['for-each-ref', `--format=${REFS_FAST_FORMAT}`, ...REFS_PATTERNS],
         options,
@@ -231,15 +232,15 @@ export class RepoData {
       const fast = splitRefRecords(stdout);
       const unknown = new Set<string>();
       for (const [, object, , , , symref] of fast) {
-        if (object && !symref && !this.refObjects.has(object)) unknown.add(object);
+        if (object && !symref && !refObjects.has(object)) unknown.add(object);
       }
       if (unknown.size <= REF_OBJECTS_READ_MAX) {
         const objects = await this.catFile().readObjects([...unknown]);
         [...unknown].forEach((oid, index) => {
           const object = objects[index];
-          if (object) this.rememberRefObject(oid, parseRefObject(object.type, object.data));
+          if (object) this.rememberRefObject(refObjects, oid, parseRefObject(object.type, object.data));
         });
-        return composeRefRecords(fast, this.refObjects);
+        return composeRefRecords(fast, refObjects);
       }
     }
     const read = this.repo.git(['for-each-ref', `--format=${REFS_FORMAT}`, ...REFS_PATTERNS], options);
@@ -253,7 +254,7 @@ export class RepoData {
     const records = splitRefRecords(stdout);
     for (const [, type, object, peeled, , , , symref, created] of records) {
       if (!object || symref || !type) continue;
-      this.rememberRefObject(object, {
+      this.rememberRefObject(refObjects, object, {
         type,
         peeled: peeled || undefined,
         date: Number(created) || undefined,
@@ -262,14 +263,23 @@ export class RepoData {
     return records;
   }
 
-  private rememberRefObject(oid: string, object: RefObject): void {
-    if (this.refObjects.size >= REF_OBJECTS_LIMIT) this.refObjects.clear();
-    this.refObjects.set(oid, object);
+  private rememberRefObject(refObjects: Map<string, RefObject>, oid: string, object: RefObject): void {
+    if (refObjects.size >= REF_OBJECTS_LIMIT) refObjects.clear();
+    refObjects.set(oid, object);
   }
 
   /** The repository changed (the watcher saw it, or an operation ran): reads in flight may be stale. */
-  changed(): void {
+  changed(history = false): void {
     this.epoch++;
+    if (history) {
+      this.reader?.dispose();
+      this.reader = undefined;
+      // A late response may still write to its old maps, never to the fresh ones.
+      this.metaCache = new Map();
+      this.statsCache = new Map();
+      this.refObjects = new Map();
+      this.fullRefRead = undefined;
+    }
     this.earlierNames.changed();
   }
 
@@ -370,19 +380,20 @@ export class RepoData {
 
   /** Metadata for graph rows, served from one persistent `cat-file` process with an LRU cache. */
   async commitMetas(shas: readonly string[]): Promise<CommitMeta[]> {
-    const missing = shas.filter((sha) => !this.metaCache.has(sha));
+    const metaCache = this.metaCache;
+    const missing = shas.filter((sha) => !metaCache.has(sha));
     if (missing.length > 0) {
       const raws = await Promise.all(missing.map((sha) => this.rawCommit(sha)));
       missing.forEach((sha, i) => {
         const raw = raws[i];
-        if (raw) this.metaCache.set(sha, this.toMeta(sha, raw));
+        if (raw) metaCache.set(sha, this.toMeta(sha, raw));
       });
-      while (this.metaCache.size > META_CACHE_SIZE) {
-        this.metaCache.delete(this.metaCache.keys().next().value as string);
+      while (metaCache.size > META_CACHE_SIZE) {
+        metaCache.delete(metaCache.keys().next().value as string);
       }
     }
     return shas.flatMap((sha) => {
-      const meta = this.metaCache.get(sha);
+      const meta = metaCache.get(sha);
       return meta ? [meta] : [];
     });
   }
@@ -430,8 +441,9 @@ export class RepoData {
    * commits that are not in the repository are left out.
    */
   async commitStats(shas: readonly string[], lines: boolean, signal?: AbortSignal): Promise<CommitStats[]> {
+    const statsCache = this.statsCache;
     const known = (sha: string) => {
-      const stats = this.statsCache.get(sha);
+      const stats = statsCache.get(sha);
       return stats && (!lines || stats.lines) ? stats : undefined;
     };
     const missing = [...new Set(shas.filter((sha) => !known(sha)))];
@@ -454,11 +466,11 @@ export class RepoData {
       );
       for (const stats of parseCommitStats(stdout, lines)) {
         // Read again, a commit is the newest remembered.
-        this.statsCache.delete(stats.sha);
-        this.statsCache.set(stats.sha, stats);
+        statsCache.delete(stats.sha);
+        statsCache.set(stats.sha, stats);
       }
-      while (this.statsCache.size > STATS_CACHE_SIZE) {
-        this.statsCache.delete(this.statsCache.keys().next().value as string);
+      while (statsCache.size > STATS_CACHE_SIZE) {
+        statsCache.delete(statsCache.keys().next().value as string);
       }
     }
     return shas.flatMap((sha) => {
@@ -612,7 +624,14 @@ export class RepoData {
     if (query.fetched && !fetched?.commits.size) return { shas: [], truncated: false };
     const from = fetched ? startsAfter(starts, fetched.known) : starts;
     // Others may be among those git finds there: the limit is for the ones that were fetched.
-    const variants = searchArgs(view, head, query, fetched ? undefined : limit, names, from);
+    const variants = searchArgs(
+      view,
+      head,
+      query,
+      fetched || limit === Infinity ? undefined : limit,
+      names,
+      from,
+    );
     if (!variants) return { shas: [], truncated: false };
     const options = { readOnly: true, label: 'Search', signal, stdin: from.stdin };
     const outputs = await Promise.all(variants.map((args) => this.repo.git(args, options))).catch(

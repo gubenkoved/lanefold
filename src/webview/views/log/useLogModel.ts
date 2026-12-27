@@ -23,13 +23,7 @@ export interface LoadedModel {
 const SWAP_TIMEOUT_MS = 1500;
 const CHANGE_DEBOUNCE_MS = 180;
 /** Changes that leave the history as it is: the model shown takes them in. */
-const IN_PLACE: ReadonlySet<RepoChangeKind> = new Set([
-  'config',
-  'remoteTags',
-  'lastFetch',
-  'index',
-  'worktree',
-]);
+const IN_PLACE: ReadonlySet<RepoChangeKind> = new Set(['remoteTags', 'lastFetch', 'index', 'worktree']);
 
 /**
  * Loads one log view and keeps it current. A reload streams into a second model while the
@@ -49,7 +43,7 @@ export class LogLoader {
   /** Set once a fast partial load turned out to miss refs: always load everything from then on. */
   private needsComplete = false;
   /**
-   * The refs changed in place (settings, what the remotes have of tags) while a reload was on its
+   * The refs changed in place (what the remotes have of tags) while a reload was on its
    * way: the one it shows may have read them before, so they are read again once it shows.
    */
   private refsAgain = false;
@@ -193,8 +187,7 @@ export class LogLoader {
     }
     const kinds = new Set(this.changedKinds);
     this.changedKinds.clear();
-    // Settings, or what the remotes have of tags: the refs say so, the history stays.
-    const settings = kinds.delete('config');
+    // Git config can change mailmapped identities. Only remote tag status is refs-only.
     const remoteTags = kinds.delete('remoteTags');
     const onlyWorkingTree = [...kinds].every((kind) => kind === 'index' || kind === 'worktree');
     // A reload reads the refs anew too.
@@ -203,12 +196,11 @@ export class LogLoader {
       return;
     }
     if (kinds.size > 0) void this.refreshWorkingTree(this.displayed);
-    if (settings || remoteTags) void this.refreshRefs(this.displayed);
+    if (remoteTags) void this.refreshRefs(this.displayed);
   }
 
   /**
-   * Settings changed (a branch's upstream, say): the refs show it, but point where they did, so
-   * the history stays as it is. A slower response must not overwrite newer tag status.
+   * Remote tag status changed. A slower response must not overwrite newer tag status.
    */
   private async refreshRefs(model: LogModel): Promise<void> {
     const request = ++this.refsRequest;

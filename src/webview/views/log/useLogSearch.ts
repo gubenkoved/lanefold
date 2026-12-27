@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
-import { FETCHED_LAST, parseSearch, type ViewConfig } from '../../../shared/models';
+import { FETCHED_LAST, hasHistoryFilter, parseSearch, type ViewConfig } from '../../../shared/models';
+import { completedSearch } from '../../../shared/searchTerms';
 import { LogModel } from '../../graph/logModel';
 import { SearchMarks, type FoundCommits } from '../../graph/searchMarks';
 import { useHost } from '../../hostContext';
@@ -38,25 +39,31 @@ export function useLogSearch(
 ) {
   const host = useHost();
   const [text, setText] = useState(initialText);
-  const [debounced, setDebounced] = useState(() => initialText.trim());
+  const trimmed = useMemo(() => completedSearch(text), [text]);
+  const [debounced, setDebounced] = useState(trimmed);
   const phase = useModelPhase(source);
 
   useEffect(() => {
-    const trimmed = text.trim();
     const wait = !trimmed ? 0 : parseSearch(trimmed).changed ? CONTENT_DEBOUNCE_MS : DEBOUNCE_MS;
     const timer = setTimeout(() => setDebounced(trimmed), wait);
     return () => clearTimeout(timer);
-  }, [text]);
+  }, [trimmed]);
 
   const ready = !!source && phase === 'ready';
   // Another fetch brought something: what the last one brought is another search then.
   const fetches = useRepoVersion(host.rpc, repoIds, ['lastFetch']);
   // The same words are another search as regular expressions.
-  const asked = `${regex ? 'regex' : 'words'}\0${debounced}${parseSearch(debounced).fetched ? `\0${fetches}` : ''}`;
+  const parsed = useMemo(() => parseSearch(debounced, regex), [debounced, regex]);
+  const asked = `${regex ? 'regex' : 'words'}\0${debounced}${parsed.fetched ? `\0${fetches}` : ''}`;
   const key = debounced && ready ? `${source.id}\0${asked}` : undefined;
   const result = useQuery<SearchMatches>(key, async (signal) => {
-    const { hash, ...parsed } = parseSearch(debounced);
-    const query = { ...parsed, regex: regex || undefined };
+    const { hash, ...filters } = parsed;
+    const query = {
+      ...filters,
+      regex: regex || undefined,
+      timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+    };
+    const structured = hasHistoryFilter(query);
     let shas: Set<string> | undefined;
     let truncated = false;
     const needsGit = !!(
@@ -67,7 +74,8 @@ export function useLogSearch(
       query.paths ||
       query.after ||
       query.before ||
-      query.fetched
+      query.fetched ||
+      structured
     );
     const limit = query.fetched ? FETCHED_LIMIT : SEARCH_LIMIT;
     if (needsGit) {
@@ -81,7 +89,8 @@ export function useLogSearch(
       truncated = found.some((result) => result.truncated);
     }
     // "#abc123" narrows to that commit; plain text that looks like a hash also finds it.
-    const hashLike = hash ?? (query.text && /^[0-9a-f]{7,64}$/i.test(query.text) ? query.text : undefined);
+    const hashLike =
+      hash ?? (!structured && query.text && /^[0-9a-f]{7,64}$/i.test(query.text) ? query.text : undefined);
     if (hashLike && source) {
       const byHash = source.rowsWithPrefix(hashLike, 200).map((row) => source.sha(row));
       if (hash) shas = shas ? new Set(byHash.filter((sha) => shas!.has(sha))) : new Set(byHash);
@@ -92,28 +101,37 @@ export function useLogSearch(
     }
     // A branch or tag name finds the commit it points at ("main", "v1.0").
     const refName = query.text?.trim();
-    if (refName && source) {
+    if (refName && source && !structured) {
       for (const ref of source.refs.refs) {
         if (ref.short === refName || ref.short.endsWith(`/${refName}`)) (shas ??= new Set()).add(ref.target);
       }
     }
+    if (
+      structured &&
+      source &&
+      shas &&
+      (view.firstParent || view.lines || view.noMerges || view.paths?.length)
+    )
+      shas = new Set(source.rowsOf(shas).keys());
     return { shas: shas ?? new Set(), truncated };
   });
 
-  const active = debounced !== '' && text.trim() !== '';
+  const active = debounced !== '' && trimmed !== '';
   // While the same query runs again (the history reloaded), its last matches stay shown.
   const [last, setLast] = useState<{ query: string; matches: SearchMatches } | undefined>(undefined);
   const fresh = active && !result.loading ? result.data : undefined;
   if (fresh && (last?.matches !== fresh || last.query !== asked)) setLast({ query: asked, matches: fresh });
-  const kept = active && last?.query === asked ? last.matches : undefined;
+  const kept = active && !result.error && last?.query === asked ? last.matches : undefined;
   const matches = fresh ?? kept;
 
-  // Where the search matched: kept with the search, through reloads, as commits do not change.
+  // Matches survive ref moves, but a replacement or a new mailmap can change a known commit.
   const { rpc } = host;
+  const metadataVersion = useRepoVersion(rpc, repoIds, ['history', 'mailmap', 'config']);
   const marks = useMemo(
-    () =>
-      debounced ? new SearchMarks({ ...parseSearch(debounced), regex: regex || undefined }, rpc) : undefined,
-    [debounced, regex, rpc],
+    () => (debounced ? new SearchMarks({ ...parsed, regex: regex || undefined }, rpc) : undefined),
+    // A changed identity invalidates the marks cached inside SearchMarks.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [debounced, parsed, regex, rpc, metadataVersion],
   );
   // Another search, or none: what is still read for this one stops.
   useEffect(() => () => marks?.stop(), [marks]);
@@ -144,7 +162,7 @@ export function useLogSearch(
     /** The query the matches are for (debounced). */
     query: active ? debounced : '',
     /** The query is being typed or run. */
-    pending: text.trim() !== debounced || (active && result.loading) || (active && !ready),
+    pending: trimmed !== debounced || (active && result.loading) || (active && !ready),
     /** git is running the search (for what commits changed, that takes a while). */
     searching: active && result.loading,
     matches,

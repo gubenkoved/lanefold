@@ -5,7 +5,11 @@ import { ConsoleLog } from '../../src/core/console/consoleLog';
 import type { GitCommandEnd } from '../../src/core/git/runner';
 import { RepositoryRegistry } from '../../src/core/repo/registry';
 import { Repository } from '../../src/core/repo/repository';
+import { RepoData } from '../../src/core/repo/repoData';
+import { searchHistory } from '../../src/core/log/historySearch';
+import { parseSearch } from '../../src/shared/models';
 import { RepoStats, type CheckedQuery } from '../../src/core/stats/repoStats';
+import { selection } from '../../src/core/stats/select';
 import { CommitStore } from '../../src/core/stats/store';
 import type { RpcMessage, RpcTransport } from '../../src/shared/rpc';
 import type { StatsProgress, StatsResult } from '../../src/shared/stats';
@@ -192,6 +196,74 @@ describe('statistics (real git)', () => {
     expect(after.summary).toMatchObject({ commits: 6, added: 8 });
     expect(add).not.toHaveBeenCalled();
     expect(labelled('Statistics: commits gone')).toHaveLength(1);
+    expect(labelled('Statistics: commit order')).toHaveLength(0);
+  });
+
+  it('keeps the same line window as a cold read when an older branch arrives and is merged', async () => {
+    await history(test);
+    const side = await test.rev('side');
+    await test.git('branch', '-D', 'side');
+    const newest = await test.at('2024-01-08T12:00:00Z').commit('Recent main work');
+    const stats = new RepoStats(repo);
+    const filter = selection(parseSearch('counted:1'));
+    for (const scope of ['all', 'head'] as const) {
+      expect(await stats.matches(scope, filter)).toEqual([newest]);
+    }
+
+    await test.branch('side', side);
+    const add = vi.spyOn(CommitStore.prototype, 'add');
+    expect(await stats.matches('all', filter)).toEqual([newest]);
+    expect(add).toHaveBeenCalledTimes(1);
+    expect(await new RepoStats(repo).matches('all', filter)).toEqual([newest]);
+
+    await test.merge('side', { noFF: true });
+    expect(await stats.matches('head', filter)).toEqual([newest]);
+    expect(await new RepoStats(repo).matches('head', filter)).toEqual([newest]);
+  });
+
+  it('refreshes changed diffs when a packed replacement disappears without a watcher event', async () => {
+    const original = await test.commit('Original', { files: { f: 'first\n' } });
+    const replacement = await test.commit('Replacement', { files: { f: 'one\ntwo\nthree\n' } });
+    await test.git('reset', '--hard', original);
+    await test.git('replace', '--graft', replacement);
+    const root = await test.rev('refs/replace/' + replacement);
+    await test.git('replace', '-d', replacement);
+    await test.git('replace', original, root);
+    await test.git('pack-refs', '--all');
+    const stats = new RepoStats(repo);
+    await stats.countLines('head');
+    expect((await stats.get(query('head'))).summary.added).toBe(3);
+    await test.git('replace', '-d', original);
+    stats.refreshMetadata(true);
+    expect(await stats.countLines('head')).toMatchObject({ computed: 1 });
+    expect((await stats.get(query('head'))).summary.added).toBe(1);
+    stats.refreshMetadata(true);
+    expect(await stats.countLines('head')).toMatchObject({ computed: 0 });
+  });
+
+  it('keeps saved revisions through ref movement and retries a concurrent identity change', async () => {
+    const [first, second] = await test.commits('First', 'Second');
+    const stats = new RepoStats(repo);
+    const read = repo.gitStream.bind(repo);
+    const stream = vi.spyOn(repo, 'gitStream').mockImplementationOnce(async (...args) => {
+      const result = await read(...args);
+      stats.changed();
+      return result;
+    });
+    const by = (name: string) => selection({ contributor: [name] });
+    expect(await stats.matches('refs', by(ALICE.name), new Set([first!]))).toEqual([first]);
+    expect(stream).toHaveBeenCalledTimes(1);
+    stream.mockImplementationOnce(async (...args) => {
+      const result = await read(...args);
+      await test.write('.mailmap', 'Updated <new@example.com> <alice@example.com>\n');
+      stats.refreshMetadata();
+      return result;
+    });
+    const candidates = new Set([first!, second!]);
+    expect(await stats.matches('refs', by('Updated'), candidates)).toEqual([first, second]);
+    expect(stream).toHaveBeenCalledTimes(3);
+    expect(await stats.matches('refs', by(ALICE.name), candidates)).toEqual([]);
+    expect(stream).toHaveBeenCalledTimes(3);
   });
 
   it('reads the refs again only when the repository changed, or a refresh is asked for', async () => {
@@ -211,6 +283,131 @@ describe('statistics (real git)', () => {
     expect((await stats.get(query('head'))).scopeCommits).toBe(7);
     await test.commit('And another', { files: { 'more.txt': 'more\nand more\n' } });
     expect((await stats.get(query('head', { refresh: true }))).scopeCommits).toBe(8);
+  });
+
+  it('intersects exact contributors, date clocks, renames, file changes and branches before limiting', async () => {
+    await history(test);
+    const data = new RepoData(repo);
+    const stats = new RepoStats(repo, { tipsMaxAge: Infinity });
+    const find = async (text: string, scope: 'head' | 'all' = 'head') =>
+      (
+        await searchHistory(
+          data,
+          () => stats,
+          { scope: { type: scope } },
+          { ...parseSearch(text), timeZone: 'UTC' },
+          1,
+        )
+      ).shas;
+    try {
+      await stats.get(query('head'));
+      commands.length = 0;
+      await expect(find('message:missing authored:2026-02-30')).rejects.toThrow('February 2026 has 28 days.');
+      await expect(find('branch:main exclude:main counted:0')).rejects.toThrow('Invalid line counting range');
+      expect(commands).toEqual([]);
+      expect(await find('authored:2024-01 contributor:"Carol Chen"')).toHaveLength(2);
+      expect(await find('contributor:Carol')).toHaveLength(0);
+      expect(await find('contributor:"ALICE   archer" is:nonmerge')).toHaveLength(2);
+      expect(await find('authored:2024-01-01..2024-01-06 is:merge')).toEqual([await test.rev('HEAD')]);
+      expect(labelled('Statistics: read commits')).toHaveLength(0);
+      expect(await find('committed:2024 file:src/ message:Grow')).toHaveLength(1);
+      expect(await find('committer:Alice author:Bob')).toHaveLength(1);
+      expect(await find('branch:side exclude:main', 'all')).toEqual([await test.rev('side')]);
+      expect(await find('branch:side exclude:main')).toEqual([]);
+      expect(await find('branch:main exclude:side is:merge', 'all')).toHaveLength(1);
+      expect(await find('committed:2024 branch:side exclude:main', 'all')).toHaveLength(1);
+      await expect(find('branch:--all')).rejects.toThrow(/Unknown branch/);
+      expect(await find('hotspot:src/main.ts counted:all')).toHaveLength(3);
+      expect(await find('folder:src contributor:"Alice Archer" counted:all')).toHaveLength(2);
+      expect(await find('folder:"" counted:all')).toHaveLength(2);
+      expect(await find('hotspot:src/main.ts folder:docs counted:all')).toEqual([]);
+      expect(await find('hotspot:src/main.ts folder:"" counted:all')).toHaveLength(1);
+      expect(await find('counted:1')).toHaveLength(1);
+      await expect(find('is:merge is:nonmerge')).rejects.toThrow(/either/);
+      await test.commit('Fresh');
+      stats.changed();
+      expect(await find('contributor:"Alice Archer"')).toHaveLength(4);
+      await test.git('reset', '--hard', 'HEAD^');
+      stats.changed();
+      expect(await find('contributor:"Alice Archer"')).toHaveLength(3);
+    } finally {
+      data.dispose();
+    }
+  });
+
+  it('searches a saved revision even when no current ref reaches it, reading only missing metadata', async () => {
+    await history(test);
+    const side = await test.rev('side');
+    await test.git('branch', '-D', 'side');
+    const data = new RepoData(repo);
+    const stats = new RepoStats(repo, { tipsMaxAge: Infinity });
+    const search = () =>
+      searchHistory(
+        data,
+        () => stats,
+        { scope: { type: 'refs', refs: [side] } },
+        { ...parseSearch('committed:2024 contributor:"Dan Dubois"'), timeZone: 'UTC' },
+        1,
+      );
+    try {
+      await stats.get(query('all'));
+      commands.length = 0;
+      expect((await search()).shas).toEqual([side]);
+      expect((await search()).shas).toEqual([side]);
+      expect(labelled('Statistics: read commits')).toHaveLength(1);
+    } finally {
+      data.dispose();
+    }
+  });
+
+  it('finds both instances of a repeated hour in the viewer calendar', async () => {
+    await commitAt(test, 'summer', '2024-11-03T01:15:00-04:00', ALICE);
+    await commitAt(test, 'winter', '2024-11-03T01:15:00-05:00', ALICE);
+    const stats = new RepoStats(repo);
+    const filter = parseSearch('authored:"2024-11-03 01:15"');
+    expect(await stats.matches('head', selection({ ...filter, timeZone: 'America/New_York' }))).toHaveLength(
+      2,
+    );
+    expect(await stats.matches('head', selection({ ...filter, timeZone: 'UTC' }))).toHaveLength(0);
+  });
+
+  it('switches the day, range, activity and local clock without reading history or diffs again', async () => {
+    await test.write('a', 'one\ntwo\n');
+    await test.git('add', 'a');
+    await test.runner.run({
+      cwd: test.path,
+      args: ['commit', '-qm', 'Different clocks'],
+      env: {
+        GIT_AUTHOR_DATE: '2026-09-25T13:00:00+02:00',
+        GIT_COMMITTER_DATE: '2026-10-03T08:30:00-03:00',
+        GIT_AUTHOR_NAME: BOB.name,
+        GIT_AUTHOR_EMAIL: BOB.email,
+      },
+    });
+    const stats = new RepoStats(repo, { tipsMaxAge: Infinity });
+    await stats.countLines('head');
+    commands.length = 0;
+    for (const basis of ['authored', 'committed', 'authored'] as const) {
+      const result = await stats.get(query('head', { basis, interval: 'week', author: BOB.name }));
+      expect(result.activity.buckets[0]).toMatchObject({
+        start: basis === 'authored' ? '2026-09-21' : '2026-09-28',
+        added: 2,
+        commits: 1,
+        counted: 1,
+        merges: 0,
+      });
+      expect(result.punchCard[basis === 'authored' ? 4 * 24 + 13 : 5 * 24 + 8]).toBe(1);
+      expect(result.author?.first).toBe(result.summary.first);
+      const sept = await stats.get(
+        query('head', { basis, range: { kind: 'dates', start: '2026-09-01', end: '2026-09-30' } }),
+      );
+      expect(sept.summary.commits).toBe(basis === 'authored' ? 1 : 0);
+    }
+    expect(
+      await stats.matches('head', selection(parseSearch('authored:2026-09 committed:2026-10'))),
+    ).toHaveLength(1);
+    expect(await stats.matches('head', selection(parseSearch('committed:2026-09')))).toEqual([]);
+    expect(commands).toEqual([]);
   });
 
   it('counts lines for the newest commits only, newest first', async () => {
@@ -269,6 +466,21 @@ describe('statistics (real git)', () => {
     expect(await stats.countLines('head')).toEqual({ counted: 2, target: 2, computed: 0 });
     expect((await stats.get(query('head'))).lines).toMatchObject({ counted: 2, all: false });
     expect(labelled('Statistics: count changed lines')).toEqual([]);
+  });
+
+  it('retains the whole hotspot search window while counting new commits beyond the cache limit', async () => {
+    await history(test);
+    const stats = new RepoStats(repo, { lineLimit: 1, tipsMaxAge: Infinity });
+    const search = () => stats.matches('head', selection(parseSearch('hotspot:src/main.ts counted:all')));
+    await stats.get(query('head'));
+    expect(await search()).toHaveLength(3);
+    const sha = await test.commit('Grow again', { files: { 'src/main.ts': 'changed\n' } });
+    stats.changed();
+    commands.length = 0;
+    expect(await search()).toContain(sha);
+    expect(await search()).toHaveLength(4);
+    expect(labelled('Statistics: count changed lines')).toHaveLength(1);
+    expect(await stats.countLines('head', undefined, false, 'all')).toMatchObject({ computed: 0 });
   });
 
   it('stops counting every commit when the view goes back to the newest ones', async () => {
@@ -340,6 +552,10 @@ class View implements RpcTransport {
     return () => (this.handler = undefined);
   }
 
+  refresh(repoId: string): void {
+    this.handler?.({ kind: 'evt', event: 'ui.refresh', payload: { repoIds: [repoId] } });
+  }
+
   call<T>(method: string, params: unknown): Promise<T> {
     const id = this.nextId++;
     return new Promise((resolve, reject) => {
@@ -360,6 +576,55 @@ describe('statistics over RPC (real git)', () => {
   afterEach(async () => {
     backend?.dispose();
     await test?.dispose();
+  });
+
+  it('updates search, graph and contributors together on mailmap, config and manual refresh', async () => {
+    test = await TestRepo.create();
+    const sha = await test.commit('One', { files: { f: 'text\n' } });
+    const registry = new RepositoryRegistry();
+    backend = new Backend({ platform: new HarnessPlatform(), registry, console: new ConsoleLog() });
+    backend.setGit(test.runner);
+    const repo = (await Repository.open(test.runner, test.path))!;
+    registry.add(repo);
+    const view = new View();
+    backend.connect(view);
+    const repoId = repo.id;
+    const search = async (name: string) =>
+      (
+        await view.call<{ shas: string[] }>('log.search', {
+          repoId,
+          view: { scope: { type: 'head' } },
+          query: { contributor: [name] },
+        })
+      ).shas;
+    const author = async () =>
+      (await view.call<{ author: string }[]>('log.meta', { repoId, shas: [sha] }))[0]!.author;
+    const stats = () => view.call<StatsResult>('stats.get', { repoId, ...query('head') });
+    const count = () => view.call<{ computed: number }>('stats.countLines', { repoId, scope: 'head' });
+    expect(await count()).toMatchObject({ computed: 1 });
+    expect(await search(ALICE.name)).toEqual([sha]);
+    expect(await author()).toBe(ALICE.name);
+    await test.write('.mailmap', 'First Name <first@x.dev> <alice@example.com>\n');
+    registry.notifyChange(repoId, ['mailmap', 'refs']);
+    expect(await search('First Name')).toEqual([sha]);
+    expect(await search(ALICE.name)).toEqual([]);
+    if (test.runner.features.catFileMailmap) expect(await author()).toBe('First Name');
+    expect(await count()).toMatchObject({ computed: 0 });
+
+    // No watcher notification: the refresh button must bypass the warm tips and old aliases.
+    await test.write('.mailmap', 'First Name <updated@x.dev> <alice@example.com>\n');
+    const next = await test.commit('Two');
+    view.refresh(repoId);
+    expect(await search('First Name')).toEqual([next, sha]);
+    expect((await stats()).contributors.rows[0]!.emails).toEqual(['updated@x.dev']);
+    expect(await count()).toMatchObject({ computed: 1 });
+
+    await test.write('extra-map', 'New Name <new@x.dev> <alice@example.com>\n');
+    await test.git('config', 'mailmap.file', 'extra-map');
+    registry.notifyChange(repoId, ['config']);
+    expect(await search('New Name')).toEqual([next, sha]);
+    if (test.runner.features.catFileMailmap) expect(await author()).toBe('New Name');
+    expect((await stats()).contributors.rows[0]!.name).toBe('New Name');
   });
 
   it('answers the view, reports progress and refuses what it should not do', async () => {

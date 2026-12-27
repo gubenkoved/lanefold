@@ -23,6 +23,7 @@ import { filePaths } from '../git/args';
 import { isSupportedVersion } from '../git/binary';
 import type { GitRunner } from '../git/runner';
 import { pathKind, viewTip } from '../log/follow';
+import { searchHistory } from '../log/historySearch';
 import { LogEngine, type LogStream } from '../log/logEngine';
 import { preloadTips, revListArgs, viewStarts } from '../log/revList';
 import { validJournal } from '../ops/journal';
@@ -219,10 +220,13 @@ export class Backend implements Disposable {
     );
     this.store.add(
       registry.onDidChangeRepo(({ repo, kinds }) => {
-        this.repoData.get(repo.id)?.changed();
+        const history = kinds.has('history') || kinds.has('config');
+        const mailmap = kinds.has('mailmap');
+        this.repoData.get(repo.id)?.changed(history || mailmap);
         // What the remotes have of tags is no history, nor is which commits came last.
-        if ([...kinds].some((kind) => kind !== 'remoteTags' && kind !== 'lastFetch'))
-          this.stats.changed(repo.id);
+        if (!history && mailmap) this.stats.refreshMetadata(repo.id);
+        else if (history || kinds.has('refs') || kinds.has('head') || kinds.has('fetchHead'))
+          this.stats.changed(repo.id, history);
         // While an operation runs, git's intermediate states are not worth reloading for.
         const held = this.held.get(repo.id);
         if (held) for (const kind of kinds) held.add(kind);
@@ -294,12 +298,16 @@ export class Backend implements Disposable {
       this.ready.add(endpoint);
       this.onDidConnectEmitter.fire(endpoint);
     });
-    endpoint.on('ui.refreshTags', ({ repoIds }) => {
+    endpoint.on('ui.refresh', ({ repoIds }) => {
       if (!Array.isArray(repoIds)) return;
       const requested = new Set(repoIds);
       const seen = new Set<string>();
       for (const repo of this.options.registry.all) {
-        if (!requested.has(repo.id) || seen.has(repo.commonDir)) continue;
+        if (!requested.has(repo.id)) continue;
+        // A manual refresh also recovers from missed ref and mailmap notifications.
+        this.repoData.get(repo.id)?.changed(true);
+        this.stats.refreshMetadata(repo.id, true);
+        if (seen.has(repo.commonDir)) continue;
         seen.add(repo.commonDir);
         void this.remoteTagsOf(repo)
           .refresh(repo)
@@ -747,8 +755,14 @@ export class Backend implements Disposable {
         verifyCommitSignatures(this.repo(repoId), checkObjectIds(shas, 50), signal),
       'log.search': async ({ repoId, view, query, limit }, { signal }) => {
         const data = this.data(repoId);
-        const head = await data.head({ shared: true });
-        return data.search(view, head, query, checkCount(limit, 20_000, 2000), signal);
+        return searchHistory(
+          data,
+          () => this.stats.for(data.repo),
+          view,
+          query,
+          checkCount(limit, 20_000, 2000),
+          signal,
+        );
       },
       'log.matches': ({ repoId, shas, query }, { signal }) =>
         this.data(repoId).searchMatches(checkObjectIds(shas, 200), query, signal),

@@ -426,6 +426,7 @@ describe('statistics view helpers', () => {
       activity: 'commits',
       interval: 'auto',
       scale: 'log',
+      basis: 'authored',
       lines: 'latest',
     });
   });

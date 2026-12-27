@@ -15,8 +15,9 @@ import type { SignatureStatus } from '../../shared/signature';
 import { errorText } from '../bridge/errorText';
 import type { HostRpc } from '../bridge/host';
 import { mark } from '../perf';
-import { CommitStatsLoader, statsCache, type StatsWant } from './commitStats';
+import { CommitStatsLoader, type StatsWant } from './commitStats';
 import { isWorkingTreeSha, stringHash } from './format';
+import { historyCache } from './historyCache';
 import { onSignatures, rememberSignatures, signatureEpoch, SignatureLoader, signatureOf } from './signatures';
 
 export type LogPhase = 'opening' | 'streaming' | 'ready' | 'error';
@@ -29,16 +30,8 @@ const LAYOUT_SLICE_MS = 6;
 let modelCounter = 0;
 
 const META_CACHE_LIMIT = 100_000;
-const metaCaches = new Map<string, Map<string, CommitMeta>>();
 /** Bumped when a cache drops entries: models then ask again for rows they already asked for. */
 const trimEpochs = new WeakMap<Map<string, CommitMeta>, number>();
-
-/** Commit metadata read so far, per cache key (a repository): commits are immutable. */
-export function metaCache(repoId: string): Map<string, CommitMeta> {
-  let cache = metaCaches.get(repoId);
-  if (!cache) metaCaches.set(repoId, (cache = new Map()));
-  return cache;
-}
 
 /** Drops the oldest tenth once the cache is full (insertion order approximates age). */
 function trimMetaCache(cache: Map<string, CommitMeta>): void {
@@ -124,8 +117,9 @@ export class LogModel {
     readonly view: ViewConfig,
     options: { stream?: boolean } = {},
   ) {
-    this.meta = metaCache(repoId);
-    this.stats = statsCache(repoId);
+    const cache = historyCache(repoId);
+    this.meta = cache.meta;
+    this.stats = cache.stats;
     this.layout = this.createLayout();
     if (options.stream !== false) {
       this.unsubscribe.push(

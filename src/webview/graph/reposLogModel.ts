@@ -7,7 +7,8 @@ import type { HostRpc } from '../bridge/host';
 import { mark } from '../perf';
 import { stringHash } from './format';
 import { lanesClearOf } from './hues';
-import { ELIDE_AFTER, LogModel, metaCache, PALETTE_SIZE, type RowSource } from './logModel';
+import { historyCache, MERGED_HISTORY } from './historyCache';
+import { ELIDE_AFTER, LogModel, PALETTE_SIZE, type RowSource } from './logModel';
 import { lineColors } from './mainLines';
 import { repoHue } from './repoColorSlots';
 import { repoLaneColor } from './repoColors';
@@ -25,9 +26,6 @@ export interface LogSource extends RowSource, ReposLogSource {
   /** The HEADs of its open worktrees (its own first). */
   readonly heads: readonly HeadInfo[];
 }
-
-/** One metadata cache for every log of several repositories (rows are looked up by commit). */
-const META_KEY = '\0repositories';
 
 const KIND_ORDER = { branch: 0, remote: 1, tag: 2 } as const;
 
@@ -78,7 +76,7 @@ export class ReposLogModel extends LogModel {
     private readonly label: (repoId: string) => RepoLabel,
     options: { stream?: boolean } = {},
   ) {
-    super(rpc, META_KEY, view, options);
+    super(rpc, MERGED_HISTORY, view, options);
   }
 
   override async open(options: { complete?: boolean } = {}): Promise<void> {
@@ -276,7 +274,7 @@ export class ReposLogModel extends LogModel {
     for (const sha of shas) {
       const source = this.sourceOf(sha);
       if (!source) continue;
-      const known = metaCache(source.repoId).get(sha);
+      const known = historyCache(source.repoId).meta.get(sha);
       if (known) found.push(known);
       else {
         const list = wanted.get(source.repoId);

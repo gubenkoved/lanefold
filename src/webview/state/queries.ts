@@ -3,6 +3,7 @@ import type { CommitDetails, RepoChangeKind } from '../../shared/models';
 import { SharedReads } from '../../shared/sharedReads';
 import { errorText } from '../bridge/errorText';
 import type { HostRpc } from '../bridge/host';
+import { historyCache } from '../graph/historyCache';
 import { filesFirst } from './filesFirst';
 import { REFRESH_EVENT } from './store';
 
@@ -49,6 +50,10 @@ export function useQuery<T>(
 
 const detailsReads = new SharedReads<CommitDetails>(300);
 
+function detailsKey(repoId: string, sha: string): string {
+  return `${historyCache(repoId).version}\0${sha}`;
+}
+
 /**
  * Commit details (message body and changed files), cached: commits are immutable. With `signal`,
  * git is stopped when it aborts and nobody else waits for the same commit.
@@ -60,7 +65,7 @@ export function fetchCommitDetails(
   signal?: AbortSignal,
 ): Promise<CommitDetails> {
   return detailsReads.read(
-    `${repoId}\0${sha}`,
+    detailsKey(repoId, sha),
     (stop) => rpc.call('commit.details', { repoId, sha }, { signal: stop }),
     signal,
   );
@@ -68,7 +73,7 @@ export function fetchCommitDetails(
 
 /** Whether a commit's details were read already ({@link fetchCommitDetails} has them at once). */
 export function knowsCommitDetails(repoId: string, sha: string): boolean {
-  return detailsReads.has(`${repoId}\0${sha}`);
+  return detailsReads.has(detailsKey(repoId, sha));
 }
 
 /** {@link fetchCommitDetails} for a view: `show` gets the commit before a long count of its lines. */
@@ -94,7 +99,8 @@ export function useCommitDetails(
   repoId: string,
   sha: string | undefined,
 ): QueryState<CommitDetails> {
-  return useQuery<CommitDetails>(sha && `${repoId}:${sha}`, (signal, show) =>
+  const version = useRepoVersion(rpc, repoId, ['history', 'config', 'mailmap']);
+  return useQuery<CommitDetails>(sha && `${repoId}:${sha}:${version}`, (signal, show) =>
     readCommitDetails(rpc, repoId, sha!, signal, show),
   );
 }
