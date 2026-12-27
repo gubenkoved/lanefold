@@ -1,5 +1,19 @@
 # Changelog
 
+## 2.2.0
+
+- **Statistics** brings commits, active days, files and changed lines together in one summary.
+  The dashboard and its filters stay centered on wide screens.
+- Choose a branch scope, a contributor and a time range. Try **Last 2 years**, set a rolling
+  duration or pick start and end dates. **Show commits** opens the matching history.
+- **Activity** uses a logarithmic scale by default so busy days don't hide quieter ones.
+  Switch to **Linear** for proportional heights. **Auto** groups two years by week, or you can
+  choose your own interval from daily to yearly. Select a bar to see that period's commits.
+- Drag the bottom of the chart to change its height. It keeps that height when you switch
+  between commits and lines. Page through **Hotspots** to see more files or folders.
+- Empty views and panes show loading progress in the center. When Statistics refreshes,
+  the previous results stay visible and progress moves to the toolbar.
+
 ## 2.1.3
 
 - In the history editor, drag a column heading to move it or its edge to resize it. Double-click
