@@ -192,11 +192,11 @@ export function ActivityChart({
   const missing = lines ? Math.max(0, (linesFrom ?? 0) - before) : 0;
   const prefix = tip === peak && selected && peakValue(selected, peak) > 0 ? 'Peak · ' : '';
   const period = selected
-    ? width < 550
+    ? width <= 550
       ? axisText(unit, selected.start, activity.start.slice(0, 4) !== activity.end.slice(0, 4))
       : periodText(unit, selected.start)
     : '';
-  const countText = (n: number) => (width < 550 ? shortCount(n) : n.toLocaleString());
+  const countText = (n: number) => (width <= 550 ? shortCount(n) : n.toLocaleString());
 
   return (
     <div
@@ -213,7 +213,7 @@ export function ActivityChart({
           </strong>
           <span>
             <i />
-            {plural(selected.commits, 'commit')}
+            {countText(selected.commits)} {selected.commits === 1 ? 'commit' : 'commits'}
           </span>
           {counted(tip) ? (
             <>

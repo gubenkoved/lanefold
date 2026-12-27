@@ -148,6 +148,31 @@ test('combines contributors from the picker and rows, including in the log', asy
   await expect(control).toHaveAccessibleName('Contributor: All contributors');
 });
 
+test('activity markers stay anchored across months, peak and count changes', async ({ page }) => {
+  const view = await openStats(page);
+  await expect(tile(page, 'Lines changed')).toContainText('+55');
+  await choose(page, 'Activity interval', 'Monthly');
+  const bars = view.getByRole('group', { name: 'Commits per month' }).getByRole('button');
+  const readout = view.getByRole('region', { name: 'Activity' }).locator('div[aria-hidden="true"][title]');
+  for (const width of [1280, 350]) {
+    await page.setViewportSize({ width, height: 800 });
+    const positions = async (index: number, name: RegExp) => {
+      await bars.nth(index).hover();
+      await expect(readout.locator('strong')).toHaveText(name);
+      return readout.locator('i').evaluateAll((nodes) =>
+        nodes.map((node) => {
+          const { x, y } = node.getBoundingClientRect();
+          return [x, y];
+        }),
+      );
+    };
+    const peak = await positions(1, /Peak.*Feb/);
+    expect(peak).toHaveLength(3);
+    expect(await positions(4, /May/)).toEqual(peak);
+    expect(await positions(5, /Jun/)).toEqual(peak);
+  }
+});
+
 test('ranges count recent commits only, and follow new ones', async ({ page }) => {
   const repo = copyDemo();
   const view = await openStats(page, repo);

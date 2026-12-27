@@ -175,8 +175,10 @@
   }
 }
 
+/* Keep the swatches anchored as the date, Peak label and digit counts change. */
 .readout {
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, 16em) minmax(0, 9em) repeat(2, minmax(0, 11em));
   align-items: center;
   gap: 4px 16px;
   color: var(--lf-fg-muted);
@@ -192,6 +194,7 @@
 }
 .readout span {
   display: inline-flex;
+  overflow: hidden;
   align-items: center;
   gap: 5px;
   white-space: nowrap;
@@ -211,13 +214,10 @@
 }
 @container (max-width:550px) {
   .readout {
-    display: grid;
+    grid-template-rows: repeat(2, 1fr);
     grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
     gap: 4px 6px;
     min-height: 38px;
-  }
-  .readout span {
-    overflow: hidden;
   }
 }
 
