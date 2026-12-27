@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.3.1
+
+- Log search suggestions use the full width of the search box. Author names and email
+  addresses stay on one line when they fit. In narrow panels, the email moves below the name.
+
 ## 2.3.0
 
 - Combine log searches with uppercase `AND`, `OR`, `NOT` and parentheses. Double
