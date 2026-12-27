@@ -412,8 +412,8 @@ for (const timing of ['after checkout', 'while checkout is finishing'] as const)
     const create = status.getByRole('button', { name: 'New branch here…' });
     if (switchPending) {
       await switchPending();
-      await expect(status).toContainText('aurora · Checked out', { timeout: 3000 });
-      await expect(status.getByRole('button', { name: 'Open aurora' })).toBeVisible();
+      await expect(auroraNotice(page)).toContainText('aurora · Checked out', { timeout: 3000 });
+      await expect(auroraNotice(page).getByRole('button', { name: 'Open aurora' })).toBeVisible();
     } else {
       await expect(create).toBeVisible();
       await switchToNimbus(page);
