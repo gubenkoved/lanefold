@@ -24,6 +24,8 @@ import { isSupportedVersion } from '../git/binary';
 import type { GitRunner } from '../git/runner';
 import { pathKind, viewTip } from '../log/follow';
 import { searchHistory } from '../log/historySearch';
+import { searchExpression } from '../log/expressionSearch';
+import { parseExpression } from '../../shared/searchExpression';
 import { LogEngine, type LogStream } from '../log/logEngine';
 import { preloadTips, revListArgs, viewStarts } from '../log/revList';
 import { validJournal } from '../ops/journal';
@@ -753,16 +755,16 @@ export class Backend implements Disposable {
         this.data(repoId).commitStats(checkObjectIds(shas, 500), lines === true, signal),
       'log.signatures': ({ repoId, shas }, { signal }) =>
         verifyCommitSignatures(this.repo(repoId), checkObjectIds(shas, 50), signal),
-      'log.search': async ({ repoId, view, query, limit }, { signal }) => {
+      'log.search': async ({ repoId, view, query, expression, limit }, { signal }) => {
         const data = this.data(repoId);
-        return searchHistory(
-          data,
-          () => this.stats.for(data.repo),
-          view,
-          query,
-          checkCount(limit, 20_000, 2000),
-          signal,
-        );
+        const index = () => this.stats.for(data.repo);
+        if (expression !== undefined) {
+          if (typeof expression !== 'string' || expression.length > 65536)
+            throw new Error('Search expression is too long.');
+          const tree = parseExpression(expression, query.regex);
+          return searchExpression(data, index, view, tree, query.timeZone, !!query.regex, signal);
+        }
+        return searchHistory(data, index, view, query, checkCount(limit, 20_000, 2000), signal);
       },
       'log.matches': ({ repoId, shas, query }, { signal }) =>
         this.data(repoId).searchMatches(checkObjectIds(shas, 200), query, signal),

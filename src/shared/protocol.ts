@@ -252,6 +252,8 @@ export interface HostApi {
     repoId: string;
     view: ViewConfig;
     query: SearchQuery;
+    /** Compound expression text. The host parses it with the same bounds as the editor. */
+    expression?: string;
     limit?: number;
   }): SearchResult;
   /**

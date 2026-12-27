@@ -1,6 +1,7 @@
 import { dateRangeOf, type CivilRange } from '../../shared/historyFilter';
 import type { SearchQuery } from '../../shared/models';
-import { personKey } from '../../shared/stats';
+import type { SearchExpression } from '../../shared/searchExpression';
+import { personKey, type DateBasis } from '../../shared/stats';
 import { CanonicalNames, firstPosition, folderOf, type PreparedScope } from './aggregate';
 import type { ZoneCalendar } from './calendar';
 import type { CommitStore, LineStore } from './store';
@@ -13,11 +14,11 @@ function contains(span: CivilRange, time: number, calendar: ZoneCalendar): boole
   return local >= span.from && local < span.until;
 }
 
-export function selection(query: SearchQuery) {
+export function selection(query: SearchQuery, plan?: Plan) {
   const authored = query.authored && dateRangeOf(query.authored);
   const committed = query.committed && dateRangeOf(query.committed);
-  const basis = authored ? 'authored' : 'committed';
-  const range = authored ?? committed;
+  const basis = plan?.bounds?.basis ?? (authored ? 'authored' : 'committed');
+  const range = plan?.bounds?.range ?? authored ?? committed;
   const kind = query.is?.[0];
   const paths = query.hotspot || query.folder;
   const window = query.counted?.[0] ?? 'latest';
@@ -37,18 +38,21 @@ export function selection(query: SearchQuery) {
   const size = window === 'all' ? Infinity : (runs.at(-1)?.to ?? 'latest');
   if (runs.some((run, i) => i > 0 && runs[i - 1]!.to >= run.from))
     throw new Error('Line counting ranges must be ordered and separate.');
-  const predicate = (calendar: ZoneCalendar, commits: CommitStore) => {
-    const people =
-      query.contributor && new Set(query.contributor.map((name) => commits.personId(personKey(name))));
-    return (id: number) => {
-      if (people && !people.has(commits.personOf(id))) return false;
-      if (kind && commits.isMerge(id) !== (kind === 'merge')) return false;
-      if (authored && !contains(authored, commits.time[id]!, calendar)) return false;
-      if (committed && !contains(committed, commits.commitTime[id]!, calendar)) return false;
-      return true;
-    };
-  };
+  const predicate: Predicate =
+    plan?.predicate ??
+    ((calendar, commits) => {
+      const people =
+        query.contributor && new Set(query.contributor.map((name) => commits.personId(personKey(name))));
+      return (id: number) => {
+        if (people && !people.has(commits.personOf(id))) return false;
+        if (kind && commits.isMerge(id) !== (kind === 'merge')) return false;
+        if (authored && !contains(authored, commits.time[id]!, calendar)) return false;
+        if (committed && !contains(committed, commits.commitTime[id]!, calendar)) return false;
+        return true;
+      };
+    });
   return {
+    bounds: range ? { basis, range } : undefined,
     predicate,
     timeZone: query.timeZone,
     needsLines: !!paths,
@@ -114,4 +118,70 @@ export function selection(query: SearchQuery) {
       return matches;
     },
   } as const;
+}
+
+/** A positive date range bounds an entire AND. An OR is bounded only if all
+ * arms have bounds on the same clock. NOT alone needs the full scope. */
+type Bounds = { basis: DateBasis; range: CivilRange };
+type Predicate = (calendar: ZoneCalendar, commits: CommitStore) => (id: number) => boolean;
+interface Plan {
+  bounds?: Bounds;
+  predicate: Predicate;
+}
+
+function indexedPlan(node: SearchExpression): Plan | undefined {
+  if (node.kind === 'term') {
+    const { authored, committed, contributor, is, ...other } = node.query;
+    if (Object.values(other).some((value) => value !== undefined)) return;
+    if (is?.some((kind) => kind !== is[0] || (kind !== 'merge' && kind !== 'nonmerge')))
+      throw new Error('Choose either is:merge or is:nonmerge.');
+    const filter = selection({ authored, committed, contributor, is });
+    return { predicate: filter.predicate, bounds: filter.bounds };
+  }
+  if (node.kind === 'not') {
+    const inner = indexedPlan(node.child);
+    if (!inner) return;
+    return {
+      predicate(calendar, commits) {
+        const match = inner.predicate(calendar, commits);
+        return (id) => !match(id);
+      },
+    };
+  }
+  const children: Plan[] = [];
+  for (const child of node.children) {
+    const plan = indexedPlan(child);
+    if (!plan) return;
+    children.push(plan);
+  }
+  const and = node.kind === 'and';
+  let bounds: Bounds | undefined;
+  const spans = children.flatMap((child) => child.bounds ?? []);
+  if (and) {
+    bounds = spans.sort((a, b) => a.range.until - a.range.from - (b.range.until - b.range.from))[0];
+  } else if (spans.length === children.length && spans.every((span) => span.basis === spans[0]!.basis)) {
+    bounds = {
+      basis: spans[0]!.basis,
+      range: {
+        from: Math.min(...spans.map((s) => s.range.from)),
+        until: Math.max(...spans.map((s) => s.range.until)),
+      },
+    };
+  }
+  return {
+    bounds,
+    predicate(calendar, commits) {
+      const tests = children.map((child) => child.predicate(calendar, commits));
+      return (id) => {
+        for (const test of tests) if (test(id) !== and) return !and;
+        return and;
+      };
+    },
+  };
+}
+
+/** Fuse metadata-only expressions. Test integer IDs before materializing any hashes. */
+export function indexedSelection(expression: SearchExpression, timeZone?: string) {
+  const plan = indexedPlan(expression);
+  return plan && selection({ timeZone }, plan);
 }
