@@ -547,8 +547,10 @@ export function StatsView({ tab, repoId, active }: StatsViewProps) {
         {config.scope === 'head' && data.head.detached && data.head.sha ? (
           <p className={styles.notice}>
             <Icon name="info" />
-            HEAD is detached at <code>{data.head.sha.slice(0, 8)}</code>: these are the commits it leads back
-            to.
+            <span className={styles.noticeText}>
+              HEAD is detached at <code>{data.head.sha.slice(0, 8)}</code>. Statistics include commits
+              reachable from here.
+            </span>
           </p>
         ) : null}
         <Summary result={data} compact={layout === 'narrow'} />

@@ -302,6 +302,28 @@ test('centers the toolbar and dashboard together as the pane grows and scrolls',
   }
 });
 
+test('statistics notices gain margins and rounded corners only with room around the dashboard', async ({
+  page,
+}) => {
+  const repo = copyDemo();
+  git(repo, 'switch', '--detach', 'HEAD');
+  const view = await openStats(page, repo);
+  // Detached HEAD uses the same notice as partial line counts, even on a short history.
+  const notice = view.locator('p').filter({ hasText: 'HEAD is detached' });
+  await expect(notice).toBeVisible();
+  for (const width of [350, 1280, 1680, 1700, 2202]) {
+    await page.setViewportSize({ width, height: 700 });
+    const centered = width >= 1700;
+    const column = (await view.locator('dl').boundingBox())!;
+    const box = (await notice.boundingBox())!;
+    const inset = centered ? 20 : 0;
+    expect(box.x).toBe(column.x + inset);
+    expect(box.width).toBe(column.width - 2 * inset);
+    if (centered) await expect(notice).not.toHaveCSS('border-radius', '0px');
+    else await expect(notice).toHaveCSS('border-radius', '0px');
+  }
+});
+
 test('fits a narrow panel', async ({ page }) => {
   await page.setViewportSize({ width: 520, height: 800 });
   const view = await openStats(page);

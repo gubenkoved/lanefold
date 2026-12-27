@@ -231,8 +231,7 @@
   align-items: flex-start;
   gap: 6px;
   margin: 0;
-  padding: 6px 10px;
-  border-radius: var(--lf-radius-sm);
+  padding: 6px var(--inset);
   background: var(--lf-bg-muted);
   color: var(--lf-fg-muted);
   font-size: var(--lf-text-sm);
@@ -254,6 +253,30 @@
   flex: 0 0 auto;
   align-self: center;
   margin: -3px -4px -3px 0;
+}
+
+/* Use the same threshold as the centered column's scrollbar gutters. */
+@media (min-width: 1700px) {
+  .notice {
+    margin: 0 var(--inset) 12px;
+    padding: 7px 10px;
+    border-radius: var(--lf-radius);
+  }
+  .notice:has(+ .tiles) {
+    margin-block: 12px 0;
+  }
+}
+
+@media (max-width: 480px) {
+  .notice {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+  .notice button {
+    grid-column: 2;
+    justify-self: start;
+    margin: -3px 0 -3px -6px;
+  }
 }
 
 .notice code {
