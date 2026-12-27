@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 2.3.0
 
 - Combine log searches with uppercase `AND`, `OR`, `NOT` and parentheses. Double
   quotes keep operator words literal. Search help and query colors recognize the groups.
