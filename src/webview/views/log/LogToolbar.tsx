@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState, type RefObject } from 'react';
 import { followedPath, type RefScope, type ViewConfig } from '../../../shared/models';
+import { queryColorMenu, useQuerySyntax } from './QuerySyntax';
 import { useSearchHelp } from './SearchHelp';
 import { Icon } from '../../components/Icon';
 import { IconButton } from '../../components/IconButton';
@@ -100,6 +101,7 @@ export function SearchBox({
   useModelVersion(model);
   // Focus anywhere in the box or its tips: Tab moves from the input to the tips, which stay.
   const help = useSearchHelp(inputRef, model, text, onText);
+  const syntax = useQuerySyntax(inputRef, text);
   const errorId = useId();
   const [explaining, setExplaining] = useState<'hover' | 'focus' | 'pressed'>();
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
@@ -169,7 +171,9 @@ export function SearchBox({
         }
       >
         <Icon name={pending && hasQuery ? 'loading' : 'search'} spin={pending && hasQuery} />
+        {syntax.layer}
         <input
+          {...syntax.props}
           ref={inputRef}
           value={text}
           placeholder={count > 0 ? `Search ${commits}${loading ? '…' : ''}` : 'Search commits'}
@@ -279,6 +283,7 @@ export function SearchBox({
                 shortcut: 'Ctrl+Space',
                 onSelect: help.show,
               },
+              queryColorMenu(),
             ]);
           }}
         >

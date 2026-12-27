@@ -490,3 +490,75 @@ test('a narrow search leaves room for typing and keeps Clear away from Highlight
     })
     .toBeLessThan(1);
 });
+
+test('query colors leave unfinished quotes, errors, selections and undo to the input', async ({ page }) => {
+  await page.goto(harnessUrl());
+  await expect(graphRow(page, 'Add dark mode toggle')).toBeVisible();
+  const input = searchBox(page);
+  const layer = box(page).locator('[data-syntax]');
+  const fields = layer.locator('[data-part=field]');
+  const text = 'branch:main  contributor:"Alice Archer';
+  await input.fill(text);
+  await expect(layer).toHaveAttribute('aria-hidden', 'true');
+  await expect(fields).toHaveText(['branch:', 'contributor:']);
+  await expect(layer.locator('[data-part=string]')).toHaveCount(0);
+  await expect(input).toHaveValue(text);
+  await input.press('End');
+  await page.keyboard.type('"');
+  await expect(layer.locator('[data-part=string]')).toHaveText('"Alice Archer"');
+  await input.press('Control+z');
+  await expect(input).toHaveValue(text);
+  await input.fill('authored:2026-02-30');
+  await expect(searchStatus(page)).toHaveText('Error');
+  await expect(input).toHaveAccessibleDescription('February 2026 has 28 days.');
+  await expect(page.getByRole('note')).toBeHidden();
+  await expect(page.getByRole('alert')).toHaveCount(0);
+  await expect(input).toBeFocused();
+  await input.press('End');
+  await input.press('Shift+ArrowLeft');
+  await input.press('Shift+ArrowLeft');
+  await searchStatus(page).click();
+  await expect(page.getByRole('note')).toBeVisible();
+  await page.keyboard.type('28');
+  await expect(page.getByRole('note')).toBeHidden();
+  await expect(input).toHaveValue('authored:2026-02-28');
+  await expect(page.getByRole('button', { name: 'Search error details' })).toBeHidden();
+  await expect(input).not.toHaveAttribute('aria-invalid', 'true');
+  await expect(input).toBeFocused();
+  await input.fill('https://host/path #issue "message:foo"');
+  await expect(layer).toHaveCount(0);
+});
+
+test('long queries stay aligned across scrolling, IME composition and coloring choices', async ({ page }) => {
+  await page.setViewportSize({ width: 540, height: 450 });
+  await page.goto(harnessUrl());
+  await expect(graphRow(page, 'Add dark mode toggle')).toBeVisible();
+  const input = searchBox(page);
+  const text =
+    'contributor:"Alice Archer" contributor:"Bob Builder" branch:main authored:2024-01-01..2024-12-31';
+  const layer = box(page).locator('[data-syntax]');
+  await input.fill(text);
+  await input.press('End');
+  await expect.poll(() => input.evaluate((e) => e.scrollLeft)).toBeGreaterThan(0);
+  const offset = () => layer.evaluate((e) => Math.abs(e.scrollLeft - e.nextElementSibling!.scrollLeft));
+  await expect.poll(offset).toBeLessThanOrEqual(1);
+  await input.press('Home');
+  await expect.poll(() => layer.evaluate((e) => e.scrollLeft)).toBe(0);
+  await input.dispatchEvent('compositionstart');
+  await expect(layer).toHaveCount(0);
+  await input.dispatchEvent('compositionend');
+  await expect(layer).toHaveAttribute('data-syntax', 'fields');
+  for (const [label, style] of [
+    ['Fields and values', 'values'],
+    ['By value type', 'typed'],
+    ['Fields only', 'fields'],
+    ['Plain text', 'plain'],
+  ] as const) {
+    await searchOptions(page).click();
+    await page.getByRole('menuitem', { name: 'Query colors' }).hover();
+    await page.getByRole('menuitemcheckbox', { name: label }).click();
+    if (style === 'plain') await expect(layer).toHaveCount(0);
+    else await expect(layer).toHaveAttribute('data-syntax', style);
+    await expect(input).toHaveValue(text);
+  }
+});

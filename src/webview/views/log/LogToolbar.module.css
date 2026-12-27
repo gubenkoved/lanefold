@@ -43,7 +43,8 @@
   border-color: var(--vscode-inputValidation-errorBorder, var(--lf-error));
 }
 
-.search input {
+.search input,
+.syntax {
   grid-area: 1 / 2;
   min-width: 0;
   width: 100%;
@@ -58,6 +59,43 @@
   color: var(--lf-input-fg);
   font-size: var(--lf-text-md);
   outline: none;
+}
+
+.syntax {
+  pointer-events: none;
+  user-select: none;
+  white-space: pre;
+  overflow: hidden;
+}
+.syntax [data-part='field'],
+.syntax [data-part='operator'] {
+  color: color-mix(in srgb, var(--lf-syn-option) 78%, var(--lf-input-fg));
+}
+.syntax[data-syntax='typed'] > [data-part='string'] {
+  color: color-mix(in srgb, var(--lf-syn-value) 60%, var(--lf-input-fg));
+}
+.syntax[data-syntax='typed'] > [data-part='date'] {
+  color: color-mix(in srgb, var(--lf-syn-path) 80%, var(--lf-input-fg));
+}
+.syntax[data-syntax='values'] > [data-part]:not([data-part='field']),
+.syntax[data-syntax='typed'] > [data-part='ref'] {
+  color: color-mix(in srgb, var(--lf-syn-revision) 80%, var(--lf-input-fg));
+}
+
+@media (forced-colors: none) {
+  .syntax + input {
+    color: transparent;
+    caret-color: var(--lf-input-fg);
+  }
+  .syntax + input::selection {
+    color: HighlightText;
+    background: Highlight;
+  }
+}
+@media (forced-colors: active) {
+  .syntax {
+    display: none;
+  }
 }
 
 /* A very large count in a narrow box ends in an ellipsis rather than mid-digit. */

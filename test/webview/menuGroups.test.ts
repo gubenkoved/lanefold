@@ -184,6 +184,7 @@ beforeAll(async () => {
   const { openStashesMenu } = await import('../../src/webview/views/stash/stashMenus');
   const { useOperations } = await import('../../src/webview/state/operations');
   const { branchColumnsMenu } = await import('../../src/webview/views/branches/branchColumns');
+  const { queryColorMenu } = await import('../../src/webview/views/log/QuerySyntax');
   const { everyViewEntries, placementMenu } = await import('../../src/webview/views/viewOptions');
 
   // Branches, remote branches and tags, from their pills in the graph and from the pane.
@@ -291,6 +292,7 @@ beforeAll(async () => {
     );
 
   // What View options fold: of a graph, and of the list of branches.
+  count('search options', 'query colors', () => [queryColorMenu()]);
   count('view options', 'of a graph', () => everyViewEntries(undefined));
   count('view options of the branches', 'any', () => [branchColumnsMenu(), placementMenu('list')]);
 
