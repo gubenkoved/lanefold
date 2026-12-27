@@ -7,6 +7,7 @@ import {
   type ActivitySeries,
   type LanguageStats,
 } from '../../../shared/stats';
+import { openMenu, pointOf } from '../../components/Menu';
 import { activityAxis } from './activityAxis';
 import { Splitter, usePersistentSize } from '../../components/Splitter';
 import { useElementWidth } from '../log/LogView';
@@ -20,9 +21,18 @@ const MAX_HEIGHT = 400;
 function barLabel({ buckets, linesFrom, unit }: ActivitySeries, index: number) {
   const bucket = buckets[index]!;
   const parts = [plural(bucket.commits, 'commit')];
-  if (linesFrom !== undefined && index < linesFrom) parts.push('lines not counted');
+  if (bucket.merges) parts.push(plural(bucket.merges, 'merge') + ' excluded from lines');
+  if ((bucket.commits > bucket.merges && !bucket.counted) || (linesFrom !== undefined && index < linesFrom))
+    parts.push('lines not counted');
   else if (bucket.commits > 0)
     parts.push(`${plural(bucket.added, 'line')} added, ${bucket.removed.toLocaleString()} removed`);
+  if (bucket.counted && bucket.counted < bucket.commits - bucket.merges)
+    parts.push(
+      'lines counted for ' +
+        bucket.counted +
+        ' of ' +
+        plural(bucket.commits - bucket.merges, 'non-merge commit'),
+    );
   return `${periodText(unit, bucket.start)}: ${parts.join(', ')}`;
 }
 
@@ -38,7 +48,7 @@ const ActivityBars = memo(function ActivityBars({
   activity: ActivitySeries;
   lines: boolean;
   axis: ReturnType<typeof activityAxis>;
-  onOpen?: (bucket: ActivityBucket) => void;
+  onOpen?: (bucket: ActivityBucket, linesOnly?: boolean) => void;
   setHovered: (index: number | undefined) => void;
   setFocused: (index: number | undefined) => void;
 }) {
@@ -47,7 +57,9 @@ const ActivityBars = memo(function ActivityBars({
   const [cursor, setCursor] = useState(count - 1);
   const current = Math.min(cursor, count - 1);
   const slots = useRef<(HTMLButtonElement | null)[]>([]);
-  const counted = (index: number) => linesFrom === undefined || index >= linesFrom;
+  const counted = (index: number) =>
+    (linesFrom === undefined || index >= linesFrom) &&
+    (buckets[index]!.counted > 0 || buckets[index]!.commits === buckets[index]!.merges);
   const { baseline } = axis;
   const share = (value: number) => (value > 0 ? `max(1px, ${axis.share(value) * 100}%)` : '0');
   const labels = useMemo(() => activity.buckets.map((_, i) => barLabel(activity, i)), [activity]);
@@ -86,6 +98,24 @@ const ActivityBars = memo(function ActivityBars({
           data-uncounted={(lines && !counted(index)) || undefined}
           tabIndex={index === current ? 0 : -1}
           aria-label={labels[index]}
+          title={labels[index]}
+          onContextMenu={(event) => {
+            event.preventDefault();
+            if (!onOpen || !bucket.commits) return;
+            openMenu(pointOf(event), [
+              {
+                id: 'period',
+                label: 'Show ' + plural(bucket.commits, 'commit'),
+                onSelect: () => onOpen(bucket),
+              },
+              {
+                id: 'lines',
+                label: 'Show commits contributing to lines',
+                disabled: !bucket.counted,
+                onSelect: () => onOpen(bucket, true),
+              },
+            ]);
+          }}
           aria-disabled={!onOpen || bucket.commits === 0 || undefined}
           style={{ '--i': Math.min(index, 60) } as CSSProperties}
           onPointerMove={() => setHovered(index)}
@@ -99,7 +129,12 @@ const ActivityBars = memo(function ActivityBars({
           onClick={() => {
             if (bucket.commits > 0) onOpen?.(bucket);
           }}
-          onKeyDown={(event) => onKeyDown(event, index)}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter' && event.shiftKey && bucket.counted) {
+              event.preventDefault();
+              onOpen?.(bucket, true);
+            } else onKeyDown(event, index);
+          }}
         >
           {lines ? (
             counted(index) ? (
@@ -140,7 +175,7 @@ export function ActivityChart({
   scale: ActivityScale;
   animate: boolean;
   /** Shows a period's commits (undefined: bars do nothing). */
-  onOpen?: (bucket: ActivityBucket) => void;
+  onOpen?: (bucket: ActivityBucket, linesOnly?: boolean) => void;
 }) {
   const { buckets, unit, linesFrom } = activity;
   const [rootRef, width] = useElementWidth<HTMLDivElement>();
@@ -148,7 +183,9 @@ export function ActivityChart({
   const [focused, setFocused] = useState<number>();
   const count = buckets.length;
   const lines = measure === 'lines';
-  const counted = (index: number) => linesFrom === undefined || index >= linesFrom;
+  const counted = (index: number) =>
+    (linesFrom === undefined || index >= linesFrom) &&
+    (buckets[index]!.counted > 0 || buckets[index]!.commits === buckets[index]!.merges);
 
   const [stored, setHeight] = usePersistentSize('stats.activity', DEFAULT_HEIGHT);
   const height = Math.max(MIN_HEIGHT, Math.min(MAX_HEIGHT, stored));

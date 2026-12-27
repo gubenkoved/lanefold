@@ -71,7 +71,7 @@ test('Statistics opens from "New view" and sums up the history', async ({ page }
     'true',
   );
   await expect(page.getByRole('textbox', { name: /Search commits/ })).toHaveValue(
-    'after:"2024-01-01 00:00:00" before:"2024-01-07 23:59:59"',
+    'authored:2024-01-01..2024-01-07',
   );
   await expect(searchStatus(page)).toHaveText('2');
 });
@@ -99,7 +99,7 @@ test('filters to an author and back; their commits open in the log', async ({ pa
   await page.getByRole('button', { name: 'Show commits' }).click();
   await expect(page.getByRole('tab', { name: 'Carol Chen' })).toHaveAttribute('aria-selected', 'true');
   const search = page.getByRole('textbox', { name: /Search commits/ });
-  await expect(search).toHaveValue('author:"Carol Chen"');
+  await expect(search).toHaveValue('contributor:"Carol Chen"');
   await expect(searchStatus(page)).toHaveText('4');
 
   await page.getByRole('tab', { name: /Statistics/ }).click();
@@ -455,7 +455,7 @@ test('activity keeps its height across measures, scales and reloads', async ({ p
   const initial = await position();
   await choose(page, 'Activity shows', 'Lines');
   await expect(view.getByRole('button', { name: 'Activity shows: Lines' })).toBeVisible();
-  await choose(page, 'Scale', 'Linear');
+  await choose(page, 'View options', 'Linear');
   expect(await position()).toEqual(initial);
   const box = (await grip.boundingBox())!;
   await page.mouse.move(box.x + box.width / 2, box.y + 8);
@@ -466,7 +466,10 @@ test('activity keeps its height across measures, scales and reloads', async ({ p
   await choose(page, 'Activity shows', 'Commits');
   expect(await position()).toBe(initial + 70);
   await page.reload();
-  await expect(view.getByRole('button', { name: 'Scale: Linear' })).toBeVisible();
+  await expect(view.getByRole('button', { name: 'View options: Author date' })).toHaveAttribute(
+    'title',
+    /Linear/,
+  );
   await expect.poll(height).toBe('254');
   await grip.press('ArrowDown');
   await expect.poll(height).toBe('270');
@@ -497,7 +500,7 @@ test('custom periods persist and keep log searches within the selected dates', a
   await expect(tile(page, 'Commits').locator('dd').first()).toHaveText('2');
   await view.getByRole('button', { name: 'Show commits' }).click();
   await expect(page.getByRole('textbox', { name: /Search commits/ })).toHaveValue(
-    'after:"2024-01-01 00:00:00" before:"2024-01-07 23:59:59"',
+    'authored:2024-01-01..2024-01-07',
   );
   await expect(searchStatus(page)).toHaveText('2');
 });
@@ -537,8 +540,51 @@ test('activity regroups two years without changing the range and drills into a s
   await bars('day').first().press('End');
   await expect(bars('day').last()).toBeInViewport();
   await view.getByRole('button', { name: /^Mon, Jun 10, 2024: 1 commit/ }).click();
-  await expect(page.getByRole('textbox', { name: /Search commits/ })).toHaveValue(
-    'after:"2024-06-10 00:00:00" before:"2024-06-10 23:59:59"',
-  );
+  await expect(page.getByRole('textbox', { name: /Search commits/ })).toHaveValue('authored:2024-06-10');
   await expect(searchStatus(page)).toHaveText('1');
+});
+
+test('switches clocks, restores the choice and opens only the contributing commits', async ({ page }) => {
+  const repo = copyDemo();
+  writeFileSync(join(repo, 'late.txt'), 'late\n');
+  git(repo, 'add', 'late.txt');
+  git(
+    repo,
+    '-c',
+    'user.name=Erin Example',
+    '-c',
+    'user.email=erin@example.com',
+    'commit',
+    '--date=2024-01-02T12:00:00Z',
+    '-qm',
+    'Committed later',
+  );
+  const view = await openStats(page, repo);
+  await choose(page, 'Time range', 'Choose dates…');
+  const dialog = page.getByRole('dialog');
+  await dialog.getByLabel('From').fill('2024-01-01');
+  await dialog.getByLabel('Through').fill('2024-01-07');
+  await dialog.getByRole('button', { name: 'Apply' }).click();
+  const commits = tile(page, 'Commits').locator('dd').first();
+  await expect(commits).toHaveText('3');
+  await choose(page, 'View options', 'Commit date');
+  await expect(commits).toHaveText('2');
+  await page.reload();
+  await expect(commits).toHaveText('2');
+  await expect(view.getByText('Committer local time')).toBeVisible();
+  await view.getByRole('button', { name: 'Show commits' }).click();
+  const box = page.getByRole('textbox', { name: /Search commits/ });
+  await expect(box).toHaveValue('committed:2024-01-01..2024-01-07');
+  await expect(searchStatus(page)).toHaveText('2');
+  await expect(page.getByRole('radio', { name: 'Filter' })).toHaveAttribute('aria-checked', 'true');
+  await page.getByRole('tab', { name: /Statistics/ }).click();
+  await choose(page, 'View options', 'Author date');
+  await expect(commits).toHaveText('3');
+  await view
+    .getByRole('listbox', { name: 'Files changed most often' })
+    .getByRole('option', { name: /late.txt/ })
+    .click();
+  await expect(box).toHaveValue(/authored:2024-01-01\.\.2024-01-07 hotspot:late.txt counted:/);
+  await expect(searchStatus(page)).toHaveText('1');
+  await expect(graphRow(page, 'Committed later')).toBeVisible();
 });

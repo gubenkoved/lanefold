@@ -413,7 +413,7 @@
   width: 86px;
 }
 .activityActions .dropdown:last-child {
-  width: 108px;
+  width: 132px;
 }
 @media (max-width: 400px) {
   .activity .sectionHeader,
@@ -427,8 +427,11 @@
   .activityActions .dropdown:first-child {
     width: 76px;
   }
+  .activityActions .dropdown:last-child :global(.codicon-settings) {
+    display: none;
+  }
   .activityActions .dropdown:last-child {
-    width: 98px;
+    width: 103px;
   }
 }
 .sections {
@@ -559,10 +562,6 @@
 .contributor:hover,
 .hotspot:hover {
   background: var(--lf-hover);
-}
-
-.hotspot[data-static] {
-  cursor: default;
 }
 
 /*

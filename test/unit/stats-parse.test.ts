@@ -13,15 +13,7 @@ import { languageOf, parseTree, summarizeLanguages } from '../../src/core/stats/
 import { parseRawDate, StatsLogParser, type LogRecord } from '../../src/core/stats/parse';
 import { checkLineCounting, checkStatsQuery, checkStatsScope } from '../../src/core/stats/repoStats';
 import { CommitStore, LineStore } from '../../src/core/stats/store';
-import {
-  authorSearch,
-  personKey,
-  isStatsConfig,
-  periodSearch,
-  shortCount,
-  spanInWords,
-  statsConfig,
-} from '../../src/shared/stats';
+import { personKey, isStatsConfig, shortCount, spanInWords, statsConfig } from '../../src/shared/stats';
 
 const A = 'a'.repeat(40);
 const B = 'b'.repeat(40);
@@ -392,16 +384,6 @@ describe('statistics view helpers', () => {
     expect(spanInWords(start, at('2022-10-12T12:00'), 'compact')).toBe('1 year');
     expect(spanInWords(start, at('2022-03-12T12:00'), 'compact')).toBe('5 months');
     expect(spanInWords(start, start, 'compact')).toBe('a single day');
-  });
-
-  it('searches the log for an author or a period', () => {
-    expect(authorSearch('carol')).toBe('@carol');
-    expect(authorSearch('Carol Chen')).toBe('author:"Carol Chen"');
-    expect(authorSearch('Jo "JJ" Doe')).toBe('author:"Jo JJ Doe"');
-    expect(authorSearch('<bot@ci.dev>')).toBe('@bot@ci.dev');
-    expect(periodSearch('2024-03-01', '2024-03-31')).toBe(
-      'after:"2024-03-01 00:00:00" before:"2024-03-31 23:59:59"',
-    );
   });
 
   it('restores saved configs: valid fields kept, the rest defaulted', () => {

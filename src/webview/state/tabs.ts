@@ -45,6 +45,8 @@ export interface TabModel {
   readonly stats?: Partial<StatsConfig>;
   /** Log tabs only: the search the tab opened with (an author's commits); kept until cleared. */
   readonly search?: string;
+  /** A drill-down starts filtered, without changing ordinary tabs. */
+  readonly searchFilter?: boolean;
   /** Log and "All repositories" tabs: their search box takes regular expressions (its switch). */
   readonly searchRegex?: boolean;
   /**
@@ -204,7 +206,7 @@ function validReposView(view: unknown): view is ViewConfig {
 }
 
 /** The longest search a log tab keeps. */
-const MAX_TAB_SEARCH = 1000;
+const MAX_TAB_SEARCH = 64 * 1024;
 
 function validSearch(search: unknown): boolean {
   return search === undefined || (typeof search === 'string' && search.length <= MAX_TAB_SEARCH);
@@ -247,7 +249,11 @@ export function restoreTabs(value: unknown): TabsState | undefined {
       !!tab &&
       typeof tab.id === 'string' &&
       typeof tab.title === 'string' &&
-      ((tab.kind === 'log' && validView(tab.view) && validSearch(tab.search) && validFlag(tab.searchRegex)) ||
+      ((tab.kind === 'log' &&
+        validView(tab.view) &&
+        validSearch(tab.search) &&
+        validFlag(tab.searchFilter) &&
+        validFlag(tab.searchRegex)) ||
         (tab.kind === 'compare' && validCompare(tab.compare)) ||
         (tab.kind === 'repos' &&
           validReposView(tab.view) &&

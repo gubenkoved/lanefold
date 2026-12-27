@@ -21,7 +21,13 @@ export function openStats(patch?: Partial<StatsConfig>): void {
 
 /** A new log tab of a scope's history, searching (an author's commits, a period's). */
 export function openLogSearch(scope: StatsScope, title: string, search: string): void {
-  useApp.getState().addTab({ kind: 'log', title, view: { scope: { type: scope } }, search: search.trim() });
+  useApp.getState().addTab({
+    kind: 'log',
+    title,
+    view: { scope: { type: scope } },
+    search: search.trim() || undefined,
+    searchFilter: true,
+  });
 }
 
 /** English weekday names, Monday first (the statistics' sentences are English). */

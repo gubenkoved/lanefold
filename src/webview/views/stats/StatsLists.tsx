@@ -9,6 +9,7 @@ import {
 } from '../../../shared/stats';
 import { useColumnSplit } from '../../components/useColumnSplit';
 import shared from '../../graph/Column.module.css';
+import { openMenu, pointOf } from '../../components/Menu';
 import { Icon } from '../../components/Icon';
 import { absoluteTime, relativeLong } from '../../graph/format';
 import { Avatar } from '../log/parts';
@@ -119,6 +120,7 @@ export function ContributorList({
   selected,
   lines,
   onPick,
+  onOpen,
   onMore,
 }: {
   rows: readonly Contributor[];
@@ -126,6 +128,7 @@ export function ContributorList({
   selected: ReadonlyMap<string, string>;
   /** Which commits' lines are counted (contributors' lines come from those). */
   lines: LineCoverage;
+  onOpen: (row: Contributor) => void;
   onPick: (contributor: Contributor) => void;
   onMore: () => void;
 }) {
@@ -155,7 +158,12 @@ export function ContributorList({
           aria-multiselectable="true"
           tabIndex={0}
           aria-activedescendant={rows.length > 0 ? `${id}-${cursor}` : undefined}
-          onKeyDown={onKeyDown}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter' && event.shiftKey && rows[cursor]) {
+              event.preventDefault();
+              onOpen(rows[cursor]);
+            } else onKeyDown(event);
+          }}
         >
           {rows.map((row, index) => {
             const filtered = selected.has(personKey(row.author));
@@ -170,6 +178,19 @@ export function ContributorList({
                 aria-current={(filtered && selected.size === 1) || undefined}
                 aria-label={`${row.name}: ${plural(row.commits, 'commit')} (${percent(row.share)}), ${linesLabel(row, note)}, ${dateRange(row.first, row.last)}, active on ${plural(row.activeDays, 'day')}${filtered ? ', shown' : ''}`}
                 className={styles.contributor}
+                title="Select contributor. Shift+Enter opens their commits"
+                onContextMenu={(event) => {
+                  event.preventDefault();
+                  openMenu(pointOf(event), [
+                    {
+                      id: 'commits',
+                      icon: 'git-commit',
+                      label: 'Show commits by ' + row.name,
+                      hint: 'Shift+Enter',
+                      onSelect: () => onOpen(row),
+                    },
+                  ]);
+                }}
                 onClick={() => {
                   setCursor(index);
                   onPick(row);
@@ -248,7 +269,7 @@ export function HotspotList({
   const id = useId();
   const open = (index: number) => {
     const row = rows[index]!;
-    if (group === 'files' || row.path) onOpen(row);
+    onOpen(row);
   };
   const { cursor, setCursor, onKeyDown } = useCursor(id, rows.length, open);
   const split = useColumnSplit('hotspots', group === 'files' ? 'File' : 'Folder', 69, 0);
@@ -291,8 +312,7 @@ export function HotspotList({
                 aria-selected={index === cursor}
                 aria-label={`${pathLabel(shown)}: ${plural(row.commits, 'commit')}, ${row.added.toLocaleString()} lines added, ${row.removed.toLocaleString()} removed, ${plural(row.authors, 'author')}`}
                 className={styles.hotspot}
-                data-static={top || undefined}
-                title={top ? undefined : `Show the history of ${pathLabel(shown)}`}
+                title={`Show matching commits for ${pathLabel(shown)}`}
                 onClick={() => {
                   setCursor(index);
                   open(index);

@@ -380,17 +380,3 @@ export function spanInWords(first: number, last: number, format: 'long' | 'compa
   );
   return days === 0 ? 'a single day' : plural(days, 'day');
 }
-
-/** The log search for an author's commits: "@carol", `author:"Carol Chen"`, or "@carol@x.dev". */
-export function authorSearch(author: string): string {
-  const email = /^<([^<>\s]+)>$/.exec(author.trim())?.[1];
-  if (email) return `@${email}`;
-  const name = author.trim().replace(/"/g, '');
-  return /^[^\s:]+$/.test(name) ? `@${name}` : `author:"${name}"`;
-}
-
-/** The log search for the commits of a period (calendar days, inclusive, in git's time zone). */
-export function periodSearch(start: string, end: string): string {
-  // A date alone would mean that day at the current time of day to git.
-  return `after:"${start} 00:00:00" before:"${end} 23:59:59"`;
-}

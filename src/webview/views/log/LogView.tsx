@@ -151,7 +151,13 @@ export function LogView({ tab, repoId, active }: LogViewProps) {
     if (tab.search === undefined || search.query === tab.search || search.query === FETCHED_LAST) return;
     useApp.getState().updateTab(tab.id, { search: search.query || undefined });
   }, [search.query, tab.search, tab.id]);
-  const [filterMode, setFilterMode] = useSearchFilter();
+  const [globalFilter, setGlobalFilter] = useSearchFilter();
+  const filterMode = tab.searchFilter ?? globalFilter;
+  const setLocalFilter = useCallback(
+    (searchFilter: boolean) => useApp.getState().updateTab(tab.id, { searchFilter }),
+    [tab.id],
+  );
+  const setFilterMode = tab.searchFilter === undefined ? setGlobalFilter : setLocalFilter;
   const filtered = useFilteredModel(source, search.matches, filterMode);
   const model = filtered ?? source;
 

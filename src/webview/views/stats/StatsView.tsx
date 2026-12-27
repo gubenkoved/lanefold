@@ -1,9 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { authorNames } from '../../../shared/models';
 import {
-  authorSearch,
   personKey,
-  periodSearch,
   shortCount,
   spanInWords,
   statsConfig,
@@ -27,10 +25,10 @@ import { useQuery, useRepoVersion } from '../../state/queries';
 import { useApp } from '../../state/store';
 import type { TabModel } from '../../state/tabs';
 import { useAnimationLevel } from '../../state/theme';
-import { openFileHistoryTab } from '../log/logMenus';
+import { searchTerm, searchPeriod } from '../../../shared/historyFilter';
 import { useElementWidth } from '../log/LogView';
 import { ActionButton, ErrorLine, LoadingLine } from '../log/parts';
-import { AuthorChoice, Choice, IntervalChoice, RangeChoice, rangeLabel } from './StatsControls';
+import { ViewOptions, AuthorChoice, Choice, IntervalChoice, RangeChoice, rangeLabel } from './StatsControls';
 import { ActivityChart, LanguageBar, PunchCard } from './StatsCharts';
 import { ContributorList, HotspotList } from './StatsLists';
 import {
@@ -326,7 +324,7 @@ export function StatsView({ tab, repoId, active }: StatsViewProps) {
   const config = statsConfig(tab.stats);
   const update = (patch: Partial<StatsConfig>) =>
     useApp.getState().updateTab(tab.id, { stats: { ...tab.stats, ...patch } });
-  const version = useRepoVersion(host.rpc, repoId);
+  const version = useRepoVersion(host.rpc, repoId, ['refs', 'head', 'history', 'config', 'mailmap']);
   const animate = useAnimationLevel() === 'full';
   const timeZone = useMemo(() => {
     try {
@@ -348,6 +346,7 @@ export function StatsView({ tab, repoId, active }: StatsViewProps) {
     scope: config.scope,
     range: config.range,
     interval: config.interval,
+    basis: config.basis,
     author: config.author,
     sort: config.sort,
     hotspots: config.hotspots,
@@ -358,7 +357,16 @@ export function StatsView({ tab, repoId, active }: StatsViewProps) {
     timeZone,
   };
   // What the numbers are of: while another selection loads, the last one's numbers are grey.
-  const selection = JSON.stringify([config.scope, config.range, config.author, config.hotspots, version]);
+  const selection = JSON.stringify([
+    config.scope,
+    config.range,
+    config.author,
+    config.hotspots,
+    config.interval,
+    config.lines,
+    config.basis,
+    version,
+  ]);
   // Lines are counted while the tab is in front; leaving it (or another scope) stops that.
   const counting = useQuery(
     active ? JSON.stringify([repoId, config.scope, config.lines, version]) : undefined,
@@ -426,18 +434,32 @@ export function StatsView({ tab, repoId, active }: StatsViewProps) {
   const authors = authorNames(config.author);
   const selected = new Map(authors.map((name) => [personKey(name), name]));
   const authorLabel = authors.length > 1 ? plural(authors.length, 'contributor') : authors[0];
-  const showCommits = () => {
+  const showSelection = (
+    title: string,
+    names: readonly string[] = authors,
+    bucket?: ActivityBucket,
+    extra = '',
+  ) => {
     if (!data || stale) return;
+    const period = bucket ?? (config.range === 'all' ? undefined : data.activity);
     const search = [
-      authors.map(authorSearch).join(' '),
-      config.range !== 'all' ? periodSearch(data.activity.start, data.activity.end) : '',
-    ].join(' ');
-    openLogSearch(config.scope, data.author?.name ?? authorLabel ?? rangeLabel(config.range), search);
+      ...names.map((name) => searchTerm('contributor', name)),
+      period ? searchPeriod(config.basis, period.start, period.end) : '',
+      extra,
+    ]
+      .filter(Boolean)
+      .join(' ');
+    openLogSearch(config.scope, title, search);
   };
-  const openPeriod = (bucket: ActivityBucket) => {
-    const search = [authors.map(authorSearch).join(' '), periodSearch(bucket.start, bucket.end)].join(' ');
-    const unit = data?.activity.unit ?? 'day';
-    openLogSearch(config.scope, periodText(unit, bucket.start), search);
+  const showCommits = () => showSelection(data?.author?.name ?? authorLabel ?? rangeLabel(config.range));
+  const openPeriod = (bucket: ActivityBucket, linesOnly = false) => {
+    if (!data || stale) return;
+    showSelection(
+      periodText(data.activity.unit, bucket.start),
+      authors,
+      bucket,
+      linesOnly ? 'is:nonmerge counted:' + data.countedWindow : '',
+    );
   };
 
   const filter = (patch: Partial<StatsConfig>) => {
@@ -450,6 +472,13 @@ export function StatsView({ tab, repoId, active }: StatsViewProps) {
     update({ author: names.length > 1 ? names : names[0] });
   };
   const branch = data?.head.branch;
+  const options = (
+    <ViewOptions
+      config={config}
+      limit={data?.lines.limit}
+      change={(patch) => (patch.scale ? update(patch) : filter(patch))}
+    />
+  );
   const toolbar = (
     <div className={styles.toolbar}>
       <span className={styles.title}>
@@ -484,6 +513,7 @@ export function StatsView({ tab, repoId, active }: StatsViewProps) {
         {toolbarStatus ? <Icon name="loading" spin /> : null}
         <span className={layout === 'wide' ? undefined : 'visually-hidden'}>{toolbarStatus}</span>
       </span>
+      {!data?.summary.commits && options}
       <ActionButton
         icon="git-commit"
         label="Show commits"
@@ -580,24 +610,12 @@ export function StatsView({ tab, repoId, active }: StatsViewProps) {
                 ]}
                 onChange={(activity) => update({ activity })}
               />
-              <Choice
-                label="Scale"
-                value={config.scale}
-                options={[
-                  { value: 'linear', label: 'Linear', title: 'Bar height is proportional to the count' },
-                  {
-                    value: 'log',
-                    label: 'Logarithmic',
-                    title: 'Show small counts alongside large spikes. Zero stays at the baseline.',
-                  },
-                ]}
-                onChange={(scale) => update({ scale })}
-              />
+              {options}
             </div>
           }
         >
           <ActivityChart
-            key={JSON.stringify([config.scope, config.range, config.author, activity.unit])}
+            key={JSON.stringify([config.scope, config.range, config.author, config.basis, activity.unit])}
             activity={activity}
             measure={config.activity}
             scale={config.scale}
@@ -632,7 +650,16 @@ export function StatsView({ tab, repoId, active }: StatsViewProps) {
                 rows={data.hotspots.rows}
                 total={data.hotspots.total}
                 group={config.hotspots}
-                onOpen={(hotspot) => openFileHistoryTab(hotspot.path)}
+                onOpen={({ path }) =>
+                  showSelection(
+                    path || 'Top-level files',
+                    authors,
+                    undefined,
+                    searchTerm(config.hotspots === 'files' ? 'hotspot' : 'folder', path) +
+                      ' counted:' +
+                      data.countedWindow,
+                  )
+                }
                 page={currentPage}
                 pageSize={FIRST_ROWS}
                 onPage={setPage}
@@ -643,7 +670,11 @@ export function StatsView({ tab, repoId, active }: StatsViewProps) {
               </p>
             )}
           </Section>
-          <Section className={styles.punchCard} title="Punch card" note="Commit local time">
+          <Section
+            className={styles.punchCard}
+            title="Punch card"
+            note={config.basis === 'authored' ? 'Author local time' : 'Committer local time'}
+          >
             <PunchCard counts={data.punchCard} />
           </Section>
           <Section
@@ -670,6 +701,7 @@ export function StatsView({ tab, repoId, active }: StatsViewProps) {
               total={data.contributors.total}
               selected={selected}
               lines={lines}
+              onOpen={({ author, name }) => showSelection(name, [author])}
               onPick={({ author }) => {
                 const key = personKey(author);
                 const next = new Map(selected);

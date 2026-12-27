@@ -13,6 +13,7 @@ import {
   type DurationUnit,
   type StatsPreset,
   type StatsRange,
+  type StatsConfig,
   type StatsResult,
 } from '../../../shared/stats';
 import { Icon } from '../../components/Icon';
@@ -51,6 +52,75 @@ function Dropdown({
       <span className={styles.choice}>{value}</span>
       <Icon name="chevron-down" />
     </button>
+  );
+}
+
+export function ViewOptions({
+  config,
+  change,
+  limit,
+}: {
+  config: StatsConfig;
+  change: (patch: Partial<StatsConfig>) => void;
+  limit?: number;
+}) {
+  const basis = config.basis === 'authored' ? 'Author date' : 'Commit date';
+  return (
+    <Dropdown
+      label="View options"
+      value={basis}
+      icon="settings"
+      title={basis + '. ' + (config.scale === 'log' ? 'Logarithmic' : 'Linear') + ' scale. View options'}
+      onClick={(e) =>
+        openMenu(e.currentTarget, [
+          { kind: 'header', label: 'Group activity by' },
+          {
+            id: 'authored',
+            label: 'Author date',
+            checked: config.basis === 'authored',
+            hint: 'When the work was authored',
+            onSelect: () => change({ basis: 'authored' }),
+          },
+          {
+            id: 'committed',
+            label: 'Commit date',
+            checked: config.basis === 'committed',
+            hint: 'When this version of each commit was created. Contributors still refer to authors.',
+            onSelect: () => change({ basis: 'committed' }),
+          },
+          { kind: 'separator' },
+          { kind: 'header', label: 'Activity scale' },
+          {
+            id: 'linear',
+            label: 'Linear',
+            checked: config.scale === 'linear',
+            onSelect: () => change({ scale: 'linear' }),
+          },
+          {
+            id: 'log',
+            label: 'Logarithmic',
+            checked: config.scale === 'log',
+            hint: 'Show small counts alongside large spikes',
+            onSelect: () => change({ scale: 'log' }),
+          },
+          { kind: 'separator' },
+          { kind: 'header', label: 'Count changed lines' },
+          {
+            id: 'latest',
+            label: limit ? 'Latest ' + plural(limit, 'commit') : 'Latest commits',
+            checked: config.lines === 'latest',
+            onSelect: () => change({ lines: 'latest' }),
+          },
+          {
+            id: 'all',
+            label: 'All commits',
+            checked: config.lines === 'all',
+            hint: 'Long histories take a while. Merge diffs are excluded.',
+            onSelect: () => change({ lines: 'all' }),
+          },
+        ])
+      }
+    />
   );
 }
 
