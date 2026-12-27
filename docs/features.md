@@ -103,7 +103,7 @@ Everything Lanefold does, by area, followed by its keyboard shortcuts and settin
   **View options**, choose **Search help** to show suggestions automatically, on demand, or
   turn them off and keep just the reference. **More filters** includes the older Git date
   operators and the filters used for hotspot histories.
-- The search box expands when focused or showing a query. **Fields only** is the
+- The search box grows as the query gets longer. **Fields only** is the
   default. In **Search options**, choose **Query colors** to color values too, distinguish
   value types, or use plain text. An unfinished quoted value stays neutral, and the
   preceding filters stay in effect while you finish it.

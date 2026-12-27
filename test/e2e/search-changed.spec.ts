@@ -283,7 +283,7 @@ async function settled<T>(read: () => Promise<T>): Promise<T> {
   return last;
 }
 
-test('only an idle empty search is capped on a wide toolbar', async ({ page }) => {
+test('search grows with the query, never on focus, and respects reduced motion', async ({ page }) => {
   await page.setViewportSize({ width: 1920, height: 520 });
   await page.goto(harnessUrl());
   await expect(graphRow(page, 'Add dark mode toggle')).toBeVisible();
@@ -293,14 +293,28 @@ test('only an idle empty search is capped on a wide toolbar', async ({ page }) =
   await expect.poll(width).toBe(500);
   const position = await options.boundingBox();
   await input.click();
-  const active = await settled(width);
-  expect(active).toBeGreaterThan(1200);
+  expect(await width()).toBe(500);
+  await input.fill('branch:main');
+  await expect(searchStatus(page)).toBeVisible();
+  expect(await width()).toBe(500);
+  const wrap = box(page).locator('xpath=..');
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await expect(wrap).toHaveCSS('transition-property', 'max-width');
+  await expect(wrap).not.toHaveCSS('transition-duration', '0s');
+  await input.fill('message:' + 'W'.repeat(35));
+  await expect.poll(width).toBeGreaterThan(500);
+  await expect(searchStatus(page)).toBeVisible();
+  expect(await width()).toBeLessThan(900);
+  expect(await input.evaluate((field) => field.scrollWidth === field.clientWidth)).toBe(true);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await expect(wrap).toHaveCSS('transition-duration', '0s');
+  await input.fill('message:' + 'W'.repeat(90));
+  await expect.poll(width).toBeGreaterThan(1100);
   expect(await options.boundingBox()).toEqual(position);
-  await input.fill('search');
   await input.blur();
-  expect(await width()).toBe(active);
+  expect(await width()).toBeGreaterThan(1100);
   await input.fill('');
-  expect(await width()).toBe(active);
+  await expect.poll(width).toBe(500);
   await input.blur();
   await expect.poll(width).toBe(500);
   expect(await options.boundingBox()).toEqual(position);
@@ -313,13 +327,16 @@ test('a long Statistics query grows into spare toolbar space without moving when
   await page.goto(harnessUrl());
   await expect(graphRow(page, 'Add dark mode toggle')).toBeVisible();
   const input = searchBox(page);
-  await input.fill('contributor:"Alice Archer" contributor:"Bob Builder" authored:2024-01-01..2024-12-31');
+  await input.fill(
+    'contributor:"Alice Archer" contributor:"Bob Builder" authored:2024-01-01..2024-12-31 ' +
+      'committed:2024-01-01..2024-12-31 is:nonmerge counted:latest',
+  );
   await expect(searchStatus(page)).toBeVisible();
   const width = () => input.evaluate((field) => field.clientWidth);
   const before = await settled(width);
   await page.setViewportSize({ width: 1550, height: 420 });
   const wide = await settled(width);
-  expect(wide - before).toBeGreaterThan(400);
+  expect(wide - before).toBeGreaterThan(200);
   expect(await input.evaluate((field) => field.scrollWidth)).toBe(wide);
   await chooseSearchMode(page, 'Filter');
   await expect(searchStatus(page)).toBeVisible();

@@ -14,6 +14,33 @@
   /* Grow into the free space after the scope, path and repository controls. */
   flex: 1 0 288px;
   min-width: 0;
+  /* The controls and count take about 200px. Leave room ahead of the caret
+     so the field starts growing before the text would have to scroll. */
+  max-width: max(500px, calc(var(--query-width, 0px) + 280px));
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  :global(html[data-motion='full']) .searchWrap {
+    transition: max-width var(--lf-dur-2) var(--lf-ease-out);
+  }
+}
+
+.measure {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.measure > span {
+  display: block;
+  width: max-content;
+  white-space: pre;
+  font-size: var(--lf-text-md);
+  font-kerning: none;
+  font-variant-ligatures: none;
+  text-rendering: auto;
 }
 
 .search {
@@ -28,11 +55,6 @@
   border-radius: var(--lf-radius-sm);
   background: var(--lf-input-bg);
   color: var(--lf-fg-muted);
-}
-
-/* Keep the rail allocated so focusing the field never moves the scope or view controls. */
-.searchWrap[data-empty='true']:not(:focus-within) .search {
-  max-width: 500px;
 }
 
 .search:focus-within {

@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type RefObject } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import { followedPath, type RefScope, type ViewConfig } from '../../../shared/models';
 import { queryColorMenu, useQuerySyntax } from './QuerySyntax';
 import { useSearchHelp } from './SearchHelp';
@@ -102,6 +102,17 @@ export function SearchBox({
   // Focus anywhere in the box or its tips: Tab moves from the input to the tips, which stay.
   const help = useSearchHelp(inputRef, model, text, onText);
   const syntax = useQuerySyntax(inputRef, text);
+  const rail = useRef<HTMLDivElement>(null);
+  const measure = useRef<HTMLSpanElement>(null);
+  // Measure the glyphs independently of the input's current width and scroll
+  // position. The result also follows changes to the editor font and zoom.
+  useLayoutEffect(() => {
+    const observer = new ResizeObserver(([entry]) => {
+      if (entry) rail.current?.style.setProperty('--query-width', entry.contentRect.width + 'px');
+    });
+    observer.observe(measure.current!);
+    return () => observer.disconnect();
+  }, []);
   const errorId = useId();
   const [explaining, setExplaining] = useState<'hover' | 'focus' | 'pressed'>();
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
@@ -152,7 +163,7 @@ export function SearchBox({
   return (
     <div
       className={styles.searchWrap}
-      data-empty={!hasQuery}
+      ref={rail}
       onFocus={help.focus}
       onBlur={(event) => {
         if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
@@ -161,6 +172,9 @@ export function SearchBox({
         }
       }}
     >
+      <span className={styles.measure} aria-hidden="true">
+        <span ref={measure}>{text.slice(0, 4096)}</span>
+      </span>
       <label
         className={styles.search}
         data-error={failed}

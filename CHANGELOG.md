@@ -8,7 +8,7 @@
 - Search by author date, commit date, committer, exact contributor, branch or merge status.
   Combine filters in the search box. The operator list offers suggestions and a date picker.
   Control when it appears under **View options**.
-- Log search expands into unused space. Choose **Highlight** or **Filter** in one menu.
+- Log search grows with longer queries. Choose **Highlight** or **Filter** in one menu.
   **Search options** includes regular expressions, operator help and query colors.
   By default, only field names and operators are highlighted. Hover over **Error** or
   focus it with the keyboard to read the explanation.
