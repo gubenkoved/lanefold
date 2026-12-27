@@ -21,6 +21,7 @@ import { EmptyState } from '../../components/EmptyState';
 import { FoldedMessage } from '../../components/FoldedMessage';
 import { Icon } from '../../components/Icon';
 import { IconButton } from '../../components/IconButton';
+import { LoadingState } from '../../components/LoadingState';
 import { useColumnSplit } from '../../components/useColumnSplit';
 import shared from '../../graph/Column.module.css';
 import { usePanelSize } from '../../components/usePanelSize';
@@ -546,7 +547,7 @@ export function RewriteCompare({
     return (
       <>
         {toolbar}
-        <LoadingLine text="Comparing commit by commit…" />
+        <LoadingState text="Comparing commit by commit…" />
       </>
     );
 

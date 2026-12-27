@@ -433,8 +433,18 @@ Everything Lanefold does, by area, followed by its keyboard shortcuts and settin
 
 - Statistics for a branch or the whole repository: activity over time, a weekday by hour punch
   card, contributors, the most changed files and folders, languages and line counts (for the
-  latest 20,000 commits, or for every commit). Drag the edge beside **Author**, **File** or
-  **Folder** to share space with the commit bars. Double-click to restore the usual widths.
+  latest 20,000 commits, or for every commit). Choose a preset, a rolling duration or a start
+  and end date. **Show commits** opens the filtered history. Languages describe the current
+  checkout regardless of the history filters.
+- Select the interval beside **Activity** to group commits and lines by day, week, month,
+  quarter or year. **Auto** chooses an interval for the time range, such as weeks for the last
+  two years. On narrow screens, scroll the chart horizontally to see earlier periods. Shorten
+  the range if an interval is unavailable.
+- In **Activity**, choose **Logarithmic** to keep small counts visible alongside spikes or
+  **Linear** to compare totals proportionally. Point at a bar for its counts or select it to
+  open that period's commits. Drag the bottom edge to adjust the chart height. Drag the edge
+  beside **Author**, **File** or **Folder** to share space with the commit bars. Double-click
+  a divider to restore its usual size.
 - Worktrees, submodules, visual bisect, patches, clone and init.
 - A bisect can be decided by a command (`git bisect run`), typed when it starts or from its
   banner: it is run on each commit git checks out, and how it exits marks the commit good (0),

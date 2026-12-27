@@ -1,4 +1,4 @@
-import type { ActivityUnit } from '../../shared/stats';
+import { ACTIVITY_UNITS, type ActivityUnit } from '../../shared/stats';
 
 /** Calendar days as numbers (days since 1970-01-01) and the periods of the activity chart. */
 
@@ -81,18 +81,27 @@ export function periodDays(unit: ActivityUnit, period: number): readonly [number
   }
 }
 
-const UNITS: readonly ActivityUnit[] = ['day', 'week', 'month', 'quarter', 'year'];
+/**
+ * Each period becomes an interactive bar. Bound the work for a manual interval even when a
+ * saved date range spans centuries. A year is always available, as in automatic mode.
+ */
+export function finestActivityUnit(first: number, last: number): ActivityUnit {
+  return ACTIVITY_UNITS.find((unit) => periodOf(unit, last) - periodOf(unit, first) < 4096) ?? 'year';
+}
+
 const MIN_PERIODS = 20;
-const MAX_PERIODS = 80;
+// Two years can touch 106 calendar weeks, including partial weeks at each end.
+// Leave a little room so extending the range by a few days keeps the weekly detail.
+const MAX_PERIODS = 112;
 
 /**
  * The period for an activity chart from `first` to `last` (days): the shortest one that needs at
- * most 80 bars. When that leaves fewer than 20, the shorter one is taken if it is the nearer miss
- * (91 days are better as 91 days than as 13 weeks).
+ * most MAX_PERIODS bars. When that leaves fewer than 20, the shorter one is taken if it is the nearer miss
+ * (119 days are better as 119 days than as 17 weeks).
  */
 export function activityUnit(first: number, last: number): ActivityUnit {
   let finer: { readonly unit: ActivityUnit; readonly count: number } | undefined;
-  for (const unit of UNITS) {
+  for (const unit of ACTIVITY_UNITS) {
     const count = periodOf(unit, last) - periodOf(unit, first) + 1;
     if (count <= MAX_PERIODS) {
       if (count < MIN_PERIODS && finer && finer.count / MAX_PERIODS < MIN_PERIODS / count) return finer.unit;

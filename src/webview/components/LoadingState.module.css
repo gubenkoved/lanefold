@@ -1,0 +1,29 @@
+/* Fill a scroll area or the space left below a toolbar in a column. */
+.root {
+  display: flex;
+  flex: 1 1 0;
+  align-items: center;
+  justify-content: center;
+  gap: var(--lf-2);
+  height: 100%;
+  min-height: min-content;
+  min-width: 0;
+  padding: 4px var(--lf-2);
+  color: var(--lf-fg-muted);
+  overflow-wrap: anywhere;
+  animation: fade-in var(--lf-dur-4) var(--lf-ease-out) 300ms both;
+}
+
+.root[hidden] {
+  display: none;
+}
+
+.root > :global(.codicon) {
+  flex: none;
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}

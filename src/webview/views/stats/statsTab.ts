@@ -116,7 +116,10 @@ export function plural(count: number, noun: string, nouns = `${noun}s`): string 
 
 /** A share as a percentage: "35%", "<1%". */
 export function percent(share: number): string {
-  if (share > 0 && share < 0.005) return '<1%';
+  if (share > 0 && share < 0.0005) return '<0.1%';
+  if (share < 1 && share >= 0.9995) return '>99.9%';
+  if (share < 0.01 || share > 0.99)
+    return (share * 100).toLocaleString(undefined, { maximumFractionDigits: 1 }) + '%';
   return `${Math.round(share * 100)}%`;
 }
 

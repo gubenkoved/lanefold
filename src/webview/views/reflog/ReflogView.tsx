@@ -4,6 +4,7 @@ import { absoluteTime, relativeLong } from '../../../shared/time';
 import { errorText } from '../../bridge/errorText';
 import { EmptyState } from '../../components/EmptyState';
 import { Icon } from '../../components/Icon';
+import { LoadingState } from '../../components/LoadingState';
 import { openMenu, type MenuEntry } from '../../components/Menu';
 import { NAMES } from '../../components/names';
 import { openPicker, type PickerItem } from '../../components/Picker';
@@ -17,7 +18,7 @@ import { showInLog, useApp } from '../../state/store';
 import type { TabModel } from '../../state/tabs';
 import { useFocusWhenShown } from '../../state/viewFocus';
 import { openCommitChanges } from '../log/logMenus';
-import { ActionButton, copyWithToast, ErrorLine, LoadingLine, ShaChip } from '../log/parts';
+import { ActionButton, copyWithToast, ErrorLine, ShaChip } from '../log/parts';
 import rows from '../recovery/Recovery.module.css';
 import { RecoveryLayout } from '../recovery/RecoveryLayout';
 import { RecoveryList, RecoveryToolbar } from '../recovery/RecoveryList';
@@ -361,7 +362,7 @@ export function ReflogView({ tab, repoId, active }: ReflogViewProps) {
     );
   }
   if (list.error) return <ErrorLine error={list.error} />;
-  if (!list.data) return <LoadingLine text="Reading the reflog…" />;
+  if (!list.data) return <LoadingState text="Reading the reflog…" />;
 
   const toolbar = (
     <RecoveryToolbar

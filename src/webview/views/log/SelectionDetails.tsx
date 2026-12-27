@@ -1,6 +1,7 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { ChangedFile, CommitMeta, CompareSummary } from '../../../shared/models';
 import { Icon } from '../../components/Icon';
+import { LoadingState } from '../../components/LoadingState';
 import { NAMES } from '../../components/names';
 import { openPicker } from '../../components/Picker';
 import { Segmented, segmentedClass } from '../../components/Segmented';
@@ -49,7 +50,7 @@ export function SelectionDetails(props: DetailsPaneProps) {
     }
     return historyRange(selection, metas);
   });
-  if (checked.loading) return <LoadingLine text="Checking commit parents…" />;
+  if (checked.loading) return <LoadingState text="Checking commit parents…" />;
   if (checked.error) return <ErrorLine error={checked.error} />;
   return <Selection {...props} range={range ?? checked.data!} />;
 }

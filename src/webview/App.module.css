@@ -48,22 +48,6 @@
   min-height: 0;
 }
 
-.waiting {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: var(--lf-2);
-  height: 100%;
-  color: var(--lf-fg-muted);
-  animation: fade-in var(--lf-dur-4) var(--lf-ease-out) 300ms both;
-}
-
-@keyframes fade-in {
-  from {
-    opacity: 0;
-  }
-}
-
 .view[hidden] {
   display: none;
 }

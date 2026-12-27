@@ -1,5 +1,7 @@
+import { ACTIVITY_UNITS } from '../../shared/stats';
 import type {
   ActivityBucket,
+  ActivityInterval,
   ActivityUnit,
   AuthorProfile,
   Contributor,
@@ -13,6 +15,7 @@ import {
   activityUnit,
   civilFromDays,
   daysFromCivil,
+  finestActivityUnit,
   isoDate,
   periodDays,
   periodOf,
@@ -82,13 +85,20 @@ export function prepareScope(
   return { ids, days, byDay, linesEnd, nonMerges };
 }
 
-/** The first day of a range ending today (`today` included); -Infinity for all time. */
+/** First included day. Rolling periods include today and all time starts at -Infinity. */
 export function rangeStartDay(range: StatsRange, today: number): number {
   if (range === 'all') return -Infinity;
+  if (typeof range === 'object' && range.kind === 'dates') return Date.parse(range.start) / 86_400_000;
   if (range === '30d') return today - 29;
+  let months: number;
+  if (typeof range === 'object') {
+    if (range.unit === 'days') return today - range.count + 1;
+    if (range.unit === 'weeks') return today - range.count * 7 + 1;
+    months = range.count * (range.unit === 'years' ? 12 : 1);
+  } else months = range === '2y' ? 24 : range === '12m' ? 12 : 3;
   const { year, month, day } = civilFromDays(today);
-  // The same day 12 or 3 months ago (the end of a shorter month), not included.
-  const monthStart = daysFromCivil(year, month - (range === '12m' ? 12 : 3), 1);
+  // The same day the requested number of months ago (the end of a shorter month), not included.
+  const monthStart = daysFromCivil(year, month - months, 1);
   const { year: y, month: m } = civilFromDays(monthStart);
   return Math.min(monthStart + day - 1, daysFromCivil(y, m + 1, 1) - 1) + 1;
 }
@@ -106,6 +116,7 @@ export interface AggregateInput {
 
 export interface AggregateQuery {
   readonly range: StatsRange;
+  readonly interval?: ActivityInterval;
   /** A contributor's name, or `<email>` (see `Contributor.author`). */
   readonly author?: string;
   readonly sort: ContributorSort;
@@ -113,20 +124,24 @@ export interface AggregateQuery {
   /** How many contributors and hotspots to list. */
   readonly contributors: number;
   readonly files: number;
+  readonly fileOffset?: number;
   /** Now, in seconds since the epoch. */
   readonly now: number;
 }
 
 /**
  * Everything about a range's commits but their lines: one pass over all of them, the slow part
- * on a large history. It depends on the scope, calendar, range, author and day only, so it can
+ * on a large history. It depends on the scope, calendar, range, interval, author and day, so it can
  * be kept while lines are being counted, or another order or more rows are asked for.
  */
 export interface CommitTotals {
   readonly startDay: number;
+  readonly endDay: number;
+  readonly historyStart: number;
   /** The person filtered to (-1: nobody known by that name); undefined without a filter. */
   readonly author: number | undefined;
   readonly unit: ActivityUnit;
+  readonly finest: ActivityUnit;
   /** The first period of the chart, and how many there are. */
   readonly base: number;
   readonly periods: number;
@@ -159,12 +174,21 @@ export function countCommits(
   range: StatsRange,
   authorName: string | undefined,
   now: number,
+  interval: ActivityInterval = 'auto',
 ): CommitTotals {
   const { commits, scope, calendar } = input;
   const { ids, days, byDay } = scope;
   const n = ids.length;
   const today = calendar.dayOf(now);
-  const startDay = rangeStartDay(range, today);
+  const historyStart = n > 0 ? days[byDay[0]!]! : today;
+  const lastDay = n > 0 ? days[byDay[n - 1]!]! : today;
+  const startDay = range === 'all' ? historyStart : rangeStartDay(range, today);
+  const endDay =
+    range === 'all'
+      ? lastDay
+      : typeof range === 'object' && range.kind === 'dates'
+        ? Date.parse(range.end) / 86_400_000
+        : today;
   const author = authorName === undefined ? undefined : commits.personId(personKey(authorName, ''));
 
   // The first commit in the range (by day).
@@ -175,13 +199,15 @@ export function countCommits(
     else high = middle;
   }
 
-  // The activity chart spans the range (all time: from the first to the last commit).
-  const lastDay = n > 0 ? days[byDay[n - 1]!]! : today;
-  const axisStart = range === 'all' ? (from < n ? days[byDay[from]!]! : today) : startDay;
-  const axisEnd = Math.max(axisStart, range === 'all' ? lastDay : Math.max(today, lastDay));
-  const unit = activityUnit(axisStart, axisEnd);
-  const base = periodOf(unit, axisStart);
-  const periods = periodOf(unit, axisEnd) - base + 1;
+  const finest = finestActivityUnit(startDay, endDay);
+  const unit =
+    interval === 'auto'
+      ? activityUnit(startDay, endDay)
+      : ACTIVITY_UNITS.indexOf(interval) < ACTIVITY_UNITS.indexOf(finest)
+        ? finest
+        : interval;
+  const base = periodOf(unit, startDay);
+  const periods = periodOf(unit, endDay) - base + 1;
   const periodCommits = new Int32Array(periods);
 
   const people = commits.people.length;
@@ -209,6 +235,7 @@ export function countCommits(
     const position = byDay[k]!;
     const id = ids[position]!;
     const day = days[position]!;
+    if (day > endDay) break;
     const person = commits.personOf(id);
     const time = commits.time[id]!;
     rangeCommits++;
@@ -255,8 +282,11 @@ export function countCommits(
 
   return {
     startDay,
+    endDay,
+    historyStart,
     author,
     unit,
+    finest,
     base,
     periods,
     periodCommits,
@@ -317,11 +347,11 @@ function folderOf(path: string): string {
 export function aggregateStats(
   input: AggregateInput,
   query: AggregateQuery,
-  totals: CommitTotals = countCommits(input, query.range, query.author, query.now),
+  totals: CommitTotals = countCommits(input, query.range, query.author, query.now, query.interval),
 ): Aggregate {
   const { commits, lines, scope } = input;
   const { ids, days, linesEnd } = scope;
-  const { startDay, author, unit, base, periods } = totals;
+  const { startDay, endDay, author, unit, base, periods } = totals;
   const n = ids.length;
   const people = commits.people.length;
   const personAdded = new Float64Array(people);
@@ -360,7 +390,7 @@ export function aggregateStats(
     if (commits.isMerge(id)) continue;
     const person = commits.personOf(id);
     const day = days[position]!;
-    const inRange = day >= startDay;
+    const inRange = day >= startDay && day <= endDay;
     const commitLines = lines.get(id);
     if (!commitLines) {
       missing++;
@@ -450,7 +480,9 @@ export function aggregateStats(
       spotAdded(b) + spotRemoved(b) - spotAdded(a) - spotRemoved(a) ||
       (spotName(a) < spotName(b) ? -1 : spotName(a) > spotName(b) ? 1 : 0),
   );
-  const top = candidates.slice(0, Math.max(0, query.files));
+  // A refresh can shrink the list past the requested page. Return the first page then.
+  const offset = query.fileOffset && query.fileOffset < candidates.length ? query.fileOffset : 0;
+  const top = candidates.slice(offset, offset + Math.max(0, query.files));
   const authorsOf = new Map<number, Set<number>>(top.map((index) => [index, new Set<number>()]));
   for (let i = 0; i < touched.length; i += 2) authorsOf.get(touched.data[i]!)?.add(touched.data[i + 1]!);
   const hotspots: Hotspot[] = top.map((index) => ({
@@ -466,6 +498,10 @@ export function aggregateStats(
     totals;
   // People who first appeared after the totals were counted have no commits in them.
   const commitsOf = (person: number) => (person < personCommits.length ? personCommits[person]! : 0);
+  const authorFilter = (person: number) => {
+    const key = commits.people[person]!;
+    return key.startsWith('<') ? key : commits.identities[personLatest[person]!]!.name || key;
+  };
   const contributorRow = (person: number): Contributor => {
     const latest = commits.identities[personLatest[person]!]!;
     const emails = [latest.email];
@@ -474,9 +510,8 @@ export function aggregateStats(
       if (identity.person === person && identity.email && !emails.includes(identity.email))
         emails.push(identity.email);
     }
-    const key = commits.people[person]!;
     return {
-      author: key.startsWith('<') ? key : latest.name || key,
+      author: authorFilter(person),
       name: latest.name || latest.email,
       email: latest.email,
       emails: emails.filter(Boolean),
@@ -540,7 +575,7 @@ export function aggregateStats(
     // The newest commit shown whose lines are not counted: the periods before its own have none.
     for (let position = 0; position < n; position++) {
       const id = ids[position]!;
-      if (commits.isMerge(id) || days[position]! < startDay) continue;
+      if (commits.isMerge(id) || days[position]! < startDay || days[position]! > endDay) continue;
       if (author !== undefined && commits.personOf(id) !== author) continue;
       if (position < linesEnd && lines.has(id)) continue;
       linesFrom = Math.min(periods - 1, Math.max(0, periodOf(unit, days[position]!) - base));
@@ -551,8 +586,9 @@ export function aggregateStats(
   const buckets: ActivityBucket[] = Array.from({ length: n > 0 ? periods : 0 }, (_, index) => {
     const [start, end] = periodDays(unit, base + index);
     return {
-      start: isoDate(start),
-      end: isoDate(end),
+      // A drill-down into a partial week or month must stay inside the selected dates.
+      start: isoDate(query.range === 'all' ? start : Math.max(startDay, start)),
+      end: isoDate(query.range === 'all' ? end : Math.min(endDay, end)),
       commits: totals.periodCommits[index]!,
       added: periodAdded[index]!,
       removed: periodRemoved[index]!,
@@ -573,14 +609,23 @@ export function aggregateStats(
       last: totals.commits > 0 ? totals.last : undefined,
       medianLines: median(sizes),
     },
-    activity: { unit, buckets, linesFrom },
+    activity: {
+      unit,
+      finest: totals.finest,
+      buckets,
+      linesFrom,
+      start: isoDate(startDay),
+      end: isoDate(endDay),
+      historyStart: isoDate(totals.historyStart),
+    },
     contributors: {
       total: active.length,
+      authors: active.map(authorFilter),
       rows: active.slice(0, Math.max(0, query.contributors)).map(contributorRow),
     },
     author: profile,
     punchCard: Array.from(totals.punch),
-    hotspots: { total: folders ? folderNames.length : files, rows: hotspots },
+    hotspots: { total: candidates.length, offset, rows: hotspots },
     lines: {
       counted,
       total: nonMerges,

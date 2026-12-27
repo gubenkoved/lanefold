@@ -12,7 +12,12 @@ async function openStats(page: Page, repo = DEMO_REPO) {
   return page.getByRole('tabpanel', { name: 'Statistics' });
 }
 
-/** A summary tile, by its label. */
+async function choose(page: Page, control: string, option: string) {
+  await page.getByRole('button', { name: new RegExp('^' + control + ':') }).click();
+  await page.getByRole('menuitemcheckbox', { name: option, exact: true }).click();
+}
+
+/** A summary group, by its label. */
 const tile = (page: Page, label: string) =>
   page.locator('dl > div').filter({ has: page.locator('dt', { hasText: new RegExp(`^${label}$`) }) });
 
@@ -25,15 +30,15 @@ const searchStatus = (page: Page) =>
 test('Statistics opens from "New view" and sums up the history', async ({ page }) => {
   const view = await openStats(page);
   await expect(tile(page, 'Commits')).toContainText('15');
-  await expect(tile(page, 'Commits')).toContainText('2 merges');
-  await expect(tile(page, 'Contributors')).toContainText('4');
+  await expect(tile(page, 'Commits')).toHaveAttribute('title', /2 merges/);
+  await expect(tile(page, 'Commits')).toContainText('4 contributors');
   // Lines are counted in the background: the numbers follow.
-  await expect(tile(page, 'Lines added')).toContainText('+55');
-  await expect(tile(page, 'Lines removed')).toContainText('−7');
+  await expect(tile(page, 'Lines changed')).toContainText('+55');
+  await expect(tile(page, 'Lines changed')).toContainText('−7');
   await expect(tile(page, 'Files changed')).toContainText('12');
   await expect(tile(page, 'Active days')).toContainText('15');
-  await expect(tile(page, 'Commit span')).toContainText('5 months');
-  await expect(tile(page, 'Typical commit')).toContainText('2 lines');
+  await expect(tile(page, 'Active days')).toHaveAttribute('title', /5 months/);
+  await expect(tile(page, 'Files changed')).toContainText('2 lines');
 
   const options = contributors(page).getByRole('option');
   await expect(options).toHaveCount(4);
@@ -51,11 +56,11 @@ test('Statistics opens from "New view" and sums up the history', async ({ page }
   await expect(page.getByRole('tab', { name: /Statistics/ })).toHaveAttribute('aria-selected', 'true');
 
   // All branches: the two open branches' five commits too.
-  await view.getByRole('radio', { name: 'All branches' }).click();
+  await choose(page, 'History', 'All branches');
   await expect(tile(page, 'Commits')).toContainText('20');
 
   // A bar of the activity chart opens that week's commits in the log.
-  await view.getByRole('radio', { name: 'Current branch' }).click();
+  await choose(page, 'History', 'main');
   await expect(tile(page, 'Commits')).toContainText('15');
   await view
     .getByRole('group', { name: 'Commits per week' })
@@ -76,13 +81,10 @@ test('filters to an author and back; their commits open in the log', async ({ pa
   await contributors(page)
     .getByRole('option', { name: /^Carol Chen/ })
     .click();
-  const chip = view.getByRole('button', { name: /Show every author/ });
-  await expect(chip).toBeVisible();
-  const about = view.getByRole('region', { name: 'About Carol Chen' });
-  await expect(about).toContainText('4 commits (27%)');
-  await expect(about).toContainText('Feb 2 – Jun 10, 2024');
+  const about = view.getByRole('button', { name: 'Contributor: Carol Chen' });
+  await expect(about).toHaveAttribute('title', /4 commits .*Feb 2 – Jun 10, 2024/s);
   await expect(tile(page, 'Commits')).toContainText('4');
-  await expect(tile(page, 'Share')).toContainText('27%');
+  await expect(tile(page, 'Commits')).toContainText('27% of commits');
   // Every contributor stays listed; Carol is the one shown.
   await expect(contributors(page).getByRole('option')).toHaveCount(4);
   await expect(contributors(page).getByRole('option', { name: /^Carol Chen/ })).toHaveAttribute(
@@ -92,7 +94,7 @@ test('filters to an author and back; their commits open in the log', async ({ pa
 
   // The filter is saved with the tab.
   await page.reload();
-  await expect(page.getByRole('region', { name: 'About Carol Chen' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Contributor: Carol Chen' })).toBeVisible();
 
   await page.getByRole('button', { name: 'Show commits' }).click();
   await expect(page.getByRole('tab', { name: 'Carol Chen' })).toHaveAttribute('aria-selected', 'true');
@@ -101,8 +103,9 @@ test('filters to an author and back; their commits open in the log', async ({ pa
   await expect(searchStatus(page)).toHaveText('4');
 
   await page.getByRole('tab', { name: /Statistics/ }).click();
-  await page.getByRole('button', { name: /Show every author/ }).click();
-  await expect(page.getByRole('region', { name: /^About/ })).toHaveCount(0);
+  await about.click();
+  await page.getByRole('option', { name: 'All contributors' }).click();
+  await expect(view.getByRole('button', { name: 'Contributor: All contributors' })).toBeVisible();
   await expect(tile(page, 'Commits')).toContainText('15');
 });
 
@@ -111,7 +114,7 @@ test('ranges count recent commits only, and follow new ones', async ({ page }) =
   const view = await openStats(page, repo);
   await expect(tile(page, 'Commits')).toContainText('15');
   // The demo's history ends in 2024.
-  await view.getByRole('radio', { name: '30 days' }).click();
+  await choose(page, 'Time range', 'Last 30 days');
   await expect(view.getByRole('heading', { name: 'No commits in the last 30 days.' })).toBeVisible();
 
   writeFileSync(join(repo, 'today.txt'), 'one\ntwo\n');
@@ -132,11 +135,11 @@ test('ranges count recent commits only, and follow new ones', async ({ page }) =
     'today.txt',
   );
   await expect(tile(page, 'Commits')).toContainText('1');
-  await expect(tile(page, 'Lines added')).toContainText('+2');
+  await expect(tile(page, 'Lines changed')).toContainText('+2');
   await expect(contributors(page).getByRole('option')).toHaveCount(1);
   await expect(contributors(page)).toContainText('Erin Example');
 
-  await view.getByRole('radio', { name: 'All time' }).click();
+  await choose(page, 'Time range', 'All time');
   await expect(tile(page, 'Commits')).toContainText('16');
   await expect(contributors(page).getByRole('option')).toHaveCount(5);
 });
@@ -191,14 +194,13 @@ test('lists keep their columns whatever the numbers: large ones short, whole on 
   expect(Math.round(heading)).toBe(Number(bars[0]!.split(':')[0]));
 });
 
-test('the commit span fits multi-year histories in two and eight columns', async ({ page }) => {
+test('the commit span fits multi-year histories in two and four columns', async ({ page }) => {
   const repo = copyDemo({ stash: true });
   git(repo, 'commit', '--allow-empty', '--date=2025-12-10T12:00:00Z', '-m', 'One more year');
   await openStats(page, repo);
-  const span = tile(page, 'Commit span');
-  await expect(span.getByText('1 yr 11 mo', { exact: true })).toBeVisible();
-  expect(await span.ariaSnapshot()).toContain('1 year, 11 months');
-  await expect(span).toHaveAttribute('title', /First commit.*2024.*Last commit.*2025/s);
+  const span = tile(page, 'Active days');
+  await expect(span).toHaveAttribute('title', /1 year, 11 months.*First commit.*2024.*Last commit.*2025/s);
+  await expect(span).toContainText('2025');
   for (const width of [1280, 320]) {
     await page.setViewportSize({ width, height: 680 });
     await expect(
@@ -213,32 +215,64 @@ test('the commit span fits multi-year histories in two and eight columns', async
   }
 });
 
+test('centers the toolbar and dashboard together as the pane grows and scrolls', async ({ page }) => {
+  const view = await openStats(page);
+  const activity = view.getByRole('region', { name: 'Activity' });
+  const title = view.getByText('Statistics', { exact: true });
+  const show = view.getByRole('button', { name: 'Show commits' });
+  await expect(tile(page, 'Lines changed')).toContainText('+55');
+  for (const [width, height] of [
+    [2202, 1350],
+    [2202, 420],
+    [1280, 1350],
+  ] as const) {
+    await page.setViewportSize({ width, height });
+    const column = (await activity.boundingBox())!;
+    const action = (await show.boundingBox())!;
+    expect(column.width).toBe(Math.min(1680, width));
+    expect(column.x).toBe((width - column.width) / 2);
+    expect((await title.boundingBox())!.x).toBe(column.x + 20);
+    expect(action.x + action.width).toBe(column.x + column.width - 20);
+    expect((await tile(page, 'Commits').boundingBox())!.x).toBe(column.x);
+    expect((await view.getByRole('region', { name: 'Hotspots' }).boundingBox())!.x).toBe(column.x);
+  }
+});
+
 test('fits a narrow panel', async ({ page }) => {
   await page.setViewportSize({ width: 520, height: 800 });
   const view = await openStats(page);
   await expect(tile(page, 'Commits')).toContainText('15');
   // Nothing moves while the lines are counted: the toolbar's progress keeps its place.
   const shown = await tile(page, 'Commits').boundingBox();
-  await expect(tile(page, 'Lines added')).toContainText('+55');
+  await expect(tile(page, 'Lines changed')).toContainText('+55');
   expect(await tile(page, 'Commits').boundingBox()).toEqual(shown);
   // Two tiles a row.
   const [first, second, third] = await Promise.all(
-    ['Commits', 'Contributors', 'Lines added'].map((label) => tile(page, label).boundingBox()),
+    ['Commits', 'Active days', 'Files changed'].map((label) => tile(page, label).boundingBox()),
   );
   expect(Math.abs(first!.y - second!.y)).toBeLessThan(2);
   expect(third!.y).toBeGreaterThan(first!.y + first!.height);
   // Nothing wider than the panel.
   const boxes = await Promise.all(
-    (await view.locator('section, dl > div, [role="radiogroup"]').all()).map((element) =>
+    (await view.locator('section, dl > div, button[aria-haspopup="menu"]').all()).map((element) =>
       element.boundingBox(),
     ),
   );
-  expect(boxes.length).toBeGreaterThan(10);
+  expect(boxes.length).toBeGreaterThanOrEqual(10);
   for (const box of boxes) {
     expect(box!.x).toBeGreaterThanOrEqual(0);
     expect(box!.x + box!.width).toBeLessThanOrEqual(520);
   }
   await expect(contributors(page).getByRole('option').first()).toBeVisible();
+
+  await page.setViewportSize({ width: 350, height: 800 });
+  const control = view.getByRole('button', { name: /^Activity shows:/ });
+  const interval = view.getByRole('button', { name: /^Activity interval:/ });
+  const box = await control.boundingBox();
+  expect(box!.y).toBe((await interval.boundingBox())!.y);
+  await choose(page, 'Activity shows', 'Lines');
+  await expect(control).toHaveAccessibleName('Activity shows: Lines');
+  expect(await control.boundingBox()).toEqual(box);
 });
 
 test('a commit’s author opens the statistics filtered to them', async ({ page }) => {
@@ -249,23 +283,24 @@ test('a commit’s author opens the statistics filtered to them', async ({ page 
     .getByRole('button', { name: 'Statistics for Carol Chen' })
     .click();
   await expect(page.getByRole('tab', { name: /Statistics/ })).toHaveAttribute('aria-selected', 'true');
-  await expect(page.getByRole('region', { name: 'About Carol Chen' })).toContainText('4 commits');
+  await expect(page.getByRole('button', { name: 'Contributor: Carol Chen' })).toHaveAttribute(
+    'title',
+    /4 commits/,
+  );
 });
 
 test('works from the keyboard', async ({ page }) => {
   const view = await openStats(page);
   await expect(tile(page, 'Commits')).toContainText('15');
 
-  // A choice of ranges is one tab stop: arrows move the choice.
-  const ranges = view.getByRole('radiogroup', { name: 'Time range' });
-  await ranges.getByRole('radio', { name: 'All time' }).focus();
-  await page.keyboard.press('ArrowRight');
-  await expect(ranges.getByRole('radio', { name: '12 months' })).toBeFocused();
-  await expect(ranges.getByRole('radio', { name: '12 months' })).toHaveAttribute('aria-checked', 'true');
-  await page.keyboard.press('Home');
-  await expect(ranges.getByRole('radio', { name: 'All time' })).toHaveAttribute('aria-checked', 'true');
-  await expect(tile(page, 'Commits')).toContainText('15');
-
+  const ranges = view.getByRole('button', { name: 'Time range: All time' });
+  await ranges.press('Enter');
+  await expect(page.getByRole('menuitemcheckbox', { name: 'All time' })).toHaveAttribute(
+    'aria-checked',
+    'true',
+  );
+  await page.keyboard.press('Escape');
+  await expect(ranges).toBeFocused();
   // The chart is one tab stop too, at the newest period; its numbers show on focus.
   const bars = view.getByRole('group', { name: 'Commits per week' }).getByRole('button');
   await expect(bars).toHaveCount(24);
@@ -280,7 +315,7 @@ test('works from the keyboard', async ({ page }) => {
   await list.focus();
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press('Enter');
-  await expect(view.getByRole('region', { name: 'About Carol Chen' })).toBeVisible();
+  await expect(view.getByRole('button', { name: 'Contributor: Carol Chen' })).toBeVisible();
 });
 
 test('the Show Statistics command opens the view, or brings it back', async ({ page, request }) => {
@@ -304,7 +339,7 @@ test('the Show Statistics command opens the view, or brings it back', async ({ p
 test('Statistics lets a name or path borrow room from the bar and restores the split', async ({ page }) => {
   await page.setViewportSize({ width: 1450, height: 860 });
   const panel = await openStats(page);
-  await expect(tile(page, 'Lines added')).toContainText('+55');
+  await expect(tile(page, 'Lines changed')).toContainText('+55');
   for (const name of ['Author', 'File']) {
     const edge = panel.getByRole('separator', { name: 'Width of ' + name, exact: true });
     const x = async () => (await edge.boundingBox())!.x;
@@ -322,4 +357,102 @@ test('Statistics lets a name or path borrow room from the bar and restores the s
     await edge.press('Enter');
     await expect.poll(x).toBeCloseTo(start, 0);
   }
+});
+
+test('activity keeps its height across measures, scales and reloads', async ({ page }) => {
+  await page.setViewportSize({ width: 1150, height: 940 });
+  const view = await openStats(page);
+  await expect(tile(page, 'Lines changed')).toContainText('+55');
+  const grip = view.getByRole('separator', { name: 'Activity height' });
+  const height = () => grip.getAttribute('aria-valuenow');
+  const position = async () => (await view.getByRole('region', { name: 'Hotspots' }).boundingBox())!.y;
+  const initial = await position();
+  await choose(page, 'Activity shows', 'Lines');
+  await expect(view.getByRole('button', { name: 'Activity shows: Lines' })).toBeVisible();
+  await choose(page, 'Scale', 'Linear');
+  expect(await position()).toEqual(initial);
+  const box = (await grip.boundingBox())!;
+  await page.mouse.move(box.x + box.width / 2, box.y + 8);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width / 2, box.y + 78, { steps: 5 });
+  await page.mouse.up();
+  await expect.poll(height).toBe('254');
+  await choose(page, 'Activity shows', 'Commits');
+  expect(await position()).toBe(initial + 70);
+  await page.reload();
+  await expect(view.getByRole('button', { name: 'Scale: Linear' })).toBeVisible();
+  await expect.poll(height).toBe('254');
+  await grip.press('ArrowDown');
+  await expect.poll(height).toBe('270');
+  await grip.dblclick();
+  await expect.poll(height).toBe('184');
+  await choose(page, 'Hotspots by', 'Folders');
+  await expect(view.getByRole('listbox', { name: 'Folders changed most often' })).toBeVisible();
+});
+
+test('custom periods persist and keep log searches within the selected dates', async ({ page }) => {
+  const view = await openStats(page);
+  await choose(page, 'Time range', 'Last 2 years');
+  await choose(page, 'Time range', 'Custom duration…');
+  const editor = page.getByRole('dialog');
+  await editor.getByRole('spinbutton').fill('8');
+  await editor.getByRole('combobox').selectOption('weeks');
+  await editor.getByRole('button', { name: 'Apply' }).click();
+  await expect(view.getByRole('button', { name: 'Time range: Last 8 weeks' })).toBeVisible();
+  await choose(page, 'Time range', 'Choose dates…');
+  await editor.getByLabel('From').fill('2024-01-01');
+  await editor.getByLabel('Through').fill('2023-12-30');
+  await editor.getByRole('button', { name: 'Apply' }).click();
+  await expect(editor.getByRole('alert')).toContainText('Start');
+  await editor.getByLabel('Through').fill('2024-01-07');
+  await editor.getByRole('button', { name: 'Apply' }).click();
+  await expect(tile(page, 'Commits').locator('dd').first()).toHaveText('2');
+  await page.reload();
+  await expect(tile(page, 'Commits').locator('dd').first()).toHaveText('2');
+  await view.getByRole('button', { name: 'Show commits' }).click();
+  await expect(page.getByRole('textbox', { name: /Search commits/ })).toHaveValue(
+    'after:"2024-01-01 00:00:00" before:"2024-01-07 23:59:59"',
+  );
+  await expect(searchStatus(page)).toHaveText('2');
+});
+
+test('activity regroups two years without changing the range and drills into a single day', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 780 });
+  const view = await openStats(page);
+  await choose(page, 'Time range', 'Choose dates…');
+  const dialog = page.getByRole('dialog');
+  await dialog.getByLabel('From').fill('2023-01-01');
+  await dialog.getByLabel('Through').fill('2024-12-31');
+  await dialog.getByRole('button', { name: 'Apply' }).click();
+  const bars = (unit: string) =>
+    view.getByRole('group', { name: 'Commits per ' + unit, exact: true }).getByRole('button');
+  await expect(bars('week')).toHaveCount(106);
+  await choose(page, 'Activity interval', 'Monthly');
+  await expect(bars('month')).toHaveCount(24);
+  await choose(page, 'Activity interval', 'Daily');
+  await expect(bars('day')).toHaveCount(731);
+  await expect(tile(page, 'Commits').locator('dd').first()).toHaveText('15');
+  await expect(bars('day').first()).toBeInViewport();
+  await expect(bars('day').last()).toBeInViewport();
+  await choose(page, 'Activity interval', 'Auto');
+  await expect(bars('week')).toHaveCount(106);
+  await choose(page, 'Activity interval', 'Daily');
+  await expect(bars('day')).toHaveCount(731);
+  await page.setViewportSize({ width: 420, height: 800 });
+  await expect(bars('day').last()).toBeInViewport();
+  await page.reload();
+  await expect(bars('day')).toHaveCount(731);
+  await expect(bars('day').last()).toBeInViewport();
+  expect((await bars('day').first().boundingBox())!.width).toBeGreaterThanOrEqual(1);
+  await bars('day').last().press('Home');
+  await expect(bars('day').first()).toBeInViewport();
+  await bars('day').first().press('End');
+  await expect(bars('day').last()).toBeInViewport();
+  await view.getByRole('button', { name: /^Mon, Jun 10, 2024: 1 commit/ }).click();
+  await expect(page.getByRole('textbox', { name: /Search commits/ })).toHaveValue(
+    'after:"2024-06-10 00:00:00" before:"2024-06-10 23:59:59"',
+  );
+  await expect(searchStatus(page)).toHaveText('1');
 });

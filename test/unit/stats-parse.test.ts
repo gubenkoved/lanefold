@@ -201,14 +201,16 @@ describe('statistics calendar', () => {
     ).toBe(1);
   });
 
-  it('chooses periods so the chart has about 20 to 80 bars', () => {
+  it('chooses periods so the chart has about 20 to 112 bars', () => {
     const start = daysFromCivil(2024, 1, 1);
     expect(activityUnit(start, start)).toBe('day');
     expect(activityUnit(start, start + 29)).toBe('day');
-    // 91 days: 91 days are nearer to 80 than 13 weeks are to 20.
     expect(activityUnit(start, start + 90)).toBe('day');
+    // A small overshoot is preferable to only 17 bars.
+    expect(activityUnit(start, start + 118)).toBe('day');
     expect(activityUnit(start, start + 159)).toBe('week');
-    expect(activityUnit(start, daysFromCivil(2025, 12, 31))).toBe('month');
+    expect(activityUnit(start, daysFromCivil(2025, 12, 31))).toBe('week');
+    expect(activityUnit(start, daysFromCivil(2026, 12, 31))).toBe('month');
     expect(activityUnit(start, daysFromCivil(2033, 12, 31))).toBe('quarter');
     expect(activityUnit(start, daysFromCivil(2063, 12, 31))).toBe('year');
   });
@@ -317,9 +319,12 @@ describe('statistics requests', () => {
       lines: 'latest',
       contributors: 25,
       files: 1000,
+      fileOffset: 0,
       timeZone: 'Europe/Berlin',
       refresh: false,
     });
+    expect(checkStatsQuery({ ...valid, interval: 'day' }).interval).toBe('day');
+    expect(() => checkStatsQuery({ ...valid, interval: 'hour' })).toThrow(/interval/);
     expect(checkStatsQuery({ ...valid, lines: 'all' }).lines).toBe('all');
     expect(checkLineCounting(undefined)).toBe('latest');
     expect(checkLineCounting('all')).toBe('all');
@@ -333,7 +338,19 @@ describe('statistics requests', () => {
 
   it('refuses anything else', () => {
     expect(() => checkStatsQuery({ ...valid, scope: 'everything' })).toThrow(/scope/);
-    expect(() => checkStatsQuery({ ...valid, range: '1y' })).toThrow(/range/);
+    for (const range of [
+      '1y',
+      null,
+      { kind: 'last', count: 1.5, unit: 'days' },
+      { kind: 'last', count: 0, unit: 'days' },
+      { kind: 'last', count: 1000, unit: 'years' },
+      { kind: 'last', count: 1, unit: 'hours' },
+      { kind: 'dates', start: '2025-02-29', end: '2025-03-01' },
+      { kind: 'dates', start: '2026-03-10', end: '2026-02-28' },
+    ]) {
+      expect(() => checkStatsQuery({ ...valid, range })).toThrow(/range/);
+      expect(isStatsConfig({ range })).toBe(false);
+    }
     expect(() => checkStatsQuery({ ...valid, sort: 'name' })).toThrow(/order/);
     expect(() => checkStatsQuery({ ...valid, hotspots: 'lines' })).toThrow(/grouping/);
     expect(() => checkStatsQuery({ ...valid, author: 'x'.repeat(300) })).toThrow(/author/);
@@ -380,6 +397,12 @@ describe('statistics view helpers', () => {
     expect(isStatsConfig({ scope: 'all', range: '30d', author: 'Carol Chen' })).toBe(true);
     expect(isStatsConfig({ lines: 'all' })).toBe(true);
     expect(isStatsConfig({})).toBe(true);
+    expect(isStatsConfig({ scale: 'linear', range: '2y' })).toBe(true);
+    expect(isStatsConfig({ interval: 'week' })).toBe(true);
+    expect(isStatsConfig({ interval: 'hour' })).toBe(false);
+    expect(isStatsConfig({ scale: 'auto' })).toBe(false);
+    expect(isStatsConfig({ range: { kind: 'last', count: 8, unit: 'weeks' } })).toBe(true);
+    expect(isStatsConfig({ range: { kind: 'dates', start: '2024-02-29', end: '2024-02-29' } })).toBe(true);
     expect(isStatsConfig({ scope: 'local' })).toBe(false);
     expect(isStatsConfig({ lines: 'every' })).toBe(false);
     expect(isStatsConfig({ author: '' })).toBe(false);
@@ -390,6 +413,8 @@ describe('statistics view helpers', () => {
       sort: 'commits',
       hotspots: 'files',
       activity: 'commits',
+      interval: 'auto',
+      scale: 'log',
       lines: 'latest',
     });
   });

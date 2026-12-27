@@ -3,23 +3,24 @@
 .activity {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 6px;
   min-width: 0;
+  container-type: inline-size;
 }
 
 .plotRow {
   display: flex;
   gap: 8px;
-  padding-top: 6px;
+  padding-top: 10px;
 }
 
 .yAxis {
   position: relative;
   flex: 0 0 auto;
   width: 40px;
-  height: 120px;
+  height: var(--plot-height);
   color: var(--lf-fg-muted);
-  font-size: 10px;
+  font-size: var(--lf-text-xs);
   font-variant-numeric: tabular-nums;
 }
 
@@ -31,11 +32,21 @@
   transform: translateY(-50%);
 }
 
-.plot {
-  position: relative;
-  flex: 1 1 auto;
+/* Anchor the scroll area to the newest period, including when a resize first makes it
+   overflow. The chart itself always runs in chronological order from left to right. */
+.timeline {
+  direction: rtl;
+  flex: 1 1 0;
   min-width: 0;
-  height: 120px;
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+
+.plot {
+  direction: ltr;
+  position: relative;
+  height: var(--plot-height);
+  margin-bottom: 25px;
 }
 
 .grid,
@@ -56,6 +67,7 @@
 }
 
 /* Periods before line counting stops show that they have no line counts. */
+.earlier,
 .uncounted {
   position: absolute;
   top: 0;
@@ -71,6 +83,19 @@
   pointer-events: none;
 }
 
+.earlier {
+  justify-content: flex-end;
+  border-right: 1px dashed var(--lf-fg-muted);
+  align-items: flex-start;
+}
+.earlier span,
+.uncounted span {
+  background: var(--lf-bg-subtle);
+  padding: 3px 6px;
+}
+.earlier span {
+  margin: 10px 6px 0 0;
+}
 .bars {
   position: absolute;
   inset: 0;
@@ -97,15 +122,20 @@
   background: color-mix(in srgb, var(--lf-fg) 7%, transparent);
 }
 
-/* Bars at most 24px wide, 2px apart; rounded at the value end, square at the baseline. */
+/* Leave gaps where there is room. At one pixel per day a gap can erase a bar entirely. */
 .bar,
 .added,
 .removed {
   position: absolute;
   right: 0;
   left: 0;
-  width: min(24px, calc(100% - 2px));
+  width: min(32px, 76%);
   margin-inline: auto;
+}
+
+.plot[data-dense] .slot > span {
+  width: 100%;
+  border-radius: 0;
 }
 
 .bar {
@@ -145,45 +175,92 @@
   }
 }
 
-.tooltip {
-  position: absolute;
-  top: 2px;
-  z-index: 2;
+.readout {
   display: flex;
-  flex-direction: column;
-  gap: 1px;
-  padding: 5px 9px 6px;
-  border-radius: var(--lf-radius-sm);
-  background: var(--lf-bg-overlay);
-  box-shadow: var(--lf-shadow-2);
-  color: var(--lf-fg);
+  align-items: center;
+  gap: 4px 16px;
+  color: var(--lf-fg-muted);
   font-size: var(--lf-text-xs);
-  white-space: nowrap;
-  pointer-events: none;
-}
-
-.tooltip strong {
-  color: var(--lf-fg-strong);
-  font-size: var(--lf-text-sm);
-  font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
-
-.tipPeriod {
-  color: var(--lf-fg-muted);
+.readout strong {
+  font-weight: 500;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--lf-fg);
+}
+.readout span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+}
+.readout i {
+  width: 9px;
+  height: 9px;
+  border-radius: 2px;
+  background: var(--stats-series);
+  flex: none;
+}
+.readout .positive {
+  background: var(--lf-added);
+}
+.readout .negative {
+  background: var(--lf-deleted);
+}
+@container (max-width:550px) {
+  .readout {
+    display: grid;
+    grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+    gap: 4px 6px;
+    min-height: 38px;
+  }
+  .readout span {
+    overflow: hidden;
+  }
 }
 
-.xAxis {
+.resize {
   position: relative;
-  height: 14px;
-  margin-left: 48px;
+  margin: 0 calc(-1 * var(--inset));
   color: var(--lf-fg-muted);
-  font-size: 10px;
+}
+.resize [role='separator'] {
+  height: 18px;
+  background: transparent;
+  touch-action: none;
+}
+.resize [role='separator']::before,
+.resize [role='separator']::after {
+  display: none;
+}
+.resize [role='separator']:is(:hover, :focus-visible, [data-dragging='true']) {
+  background: color-mix(in srgb, var(--lf-accent) 10%, transparent);
+}
+.resize [role='separator']:focus-visible {
+  outline: 1px solid var(--lf-focus);
+}
+.resize svg {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  pointer-events: none;
+}
+.resize:is(:hover, :focus-within) svg {
+  color: var(--lf-link);
+}
+.xAxis {
+  position: absolute;
+  inset: calc(100% + 6px) 0 auto;
+  height: 19px;
+  color: var(--lf-fg-muted);
+  font-size: var(--lf-text-xs);
 }
 
 .xAxis > span {
   position: absolute;
-  top: 0;
+  top: 4px;
   white-space: nowrap;
 }
 
@@ -205,7 +282,7 @@
 
 .hourLabel {
   color: var(--lf-fg-muted);
-  font-size: 10px;
+  font-size: var(--lf-text-xs);
   line-height: 1.2;
 }
 
@@ -218,7 +295,7 @@
 
 .cell {
   min-height: 8px;
-  aspect-ratio: 1;
+  height: clamp(15px, 1.6vw, 20px);
   border-radius: 2px;
   background: var(--lf-bg-muted);
 }
@@ -249,16 +326,21 @@
   display: flex;
   align-items: center;
   gap: 3px;
+  flex-wrap: wrap;
   color: var(--lf-fg-muted);
   font-size: var(--lf-text-xs);
 }
 
+.busiest {
+  margin-right: auto;
+}
 .punchLegend .cell {
+  height: 11px;
   width: 11px;
   min-height: 0;
 }
 
-.punchLegend > span:first-child {
+.punchLegend > span:not(.busiest):first-child {
   margin-right: 3px;
 }
 
@@ -289,7 +371,7 @@
 
 .legend {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(134px, 100%), 1fr));
   gap: 6px 16px;
   margin: 0;
   padding: 0;

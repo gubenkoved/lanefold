@@ -13,12 +13,12 @@ import {
   type StatsConfig,
   type StatsProgress,
   type StatsQuery,
-  type StatsRange,
   type StatsResult,
 } from '../../../shared/stats';
 import { EmptyState } from '../../components/EmptyState';
 import { Icon } from '../../components/Icon';
-import { Segmented, type SegmentOption } from '../../components/Segmented';
+import { LoadingState } from '../../components/LoadingState';
+import type { SegmentOption } from '../../components/Segmented';
 import { absoluteTime, relativeLong } from '../../graph/format';
 import { useHost } from '../../hostContext';
 import { useQuery, useRepoVersion } from '../../state/queries';
@@ -27,12 +27,13 @@ import type { TabModel } from '../../state/tabs';
 import { useAnimationLevel } from '../../state/theme';
 import { openFileHistoryTab } from '../log/logMenus';
 import { useElementWidth } from '../log/LogView';
-import { ActionButton, Avatar, ErrorLine, LoadingLine } from '../log/parts';
+import { ActionButton, ErrorLine, LoadingLine } from '../log/parts';
+import { AuthorChoice, Choice, IntervalChoice, RangeChoice, rangeLabel } from './StatsControls';
 import { ActivityChart, LanguageBar, PunchCard } from './StatsCharts';
 import { ContributorList, HotspotList } from './StatsLists';
 import {
   dateRange,
-  dateRangeParts,
+  localDate,
   dateText,
   hoursText,
   openLogSearch,
@@ -40,7 +41,6 @@ import {
   periodText,
   plural,
   STATS_ICON,
-  UNIT_NAMES,
   WEEKDAYS,
 } from './statsTab';
 import styles from './StatsView.module.css';
@@ -54,24 +54,10 @@ const SCOPES: readonly SegmentOption<StatsConfig['scope']>[] = [
   },
 ];
 
-const RANGES: readonly SegmentOption<StatsRange>[] = [
-  { value: 'all', label: 'All time' },
-  { value: '12m', label: '12 months', title: 'The last 12 months' },
-  { value: '3m', label: '3 months', title: 'The last 3 months' },
-  { value: '30d', label: '30 days', title: 'The last 30 days' },
-];
-
-const RANGE_WORDS: Readonly<Record<StatsRange, string>> = {
-  all: '',
-  '12m': 'in the last 12 months',
-  '3m': 'in the last 3 months',
-  '30d': 'in the last 30 days',
-};
-
 /** Rows listed at first, and how many more "Show more" adds. */
-const FIRST_ROWS = 10;
+const FIRST_ROWS = 5;
 const MORE_CONTRIBUTORS = 25;
-const MORE_FILES = 20;
+
 /** Refreshes while lines are counted come at most this often (ms). */
 const REFRESH_EVERY = 1000;
 /** Line counts from this size on are shortened in the summary ("12.3M"): a tile is narrow. */
@@ -79,7 +65,7 @@ const TILE_SHORT_FROM = 10_000_000;
 
 /** Views narrower than these drop to fewer columns. */
 const WIDE = 1180;
-const MEDIUM = 700;
+const MEDIUM = 760;
 
 function Section({
   title,
@@ -179,134 +165,84 @@ function profileLine(profile: AuthorProfile): string {
   return parts.join(' · ');
 }
 
-function AuthorHeader({ profile, onShowCommits }: { profile: AuthorProfile; onShowCommits: () => void }) {
-  return (
-    <section className={styles.author} aria-label={`About ${profile.name}`}>
-      <Avatar name={profile.name} email={profile.email} size={36} />
-      <div className={styles.authorText}>
-        <h2 className={styles.authorName}>
-          {profile.name} <span className={styles.authorEmail}>{profile.emails.join(', ')}</span>
-        </h2>
-        <p className={styles.authorLine}>{profileLine(profile)}</p>
-      </div>
-      <ActionButton icon="list-filter" label="Show commits" primary onClick={onShowCommits} />
-    </section>
-  );
-}
-
-/** A summary tile's number: whole, or `short` ("12.3M", with the whole number for its title). */
-function tileCount(value: number, sign: string, short: boolean): { text: string; exact?: string } {
-  const exact = `${sign}${value.toLocaleString()}`;
-  return short ? { text: `${sign}${shortCount(value, 0)}`, exact } : { text: exact };
-}
-
-function CommitSpan({ first, last }: { first?: number; last?: number }) {
-  if (first === undefined || last === undefined) return <Tile label="Commit span" value="—" />;
-  const [start, end] = dateRangeParts(first, last);
-  const full = spanInWords(first, last);
-  const compact = spanInWords(first, last, 'compact');
-  return (
-    <Tile
-      label="Commit span"
-      value={
-        <>
-          <span className={styles.duration} aria-hidden={compact !== full}>
-            {compact}
-          </span>
-          {compact !== full && <span className="visually-hidden">{full}</span>}
-        </>
-      }
-      detail={
-        <>
-          <span className={styles.date}>{start}</span>
-          {end && (
-            <>
-              {' '}
-              – <span className={styles.date}>{end}</span>
-            </>
-          )}
-        </>
-      }
-      title={`First commit: ${absoluteTime(first)}\nLast commit: ${absoluteTime(last)}`}
-    />
-  );
-}
-
-function Summary({ result }: { result: StatsResult }) {
-  const { summary, lines } = result;
+function Summary({ result, compact }: { result: StatsResult; compact: boolean }) {
+  const { summary, activity, lines, author } = result;
+  const unavailable = lines.counted === 0 && lines.total > 0;
   const partial = lines.counted < lines.total;
-  // Nothing counted yet: the line numbers are still to come.
-  const waiting = lines.pending && lines.counted === 0 && lines.total > 0;
-  const counted = waiting
-    ? 'being counted…'
-    : partial
-      ? `in the latest ${plural(lines.counted, 'commit')}`
-      : `in ${plural(lines.counted, 'commit')}`;
-  const spanDays =
-    summary.first !== undefined && summary.last !== undefined
-      ? Math.round((Date.UTC(...ymd(summary.last)) - Date.UTC(...ymd(summary.first))) / 86_400_000) + 1
-      : 0;
+  const spanDays = (Date.parse(activity.end) - Date.parse(activity.start)) / 86_400_000 + 1;
   const net = summary.added - summary.removed;
-  // Lines added and removed shorten together: side by side, they read alike.
-  const short = Math.max(summary.added, summary.removed) >= TILE_SHORT_FROM;
-  const added = tileCount(summary.added, '+', short);
-  const removed = tileCount(summary.removed, '−', short);
-  const netText = tileCount(Math.abs(net), net >= 0 ? '+' : '−', short).text;
+  const short = Math.max(summary.added, summary.removed) >= (compact ? 10000 : TILE_SHORT_FROM);
+  const format = (n: number) => (short ? shortCount(n, 0) : n.toLocaleString());
+  const netText = (net >= 0 ? '+' : '−') + format(Math.abs(net));
+  const days = dateRange(
+    localDate(activity.start).getTime() / 1000,
+    localDate(activity.end).getTime() / 1000,
+  );
+  const span =
+    summary.first !== undefined && summary.last !== undefined
+      ? `${spanInWords(summary.first, summary.last)}\nFirst commit: ${absoluteTime(summary.first)}\nLast commit: ${absoluteTime(summary.last)}`
+      : undefined;
+  const coverage = partial
+    ? `Counted ${lines.counted.toLocaleString()} of ${plural(lines.total, 'commit')}`
+    : plural(lines.counted, 'commit');
+  const merges = plural(summary.merges, 'merge');
+  const share = author ? percent(author.share) + ' of commits' : plural(summary.contributors, 'contributor');
   return (
     <dl className={styles.tiles}>
       <Tile
         label="Commits"
         value={summary.commits.toLocaleString()}
-        detail={summary.merges > 0 ? plural(summary.merges, 'merge') : 'no merges'}
-      />
-      {result.author ? (
-        <Tile label="Share" value={percent(result.author.share)} detail="of the commits shown" />
-      ) : (
-        <Tile
-          label="Contributors"
-          value={summary.contributors.toLocaleString()}
-          detail={result.contributors.rows[0] ? `most: ${result.contributors.rows[0].name}` : undefined}
-        />
-      )}
-      <Tile
-        label="Lines added"
-        value={waiting ? '—' : <span className={styles.plus}>{added.text}</span>}
-        detail={counted}
-        title={added.exact}
-      />
-      <Tile
-        label="Lines removed"
-        value={waiting ? '—' : <span className={styles.minus}>{removed.text}</span>}
-        detail={waiting ? counted : `net ${netText}`}
-        title={removed.exact}
-      />
-      <Tile
-        label="Files changed"
-        value={waiting ? '—' : summary.files.toLocaleString()}
-        detail={partial ? counted : undefined}
+        detail={share}
+        title={[merges, author ? profileLine(author) : undefined].filter(Boolean).join('\n')}
       />
       <Tile
         label="Active days"
-        value={summary.activeDays.toLocaleString()}
-        detail={spanDays > 0 ? `of ${plural(spanDays, 'day')}` : undefined}
+        value={
+          <>
+            {summary.activeDays.toLocaleString()} <small>of {spanDays.toLocaleString()}</small>
+          </>
+        }
+        detail={days}
+        title={span}
       />
-      <CommitSpan first={summary.first} last={summary.last} />
       <Tile
-        label="Typical commit"
-        value={summary.medianLines !== undefined ? plural(summary.medianLines, 'line') : '—'}
-        detail={waiting ? counted : 'changed (the median)'}
+        label="Files changed"
+        value={unavailable ? '—' : summary.files.toLocaleString()}
+        detail={
+          summary.medianLines !== undefined
+            ? 'Median edit ' + plural(summary.medianLines, 'line')
+            : lines.pending
+              ? 'Counting lines…'
+              : 'No line counts'
+        }
+        title={coverage}
+      />
+      <Tile
+        label="Lines changed"
+        value={
+          unavailable ? (
+            '—'
+          ) : (
+            <>
+              <span className={styles.plus}>+{format(summary.added)}</span>{' '}
+              <span className={styles.minus}>−{format(summary.removed)}</span>
+            </>
+          )
+        }
+        detail={
+          unavailable ? (lines.pending ? 'Counting lines…' : 'Not counted') : 'Net ' + netText + ' lines'
+        }
+        title={
+          unavailable
+            ? coverage
+            : `${summary.added.toLocaleString()} added, ${summary.removed.toLocaleString()} removed. ${coverage}. Net ${net.toLocaleString()} lines`
+        }
       />
     </dl>
   );
 }
 
-/** Year, month (0-based) and day of a time, in the local calendar. */
-function ymd(seconds: number): [number, number, number] {
-  const date = new Date(seconds * 1000);
-  return [date.getFullYear(), date.getMonth(), date.getDate()];
-}
-
-/** The progress line in the toolbar while the history is read or lines are counted. */
+/** Progress in the view or its toolbar while the history is read or lines are counted. */
 function progressText(
   progress: StatsProgress | undefined,
   loading: boolean,
@@ -397,7 +333,8 @@ export function StatsView({ tab, repoId, active }: StatsViewProps) {
   const [rootRef, width] = useElementWidth<HTMLDivElement>();
   const layout = width === 0 || width >= WIDE ? 'wide' : width >= MEDIUM ? 'medium' : 'narrow';
 
-  const [limits, setLimits] = useState({ contributors: FIRST_ROWS, files: FIRST_ROWS });
+  const [contributors, setContributors] = useState(FIRST_ROWS);
+  const [page, setPage] = useState(0);
   const [linesVersion, setLinesVersion] = useState(0);
   const [progress, setProgress] = useState<StatsProgress>();
 
@@ -405,16 +342,18 @@ export function StatsView({ tab, repoId, active }: StatsViewProps) {
     repoId,
     scope: config.scope,
     range: config.range,
+    interval: config.interval,
     author: config.author,
     sort: config.sort,
     hotspots: config.hotspots,
     lines: config.lines,
-    contributors: limits.contributors,
-    files: limits.files,
+    contributors,
+    files: FIRST_ROWS,
+    fileOffset: page * FIRST_ROWS,
     timeZone,
   };
   // What the numbers are of: while another selection loads, the last one's numbers are grey.
-  const selection = JSON.stringify([config.scope, config.range, config.author, version]);
+  const selection = JSON.stringify([config.scope, config.range, config.author, config.hotspots, version]);
   // Lines are counted while the tab is in front; leaving it (or another scope) stops that.
   const counting = useQuery(
     active ? JSON.stringify([repoId, config.scope, config.lines, version]) : undefined,
@@ -477,14 +416,15 @@ export function StatsView({ tab, repoId, active }: StatsViewProps) {
       )
     : undefined;
 
+  const toolbarStatus = data ? status : undefined;
+
   const showCommits = () => {
-    if (!config.author) return;
-    const range = config.range !== 'all' && data?.summary.first !== undefined;
+    if (!data || stale) return;
     const search = [
-      authorSearch(config.author),
-      range ? periodSearch(isoDay(data.summary.first!), isoDay(Date.now() / 1000)) : '',
+      config.author ? authorSearch(config.author) : '',
+      config.range !== 'all' ? periodSearch(data.activity.start, data.activity.end) : '',
     ].join(' ');
-    openLogSearch(config.scope, data?.author?.name ?? config.author, search);
+    openLogSearch(config.scope, data.author?.name ?? rangeLabel(config.range), search);
   };
   const openPeriod = (bucket: ActivityBucket) => {
     const search = [
@@ -495,58 +435,59 @@ export function StatsView({ tab, repoId, active }: StatsViewProps) {
     openLogSearch(config.scope, periodText(unit, bucket.start), search);
   };
 
-  const filter = config.author ? (
-    <span className={styles.chip}>
-      <Icon name="person" />
-      <span className={styles.chipText} title={config.author}>
-        {config.author}
-      </span>
-      <button
-        type="button"
-        className={styles.chipClear}
-        aria-label={`Show every author (stop showing only ${config.author})`}
-        title="Show every author"
-        onClick={() => update({ author: undefined })}
-      >
-        <Icon name="close" />
-      </button>
-    </span>
-  ) : null;
-
+  const filter = (patch: Partial<StatsConfig>) => {
+    setPage(0);
+    setContributors(FIRST_ROWS);
+    update(patch);
+  };
+  const branch = data?.head.branch;
   const toolbar = (
     <div className={styles.toolbar}>
       <span className={styles.title}>
         <Icon name={STATS_ICON} className={styles.titleIcon} />
         Statistics
       </span>
-      <Segmented
+      <Choice
         label="History"
+        icon="git-branch"
         value={config.scope}
-        options={SCOPES}
-        onChange={(scope) => update({ scope })}
+        options={SCOPES.map((o) =>
+          o.value === 'head' && branch ? { ...o, label: branch, title: branch + ' (current branch)' } : o,
+        )}
+        onChange={(scope) => filter({ scope })}
       />
-      <Segmented
-        label="Time range"
-        value={config.range}
-        options={RANGES}
-        onChange={(range) => update({ range })}
+      <RangeChoice value={config.range} data={data} onChange={(range) => filter({ range })} />
+      <AuthorChoice
+        author={config.author}
+        data={data}
+        description={
+          data?.author
+            ? [data.author.name, ...data.author.emails, profileLine(data.author)].join('\n')
+            : undefined
+        }
+        onChange={(author) => filter({ author })}
       />
-      {filter}
-      <span className={styles.flex} />
       {/*
        * Always in place, the size of its spinner: progress coming and going never moves the view
        * (a narrow toolbar would wrap). Its words show where the toolbar has room to spare.
        */}
-      <span className={styles.progress} aria-live="polite" title={status}>
-        {status ? <Icon name="loading" spin /> : null}
-        <span className={layout === 'wide' ? undefined : 'visually-hidden'}>{status}</span>
+      <span className={styles.progress} aria-live="polite" title={toolbarStatus}>
+        {toolbarStatus ? <Icon name="loading" spin /> : null}
+        <span className={layout === 'wide' ? undefined : 'visually-hidden'}>{toolbarStatus}</span>
       </span>
+      <ActionButton
+        icon="git-commit"
+        label="Show commits"
+        quiet
+        onClick={showCommits}
+        disabled={!data?.summary.commits || stale}
+      />
     </div>
   );
 
   let body: ReactNode;
   if (stats.error && !data) body = <ErrorLine error={stats.error} />;
-  else if (!data) body = <LoadingLine text={status ?? 'Reading the history…'} />;
+  else if (!data) body = <LoadingState text={status ?? 'Reading the history…'} />;
   else if (data.scopeCommits === 0) {
     body = (
       <NoCommits
@@ -556,7 +497,12 @@ export function StatsView({ tab, repoId, active }: StatsViewProps) {
       />
     );
   } else if (data.summary.commits === 0) {
-    const when = RANGE_WORDS[config.range];
+    const when =
+      config.range === 'all'
+        ? ''
+        : typeof config.range === 'object' && config.range.kind === 'dates'
+          ? 'from ' + rangeLabel(config.range)
+          : 'in the ' + rangeLabel(config.range).toLowerCase();
     const where = config.scope === 'head' ? 'on this branch' : 'on any branch';
     body = (
       <EmptyState
@@ -568,14 +514,14 @@ export function StatsView({ tab, repoId, active }: StatsViewProps) {
               : `${config.author} has no commits ${where}.`
             : `No commits ${when || where}.`
         }
-        description={config.range !== 'all' ? 'Older commits are counted in “All time”.' : undefined}
+        description={config.range !== 'all' ? 'Choose “All time” to see the full history.' : undefined}
         actions={
           <>
             {config.range !== 'all' ? (
-              <ActionButton icon="history" label="All time" onClick={() => update({ range: 'all' })} />
+              <ActionButton icon="history" label="All time" onClick={() => filter({ range: 'all' })} />
             ) : null}
             {config.author ? (
-              <ActionButton icon="close" label="Every author" onClick={() => update({ author: undefined })} />
+              <ActionButton icon="close" label="Every author" onClick={() => filter({ author: undefined })} />
             ) : null}
           </>
         }
@@ -583,7 +529,7 @@ export function StatsView({ tab, repoId, active }: StatsViewProps) {
     );
   } else {
     const { activity, lines } = data;
-    const unit = UNIT_NAMES[activity.unit];
+    const currentPage = data.hotspots.offset / FIRST_ROWS;
     body = (
       <div className={styles.content} data-stale={stale || undefined} aria-busy={loading || undefined}>
         {stats.error ? <ErrorLine error={stats.error} /> : null}
@@ -594,8 +540,7 @@ export function StatsView({ tab, repoId, active }: StatsViewProps) {
             to.
           </p>
         ) : null}
-        {data.author ? <AuthorHeader profile={data.author} onShowCommits={showCommits} /> : null}
-        <Summary result={data} />
+        <Summary result={data} compact={layout === 'narrow'} />
         {lines.pending && counting.error ? (
           <ErrorLine error={`Changed lines could not be counted: ${counting.error}`} />
         ) : lines.counted < lines.total ? (
@@ -603,76 +548,69 @@ export function StatsView({ tab, repoId, active }: StatsViewProps) {
         ) : null}
         <Section
           title="Activity"
-          note={`${config.activity === 'lines' ? 'lines' : 'commits'} per ${unit}`}
-          actions={
-            <Segmented
-              label="Activity shows"
-              value={config.activity}
-              options={[
-                { value: 'commits', label: 'Commits' },
-                { value: 'lines', label: 'Lines' },
-              ]}
-              onChange={(activity) => update({ activity })}
+          className={styles.activity}
+          note={
+            <IntervalChoice
+              activity={activity}
+              interval={config.interval}
+              onChange={(interval) => update({ interval })}
             />
           }
-        >
-          {config.activity === 'lines' ? (
-            <div className={styles.legendRow} aria-hidden="true">
-              <span className={styles.key} data-kind="added" /> added
-              <span className={styles.key} data-kind="removed" /> removed
-            </div>
-          ) : null}
-          <ActivityChart
-            key={JSON.stringify([config.scope, config.range, config.author, config.activity])}
-            activity={activity}
-            measure={config.activity}
-            animate={animate}
-            onOpen={openPeriod}
-          />
-        </Section>
-        {/* Wide: two columns. Medium: the lists across, punch card and languages side by side. */}
-        <div className={styles.sections} data-layout={layout}>
-          <Section
-            title="Contributors"
-            note={plural(data.contributors.total, 'author')}
-            className={styles.contributors}
-            actions={
-              <Segmented
-                label="Order contributors by"
-                value={config.sort}
+          actions={
+            <div className={styles.activityActions}>
+              <Choice
+                label="Activity shows"
+                value={config.activity}
                 options={[
                   { value: 'commits', label: 'Commits' },
                   { value: 'lines', label: 'Lines' },
-                  { value: 'recent', label: 'Recent', title: 'Most recent commit first' },
                 ]}
-                onChange={(sort) => update({ sort })}
+                onChange={(activity) => update({ activity })}
               />
-            }
-          >
-            <ContributorList
-              rows={data.contributors.rows}
-              total={data.contributors.total}
-              author={config.author}
-              lines={lines}
-              onPick={(contributor) => update({ author: contributor.author })}
-              onMore={() => setLimits({ ...limits, contributors: limits.contributors + MORE_CONTRIBUTORS })}
-            />
-          </Section>
+              <Choice
+                label="Scale"
+                value={config.scale}
+                options={[
+                  { value: 'linear', label: 'Linear', title: 'Bar height is proportional to the count' },
+                  {
+                    value: 'log',
+                    label: 'Logarithmic',
+                    title: 'Show small counts alongside large spikes. Zero stays at the baseline.',
+                  },
+                ]}
+                onChange={(scale) => update({ scale })}
+              />
+            </div>
+          }
+        >
+          <ActivityChart
+            key={JSON.stringify([config.scope, config.range, config.author, activity.unit])}
+            activity={activity}
+            measure={config.activity}
+            scale={config.scale}
+            animate={animate}
+            onOpen={stale ? undefined : openPeriod}
+          />
+        </Section>
+        <div className={styles.sections} data-layout={layout}>
           <Section
             title="Hotspots"
             note={
               lines.counted < lines.total ? `in the latest ${plural(lines.counted, 'commit')}` : undefined
             }
-            className={styles.hotspots}
+
             actions={
-              <Segmented
+              <Choice
                 label="Hotspots by"
                 value={config.hotspots}
                 options={[
                   { value: 'files', label: 'Files' },
                   { value: 'folders', label: 'Folders', title: 'Changes grouped by top-level folder' },
                 ]}
-                onChange={(hotspots) => update({ hotspots })}
+                onChange={(hotspots) => {
+                  setPage(0);
+                  update({ hotspots });
+                }}
               />
             }
           >
@@ -682,7 +620,9 @@ export function StatsView({ tab, repoId, active }: StatsViewProps) {
                 total={data.hotspots.total}
                 group={config.hotspots}
                 onOpen={(hotspot) => openFileHistoryTab(hotspot.path)}
-                onMore={() => setLimits({ ...limits, files: limits.files + MORE_FILES })}
+                page={currentPage}
+                pageSize={FIRST_ROWS}
+                onPage={setPage}
               />
             ) : (
               <p className={styles.quiet}>
@@ -690,12 +630,38 @@ export function StatsView({ tab, repoId, active }: StatsViewProps) {
               </p>
             )}
           </Section>
-          <Section
-            className={styles.punchCard}
-            title="Punch card"
-            note="weekday and hour, in each commit’s own time zone"
-          >
+          <Section className={styles.punchCard} title="Punch card" note="Commit local time">
             <PunchCard counts={data.punchCard} />
+          </Section>
+          <Section
+            title="Contributors"
+            note={plural(data.contributors.total, 'author')}
+
+            actions={
+              data.contributors.total > 1 && (
+                <Choice
+                  label="Order contributors by"
+                  value={config.sort}
+                  options={[
+                    { value: 'commits', label: 'By commits' },
+                    { value: 'lines', label: 'By lines' },
+                    { value: 'recent', label: 'Most recent', title: 'Most recent commit first' },
+                  ]}
+                  onChange={(sort) => update({ sort })}
+                />
+              )
+            }
+          >
+            <ContributorList
+              rows={data.contributors.rows}
+              total={data.contributors.total}
+              author={config.author}
+              lines={lines}
+              onPick={(contributor) =>
+                filter({ author: contributor.author === config.author ? undefined : contributor.author })
+              }
+              onMore={() => setContributors((n) => n + MORE_CONTRIBUTORS)}
+            />
           </Section>
           <Section
             title="Languages"
@@ -733,10 +699,4 @@ export function StatsView({ tab, repoId, active }: StatsViewProps) {
       <div className={styles.scroll}>{body}</div>
     </div>
   );
-}
-
-/** "2024-03-01" for a time, in the local calendar. */
-function isoDay(seconds: number): string {
-  const [year, month, day] = ymd(seconds);
-  return `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
 }

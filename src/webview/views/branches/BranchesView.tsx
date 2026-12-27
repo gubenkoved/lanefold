@@ -16,6 +16,7 @@ import { errorText } from '../../bridge/errorText';
 import { EmptyState } from '../../components/EmptyState';
 import { Icon } from '../../components/Icon';
 import { IconButton } from '../../components/IconButton';
+import { LoadingState } from '../../components/LoadingState';
 import { openMenu, pointOf, type MenuAnchor, type MenuEntry } from '../../components/Menu';
 import { openPicker, type PickerItem } from '../../components/Picker';
 import { Splitter, usePersistentSize } from '../../components/Splitter';
@@ -35,7 +36,7 @@ import { useFocusWhenShown } from '../../state/viewFocus';
 import { showRefMenu } from '../log/logMenus';
 import { DetailsButton } from '../log/LogToolbar';
 import { useElementWidth, usePersistentFlag } from '../log/LogView';
-import { ActionButton, ErrorLine, LoadingLine } from '../log/parts';
+import { ActionButton, ErrorLine } from '../log/parts';
 import { favoriteEntry } from '../log/refDisplay';
 import { deleteRefsEntries, fetchEntries, refsEntries, type RefsContext } from '../log/refsMenu';
 import { customRevision, refPickerItems } from '../refItems';
@@ -573,7 +574,7 @@ export function BranchesView({ tab, repoId, active }: BranchesViewProps) {
     return refsQuery.error ? (
       <ErrorLine error={refsQuery.error} />
     ) : (
-      <LoadingLine text="Reading the branches…" />
+      <LoadingState text="Reading the branches…" />
     );
 
   // ---- filters ------------------------------------------------------------------------------

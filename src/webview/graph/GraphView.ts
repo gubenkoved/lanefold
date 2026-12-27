@@ -53,6 +53,7 @@ import { paintGraph, RowFlag } from './painter';
 import { avatarColor, drawnColor, pillFill, type Palette } from './palette';
 import { laneColors, repoColor } from './repoColors';
 import { rowQuotes, type FoundCommits, type RowQuote, type SearchMarks } from './searchMarks';
+import loadingStyles from '../components/LoadingState.module.css';
 import styles from './GraphView.module.css';
 import columnStyles from './Column.module.css';
 import { mark } from '../perf';
@@ -273,6 +274,7 @@ export class GraphView {
   private readonly scrollbar: HTMLDivElement;
   private readonly thumb: HTMLDivElement;
   private readonly markers: HTMLCanvasElement;
+  private readonly loading: HTMLDivElement;
   private readonly status: HTMLDivElement;
   /** Why the graph is empty (no commits yet, nothing in this view). */
   private readonly emptyNote: HTMLDivElement;
@@ -453,6 +455,13 @@ export class GraphView {
     this.markers = el('canvas', styles.markers!);
     this.thumb = el('div', styles.thumb!);
     this.scrollbar.append(this.markers, this.thumb);
+    this.loading = el('div', loadingStyles.root!);
+    this.loading.setAttribute('role', 'status');
+    const spinner = icon('loading');
+    spinner.classList.add('codicon-modifier-spin');
+    const label = document.createElement('span');
+    label.textContent = 'Loading history…';
+    this.loading.append(spinner, label);
     this.status = el('div', styles.status!);
     this.status.hidden = true;
     this.emptyNote = el('div', styles.emptyNote!);
@@ -467,6 +476,7 @@ export class GraphView {
       this.ghostLayer,
       this.canvas,
       this.scrollbar,
+      this.loading,
       this.status,
       this.emptyNote,
     );
@@ -1100,6 +1110,8 @@ export class GraphView {
     } else this.scrollTop = this.scrollTarget;
 
     if (!model) {
+      this.loading.hidden = false;
+      this.status.hidden = this.emptyNote.hidden = true;
       for (const slot of this.slots) slot.el.hidden = true;
       this.ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
       return;
@@ -2198,9 +2210,11 @@ export class GraphView {
   private highlightRows: Map<string, number> | undefined;
 
   private renderStatus(model: LogModel): void {
+    const waiting = model.rowCount === 0 && (model.phase === 'opening' || model.phase === 'streaming');
+    this.loading.hidden = !waiting;
     let text = '';
-    if (model.phase === 'opening') text = 'Loading history…';
-    else if (model.phase === 'streaming')
+    if (!waiting && model.phase === 'opening') text = 'Loading history…';
+    else if (!waiting && model.phase === 'streaming')
       text = `Loading history… ${model.topology.rowCount.toLocaleString()} commits`;
     else if (model.phase === 'error') text = `Could not load history: ${model.error ?? 'unknown error'}`;
     if (this.status.textContent !== text) this.status.textContent = text;

@@ -5,6 +5,7 @@ import { AsWritten } from '../../components/AsWritten';
 import { Count } from '../../components/Count';
 import { EmptyState } from '../../components/EmptyState';
 import { Icon } from '../../components/Icon';
+import { LoadingState } from '../../components/LoadingState';
 import { openMenu } from '../../components/Menu';
 import { NAMES } from '../../components/names';
 import { openPicker } from '../../components/Picker';
@@ -37,7 +38,7 @@ import { fitPane, useStacked } from '../../state/detailsPlacement';
 import { favoriteEntry } from '../log/refDisplay';
 import { showPillMenu } from '../log/refLines';
 import { usePanelSize } from '../../components/usePanelSize';
-import { ActionButton, ErrorLine, LoadingLine, Section } from '../log/parts';
+import { ActionButton, ErrorLine, Section } from '../log/parts';
 import { useLogModel } from '../log/useLogModel';
 import { usePreviews } from '../log/usePreviews';
 import { customRevision, refPickerItems } from '../refItems';
@@ -548,7 +549,7 @@ export function CompareView({ tab, repoId, active }: CompareViewProps) {
                     }
                   />
                 ) : (
-                  <LoadingLine text="Comparing…" />
+                  <LoadingState text="Comparing…" />
                 )}
               </Section>
             )}

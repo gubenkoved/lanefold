@@ -178,6 +178,10 @@
   background: var(--lf-bg);
 }
 
+.files > section {
+  min-height: 100%;
+}
+
 .selectedPane {
   display: flex;
   flex-direction: column;

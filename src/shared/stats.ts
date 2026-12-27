@@ -6,8 +6,42 @@ import type { HeadInfo } from './models';
 
 /** The history counted: the current branch (HEAD), or every branch, remote branch and tag. */
 export type StatsScope = 'head' | 'all';
-/** How far back: everything, or the last 12 months, 3 months or 30 days. */
-export type StatsRange = 'all' | '12m' | '3m' | '30d';
+export const STATS_RANGES = ['all', '30d', '3m', '12m', '2y'] as const;
+export type StatsPreset = (typeof STATS_RANGES)[number];
+export const DURATION_UNITS = ['days', 'weeks', 'months', 'years'] as const;
+export type DurationUnit = (typeof DURATION_UNITS)[number];
+export type StatsDuration = { readonly kind: 'last'; readonly count: number; readonly unit: DurationUnit };
+/** A preset, a rolling period through today, or inclusive dates in the viewer's calendar. */
+export type StatsRange =
+  StatsPreset | StatsDuration | { readonly kind: 'dates'; readonly start: string; readonly end: string };
+export const ACTIVITY_UNITS = ['day', 'week', 'month', 'quarter', 'year'] as const;
+export type ActivityUnit = (typeof ACTIVITY_UNITS)[number];
+export const ACTIVITY_INTERVALS = ['auto', ...ACTIVITY_UNITS] as const;
+export type ActivityInterval = (typeof ACTIVITY_INTERVALS)[number];
+export const ACTIVITY_SCALES = ['linear', 'log'] as const;
+export type ActivityScale = (typeof ACTIVITY_SCALES)[number];
+
+function isStatsDate(value: unknown): value is string {
+  if (typeof value !== 'string' || !/^[1-9]\d{3}-\d{2}-\d{2}$/.test(value)) return false;
+  const time = Date.parse(value);
+  return Number.isFinite(time) && new Date(time).toISOString().slice(0, 10) === value;
+}
+
+/** Limit the number of buckets even if a saved tab or an RPC supplies an invalid range. */
+export function isStatsRange(value: unknown): value is StatsRange {
+  if (isOneOf(STATS_RANGES, value)) return true;
+  if (!value || typeof value !== 'object') return false;
+  const { kind, count, unit, start, end } = value as Record<string, unknown>;
+  if (kind === 'dates') return isStatsDate(start) && isStatsDate(end) && start <= end;
+  return (
+    kind === 'last' &&
+    isOneOf(DURATION_UNITS, unit) &&
+    typeof count === 'number' &&
+    Number.isInteger(count) &&
+    count >= 1 &&
+    count <= 999
+  );
+}
 /** Contributors by most commits, most lines changed, or most recent commit. */
 export type ContributorSort = 'commits' | 'lines' | 'recent';
 /** Hotspots per file, or per top-level folder. */
@@ -21,7 +55,6 @@ export type ActivityMeasure = 'commits' | 'lines';
 export type LineCounting = 'latest' | 'all';
 
 export const STATS_SCOPES: readonly StatsScope[] = ['head', 'all'];
-export const STATS_RANGES: readonly StatsRange[] = ['all', '12m', '3m', '30d'];
 export const CONTRIBUTOR_SORTS: readonly ContributorSort[] = ['commits', 'lines', 'recent'];
 export const HOTSPOT_GROUPS: readonly HotspotGroup[] = ['files', 'folders'];
 export const ACTIVITY_MEASURES: readonly ActivityMeasure[] = ['commits', 'lines'];
@@ -39,6 +72,8 @@ export interface StatsConfig {
   readonly sort: ContributorSort;
   readonly hotspots: HotspotGroup;
   readonly activity: ActivityMeasure;
+  readonly interval: ActivityInterval;
+  readonly scale: ActivityScale;
   readonly lines: LineCounting;
 }
 
@@ -48,6 +83,8 @@ export const DEFAULT_STATS_CONFIG: StatsConfig = {
   sort: 'commits',
   hotspots: 'files',
   activity: 'commits',
+  interval: 'auto',
+  scale: 'log',
   lines: 'latest',
 };
 
@@ -72,15 +109,20 @@ export function isAuthorFilter(value: unknown): value is string {
  */
 export function isStatsConfig(value: unknown): value is Partial<StatsConfig> {
   if (!value || typeof value !== 'object') return false;
-  const { scope, range, author, sort, hotspots, activity, lines } = value as Record<string, unknown>;
+  const { scope, range, author, sort, hotspots, activity, interval, scale, lines } = value as Record<
+    string,
+    unknown
+  >;
   const optional = <T extends string>(values: readonly T[], field: unknown) =>
     field === undefined || isOneOf(values, field);
   return (
     optional(STATS_SCOPES, scope) &&
-    optional(STATS_RANGES, range) &&
+    (range === undefined || isStatsRange(range)) &&
     optional(CONTRIBUTOR_SORTS, sort) &&
     optional(HOTSPOT_GROUPS, hotspots) &&
     optional(ACTIVITY_MEASURES, activity) &&
+    optional(ACTIVITY_INTERVALS, interval) &&
+    optional(ACTIVITY_SCALES, scale) &&
     optional(LINE_COUNTINGS, lines) &&
     (author === undefined || isAuthorFilter(author))
   );
@@ -96,6 +138,7 @@ export interface StatsQuery {
   readonly repoId: string;
   readonly scope: StatsScope;
   readonly range: StatsRange;
+  readonly interval?: ActivityInterval;
   readonly author?: string;
   readonly sort: ContributorSort;
   readonly hotspots: HotspotGroup;
@@ -104,6 +147,8 @@ export interface StatsQuery {
   /** How many contributors and hotspots to list (all of them are counted). */
   readonly contributors: number;
   readonly files: number;
+  /** Skip these many results in the ranked list of files or folders. */
+  readonly fileOffset?: number;
   /** The viewer's time zone (an IANA name): activity follows its calendar days. */
   readonly timeZone?: string;
   /**
@@ -132,9 +177,6 @@ export interface StatsSummary {
   readonly medianLines?: number;
 }
 
-/** The length of the activity chart's periods: chosen so that there are about 20 to 80. */
-export type ActivityUnit = 'day' | 'week' | 'month' | 'quarter' | 'year';
-
 export interface ActivityBucket {
   /** The period's first and last calendar day ("2024-03-01"), in the viewer's time zone. */
   readonly start: string;
@@ -145,7 +187,13 @@ export interface ActivityBucket {
 }
 
 export interface ActivitySeries {
+  /** Inclusive chart bounds and the first day of this scope's history, as calendar dates. */
+  readonly start: string;
+  readonly end: string;
+  readonly historyStart: string;
   readonly unit: ActivityUnit;
+  /** Shortest interval available for this range. */
+  readonly finest: ActivityUnit;
   readonly buckets: readonly ActivityBucket[];
   /**
    * When lines are not counted for every commit: the first period (index) they are known for.
@@ -222,12 +270,17 @@ export interface StatsResult {
   readonly summary: StatsSummary;
   readonly activity: ActivitySeries;
   /** Every author with commits shown (`total`), the first few in the order asked for. */
-  readonly contributors: { readonly total: number; readonly rows: readonly Contributor[] };
+  readonly contributors: {
+    readonly total: number;
+    readonly rows: readonly Contributor[];
+    /** Author filters for the picker, including those outside the visible rows. */
+    readonly authors: readonly string[];
+  };
   /** The author filtered to (undefined without a filter, or when they have no commits here). */
   readonly author?: AuthorProfile;
   /** Commits per weekday (Monday first) and hour, in each commit's own time zone: 7 × 24 counts. */
   readonly punchCard: readonly number[];
-  readonly hotspots: { readonly total: number; readonly rows: readonly Hotspot[] };
+  readonly hotspots: { readonly total: number; readonly offset: number; readonly rows: readonly Hotspot[] };
   readonly lines: LineCoverage;
 }
 

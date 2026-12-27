@@ -976,18 +976,16 @@ test.describe('accessibility', () => {
     await expect(authors.getByRole('option')).toHaveCount(4);
     await expect(view.getByRole('list', { name: 'Languages' })).toBeVisible();
     await audit(page, 'statistics');
-    await view
-      .getByRole('radiogroup', { name: 'Activity shows' })
-      .getByRole('radio', { name: 'Lines' })
-      .click();
+    await view.getByRole('button', { name: 'Activity shows: Commits' }).click();
+    await page.getByRole('menuitemcheckbox', { name: 'Lines', exact: true }).click();
     await view
       .getByRole('group', { name: /^Lines added and removed per/ })
       .getByRole('button')
       .first()
       .hover();
-    await audit(page, 'statistics, lines per period with a tooltip');
+    await audit(page, 'statistics, lines per period with the active values');
     await authors.getByRole('option', { name: /^Carol Chen/ }).click();
-    await expect(view.getByRole('region', { name: 'About Carol Chen' })).toBeVisible();
+    await expect(view.getByRole('button', { name: 'Contributor: Carol Chen' })).toBeVisible();
     await audit(page, 'statistics of one author');
   });
 

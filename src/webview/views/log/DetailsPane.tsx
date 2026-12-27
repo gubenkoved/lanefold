@@ -16,6 +16,7 @@ import { EmptyState } from '../../components/EmptyState';
 import { FoldedMessage } from '../../components/FoldedMessage';
 import { Icon } from '../../components/Icon';
 import { IconButton } from '../../components/IconButton';
+import { LoadingState } from '../../components/LoadingState';
 import { Marked } from '../../components/Marked';
 import { NAMES } from '../../components/names';
 import { usePanelSize } from '../../components/usePanelSize';
@@ -379,7 +380,8 @@ function CommitDetailsView({
   const body = current?.body ?? '';
   const bodyMarks = useMemo(() => found?.matcher.message(body), [found, body]);
   const previews = usePreviews(repoId, current?.diffBase, sha);
-  if (!meta) return details.error ? <ErrorLine error={details.error} /> : <LoadingLine />;
+  if (!meta)
+    return details.error ? <ErrorLine error={details.error} /> : <LoadingState text="Loading the commit…" />;
   const base = current?.diffBase;
   const files = current?.files ?? [];
   const stats = totals(files);
@@ -717,7 +719,7 @@ function WorkingTreeDetails({ repoId, model }: DetailsPaneProps) {
             changes.error ? (
               <ErrorLine error={changes.error} />
             ) : (
-              <LoadingLine />
+              <LoadingState text="Loading changes…" />
             )
           ) : (
             <>

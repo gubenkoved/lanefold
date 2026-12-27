@@ -231,13 +231,17 @@ export function HotspotList({
   total,
   group,
   onOpen,
-  onMore,
+  page,
+  pageSize,
+  onPage,
 }: {
   rows: readonly Hotspot[];
   total: number;
   group: HotspotGroup;
   onOpen: (hotspot: Hotspot) => void;
-  onMore: () => void;
+  page: number;
+  pageSize: number;
+  onPage: (page: number) => void;
 }) {
   const id = useId();
   const open = (index: number) => {
@@ -327,11 +331,19 @@ export function HotspotList({
           })}
         </div>
       </div>
-      {rows.length < total ? (
-        <button type="button" className={styles.more} onClick={onMore}>
-          {moreText(total - rows.length, 20)}
-        </button>
-      ) : null}
+      {total > pageSize && (
+        <div className={styles.pagination}>
+          <span aria-live="polite">
+            {page * pageSize + 1}–{page * pageSize + rows.length} of {total.toLocaleString()} {group}
+          </span>
+          <button type="button" disabled={page === 0} onClick={() => onPage(page - 1)}>
+            Previous
+          </button>
+          <button type="button" disabled={(page + 1) * pageSize >= total} onClick={() => onPage(page + 1)}>
+            Next
+          </button>
+        </div>
+      )}
     </>
   );
 }

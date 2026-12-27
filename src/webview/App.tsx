@@ -5,6 +5,7 @@ import type { HostCommand } from '../shared/protocol';
 import { EmptyState } from './components/EmptyState';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { Icon } from './components/Icon';
+import { LoadingState } from './components/LoadingState';
 import { MenuHost } from './components/Menu';
 import { PickerHost } from './components/Picker';
 import { ToastHost } from './components/Toast';
@@ -159,14 +160,8 @@ export function App() {
     </button>
   );
 
-  const waiting = (label: string) => (
-    <div className={styles.waiting}>
-      <Icon name="loading" spin /> {label}
-    </div>
-  );
-
   let content;
-  if (phase === 'connecting') content = waiting('Connecting…');
+  if (phase === 'connecting') content = <LoadingState text="Connecting…" />;
   else if (phase === 'error') {
     content = (
       <EmptyState
@@ -197,7 +192,7 @@ export function App() {
         }
       />
     );
-  } else if (repoCount === 0 && searching) content = waiting('Looking for repositories…');
+  } else if (repoCount === 0 && searching) content = <LoadingState text="Looking for repositories…" />;
   else if (repoCount === 0) {
     content = (
       <EmptyState

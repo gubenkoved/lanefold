@@ -260,6 +260,61 @@ describe('statistics aggregation', () => {
     expect(isoDate(rangeStartDay('12m', day(2024, 2, 29)))).toBe('2023-03-01');
     expect(isoDate(rangeStartDay('12m', day(2024, 6, 15)))).toBe('2023-06-16');
     expect(rangeStartDay('all', day(2024, 6, 15))).toBe(-Infinity);
+    expect(isoDate(rangeStartDay('2y', day(2024, 2, 29)))).toBe('2022-03-01');
+    expect(isoDate(rangeStartDay({ kind: 'last', count: 2, unit: 'years' }, day(2024, 2, 29)))).toBe(
+      '2022-03-01',
+    );
+    expect(isoDate(rangeStartDay({ kind: 'last', count: 1, unit: 'months' }, day(2024, 3, 31)))).toBe(
+      '2024-03-01',
+    );
+    expect(isoDate(rangeStartDay({ kind: 'last', count: 2, unit: 'weeks' }, day(2024, 3, 11)))).toBe(
+      '2024-02-27',
+    );
+    expect(isoDate(rangeStartDay({ kind: 'last', count: 1, unit: 'days' }, day(2024, 6, 15)))).toBe(
+      '2024-06-15',
+    );
+  });
+
+  it('uses inclusive bounds in every aggregate and clips the outer bars for log searches', () => {
+    const range = { kind: 'dates', start: '2024-01-03', end: '2024-06-01' } as const;
+    const result = stats(HISTORY, { range });
+    expect(result.summary).toMatchObject({
+      commits: 4,
+      merges: 1,
+      added: 27,
+      removed: 4,
+      activeDays: 4,
+      files: 4,
+    });
+    expect(result.activity).toMatchObject({
+      unit: 'week',
+      start: range.start,
+      end: range.end,
+      historyStart: '2024-01-02',
+    });
+    expect(result.activity.buckets[0]!.start).toBe(range.start);
+    expect(result.activity.buckets.at(-1)!.end).toBe(range.end);
+    expect(result.punchCard.reduce((sum, n) => sum + n, 0)).toBe(4);
+    expect(result.contributors.rows.map((r) => r.share)).toEqual([0.75, 0.25]);
+    expect(result.hotspots.rows.map((r) => r.path)).not.toContain('src/theme.ts');
+    expect(result.lines).toMatchObject({ counted: 3, total: 3 });
+    const single = stats(HISTORY, { range: { kind: 'dates', start: '2024-05-21', end: '2024-05-21' } });
+    expect(single.summary).toMatchObject({ commits: 1, added: 5, removed: 3 });
+    expect(single.activity.buckets).toHaveLength(1);
+    expect(
+      stats(HISTORY, { range: { kind: 'dates', start: '2024-03-01', end: '2024-03-30' } }, { lineLimit: 1 })
+        .activity.linesFrom,
+    ).toBe(3);
+  });
+
+  it('pages hot spots with accurate author totals and preserves all contributor choices', () => {
+    const second = stats(HISTORY, { files: 2, fileOffset: 2, contributors: 1 });
+    const all = stats(HISTORY);
+    expect(second.hotspots.offset).toBe(2);
+    expect(stats(HISTORY, { fileOffset: 100 }).hotspots).toEqual(all.hotspots);
+    expect(second.hotspots.rows).toEqual(all.hotspots.rows.slice(2, 4));
+    expect(second.contributors.authors).toEqual(all.contributors.rows.map((r) => r.author));
+    expect(second.contributors.rows).toHaveLength(1);
   });
 
   it('charts activity in periods that fit the span, lines included', () => {
@@ -329,6 +384,7 @@ describe('statistics aggregation', () => {
     expect(stats(HISTORY, { files: 2 }).hotspots.rows).toHaveLength(2);
     const folders = stats(HISTORY, { hotspots: 'folders' }).hotspots;
     expect(folders).toEqual({
+      offset: 0,
       total: 2,
       rows: [
         { path: 'src', commits: 4, added: 36, removed: 3, authors: 3 },
@@ -432,6 +488,41 @@ describe('statistics aggregation', () => {
     expect(result.scopeCommits).toBe(0);
     expect(result.summary).toMatchObject({ commits: 0, files: 0, activeDays: 0, medianLines: undefined });
     expect(result.activity.buckets).toEqual([]);
-    expect(result.hotspots).toEqual({ total: 0, rows: [] });
+    expect(result.hotspots).toEqual({ total: 0, offset: 0, rows: [] });
+  });
+});
+
+describe('activity intervals', () => {
+  it('regroups two years of commits and lines without changing totals or period boundaries', () => {
+    const auto = stats(HISTORY, { range: '2y' });
+    expect(auto.activity.unit).toBe('week');
+    for (const interval of ['day', 'week', 'month', 'quarter', 'year'] as const) {
+      const { activity, summary } = stats(HISTORY, { range: '2y', interval });
+      expect(activity.unit).toBe(interval);
+      expect(summary).toEqual(auto.summary);
+      expect(activity.buckets[0]!.start).toBe(auto.activity.start);
+      expect(activity.buckets.at(-1)!.end).toBe(auto.activity.end);
+      for (const key of ['commits', 'added', 'removed'] as const)
+        expect(activity.buckets.reduce((sum, b) => sum + b[key], 0)).toBe(summary[key]);
+      if (interval === 'day') {
+        expect(activity.buckets).toHaveLength(731);
+        expect(activity.buckets.find((b) => b.start === '2024-06-10')).toMatchObject({
+          end: '2024-06-10',
+          commits: 1,
+          added: 10,
+        });
+      }
+    }
+  });
+
+  it('bounds manual intervals on very long histories without dropping dates', () => {
+    const { activity } = stats(HISTORY, {
+      range: { kind: 'last', count: 40, unit: 'years' },
+      interval: 'day',
+    });
+    expect(activity.unit).toBe('week');
+    expect(activity.finest).toBe('week');
+    expect(activity.buckets[0]!.start).toBe(activity.start);
+    expect(activity.buckets.at(-1)!.end).toBe(activity.end);
   });
 });

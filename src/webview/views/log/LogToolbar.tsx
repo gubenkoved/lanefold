@@ -176,7 +176,7 @@ export function SearchBox({
           >
             {status}
           </span>
-        ) : loadingLong && !hasQuery ? (
+        ) : loadingLong && count > 0 && !hasQuery ? (
           <Icon name="loading" spin />
         ) : null}
         <button

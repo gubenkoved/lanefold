@@ -3,6 +3,7 @@ import type { StashDetails, StashEntry } from '../../../shared/models';
 import { absoluteTime, relativeLong } from '../../../shared/time';
 import { EmptyState } from '../../components/EmptyState';
 import { Icon } from '../../components/Icon';
+import { LoadingState } from '../../components/LoadingState';
 import { openMenu } from '../../components/Menu';
 import { useHost } from '../../hostContext';
 import { filesFirst } from '../../state/filesFirst';
@@ -11,7 +12,7 @@ import { useQuery, useRepoVersion } from '../../state/queries';
 import { selectStash, useStashSelection } from '../../state/stashes';
 import { showInLog, useApp } from '../../state/store';
 import { useFocusWhenShown } from '../../state/viewFocus';
-import { ActionButton, ErrorLine, LoadingLine } from '../log/parts';
+import { ActionButton, ErrorLine } from '../log/parts';
 import rows from '../recovery/Recovery.module.css';
 import { RecoveryLayout } from '../recovery/RecoveryLayout';
 import { RecoveryList, RecoveryToolbar, type RecoveryRow } from '../recovery/RecoveryList';
@@ -258,7 +259,7 @@ export function StashesView({ repoId, active }: StashesViewProps) {
     stashMenu(entry, { index: withIndex(entry), where: 'stashes', open: () => open(entry) });
 
   if (list.error) return <ErrorLine error={list.error} />;
-  if (!list.data) return <LoadingLine text="Reading the stash list…" />;
+  if (!list.data) return <LoadingState text="Reading the stash list…" />;
 
   const toolbar = (
     <RecoveryToolbar

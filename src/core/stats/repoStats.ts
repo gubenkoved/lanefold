@@ -1,12 +1,13 @@
 import type { HeadInfo } from '../../shared/models';
 import { isObjectId } from '../../shared/oid';
 import {
+  ACTIVITY_INTERVALS,
   CONTRIBUTOR_SORTS,
   HOTSPOT_GROUPS,
   isAuthorFilter,
   isOneOf,
   LINE_COUNTINGS,
-  STATS_RANGES,
+  isStatsRange,
   STATS_SCOPES,
   type LanguageStats,
   type LineCount,
@@ -219,10 +220,15 @@ export class RepoStats {
       allLines: query.lines === 'all',
     };
     // Counting every commit again is needless while only lines, order or rows change.
-    const key = JSON.stringify([query.range, query.author ?? null, calendar.dayOf(now)]);
+    const key = JSON.stringify([
+      query.range,
+      query.interval ?? 'auto',
+      query.author ?? null,
+      calendar.dayOf(now),
+    ]);
     let totals = this.totals.find((entry) => entry.scope === scope && entry.key === key)?.value;
     if (!totals) {
-      totals = countCommits(input, query.range, query.author, now);
+      totals = countCommits(input, query.range, query.author, now, query.interval);
       this.totals.unshift({ scope, key, value: totals });
       this.totals.length = Math.min(this.totals.length, 4);
     }
@@ -537,10 +543,24 @@ function clampCount(value: unknown, fallback: number): number {
 
 /** Validates `stats.get` parameters from a webview (never trusted). */
 export function checkStatsQuery(params: unknown): CheckedQuery {
-  const { scope, range, author, sort, hotspots, lines, contributors, files, timeZone, refresh } = (params ??
-    {}) as Record<string, unknown>;
+  const {
+    scope,
+    range,
+    interval,
+    author,
+    sort,
+    hotspots,
+    lines,
+    contributors,
+    files,
+    fileOffset,
+    timeZone,
+    refresh,
+  } = (params ?? {}) as Record<string, unknown>;
   if (!isOneOf(STATS_SCOPES, scope)) throw new Error(`Unknown statistics scope: ${String(scope)}`);
-  if (!isOneOf(STATS_RANGES, range)) throw new Error(`Unknown statistics range: ${String(range)}`);
+  if (!isStatsRange(range)) throw new Error(`Unknown statistics range: ${String(range)}`);
+  if (interval !== undefined && !isOneOf(ACTIVITY_INTERVALS, interval))
+    throw new Error(`Unknown activity interval: ${String(interval)}`);
   if (!isOneOf(CONTRIBUTOR_SORTS, sort)) throw new Error(`Unknown contributor order: ${String(sort)}`);
   if (!isOneOf(HOTSPOT_GROUPS, hotspots)) throw new Error(`Unknown hotspot grouping: ${String(hotspots)}`);
   if (author !== undefined && !isAuthorFilter(author)) throw new Error('Not an author name');
@@ -551,12 +571,15 @@ export function checkStatsQuery(params: unknown): CheckedQuery {
   return {
     scope,
     range,
+    interval,
     author,
     sort,
     hotspots,
     lines: checkLineCounting(lines),
     contributors: clampCount(contributors, 10),
     files: clampCount(files, 10),
+    fileOffset:
+      typeof fileOffset === 'number' && Number.isSafeInteger(fileOffset) && fileOffset >= 0 ? fileOffset : 0,
     timeZone: zone,
     refresh: refresh === true,
   };

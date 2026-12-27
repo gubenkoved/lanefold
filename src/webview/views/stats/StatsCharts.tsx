@@ -1,79 +1,56 @@
-import { useRef, useState, type CSSProperties, type KeyboardEvent } from 'react';
+import { memo, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react';
 import {
   shortCount,
   type ActivityBucket,
   type ActivityMeasure,
+  type ActivityScale,
   type ActivitySeries,
   type LanguageStats,
 } from '../../../shared/stats';
+import { activityAxis } from './activityAxis';
+import { Splitter, usePersistentSize } from '../../components/Splitter';
 import { useElementWidth } from '../log/LogView';
 import { axisText, byteSize, percent, periodText, plural, UNIT_NAMES, WEEKDAYS } from './statsTab';
 import styles from './StatsCharts.module.css';
 
-/** The round number at or above `value` that a scale ends on: 1, 2, 5, 10, 20, 50… */
-export function niceCeiling(value: number): number {
-  if (value <= 0) return 0;
-  const power = 10 ** Math.floor(Math.log10(value));
-  for (const step of [1, 2, 5, 10]) if (step * power >= value) return step * power;
-  return 10 * power;
+const DEFAULT_HEIGHT = 184;
+const MIN_HEIGHT = 120;
+const MAX_HEIGHT = 400;
+
+function barLabel({ buckets, linesFrom, unit }: ActivitySeries, index: number) {
+  const bucket = buckets[index]!;
+  const parts = [plural(bucket.commits, 'commit')];
+  if (linesFrom !== undefined && index < linesFrom) parts.push('lines not counted');
+  else if (bucket.commits > 0)
+    parts.push(`${plural(bucket.added, 'line')} added, ${bucket.removed.toLocaleString()} removed`);
+  return `${periodText(unit, bucket.start)}: ${parts.join(', ')}`;
 }
 
-/** The least share of the plot's height between two axis labels. */
-const LABEL_ROOM = 0.12;
-
-function linesText(bucket: ActivityBucket): string {
-  return `+${bucket.added.toLocaleString()} −${bucket.removed.toLocaleString()}`;
-}
-
-/**
- * Commits (or lines added and removed) per period, as bars. Each bar is a button: hovering or
- * focusing it shows its numbers, and it opens the period's commits in a log. One tab stop; the
- * arrow keys move between periods.
- */
-export function ActivityChart({
+/** Keep hundreds of daily bars and their formatted labels out of the hover readout's renders. */
+const ActivityBars = memo(function ActivityBars({
   activity,
-  measure,
-  animate,
+  lines,
+  axis,
   onOpen,
+  setHovered,
+  setFocused,
 }: {
   activity: ActivitySeries;
-  measure: ActivityMeasure;
-  animate: boolean;
-  /** Shows a period's commits (undefined: bars do nothing). */
+  lines: boolean;
+  axis: ReturnType<typeof activityAxis>;
   onOpen?: (bucket: ActivityBucket) => void;
+  setHovered: (index: number | undefined) => void;
+  setFocused: (index: number | undefined) => void;
 }) {
   const { buckets, unit, linesFrom } = activity;
-  const [rootRef, width] = useElementWidth<HTMLDivElement>();
-  const [cursor, setCursor] = useState(buckets.length - 1);
-  const [hovered, setHovered] = useState<number>();
-  const [focused, setFocused] = useState<number>();
-  const slots = useRef<(HTMLButtonElement | null)[]>([]);
   const count = buckets.length;
-  const current = Math.min(Math.max(0, cursor), count - 1);
-  const lines = measure === 'lines';
+  const [cursor, setCursor] = useState(count - 1);
+  const current = Math.min(cursor, count - 1);
+  const slots = useRef<(HTMLButtonElement | null)[]>([]);
   const counted = (index: number) => linesFrom === undefined || index >= linesFrom;
-
-  const commitScale = niceCeiling(Math.max(1, ...buckets.map((bucket) => bucket.commits)));
-  // A line halfway up, where that is a whole number of commits.
-  const halfway = Number.isInteger(commitScale / 2);
-  const addedScale = niceCeiling(Math.max(0, ...buckets.map((bucket, i) => (counted(i) ? bucket.added : 0))));
-  const removedScale = niceCeiling(
-    Math.max(0, ...buckets.map((bucket, i) => (counted(i) ? bucket.removed : 0))),
-  );
-  const lineScale = addedScale + removedScale;
-  // Added lines rise above the baseline, removed ones hang below it: one scale for both.
-  const baseline = lineScale > 0 ? addedScale / lineScale : 0.5;
-  const share = (value: number, scale: number) =>
-    value > 0 && scale > 0 ? `max(2px, ${(value / scale) * 100}%)` : '0';
-
-  const label = (bucket: ActivityBucket, index: number) => {
-    const parts = [plural(bucket.commits, 'commit')];
-    if (counted(index) && bucket.commits > 0)
-      parts.push(`${bucket.added.toLocaleString()} lines added, ${bucket.removed.toLocaleString()} removed`);
-    else if (!counted(index)) parts.push('lines not counted');
-    return `${periodText(unit, bucket.start)}: ${parts.join(', ')}`;
-  };
-
+  const { baseline } = axis;
+  const share = (value: number) => (value > 0 ? `max(1px, ${axis.share(value) * 100}%)` : '0');
+  const labels = useMemo(() => activity.buckets.map((_, i) => barLabel(activity, i)), [activity]);
   const move = (to: number) => {
     const next = Math.min(count - 1, Math.max(0, to));
     setCursor(next);
@@ -90,8 +67,114 @@ export function ActivityChart({
     event.preventDefault();
   };
 
-  // Axis labels as many as fit, the year shown where it changes.
-  const fit = Math.max(2, Math.floor((width || 600) / 84));
+  return (
+    <div
+      className={styles.bars}
+      role="group"
+      aria-label={
+        lines ? `Lines added and removed per ${UNIT_NAMES[unit]}` : `Commits per ${UNIT_NAMES[unit]}`
+      }
+    >
+      {buckets.map((bucket, index) => (
+        <button
+          key={bucket.start}
+          ref={(element) => {
+            slots.current[index] = element;
+          }}
+          type="button"
+          className={styles.slot}
+          data-uncounted={(lines && !counted(index)) || undefined}
+          tabIndex={index === current ? 0 : -1}
+          aria-label={labels[index]}
+          aria-disabled={!onOpen || bucket.commits === 0 || undefined}
+          style={{ '--i': Math.min(index, 60) } as CSSProperties}
+          onPointerMove={() => setHovered(index)}
+          onPointerLeave={() => setHovered(undefined)}
+          onFocus={() => {
+            setHovered(undefined);
+            setCursor(index);
+            setFocused(index);
+          }}
+          onBlur={() => setFocused(undefined)}
+          onClick={() => {
+            if (bucket.commits > 0) onOpen?.(bucket);
+          }}
+          onKeyDown={(event) => onKeyDown(event, index)}
+        >
+          {lines ? (
+            counted(index) ? (
+              <>
+                <span
+                  className={styles.added}
+                  style={{ bottom: `${(1 - baseline) * 100}%`, height: share(bucket.added) }}
+                />
+                <span
+                  className={styles.removed}
+                  style={{ top: `${baseline * 100}%`, height: share(bucket.removed) }}
+                />
+              </>
+            ) : null
+          ) : (
+            <span className={styles.bar} style={{ height: share(bucket.commits) }} />
+          )}
+        </button>
+      ))}
+    </div>
+  );
+});
+
+/**
+ * Commits (or lines added and removed) per period, as bars. Each bar is a button: hovering or
+ * focusing it shows its numbers, and it opens the period's commits in a log. One tab stop; the
+ * arrow keys move between periods.
+ */
+export function ActivityChart({
+  activity,
+  measure,
+  scale,
+  animate,
+  onOpen,
+}: {
+  activity: ActivitySeries;
+  measure: ActivityMeasure;
+  scale: ActivityScale;
+  animate: boolean;
+  /** Shows a period's commits (undefined: bars do nothing). */
+  onOpen?: (bucket: ActivityBucket) => void;
+}) {
+  const { buckets, unit, linesFrom } = activity;
+  const [rootRef, width] = useElementWidth<HTMLDivElement>();
+  const [hovered, setHovered] = useState<number>();
+  const [focused, setFocused] = useState<number>();
+  const count = buckets.length;
+  const lines = measure === 'lines';
+  const counted = (index: number) => linesFrom === undefined || index >= linesFrom;
+
+  const [stored, setHeight] = usePersistentSize('stats.activity', DEFAULT_HEIGHT);
+  const height = Math.max(MIN_HEIGHT, Math.min(MAX_HEIGHT, stored));
+  const axis = useMemo(() => {
+    let above = lines ? 0 : 1;
+    let below = 0;
+    for (let i = lines ? (linesFrom ?? 0) : 0; i < buckets.length; i++) {
+      const bucket = buckets[i]!;
+      above = Math.max(above, lines ? bucket.added : bucket.commits);
+      if (lines) below = Math.max(below, bucket.removed);
+    }
+    return activityAxis(above, below, scale, height);
+  }, [buckets, linesFrom, lines, scale, height]);
+  const peakValue = (b: ActivityBucket, i: number) =>
+    lines ? (counted(i) ? b.added + b.removed : -1) : b.commits;
+  const peak = buckets.reduce(
+    (best, b, i) => (peakValue(b, i) > peakValue(buckets[best]!, best) ? i : best),
+    0,
+  );
+
+  // Fit the whole range down to one pixel per period. When scrolling is necessary anyway,
+  // give each period a wider target and keep the labels aligned with the scrollable plot.
+  const available = (width || 600) - 48;
+  const scroll = available < count;
+  const plotWidth = scroll ? count * 3 : available;
+  const fit = Math.max(1, Math.floor(plotWidth / 86));
   const step = Math.max(1, Math.ceil(count / fit));
   const ticks: { index: number; text: string }[] = [];
   let lastYear = '';
@@ -101,129 +184,141 @@ export function ActivityChart({
     lastYear = year;
   }
 
-  const tip = hovered ?? focused;
-  const tipBucket = tip === undefined ? undefined : buckets[tip];
-  const tipAt = tip === undefined ? 0 : ((tip + 0.5) / count) * 100;
-  const uncountedWidth = lines && linesFrom !== undefined ? (linesFrom / count) * 100 : 0;
+  const target = hovered ?? focused ?? peak;
+  const tip = target < count ? target : peak;
+  const selected = buckets[tip];
+  const before = buckets.filter((b) => b.end < activity.historyStart).length;
+  const visibleBefore = available - ((count - before) / count) * plotWidth;
+  const missing = lines ? Math.max(0, (linesFrom ?? 0) - before) : 0;
+  const prefix = tip === peak && selected && peakValue(selected, peak) > 0 ? 'Peak · ' : '';
+  const period = selected
+    ? width < 550
+      ? axisText(unit, selected.start, activity.start.slice(0, 4) !== activity.end.slice(0, 4))
+      : periodText(unit, selected.start)
+    : '';
+  const countText = (n: number) => (width < 550 ? shortCount(n) : n.toLocaleString());
 
   return (
-    <div ref={rootRef} className={styles.activity} data-animate={animate || undefined}>
-      <div className={styles.plotRow}>
-        <div className={styles.yAxis} aria-hidden="true">
-          {lines ? (
+    <div
+      ref={rootRef}
+      className={styles.activity}
+      data-animate={animate || undefined}
+      style={{ '--plot-height': height + 'px' } as CSSProperties}
+    >
+      {selected && (
+        <div className={styles.readout} title={barLabel(activity, tip)} aria-hidden="true">
+          <strong>
+            {prefix}
+            {period}
+          </strong>
+          <span>
+            <i />
+            {plural(selected.commits, 'commit')}
+          </span>
+          {counted(tip) ? (
             <>
-              {/* An arm's end is labelled where it is not crowded against the baseline's. */}
-              {addedScale > 0 && baseline >= LABEL_ROOM ? (
-                <span style={{ top: 0 }}>+{shortCount(addedScale)}</span>
-              ) : null}
-              <span style={{ top: `${baseline * 100}%` }}>0</span>
-              {removedScale > 0 && 1 - baseline >= LABEL_ROOM ? (
-                <span style={{ top: '100%' }}>−{shortCount(removedScale)}</span>
-              ) : null}
+              <span>
+                <i className={styles.positive} />
+                {countText(selected.added)} added
+              </span>
+              <span>
+                <i className={styles.negative} />
+                {countText(selected.removed)} removed
+              </span>
             </>
           ) : (
-            <>
-              <span style={{ top: 0 }}>{shortCount(commitScale)}</span>
-              {halfway ? <span style={{ top: '50%' }}>{shortCount(commitScale / 2)}</span> : null}
-              <span style={{ top: '100%' }}>0</span>
-            </>
+            <span>Lines not counted</span>
           )}
         </div>
-        <div className={styles.plot}>
-          <span className={styles.grid} style={{ top: 0 }} />
-          {!lines && halfway ? <span className={styles.grid} style={{ top: '50%' }} /> : null}
-          <span className={styles.baseline} style={{ top: `${(lines ? baseline : 1) * 100}%` }} />
-          {uncountedWidth > 0 ? (
-            <span className={styles.uncounted} style={{ width: `${uncountedWidth}%` }} aria-hidden="true">
-              {uncountedWidth * (width || 0) > 9000 ? <span>Lines not counted</span> : null}
+      )}
+      <div className={styles.plotRow}>
+        <div className={styles.yAxis} aria-hidden="true">
+          {axis.ticks.map(({ value, at }) => (
+            <span key={value} style={{ top: at * 100 + '%' }}>
+              {value < 0 ? '−' : lines && value > 0 ? '+' : ''}
+              {shortCount(Math.abs(value), 1000)}
             </span>
-          ) : null}
+          ))}
+        </div>
+        <div className={styles.timeline}>
           <div
-            className={styles.bars}
-            role="group"
-            aria-label={
-              lines ? `Lines added and removed per ${UNIT_NAMES[unit]}` : `Commits per ${UNIT_NAMES[unit]}`
-            }
+            className={styles.plot}
+            style={{ minWidth: scroll ? plotWidth : count }}
+            data-dense={plotWidth < count * 3 || undefined}
           >
-            {buckets.map((bucket, index) => (
-              <button
-                key={bucket.start}
-                ref={(element) => {
-                  slots.current[index] = element;
-                }}
-                type="button"
-                className={styles.slot}
-                data-uncounted={(lines && !counted(index)) || undefined}
-                tabIndex={index === current ? 0 : -1}
-                aria-label={label(bucket, index)}
-                aria-disabled={!onOpen || bucket.commits === 0 || undefined}
-                style={{ '--i': Math.min(index, 60) } as CSSProperties}
-                onPointerEnter={() => setHovered(index)}
-                onPointerLeave={() => setHovered((value) => (value === index ? undefined : value))}
-                onFocus={() => {
-                  setCursor(index);
-                  setFocused(index);
-                }}
-                onBlur={() => setFocused(undefined)}
-                onClick={() => {
-                  if (bucket.commits > 0) onOpen?.(bucket);
-                }}
-                onKeyDown={(event) => onKeyDown(event, index)}
-              >
-                {lines ? (
-                  counted(index) ? (
-                    <>
-                      <span
-                        className={styles.added}
-                        style={{ bottom: `${(1 - baseline) * 100}%`, height: share(bucket.added, lineScale) }}
-                      />
-                      <span
-                        className={styles.removed}
-                        style={{ top: `${baseline * 100}%`, height: share(bucket.removed, lineScale) }}
-                      />
-                    </>
-                  ) : null
-                ) : (
-                  <span className={styles.bar} style={{ height: share(bucket.commits, commitScale) }} />
-                )}
-              </button>
+            {axis.ticks.map(({ value, at }) => (
+              <span
+                key={value}
+                className={value === 0 ? styles.baseline : styles.grid}
+                style={{ top: at * 100 + '%' }}
+              />
             ))}
-          </div>
-          {tipBucket ? (
-            <div
-              className={styles.tooltip}
-              style={{ left: `${tipAt}%`, transform: `translateX(-${tipAt}%)` }}
-              aria-hidden="true"
-            >
-              {lines && counted(tip!) ? (
-                <>
-                  <strong>{linesText(tipBucket)}</strong> lines
-                  <span>{plural(tipBucket.commits, 'commit')}</span>
-                </>
-              ) : (
-                <>
-                  <strong>{plural(tipBucket.commits, 'commit')}</strong>
-                  {counted(tip!) && tipBucket.commits > 0 ? <span>{linesText(tipBucket)} lines</span> : null}
-                  {!counted(tip!) ? <span>lines not counted</span> : null}
-                </>
-              )}
-              <span className={styles.tipPeriod}>{periodText(unit, tipBucket.start)}</span>
+            {before > 0 && (
+              <span
+                className={styles.earlier}
+                style={{ width: (before / count) * 100 + '%' }}
+                aria-hidden="true"
+              >
+                {visibleBefore > 190 && (
+                  <span>History starts {axisText('day', activity.historyStart, true)}</span>
+                )}
+              </span>
+            )}
+            {missing > 0 && (
+              <span
+                className={styles.uncounted}
+                style={{ left: (before / count) * 100 + '%', width: (missing / count) * 100 + '%' }}
+                aria-hidden="true"
+              >
+                {(missing / count) * plotWidth > 120 && <span>Lines not counted</span>}
+              </span>
+            )}
+            <ActivityBars
+              activity={activity}
+              lines={lines}
+              axis={axis}
+              onOpen={onOpen}
+              setHovered={setHovered}
+              setFocused={setFocused}
+            />
+            <div className={styles.xAxis} aria-hidden="true">
+              {ticks.map(({ index, text }) => {
+                const at = ((index + 0.5) / count) * 100;
+                return (
+                  <span
+                    key={index}
+                    style={{ left: `${at}%`, transform: `translateX(-${Math.min(100, Math.max(0, at))}%)` }}
+                  >
+                    {text}
+                  </span>
+                );
+              })}
             </div>
-          ) : null}
+          </div>
         </div>
       </div>
-      <div className={styles.xAxis} aria-hidden="true">
-        {ticks.map(({ index, text }) => {
-          const at = ((index + 0.5) / count) * 100;
-          return (
-            <span
-              key={index}
-              style={{ left: `${at}%`, transform: `translateX(-${Math.min(100, Math.max(0, at))}%)` }}
-            >
-              {text}
-            </span>
-          );
-        })}
+      <div className={styles.resize} title="Drag to resize Activity. Double-click to reset.">
+        <Splitter
+          orientation="horizontal"
+          before
+          size={height}
+          min={MIN_HEIGHT}
+          max={MAX_HEIGHT}
+          defaultSize={DEFAULT_HEIGHT}
+          onResize={setHeight}
+          label="Activity height"
+        />
+        <svg
+          width="38"
+          height="10"
+          aria-hidden="true"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.5"
+          strokeLinecap="round"
+        >
+          <path d="M2 3.5h34 M2 6.5h34" />
+        </svg>
       </div>
     </div>
   );
@@ -235,7 +330,8 @@ export function ActivityChart({
  */
 export function PunchCard({ counts }: { counts: readonly number[] }) {
   const max = Math.max(1, ...counts);
-  const level = (value: number) => (value === 0 ? 0 : Math.max(1, Math.ceil((value / max) * 4)));
+  const busiest = counts.indexOf(max);
+  const level = (value: number) => Math.ceil(Math.sqrt(value / max) * 4);
   const hour = (h: number) => `${String(h % 24).padStart(2, '0')}:00`;
   const totals = WEEKDAYS.map((_, day) => counts.slice(day * 24, day * 24 + 24));
   return (
@@ -262,6 +358,11 @@ export function PunchCard({ counts }: { counts: readonly number[] }) {
         ])}
       </div>
       <figcaption className={styles.punchLegend} aria-hidden="true">
+        {busiest >= 0 && (
+          <span className={styles.busiest}>
+            Busiest on {WEEKDAYS[Math.floor(busiest / 24)]!.slice(0, 3)} at {hour(busiest % 24)}
+          </span>
+        )}
         <span>Fewer</span>
         {[0, 1, 2, 3, 4].map((value) => (
           <span key={value} className={styles.cell} data-level={value} />
