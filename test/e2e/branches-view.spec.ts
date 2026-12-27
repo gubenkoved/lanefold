@@ -696,6 +696,49 @@ test('says what the list is narrowed to in full, in a panel of any width', async
   await check([1440, 1000, 900, 790, 740, 700, 620]);
 });
 
+test('opens the exact ahead and behind commits with editable branch filters', async ({ page }) => {
+  const { repo } = setup();
+  await open(page, repo);
+  const branch = row(page, 'feature/search');
+  const query = page.getByRole('textbox', { name: /Search commits/ });
+  const back = page.getByRole('tab', { name: 'Branches', exact: true });
+  await branch.getByTitle('Show 3 commits ahead of main').click();
+  await expect(query).toHaveValue('branch:refs/heads/feature/search exclude:refs/remotes/origin/main');
+  await expect(page.getByRole('radio', { name: 'Filter' })).toHaveAttribute('aria-checked', 'true');
+  await expect(query.locator('xpath=..')).toHaveText('3');
+  await expect(graphRow(page, 'Show recent searches')).toBeVisible();
+  await expect(graphRow(page, 'Improve README')).toHaveCount(0);
+  await back.click();
+  await branch.getByTitle('Show 2 commits behind main').click();
+  await expect(query).toHaveValue('branch:refs/remotes/origin/main exclude:refs/heads/feature/search');
+  await expect(query.locator('xpath=..')).toHaveText('2');
+  await expect(graphRow(page, 'Improve README')).toBeVisible();
+  await expect(graphRow(page, 'Add dark mode toggle')).toHaveCount(0);
+  await back.click();
+  await branch.click();
+  await list(page).press('Shift+F10');
+  await page.getByRole('menuitem', { name: 'View', exact: true }).hover();
+  await expect(page.getByRole('menuitem', { name: /Show commits behind main/ })).toBeVisible();
+});
+
+test('opens the compared commits for a tag without treating the tag as a branch', async ({ page }) => {
+  const { repo } = setup();
+  await open(page, repo);
+  await view(page)
+    .getByRole('button', { name: /Compare with another branch$/ })
+    .click();
+  await page.getByRole('dialog').getByRole('combobox').fill('v1.0.0');
+  await page
+    .getByRole('dialog')
+    .getByRole('option', { name: /^v1\.0\.0/ })
+    .first()
+    .click();
+  await row(page, 'feature/search').getByTitle('Show 3 commits ahead of v1.0.0').click();
+  await expect(graphRow(page, 'Show recent searches')).toBeVisible();
+  await expect(graphRow(page, 'Polish dashboard layout')).toHaveCount(0);
+  await expect(page.getByRole('textbox', { name: /Search commits/ })).toHaveValue('');
+});
+
 test('compares with another branch than the main one', async ({ page }) => {
   const { repo } = setup();
   await open(page, repo);

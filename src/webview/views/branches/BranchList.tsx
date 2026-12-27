@@ -59,6 +59,7 @@ import {
   placeOnRemote,
   type BranchItem,
   type Line,
+  type OpenDifference,
   type Sort,
   type SortKey,
   type Standing,
@@ -122,6 +123,7 @@ const BranchRow = memo(function BranchRow({
   focused,
   onPress,
   onOpen,
+  onDifference,
   onMenu,
   onFetch,
 }: {
@@ -149,10 +151,31 @@ const BranchRow = memo(function BranchRow({
   focused: boolean;
   onPress: (item: BranchItem, event: MouseEvent) => void;
   onOpen: (item: BranchItem) => void;
+  onDifference: OpenDifference;
   onMenu: (item: BranchItem, event: MouseEvent<HTMLElement>) => void;
   onFetch: (item: BranchItem) => void;
 }) {
   const { local, tracking, name } = item;
+  // The keyboard equivalents live in the row's View menu. A listbox option
+  // cannot contain independent buttons.
+  const difference = (side: 'ahead' | 'behind', count: number) => (
+    <span
+      className={side === 'ahead' ? styles.own : undefined}
+      title={`${count ? 'Show ' : ''}${many(count, 'commit')} ${side === 'ahead' ? 'ahead of' : 'behind'} ${base}`}
+      data-difference={count ? side : undefined}
+      onClick={
+        count
+          ? (event) => {
+              event.stopPropagation();
+              onDifference(item, side);
+            }
+          : undefined
+      }
+    >
+      <Icon name={side === 'ahead' ? 'arrow-small-up' : 'arrow-small-down'} />
+      {count.toLocaleString()}
+    </span>
+  );
   const shows = (column: BranchColumn) => columns.includes(column);
   const says = (column: BranchColumn) => said.includes(column);
   // Not a button: a row of a list box holds none. From the keyboard, Enter does it.
@@ -326,14 +349,8 @@ const BranchRow = memo(function BranchRow({
           </span>
         ) : standing.own === undefined ? null : (
           <>
-            <span className={styles.own} title={`${many(standing.own, 'commit')} of its own`}>
-              <Icon name="arrow-small-up" />
-              {standing.own.toLocaleString()}
-            </span>
-            <span title={`${many(standing.behind!, 'commit')} behind ${base}`}>
-              <Icon name="arrow-small-down" />
-              {standing.behind!.toLocaleString()}
-            </span>
+            {difference('ahead', standing.own)}
+            {difference('behind', standing.behind!)}
           </>
         )}
       </span>
@@ -593,6 +610,7 @@ export interface BranchListProps {
   readonly focused: string | undefined;
   readonly onPress: (item: BranchItem, event: MouseEvent) => void;
   readonly onOpen: (item: BranchItem) => void;
+  readonly onDifference: OpenDifference;
   /** Fetches a branch that is not here; asks a remote for all it has. */
   readonly onFetch: (item: BranchItem) => void;
   readonly onLook: (remote: string) => void;
@@ -642,6 +660,7 @@ export function BranchList({
   focused,
   onPress,
   onOpen,
+  onDifference,
   onFetch,
   onLook,
   onSelectAway,
@@ -950,6 +969,7 @@ export function BranchList({
                 focused={item.id === focused}
                 onPress={onPress}
                 onOpen={onOpen}
+                onDifference={onDifference}
                 onMenu={onMenu}
                 onFetch={onFetch}
               />

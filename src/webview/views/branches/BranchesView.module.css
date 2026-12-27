@@ -563,6 +563,26 @@
   color: var(--lf-fg);
 }
 
+.standing [data-difference] {
+  min-height: 20px;
+  cursor: pointer;
+}
+
+.standing [data-difference]:hover,
+.difference:hover {
+  text-decoration: underline;
+}
+
+.difference {
+  background: transparent;
+  border: none;
+  padding: 0;
+  color: var(--lf-link);
+  font: inherit;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
 .none {
   display: flex;
   flex-direction: column;

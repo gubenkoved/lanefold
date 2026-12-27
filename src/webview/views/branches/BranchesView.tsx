@@ -11,6 +11,7 @@ import {
   type MouseEvent,
 } from 'react';
 import { COUNT_LIMIT, type BranchStandings } from '../../../shared/branches';
+import { searchTerm } from '../../../shared/historyFilter';
 import { distinctRefName } from '../../../shared/models';
 import { errorText } from '../../bridge/errorText';
 import { EmptyState } from '../../components/EmptyState';
@@ -33,7 +34,7 @@ import { useNarrowedRemotes, useRemotes } from '../../state/remotes';
 import { showInLog, useApp } from '../../state/store';
 import { revLabel, type TabModel } from '../../state/tabs';
 import { useFocusWhenShown } from '../../state/viewFocus';
-import { showRefMenu } from '../log/logMenus';
+import { openRefsTab, showRefMenu } from '../log/logMenus';
 import { DetailsButton } from '../log/LogToolbar';
 import { useElementWidth, usePersistentFlag } from '../log/LogView';
 import { ActionButton, ErrorLine } from '../log/parts';
@@ -79,6 +80,7 @@ import {
   type BranchItem,
   type Line,
   type Merged,
+  type OpenDifference,
   type Sort,
   type Unfetched,
   type Where,
@@ -213,6 +215,32 @@ export function BranchesView({ tab, repoId, active }: BranchesViewProps) {
   useSyncExternalStore(changes?.subscribe ?? NEVER, changes?.snapshot ?? ZERO);
   useEffect(() => () => changes?.stop(), [changes]);
   const comparedWith = standings?.base;
+  const openDifference = useCallback<OpenDifference>(
+    (item, side) => {
+      if (!snapshot || !comparedWith || !base) return;
+      const ref = refOfItem(item);
+      const title = `${ref.short} ${side} ${baseLabel}`;
+      const other = snapshot.refs.find(
+        (r) => r.kind !== 'tag' && r.target === comparedWith && (r.name === base || r.short === base),
+      );
+      if (!other) {
+        // Tags, HEAD and arbitrary revisions have no branch predicate. Use the exact
+        // objects compared, even for revisions that would be unsafe in a search.
+        const [include, exclude] = side === 'ahead' ? [item.tip, comparedWith] : [comparedWith, item.tip];
+        openRefsTab([include, '^' + exclude], title);
+        return;
+      }
+      const [include, exclude] = side === 'ahead' ? [ref, other] : [other, ref];
+      useApp.getState().addTab({
+        kind: 'log',
+        title,
+        view: { scope: { type: 'all' } },
+        search: searchTerm('branch', include.name) + ' ' + searchTerm('exclude', exclude.name),
+        searchFilter: true,
+      });
+    },
+    [snapshot, comparedWith, base, baseLabel],
+  );
   const wantChanges = useCallback(
     (tips: readonly string[], near: number, want: StatsWant) => {
       if (comparedWith === undefined) return;
@@ -412,7 +440,26 @@ export function BranchesView({ tab, repoId, active }: BranchesViewProps) {
     if (some.length === 1) {
       const ref = refOfItem(item);
       const fetching = fetchEntries(refs, item.tracking ? [item.tracking] : []);
+      const counts = isBase(item, base) ? undefined : standing(item.tip);
+      const differences: MenuEntry[] = [];
+      if (counts?.own)
+        differences.push({
+          id: 'show-ahead',
+          label: `Show commits ahead of ${baseLabel}`,
+          count: counts.own,
+          icon: 'arrow-small-up',
+          onSelect: () => openDifference(item, 'ahead'),
+        });
+      if (counts?.behind)
+        differences.push({
+          id: 'show-behind',
+          label: `Show commits behind ${baseLabel}`,
+          count: counts.behind,
+          icon: 'arrow-small-down',
+          onSelect: () => openDifference(item, 'behind'),
+        });
       showRefMenu({ rpc, repoId, model, remotes: configured }, ref, event, [
+        ...differences,
         favoriteEntry(repoId, ref, favorites),
         // (A remote branch's own menu has the first of them already.)
         ...(item.local ? fetching : fetching.slice(1)),
@@ -812,6 +859,8 @@ export function BranchesView({ tab, repoId, active }: BranchesViewProps) {
     remotes,
     tips,
     standing,
+    comparedWith,
+    openDifference,
     base,
     baseLabel,
     baseError: standingsQuery.error,
@@ -980,6 +1029,7 @@ export function BranchesView({ tab, repoId, active }: BranchesViewProps) {
           focused={focusedId}
           onPress={onPress}
           onOpen={onOpen}
+          onDifference={openDifference}
           onFetch={onFetch}
           onLook={look}
           onSelectAway={selectAway}

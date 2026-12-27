@@ -24,6 +24,7 @@ import {
   type BranchFilter,
   type BranchItem,
   type FoundBranches,
+  type OpenDifference,
   type Standing,
 } from './branchItems';
 import {
@@ -49,6 +50,8 @@ export interface DetailsContext {
   readonly remotes: readonly string[];
   readonly tips: BranchTips | undefined;
   readonly standing: (tip: string) => Standing | undefined;
+  readonly comparedWith: string | undefined;
+  readonly openDifference: OpenDifference;
   /** The branch the others are compared with: its ref's name, and what it is called. */
   readonly base: string | undefined;
   readonly baseLabel: string;
@@ -256,11 +259,13 @@ function OwnCommits({
   base,
   item,
   own,
+  openDifference,
 }: {
   repoId: string;
   base: string;
   item: BranchItem;
   own?: number;
+  openDifference: OpenDifference;
 }) {
   const { rpc } = useHost();
   const commits = useQuery(`${repoId}:${base}:${item.tip}`, async (signal) => {
@@ -293,8 +298,9 @@ function OwnCommits({
       </div>
       {more ? (
         <p className={styles.note}>
-          {own === undefined ? 'And more' : `And ${(own - metas.length).toLocaleString()} more`}, in the
-          graph.
+          <button type="button" className={styles.difference} onClick={() => openDifference(item, 'ahead')}>
+            {own === undefined ? 'Show all commits' : `Show all ${many(own, 'commit')}`}
+          </button>
         </p>
       ) : null}
     </>
@@ -448,6 +454,28 @@ export function OneBranch({ context, item }: { context: DetailsContext; item: Br
             <Fact icon="git-merge">The branch the others are compared with</Fact>
           ) : baseError ? (
             <Fact icon="warning">{baseError}</Fact>
+          ) : standing?.own ? (
+            <Fact icon="git-merge">
+              <button
+                type="button"
+                className={styles.difference}
+                onClick={() => context.openDifference(item, 'ahead')}
+              >
+                {many(standing.own, 'commit')} of its own
+              </button>
+              {', '}
+              {standing.behind ? (
+                <button
+                  type="button"
+                  className={styles.difference}
+                  onClick={() => context.openDifference(item, 'behind')}
+                >
+                  {standing.behind.toLocaleString()} behind {baseLabel}
+                </button>
+              ) : (
+                `none behind ${baseLabel}`
+              )}
+            </Fact>
           ) : standing?.own !== undefined ? (
             <Fact icon="git-merge">{standingText(standing.own, standing.behind!, baseLabel)}</Fact>
           ) : standing?.merged ? (
@@ -464,7 +492,13 @@ export function OneBranch({ context, item }: { context: DetailsContext; item: Br
       </Section>
       {base !== undefined && !own && !baseError && standing && !standing.merged ? (
         <Section title="Its commits">
-          <OwnCommits repoId={repoId} base={base} item={item} own={standing.own} />
+          <OwnCommits
+            repoId={repoId}
+            base={context.comparedWith ?? base}
+            item={item}
+            own={standing.own}
+            openDifference={context.openDifference}
+          />
         </Section>
       ) : null}
       {local?.isHead && !canStop ? null : (

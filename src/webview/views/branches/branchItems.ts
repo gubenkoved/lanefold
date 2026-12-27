@@ -129,6 +129,9 @@ export interface Standing {
   readonly behind?: number;
 }
 
+/** Open one side of the comparison whose counts are shown beside a branch. */
+export type OpenDifference = (item: BranchItem, side: 'ahead' | 'behind') => void;
+
 /** Where branches stand, by their latest commits; undefined while it is not known. */
 export function standingsOf(
   standings: BranchStandings | undefined,
