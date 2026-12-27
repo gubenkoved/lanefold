@@ -253,6 +253,10 @@
   padding: 4px;
 }
 
+.hints:has(> .hint[data-value]) {
+  width: 100%;
+}
+
 @keyframes hints-in {
   from {
     opacity: 0;
@@ -286,9 +290,13 @@
   overflow-wrap: anywhere;
 }
 .hint[data-value] {
-  grid-template-columns: minmax(0, 1fr) minmax(70px, 33%);
+  /* Keep a name and email intact until the pair needs a second line. */
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 12px;
 }
 .hint[data-value] span:last-child {
+  margin-left: auto;
   text-align: right;
   color: var(--lf-fg-muted);
 }

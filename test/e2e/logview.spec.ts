@@ -410,6 +410,30 @@ test.describe('commit text rendering', () => {
   });
 });
 
+test('author suggestions keep the name and email together when they fit', async ({ page }) => {
+  const repo = copyDemo();
+  const email = 'alexandra.rivera@studio.example';
+  git(repo, 'commit', '--author', `Alexandra Rivera <${email}>`, '-m', 'Copilot integration');
+  await open(page, repo);
+  await searchBox(page).fill('Copilot @Ale');
+  const tips = page.getByRole('group', { name: 'Search operators' });
+  const row = tips.getByRole('button', { name: /Alexandra Rivera/ });
+  await expect(row).toContainText(email);
+  const lines = () =>
+    row.evaluate((button) => {
+      const style = button.ownerDocument.defaultView!.getComputedStyle(button);
+      const content = button.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom);
+      return Math.round(content / parseFloat(style.lineHeight));
+    });
+  expect(await lines()).toBe(1);
+
+  await page.setViewportSize({ width: 320, height: 420 });
+  await expect.poll(lines).toBe(2);
+  expect(await tips.evaluate((panel) => panel.scrollWidth <= panel.clientWidth)).toBe(true);
+  await row.click();
+  await expect(searchBox(page)).toHaveValue('Copilot author:"Alexandra Rivera"');
+});
+
 test('search help completes a branch and inserts a calendar range alongside existing terms', async ({
   page,
 }) => {
