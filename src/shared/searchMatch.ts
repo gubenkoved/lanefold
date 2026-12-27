@@ -5,6 +5,7 @@
  */
 
 import { authorNames, type SearchQuery } from './models';
+import { LITERAL_PATHSPEC } from './pathspec';
 
 /** A part of a text: from `start` up to `end` (UTF-16 units, as strings are sliced). */
 export type Span = readonly [start: number, end: number];
@@ -379,6 +380,10 @@ const MAX_STARS = 4;
 
 /** What a pathspec names of a path that matches it: a file or folder whole, or a pattern's own text. */
 function pathMatcher(spec: string): (path: string) => readonly Span[] {
+  if (spec.startsWith(LITERAL_PATHSPEC)) {
+    const literal = spec.slice(LITERAL_PATHSPEC.length);
+    return (path) => (path === literal ? [[0, literal.length]] : NONE);
+  }
   // Magic (“:(icase)src”, “:!docs”) is git's to read.
   if (spec.startsWith(':')) return () => NONE;
   const name = spec.replace(/^(?:\.\/)+/, '').replace(/\/+$/, '');

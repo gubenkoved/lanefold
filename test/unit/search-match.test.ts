@@ -90,6 +90,8 @@ describe('where a search matched', () => {
     expect(at('file:src/', 'src/app/main.ts')).toBe('[src]/app/main.ts');
     expect(at('file:./src/app', 'src/app/main.ts')).toBe('[src/app]/main.ts');
     expect(at('file:src/app/main.ts', 'src/app/main.ts')).toBe('[src/app/main.ts]');
+    expect(at('file::(literal)app/[slug]/a.ts', 'app/[slug]/a.ts')).toBe('[app/[slug]/a.ts]');
+    expect(at('file::(literal)app/[slug]/a.ts', 'app/s/a.ts')).toBe('app/s/a.ts');
     // Never a part of a name, which git would not find either.
     expect(at('file:src/app', 'src/application.ts')).toBe('src/application.ts');
     expect(at('file:*.css', 'src/app/main.css')).toBe('src/app/main[.css]');

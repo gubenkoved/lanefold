@@ -1,5 +1,6 @@
 /** Data shapes shared by the extension host, the dev harness and the webview. */
 
+import { HISTORY_OPERATORS, isHistoryOperator, searchTerms } from './searchTerms';
 import { DEFAULT_LINK_SETTINGS, type LinkSettings } from './codeHosts';
 
 export interface RepoSummary {
@@ -700,6 +701,20 @@ export function authorNames(filter?: AuthorFilter): readonly string[] {
 
 /** Parsed search box query. Plain text matches messages and authors; operators narrow it. */
 export interface SearchQuery {
+  /** Calendar periods in the viewer's time zone. Multiple constraints intersect. */
+  readonly authored?: readonly string[];
+  readonly committed?: readonly string[];
+  readonly timeZone?: string;
+  /** Exact, mailmapped contributor keys as used by Statistics. */
+  readonly contributor?: readonly string[];
+  readonly committer?: readonly string[];
+  readonly branch?: readonly string[];
+  readonly exclude?: readonly string[];
+  readonly is?: readonly string[];
+  /** A Statistics path, under its newest name in the selected line window. */
+  readonly hotspot?: readonly string[];
+  readonly folder?: readonly string[];
+  readonly counted?: readonly string[];
   readonly text?: string;
   readonly author?: AuthorFilter;
   readonly message?: string;
@@ -723,7 +738,7 @@ export interface SearchQuery {
 }
 
 /** The search for what the last fetch brought, as it is typed. */
-export const FETCHED_LAST = 'fetched:last';
+export { FETCHED_LAST, HISTORY_OPERATORS } from './searchTerms';
 
 export interface SearchResult {
   readonly shas: readonly string[];
@@ -731,11 +746,16 @@ export interface SearchResult {
   readonly truncated: boolean;
 }
 
+export function hasHistoryFilter(query: SearchQuery): boolean {
+  return HISTORY_OPERATORS.some((op) => query[op] !== undefined);
+}
+
 /**
  * Parses "fix @alice file:src/ after:2024-01-01 message:login changed:retry #abc" into a query.
  * Whether its words are regular expressions is not written in it: the search box has a switch.
  */
-export function parseSearch(input: string): SearchQuery & { readonly hash?: string } {
+export function parseSearch(input: string, regex = false): SearchQuery & { readonly hash?: string } {
+  const filters: Partial<Record<(typeof HISTORY_OPERATORS)[number], string[]>> = {};
   const words: string[] = [];
   const authors: string[] = [];
   let message: string | undefined;
@@ -745,27 +765,42 @@ export function parseSearch(input: string): SearchQuery & { readonly hash?: stri
   let before: string | undefined;
   let fetched: boolean | undefined;
   const paths: string[] = [];
-  // Tokens may be quoted: author:"Jane Doe".
-  for (const match of input.matchAll(/(\S+?:)?("([^"]*)"|\S+)/g)) {
-    const key = match[1]?.slice(0, -1).toLowerCase();
-    // The key is its own group: a value keeps any colons of its own (file:a:b, after:…T10:00).
-    const value = match[3] ?? match[2]!;
-    const raw = match[0];
-    if (key === 'author' || key === 'a') {
+  for (const { raw, key, prefix, quoted, incomplete } of searchTerms(input)) {
+    if (incomplete) {
+      words.push(raw);
+      continue;
+    }
+    const argument = raw.slice(prefix);
+    const value = quoted ? argument.slice(1, -1) : argument;
+    let literal = value;
+    if ((isHistoryOperator(key) && !(regex && key === 'committer')) || key === 'file') {
+      // Structured operators use JSON quoting. Regex patterns keep their escapes.
+      if (quoted && value.includes('\\')) {
+        try {
+          literal = JSON.parse(argument) as string;
+        } catch {
+          /* literal path */
+        }
+      }
+    }
+    if (isHistoryOperator(key)) {
+      (filters[key] ??= []).push(literal);
+      continue;
+    }
+    if (key === 'author') {
       if (value) authors.push(value);
-    } else if (key === 'message' || key === 'm' || key === 'msg') message = value;
+    } else if (key === 'message') message = value;
     else if (key === 'changed') changed = value || undefined;
-    else if (key === 'file' || key === 'path' || key === 'f') paths.push(value);
-    else if (key === 'after' || key === 'since') after = value;
-    else if (key === 'before' || key === 'until') before = value;
-    else if (raw.toLowerCase() === FETCHED_LAST) fetched = true;
-    else if (key === 'commit' || key === 'sha' || key === 'hash') hash = value.toLowerCase();
-    else if (raw.startsWith('@') && raw.length > 1) authors.push(raw.slice(1));
-    else if (raw.startsWith('#') && /^#[0-9a-f]{4,64}$/i.test(raw)) hash = raw.slice(1).toLowerCase();
-    else words.push(match[3] ?? raw);
+    else if (key === 'file') paths.push(literal);
+    else if (key === 'after') after = value;
+    else if (key === 'before') before = value;
+    else if (key === 'fetched') fetched = true;
+    else if (key === 'hash') hash = value.toLowerCase();
+    else words.push(quoted ? value : raw);
   }
   const text = words.join(' ').trim();
   return {
+    ...filters,
     text: text || undefined,
     author: authors.length > 1 ? authors : authors[0],
     message,

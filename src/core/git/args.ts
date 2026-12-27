@@ -3,6 +3,8 @@
  * interpreted as git options, plus display formatting for the command previews.
  */
 
+import { exactPath } from '../../shared/pathspec';
+
 /** Characters git forbids in ref names (see `git check-ref-format`), plus control characters. */
 // eslint-disable-next-line no-control-regex
 const FORBIDDEN_REF_CHARS = /[\u0000- \u007f~^:?*[\\]/;
@@ -49,9 +51,6 @@ export function pathspecs(...paths: string[]): string[] {
   return paths.length === 0 ? [] : ['--', ...paths];
 }
 
-/** Characters that make git read a pathspec as a pattern, or as magic when it starts with ':'. */
-const PATHSPEC_MAGIC = /[*?[\]\\]|^:/;
-
 /**
  * `-- <files...>` for exact file paths (as git listed them). A name that git would read as a
  * pattern (`*.css`, `[draft].md`, `:notes`) is marked `:(literal)`, so an operation on that one
@@ -61,9 +60,5 @@ export function filePaths(...paths: readonly string[]): string[] {
   return paths.length === 0 ? [] : ['--', ...paths.map(exactPath)];
 }
 
-/** One exact file path as a pathspec (see {@link filePaths}), to go after a `--`. */
-export function exactPath(path: string): string {
-  return PATHSPEC_MAGIC.test(path) ? `:(literal)${path}` : path;
-}
-
+export { exactPath };
 export { formatCommand, quoteShellArg } from '../../shared/shell';
