@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.2.1
+
+- The extension icon now shows the three folded lanes without the two commit dots,
+  matching the design already used at small sizes.
+
 ## 2.2.0
 
 - **Statistics** brings commits, active days, files and changed lines together in one summary.
