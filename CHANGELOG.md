@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.2.2
+
+- In **Statistics**, search by name or email and select multiple contributors to combine
+  their activity. Shared days and files count once. **Show commits** and chart selections
+  keep the contributor filter.
+- The **Activity** legend stays aligned as you move between dates and counts.
+- Line-count notices span the dashboard on smaller screens and sit inside the margins
+  on extra-wide screens. On narrow panels, the action moves below the message.
+
 ## 2.2.1
 
 - The extension icon now shows the three folded lanes without the two commit dots,
