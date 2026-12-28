@@ -134,18 +134,16 @@ test('the match in a subject too long for its row stays in sight, and the subjec
   const mark = marks(row);
   await expect(mark).toHaveText(['telemetry']);
   await expect(mark).toBeInViewport({ ratio: 1 });
-  // Measure both edges in one frame: the graph can replace the row between reads.
-  const overflow = await mark.evaluate((element) => {
-    const cell = element.closest('[class*="subject"]')!;
-    return element.getBoundingClientRect().right - cell.getBoundingClientRect().right;
+  // The graph replaces the mark as it fits the text. Read it and the subject in one snapshot.
+  const { overflow, read } = await row.locator('[class*="subject"]').evaluate((cell) => {
+    const match = cell.querySelector('mark')!;
+    const overflow = match.getBoundingClientRect().right - cell.getBoundingClientRect().right;
+    // What is cut is read out all the same; the ellipsis is not.
+    const copy = cell.cloneNode(true) as typeof cell;
+    for (const hidden of copy.querySelectorAll('[aria-hidden="true"]')) hidden.remove();
+    return { overflow, read: copy.textContent };
   });
   expect(overflow).toBeLessThanOrEqual(0.5);
-  // What is cut is read out all the same; the ellipsis is not.
-  const read = await row.locator('[class*="subject"]').evaluate((element) => {
-    const copy = element.cloneNode(true) as typeof element;
-    for (const hidden of copy.querySelectorAll('[aria-hidden="true"]')) hidden.remove();
-    return copy.textContent;
-  });
   expect(read).toBe(LONG);
 });
 
