@@ -76,7 +76,8 @@ async function shownAt(page: Page, width: number): Promise<Shown> {
     .poll(async () => {
       const before = JSON.stringify(last);
       last = await read();
-      return JSON.stringify(last) === before;
+      // The resize observer can update the count a frame after the tabs move.
+      return last.whole.length + last.hidden === last.icons.length && JSON.stringify(last) === before;
     })
     .toBe(true);
   return last;

@@ -185,7 +185,8 @@ test('checking out a branch asks what becomes of changes that would conflict the
   await expect(sheet).toBeHidden();
   expect(git(repo, 'branch', '--show-current')).toBe('feature/login');
   // The edit conflicts there, and is kept on the stash list too.
-  const status = page.getByRole('status');
+  // The graph can also have a loading status while it refreshes after checkout.
+  const status = page.getByRole('status').and(page.locator('[aria-live="polite"]'));
   await expect(status).toContainText('your changes conflict with the new branch in 1 file');
   expect(git(repo, 'stash', 'list')).toContain('lanefold: carried to feature/login');
 

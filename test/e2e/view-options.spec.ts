@@ -94,8 +94,8 @@ test('View options work from the keyboard, and Escape goes one menu back', async
   await expect(menus(page)).toHaveCount(1);
   await expect(await active()).toHaveAccessibleName('Look');
 
-  await page.keyboard.press('ArrowUp');
-  await page.keyboard.press('ArrowUp');
+  await page.keyboard.type('Columns');
+  await expect(await active()).toHaveAccessibleName(/^Columns/);
   await page.keyboard.press('ArrowRight');
   await expect(submenu(page, 'Columns')).toBeFocused();
   await page.keyboard.press('Escape');

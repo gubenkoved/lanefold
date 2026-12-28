@@ -24,9 +24,10 @@ jobs:
         # run (so a change that breaks them shows before a release). A job's `if` cannot see the
         # matrix, so the event chooses the matrix itself. Starting a process is slow on Windows and
         # the git tests start thousands, so two runners share them there.
+        # Use Intel for both macOS jobs. GitHub has repeatedly cancelled queued arm64 jobs for lack of runners.
         include: >-
           ${{ fromJSON((github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch' || github.event_name == 'schedule' || startsWith(github.ref, 'refs/tags/v'))
-          && '[{"os": "ubuntu-latest"}, {"os": "windows-latest", "shard": "1/2"}, {"os": "windows-latest", "shard": "2/2"}, {"os": "macos-latest"}]'
+          && '[{"os": "ubuntu-latest"}, {"os": "windows-latest", "shard": "1/2"}, {"os": "windows-latest", "shard": "2/2"}, {"os": "macos-26-intel"}]'
           || '[{"os": "ubuntu-latest"}]') }}
     runs-on: ${{ matrix.os }}
     steps:
@@ -71,7 +72,7 @@ jobs:
       fail-fast: false
       matrix:
         # As for the checks: macOS and Windows for pull requests, release tags, manual and weekly runs.
-        os: ${{ fromJSON((github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch' || github.event_name == 'schedule' || startsWith(github.ref, 'refs/tags/v')) && '["ubuntu-latest", "windows-latest", "macos-latest"]' || '["ubuntu-latest"]') }}
+        os: ${{ fromJSON((github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch' || github.event_name == 'schedule' || startsWith(github.ref, 'refs/tags/v')) && '["ubuntu-latest", "windows-latest", "macos-26-intel"]' || '["ubuntu-latest"]') }}
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
