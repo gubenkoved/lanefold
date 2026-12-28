@@ -129,13 +129,17 @@ test('the match in a subject too long for its row stays in sight, and the subjec
 }) => {
   await page.setViewportSize({ width: 900, height: 620 });
   await search(page, 'message:telemetry', 'Filter');
+  await expect(graphRows(page)).toHaveCount(4);
   const row = graphRow(page, 'Keep the settings');
   const mark = marks(row);
   await expect(mark).toHaveText(['telemetry']);
   await expect(mark).toBeInViewport({ ratio: 1 });
-  const cell = (await row.locator('[class*="subject"]').boundingBox())!;
-  const box = (await mark.boundingBox())!;
-  expect(box.x + box.width).toBeLessThanOrEqual(cell.x + cell.width + 0.5);
+  // Measure both edges in one frame: the graph can replace the row between reads.
+  const overflow = await mark.evaluate((element) => {
+    const cell = element.closest('[class*="subject"]')!;
+    return element.getBoundingClientRect().right - cell.getBoundingClientRect().right;
+  });
+  expect(overflow).toBeLessThanOrEqual(0.5);
   // What is cut is read out all the same; the ellipsis is not.
   const read = await row.locator('[class*="subject"]').evaluate((element) => {
     const copy = element.cloneNode(true) as typeof element;

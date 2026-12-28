@@ -123,7 +123,8 @@ test('the filter looks in them, and what was chosen there is in sight afterwards
   // A tag's section opens for it.
   const tag = rowOf(page, 'tags:refs/tags/v0.1.0');
   await filterOf(page).fill('v0.1');
-  await tag.click();
+  await filterOf(page).press('Enter');
+  await expect(tag).toHaveAttribute('aria-selected', 'true');
   await filterOf(page).fill('');
   await expect(tag).toBeInViewport({ ratio: 1 });
 });
