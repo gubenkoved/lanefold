@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.3.2
+
+- Commands such as **File History** now wait up to 30 seconds for the Lanefold panel to
+  open. If the panel takes longer, Lanefold tells you to try again instead of silently
+  dropping the command.
+
 ## 2.3.1
 
 - Log search suggestions use the full width of the search box. Author names and email
