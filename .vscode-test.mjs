@@ -15,6 +15,8 @@ export default defineConfig({
   label: 'integration',
   files: 'out/test/vscode/**/*.test.js',
   version: process.env.LANEFOLD_VSCODE_VERSION ?? 'stable',
+  // Hosted runners can stall for longer than the default 15 seconds while downloading VS Code.
+  download: { timeout: 120_000 },
   workspaceFolder: './out/test/vscode-workspace/aurora',
   launchArgs,
   mocha: {
