@@ -504,11 +504,11 @@ export class LanefoldApp implements vscode.Disposable {
     if (command) this.backend.sendCommand(command, args, 'primary');
   }
 
-  /** Shows the panel and waits (a while) for its webview to be ready. */
+  /** A cold webview can take several seconds. Sending before ui.ready loses the command. */
   private async openPanel(): Promise<void> {
     await vscode.commands.executeCommand(`${PANEL_VIEW_ID}.focus`);
     if (this.backend.primaryReady) return;
-    await new Promise<void>((resolve) => {
+    await new Promise<void>((resolve, reject) => {
       const subscription = this.backend.onDidConnect(() => {
         if (!this.backend.primaryReady) return;
         clearTimeout(timer);
@@ -517,8 +517,8 @@ export class LanefoldApp implements vscode.Disposable {
       });
       const timer = setTimeout(() => {
         subscription.dispose();
-        resolve();
-      }, 8000);
+        reject(new Error('The Lanefold panel did not finish loading. Please try again.'));
+      }, 30_000);
     });
   }
 
