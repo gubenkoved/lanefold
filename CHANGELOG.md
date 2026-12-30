@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.3.3
+
+- **Changed** and **All files**, above a commit's files, are now tabs like the ones at the
+  top of the panel. The filled toggle stood out too much. The number of changed files and
+  lines moved to the right, next to **Open all**.
+
 ## 2.3.2
 
 - Commands such as **File History** now wait up to 30 seconds for the Lanefold panel to
