@@ -17,7 +17,6 @@ import { errorText } from '../../bridge/errorText';
 import { Icon } from '../../components/Icon';
 import { Marked, MarkedLine } from '../../components/Marked';
 import { openMenu, pointOf, type MenuEntry } from '../../components/Menu';
-import { Segmented } from '../../components/Segmented';
 import { toast } from '../../components/Toast';
 import { shortSha } from '../../graph/format';
 import type { LogModel } from '../../graph/logModel';
@@ -27,7 +26,7 @@ import { fileLinkEntries } from './codeLinks';
 import { openFileDiff } from './diffActions';
 import { commitFileEntries, fileMenu, type FileMenuScope } from './fileMenus';
 import { openFileHistoryTab } from './logMenus';
-import { copyWithToast } from './parts';
+import { copyWithToast, SectionTabs } from './parts';
 import { scrollParent, useViewWindow } from './viewWindow';
 import fileStyles from './FileList.module.css';
 import { inlinePath, pathLabel } from '../../components/PathText';
@@ -50,12 +49,11 @@ export function useFilesChoice(): FilesShown {
   return useFilesShown((state) => state.shown);
 }
 
-/** The switch between a commit's changed files and all its files, for the file section's heading. */
+/** The tabs that choose between a commit's changed files and all its files, in the section's heading. */
 export function FilesSwitch() {
   const { shown, show } = useFilesShown();
   return (
-    <Segmented
-      size="small"
+    <SectionTabs
       label="Files shown"
       value={shown}
       onChange={show}

@@ -157,6 +157,54 @@
   outline-offset: 2px;
 }
 
+/* As high as the heading (its padding included), and the first word where a title begins. */
+.sectionTabs {
+  position: relative;
+  display: flex;
+  flex: none;
+  gap: 4px;
+  height: 28px;
+  margin: -2px auto -2px -6px;
+}
+
+.sectionTabs > button {
+  position: relative;
+  padding: 0 6px;
+  border: none;
+  border-radius: var(--lf-radius-sm) var(--lf-radius-sm) 0 0;
+  background: transparent;
+  color: var(--lf-fg-muted);
+  font-size: var(--lf-text-sm);
+  white-space: nowrap;
+  transition:
+    background-color var(--lf-dur-1) var(--lf-ease-out),
+    color var(--lf-dur-1) var(--lf-ease-out);
+}
+
+.sectionTabs > button:hover {
+  background: color-mix(in srgb, var(--lf-hover) 60%, transparent);
+  color: var(--lf-fg);
+}
+
+.sectionTabs > button:focus-visible {
+  outline-offset: -2px;
+}
+
+.sectionTabs > button[aria-checked='true'] {
+  color: var(--vscode-panelTitle-activeForeground, var(--lf-fg-strong));
+}
+
+.sectionTabs > button[aria-checked='true']::after {
+  content: '';
+  position: absolute;
+  left: 6px;
+  right: 6px;
+  bottom: -1px;
+  height: 2px;
+  border-radius: 2px 2px 0 0;
+  background: var(--vscode-panelTitle-activeBorder, var(--lf-accent));
+}
+
 .stats {
   display: inline-flex;
   gap: 6px;
@@ -208,6 +256,30 @@
   justify-content: flex-end;
   gap: 6px;
   margin-left: auto;
+}
+
+/*
+ * After tabs, the numbers stand with the actions at the end. Where those go to a second line, the
+ * tabs keep an edge of their own to stand on: in one line it is the heading's, painted over.
+ */
+.sectionHeader[data-tabs] {
+  justify-content: flex-end;
+  row-gap: 5px;
+}
+
+.sectionHeader[data-tabs] > .sectionActions {
+  margin-left: 10px;
+}
+
+.sectionTabs::before {
+  content: '';
+  position: absolute;
+  bottom: -1px;
+  left: -6px;
+  /* The heading's width, with its padding. */
+  width: calc(100cqw + 20px);
+  height: 1px;
+  background: linear-gradient(var(--lf-hairline), var(--lf-hairline)), var(--lf-bg);
 }
 
 /* Size the worktree actions against the space left after the counts. Reserve

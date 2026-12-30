@@ -1,6 +1,6 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import { fixtureDir, harnessUrl } from './paths';
 import { fileButton, git, gitRaw, graphRow, openedDiffs } from './support';
 
@@ -158,6 +158,41 @@ test('All files lists what the commit has, a folder at a time, and marks what it
   await shown.getByRole('radio', { name: 'Changed' }).click();
   await expect(pane.getByRole('list', { name: 'All files of this commit' })).toHaveCount(0);
   await expect(pane.getByRole('button', { name: /^A\s*LICENSE/ })).toBeVisible();
+});
+
+test('the numbers of the changed files stand with the actions, and the tabs never move', async ({ page }) => {
+  const { repo } = projectRepo();
+  await page.goto(harnessUrl({ repo }));
+  await graphRow(page, 'Rework the parser').click();
+  const pane = details(page);
+  const heading = pane
+    .locator('header')
+    .filter({ has: page.getByRole('radiogroup', { name: 'Files shown' }) });
+  const count = heading.locator('[data-lf-count]');
+  const box = async (locator: Locator) => (await locator.boundingBox())!;
+  const tabs = async () => [
+    await box(heading.getByRole('radio', { name: 'Changed' })),
+    await box(heading.getByRole('radio', { name: 'All files' })),
+  ];
+  await expect(count).toHaveText('4');
+  const before = await tabs();
+  // Right after “All files”, the number would read as how many files there are in all.
+  const [all, number, lines] = [
+    before[1]!,
+    await box(count),
+    await box(heading.locator('[class*="_stats_"]')),
+  ];
+  const actions = await box(heading.getByRole('button', { name: 'View as tree' }));
+  expect(actions.x - (lines.x + lines.width)).toBeLessThan(20);
+  expect(number.x - (all.x + all.width)).toBeGreaterThan(40);
+
+  // Another number, and none.
+  await graphRow(page, 'Start the project').click();
+  await expect(count).toHaveText('9');
+  expect(await tabs()).toEqual(before);
+  await heading.getByRole('radio', { name: 'All files' }).click();
+  await expect(count).toHaveCount(0);
+  expect(await tabs()).toEqual(before);
 });
 
 test('a file’s menu opens, compares, shows history, restores and copies its path', async ({ page }) => {

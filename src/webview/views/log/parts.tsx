@@ -6,6 +6,8 @@ import { Count } from '../../components/Count';
 import { Icon } from '../../components/Icon';
 import { Marked } from '../../components/Marked';
 import { pointOf, type MenuPoint } from '../../components/Menu';
+import { useRadioGroup } from '../../components/radioGroup';
+import type { SegmentOption } from '../../components/Segmented';
 import { toast } from '../../components/Toast';
 import { initials, shortSha, stringHash } from '../../graph/format';
 import type { LogModel } from '../../graph/logModel';
@@ -220,9 +222,37 @@ export function RefPills({
 }
 
 /**
- * A titled block in the details pane, with optional count and actions. In place of a title, a
- * control that chooses what the block shows names it as well. Lines git is still counting say so
- * where their numbers will be.
+ * What a block shows, one of a few, in place of its title: tabs like the app's own, the chosen one
+ * with a line on the edge of the heading. A radio group to the keyboard, as `Segmented` is.
+ */
+export function SectionTabs<T extends string>({
+  label,
+  value,
+  options,
+  onChange,
+}: {
+  label: string;
+  value: T;
+  options: readonly SegmentOption<T>[];
+  onChange: (value: T) => void;
+}) {
+  const radio = useRadioGroup(options, value, onChange);
+  return (
+    <div className={styles.sectionTabs} role="radiogroup" aria-label={label}>
+      {options.map((option, index) => (
+        <button key={option.value} {...radio(index)} title={option.title} disabled={option.disabled}>
+          {option.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/**
+ * A titled block in the details pane, with optional count and actions. In place of a title,
+ * `SectionTabs` choose what the block shows and name it as well: the numbers are then at the end,
+ * as right after the last tab they would read as that one's, and no tab moves as they change.
+ * Lines git is still counting say so where their numbers will be.
  */
 export function Section({
   title,
@@ -247,6 +277,7 @@ export function Section({
     <section className={styles.section} data-group={group}>
       <header
         className={styles.sectionHeader}
+        data-tabs={typeof title === 'string' ? undefined : true}
         onContextMenu={
           onMenu &&
           ((event) => {
