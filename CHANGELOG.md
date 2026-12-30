@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.3.4
+
+- Updated the libraries behind the graph and the tools used to build and test Lanefold.
+
 ## 2.3.3
 
 - **Changed** and **All files**, above a commit's files, are now tabs like the ones at the
