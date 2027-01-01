@@ -4,6 +4,8 @@ A Git client for VS Code built around the commit graph. Lanefold shows the git c
 operation before it runs, can undo every change it makes, and lets you edit history by dragging
 commits.
 
+[Install Lanefold from the Visual Studio Marketplace](https://marketplace.visualstudio.com/items?itemName=EugeneGubenkov.lanefold-git)
+
 ![Lanefold in VS Code: the commit graph beside the branches pane, and a hunk of the uncommitted changes ready to stage](https://gist.githubusercontent.com/gubenkoved/66fff765499dc9a41fddfc132bbf5861/raw/hero-2.1.3.png)
 
 ## Edit history by hand
